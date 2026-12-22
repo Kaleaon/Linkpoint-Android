@@ -116,6 +116,7 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ParsedLandmarkAsset
@@ -936,6 +937,10 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    internal val _lureReplyEvents = MutableSharedFlow<LureReplyEvent>(extraBufferCapacity = 64)
+
+    /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
+    val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
     private val recentPeopleTracker = RecentPeopleTracker()
     private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
