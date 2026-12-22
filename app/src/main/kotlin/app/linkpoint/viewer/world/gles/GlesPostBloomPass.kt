@@ -3,12 +3,16 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.env.AuroraAtmosphereFrame
+import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.viewer.world.SsaoQuality
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.tan
 
 /**
  * Color-attachment format descriptor probed by [GlesOffscreenFormatPolicy] when allocating
@@ -138,34 +142,51 @@ internal object GlesFramebufferInvalidationPolicy {
 
     /**
      * Attachments on `sceneFbo` that may be discarded before switching to post-processing or
-     * composite passes. Preserves `GL_DEPTH_ATTACHMENT` when [dofActive] is true so DoF passes
-     * and the final composite can sample `sceneDepthTex`.
+     * composite passes. Preserves `GL_DEPTH_ATTACHMENT` when [dofActive], [ssaoActive], or
+     * [ssrActive] is true so depth-driven passes and the final composite can sample `sceneDepthTex`.
      */
     fun scenePreCompositeAttachments(
         isEs3: Boolean,
         dofActive: Boolean,
-    ): IntArray = if (isEs3 && !dofActive) DEPTH_ONLY else EMPTY
+        ssaoActive: Boolean = false,
+        ssrActive: Boolean = false,
+    ): IntArray = if (isEs3 && !(dofActive || ssaoActive || ssrActive)) DEPTH_ONLY else EMPTY
 
     /**
      * Attachments on `sceneFbo` (`GL_READ_FRAMEBUFFER`) that may be discarded after the final
      * `POST_BLOOM` composite pass finishes sampling `sceneColorTex` (and `sceneDepthTex` when
-     * [dofActive] is true).
+     * [dofActive], [ssaoActive], or [ssrActive] is true).
      */
     fun scenePostCompositeAttachments(
         isEs3: Boolean,
         dofActive: Boolean,
+        ssaoActive: Boolean = false,
+        ssrActive: Boolean = false,
     ): IntArray = when {
         !isEs3 -> EMPTY
-        dofActive -> COLOR0_AND_DEPTH
+        dofActive || ssaoActive || ssrActive -> COLOR0_AND_DEPTH
         else -> COLOR0_ONLY
     }
 
     /**
      * Attachments on a transient offscreen color-only FBO (Dual-Kawase bloom pyramid FBOs,
-     * `dofFboA`, `dofFboB`) that may be discarded once later passes finish reading it.
+     * `dofFboA`, `dofFboB`, `ssaoFboA`, `ssaoFboB`, `ssrFbo`) that may be discarded once later
+     * passes finish reading it.
      */
     fun transientColorAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_ONLY else EMPTY
 }
+
+/**
+ * Pure-Kotlin SSAO tuning parameters derived from [SsaoQuality] for the ES 3.0 half-resolution
+ * depth-only ambient occlusion pass.
+ */
+internal data class GlesSsaoParams(
+    val enabled: Boolean,
+    val sampleCount: Int,
+    val radiusMeters: Float,
+    val intensity: Float,
+    val bias: Float,
+)
 
 /**
  * Dimensions of a single mip level in the Dual-Kawase bloom pyramid (`1/2`, `1/4`, `1/8`, `1/16`).
@@ -177,8 +198,9 @@ internal data class GlesBloomMipLevel(
 
 /**
  * Pure-Kotlin resolved uniform snapshot for [GlesPostBloomPass] and `POST_BLOOM` shader composite.
- * Exposed as `internal` so JVM unit tests can verify every [ResolvedCinematicGrade] field and
- * ES 2.0 / `fboBroken` / Battery Saver / `GL_RGBA8` SDR fallbacks without an active EGL context.
+ * Exposed as `internal` so JVM unit tests can verify every [ResolvedCinematicGrade] field, SSAO,
+ * SSR, adaptive exposure, and ES 2.0 / `fboBroken` / Battery Saver / `GL_RGBA8` SDR fallbacks
+ * without an active EGL context.
  */
 internal data class GlesPostProcessUniforms(
     val offscreenEnabled: Boolean,
@@ -207,6 +229,14 @@ internal data class GlesPostProcessUniforms(
     val dofCocScale: Float,
     val cameraNear: Float,
     val cameraFar: Float,
+    val adaptiveExposureEv: Float = 0f,
+    val ssaoActive: Boolean = false,
+    val ssaoSampleCount: Int = 0,
+    val ssaoRadius: Float = 0f,
+    val ssaoIntensity: Float = 0f,
+    val ssaoBias: Float = 0.025f,
+    val ssrActive: Boolean = false,
+    val ssrStrength: Float = 0f,
     val hdrInputActive: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
@@ -238,6 +268,14 @@ internal data class GlesPostProcessUniforms(
             dofCocScale == other.dofCocScale &&
             cameraNear == other.cameraNear &&
             cameraFar == other.cameraFar &&
+            adaptiveExposureEv == other.adaptiveExposureEv &&
+            ssaoActive == other.ssaoActive &&
+            ssaoSampleCount == other.ssaoSampleCount &&
+            ssaoRadius == other.ssaoRadius &&
+            ssaoIntensity == other.ssaoIntensity &&
+            ssaoBias == other.ssaoBias &&
+            ssrActive == other.ssrActive &&
+            ssrStrength == other.ssrStrength &&
             hdrInputActive == other.hdrInputActive
     }
 
@@ -268,6 +306,14 @@ internal data class GlesPostProcessUniforms(
         result = 31 * result + dofCocScale.hashCode()
         result = 31 * result + cameraNear.hashCode()
         result = 31 * result + cameraFar.hashCode()
+        result = 31 * result + adaptiveExposureEv.hashCode()
+        result = 31 * result + ssaoActive.hashCode()
+        result = 31 * result + ssaoSampleCount
+        result = 31 * result + ssaoRadius.hashCode()
+        result = 31 * result + ssaoIntensity.hashCode()
+        result = 31 * result + ssaoBias.hashCode()
+        result = 31 * result + ssrActive.hashCode()
+        result = 31 * result + ssrStrength.hashCode()
         result = 31 * result + hdrInputActive.hashCode()
         return result
     }
@@ -276,7 +322,7 @@ internal data class GlesPostProcessUniforms(
 /**
  * Pure-Kotlin FBO allocation plan for [GlesPostBloomPass] so JVM unit tests can verify that
  * Battery Saver, Picture-in-Picture, and scaled-scene-only modes allocate only `sceneFbo` without
- * creating unused bloom or DoF FBOs, and that ES 2.0 / broken-FBO fallbacks allocate nothing.
+ * creating unused bloom, DoF, SSAO, or SSR FBOs, and that ES 2.0 / broken-FBO fallbacks allocate nothing.
  */
 internal data class GlesOffscreenAllocationPlan(
     val allocateSceneFbo: Boolean,
@@ -287,6 +333,8 @@ internal data class GlesOffscreenAllocationPlan(
     val sceneHeight: Int,
     val preferHdrColorTarget: Boolean = true,
     val allocateWaterRefractionFbo: Boolean = false,
+    val allocateSsaoFbos: Boolean = false,
+    val allocateSsrFbo: Boolean = false,
 )
 
 /**
@@ -348,6 +396,14 @@ internal class GlesPostBloomPass(
     private var dofTexA = 0
     private var dofFboB = 0
     private var dofTexB = 0
+    private var ssaoFboA = 0
+    private var ssaoTexA = 0
+    private var ssaoFboB = 0
+    private var ssaoTexB = 0
+    private var ssaoFboUnsupported = false
+    private var ssrFbo = 0
+    private var ssrTex = 0
+    private var ssrFboUnsupported = false
     private var refractFbo = 0
     private var refractColorTex = 0
     private var refractDepthTex = 0
@@ -388,12 +444,23 @@ internal class GlesPostBloomPass(
     val isOffscreenActive: Boolean get() = activeOffscreen
     val activeSceneFboId: Int get() = if (activeOffscreen) sceneFbo else 0
     val isFboBroken: Boolean get() = fboBroken
+    val isDepthTexUnsupported: Boolean get() = depthTexUnsupported
     val isBloomFbosAllocated: Boolean get() = bloomFbosAllocated
     val bloomPyramidLevelCount: Int get() = bloomLevelCount
     val hasAllocatedTargets: Boolean
-        get() = sceneFbo != 0 || bloomFbosAllocated || dofFboA != 0 || dofFboB != 0 || refractFboAllocated
+        get() = sceneFbo != 0 ||
+            bloomFbosAllocated ||
+            dofFboA != 0 ||
+            dofFboB != 0 ||
+            ssaoFboA != 0 ||
+            ssaoFboB != 0 ||
+            ssrFbo != 0 ||
+            refractFboAllocated
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
-    val isDepthTexReady: Boolean get() = depthTexAllocated && sceneDepthTex != 0 && dofFboA != 0 && dofFboB != 0
+    val isSceneDepthTexAllocated: Boolean get() = depthTexAllocated && sceneDepthTex != 0
+    val isDepthTexReady: Boolean get() = isSceneDepthTexAllocated && dofFboA != 0 && dofFboB != 0
+    val isSsaoReady: Boolean get() = isSceneDepthTexAllocated && ssaoFboA != 0 && ssaoFboB != 0 && ssaoTexA != 0 && ssaoTexB != 0
+    val isSsrReady: Boolean get() = isSceneDepthTexAllocated && ssrFbo != 0 && ssrTex != 0
     val isWaterRefractionReady: Boolean get() = activeOffscreen && refractFboAllocated && refractFbo != 0 && refractColorTex != 0
     val waterRefractionColorTexId: Int get() = if (isWaterRefractionReady) refractColorTex else 0
     val waterRefractionDepthTexId: Int
@@ -480,6 +547,8 @@ internal class GlesPostBloomPass(
         wantDofDepth: Boolean = false,
         wantHdrColorTarget: Boolean = true,
         wantWaterRefraction: Boolean = false,
+        wantSsao: Boolean = false,
+        wantSsr: Boolean = false,
     ): Boolean {
         activeOffscreen = false
         val plan =
@@ -494,6 +563,8 @@ internal class GlesPostBloomPass(
                 depthTexUnsupported = depthTexUnsupported,
                 preferHdrColorTarget = wantHdrColorTarget,
                 wantWaterRefraction = wantWaterRefraction && !refractFboUnsupported,
+                wantSsao = wantSsao && !ssaoFboUnsupported,
+                wantSsr = wantSsr && !ssrFboUnsupported,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
             destroyFbos()
@@ -519,6 +590,8 @@ internal class GlesPostBloomPass(
                     wantDepthTex = plan.allocateDepthTexture,
                     wantHdrColorTarget = plan.preferHdrColorTarget,
                     wantWaterRefraction = plan.allocateWaterRefractionFbo,
+                    wantSsaoFbos = plan.allocateSsaoFbos,
+                    wantSsrFbo = plan.allocateSsrFbo,
                 )
             ) {
                 destroyFbos()
@@ -547,6 +620,22 @@ internal class GlesPostBloomPass(
                 }
             } else if (!plan.allocateDofFbos && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
+            }
+            if (plan.allocateSsaoFbos && depthTexAllocated && (ssaoFboA == 0 || ssaoFboB == 0)) {
+                if (!allocateSsaoFbos(halfW, halfH)) {
+                    destroySsaoFbos()
+                    ssaoFboUnsupported = true
+                }
+            } else if (!plan.allocateSsaoFbos && (ssaoFboA != 0 || ssaoFboB != 0)) {
+                destroySsaoFbos()
+            }
+            if (plan.allocateSsrFbo && depthTexAllocated && ssrFbo == 0) {
+                if (!allocateSsrFbo(halfW, halfH)) {
+                    destroySsrFbo()
+                    ssrFboUnsupported = true
+                }
+            } else if (!plan.allocateSsrFbo && ssrFbo != 0) {
+                destroySsrFbo()
             }
             if (plan.allocateWaterRefractionFbo && !refractFboAllocated) {
                 if (!allocateRefractionFbo(halfW, halfH, activeColorTarget, attachDepth = depthTexAllocated)) {
@@ -718,6 +807,12 @@ internal class GlesPostBloomPass(
         cameraNear: Float = 0.25f,
         cameraFar: Float = 512f,
         cameraTargetDistanceMeters: Float? = null,
+        ssaoQuality: SsaoQuality = SsaoQuality.OFF,
+        ssrEnabled: Boolean = false,
+        adaptiveExposureEnabled: Boolean = false,
+        adaptiveExposureEv: Float = 0f,
+        fovDegrees: Float = 60f,
+        aspect: Float = viewportWidth.coerceAtLeast(1).toFloat() / viewportHeight.coerceAtLeast(1).toFloat(),
         counters: GlesFrameCounters? = null,
     ) {
         clearLastCompositeTelemetry()
@@ -742,6 +837,12 @@ internal class GlesPostBloomPass(
                 cameraFar = cameraFar,
                 cameraTargetDistanceMeters = cameraTargetDistanceMeters,
                 isHdrColorTargetActive = isHdrColorTargetActive,
+                ssaoQuality = ssaoQuality,
+                ssaoTargetsAvailable = isSsaoReady,
+                ssrEnabled = ssrEnabled,
+                ssrTargetsAvailable = isSsrReady,
+                adaptiveExposureEnabled = adaptiveExposureEnabled,
+                adaptiveExposureEv = adaptiveExposureEv,
             )
         val halfW = (fboWidth / 2).coerceAtLeast(1)
         val halfH = (fboHeight / 2).coerceAtLeast(1)
@@ -757,6 +858,8 @@ internal class GlesPostBloomPass(
         val uDepth = program.uniform("uDepthTex")
         val uDof = program.uniform("uDofTex")
         val uFlare = program.uniform("uFlareTex")
+        val uSsao = program.uniform("uSsaoTex")
+        val uSsr = program.uniform("uSsrTex")
         val uTexel = program.uniform("uTexelSize")
         val uMode = program.uniform("uPassMode")
         val uThresh = program.uniform("uBloomThreshold")
@@ -775,6 +878,13 @@ internal class GlesPostBloomPass(
         val runBloom = uniforms.bloomActive && bloomReady
         val appliedBloomStrength = if (runBloom) uniforms.bloomStrength else 0f
         val runLensFlare = runBloom && uniforms.bloomLensFlare
+        val runSsao = uniforms.ssaoActive && isSsaoReady
+        val runSsr = uniforms.ssrActive && isSsrReady
+        val depthSampled = uniforms.dofActive || runSsao || runSsr
+
+        val clampedFov = fovDegrees.coerceIn(20f, 120f)
+        val tanHalfFov = tan(Math.toRadians(clampedFov.toDouble() * 0.5)).toFloat()
+        val safeAspect = aspect.coerceIn(0.25f, 4.0f)
 
         glUniform1f(uThresh, uniforms.bloomThreshold)
         glUniform1f(uStrength, appliedBloomStrength)
@@ -783,6 +893,7 @@ internal class GlesPostBloomPass(
         glUniform1f(uExp, uniforms.baseExposure)
         glUniform1i(program.uniform("uToneMapper"), uniforms.toneMapperId)
         glUniform1f(program.uniform("uGradeExposureEv"), uniforms.gradeExposureEv)
+        glUniform1f(program.uniform("uAdaptiveExposureEv"), uniforms.adaptiveExposureEv)
         glUniform1f(program.uniform("uContrast"), uniforms.contrast)
         glUniform1f(program.uniform("uSaturation"), uniforms.saturation)
         GLES20.glUniform2f(program.uniform("uWhiteBalance"), uniforms.temperature, uniforms.tint)
@@ -801,21 +912,36 @@ internal class GlesPostBloomPass(
         glUniform1f(program.uniform("uDofFocusDistance"), uniforms.dofFocusDistanceMeters)
         glUniform1f(program.uniform("uDofCocScale"), uniforms.dofCocScale)
         GLES20.glUniform2f(program.uniform("uCameraNearFar"), uniforms.cameraNear, uniforms.cameraFar)
+        GLES20.glUniform2f(program.uniform("uProjScale"), tanHalfFov * safeAspect, tanHalfFov)
+        GLES20.glUniform1f(program.uniform("uSsaoEnabled"), if (runSsao) 1f else 0f)
+        GLES20.glUniform4f(
+            program.uniform("uSsaoParams"),
+            uniforms.ssaoSampleCount.toFloat(),
+            uniforms.ssaoRadius,
+            uniforms.ssaoIntensity,
+            uniforms.ssaoBias,
+        )
+        GLES20.glUniform1f(program.uniform("uSsrEnabled"), if (runSsr) 1f else 0f)
+        GLES20.glUniform1f(program.uniform("uSsrStrength"), if (runSsr) uniforms.ssrStrength else 0f)
 
-        // Discard sceneFbo depth before switching framebuffers when DoF will not sample sceneDepthTex.
+        // Discard sceneFbo depth before switching framebuffers when no depth-driven pass will sample sceneDepthTex.
         invalidateFramebuffer(
             GLES20.GL_FRAMEBUFFER,
             GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(
                 isEs3 = isEs3,
                 dofActive = uniforms.dofActive,
+                ssaoActive = runSsao,
+                ssrActive = runSsr,
             ),
         )
         val transientColor = GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3)
 
-        // Redirect uDofTex and uFlareTex to GL_TEXTURE0 before intermediate bloom/DoF passes so
-        // writing into bloom pyramid or dofFboB never creates a feedback loop with stale bindings.
+        // Redirect secondary post samplers to GL_TEXTURE0 before intermediate passes so no pass
+        // creates a framebuffer feedback loop with stale bindings from a previous frame.
         glUniform1i(uDof, 0)
         glUniform1i(uFlare, 0)
+        glUniform1i(uSsao, 0)
+        glUniform1i(uSsr, 0)
 
         if (runBloom) {
             val (anamorphicScaleX, anamorphicScaleY) =
@@ -886,11 +1012,67 @@ internal class GlesPostBloomPass(
             }
         }
 
-        if (uniforms.dofActive) {
+        if (depthSampled) {
             glActiveTexture(GLES20.GL_TEXTURE2)
             glBindTexture(GLES20.GL_TEXTURE_2D, sceneDepthTex)
             glUniform1i(uDepth, 2)
+        }
 
+        if (runSsao) {
+            // Pass 6: Half-resolution depth-only SSAO occlusion (sceneDepthTex -> ssaoFboA)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboA)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
+            glUniform1i(uScene, 0)
+            GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
+            glUniform1i(uMode, 6)
+            drawQuad(program)
+            counters?.recordQuad()
+
+            // Pass 7a: Horizontal depth-aware separable bilateral blur (ssaoTexA -> ssaoFboB)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboB)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, ssaoTexA)
+            glUniform1i(uScene, 0)
+            GLES20.glUniform2f(uTexel, 1f / halfW, 0f)
+            glUniform1i(uMode, 7)
+            drawQuad(program)
+            counters?.recordQuad()
+
+            // Pass 7b: Vertical depth-aware separable bilateral blur (ssaoTexB -> ssaoFboA)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboA)
+            invalidateFramebuffer(GLES20.GL_FRAMEBUFFER, transientColor)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, ssaoTexB)
+            glUniform1i(uScene, 0)
+            GLES20.glUniform2f(uTexel, 0f, 1f / halfH)
+            glUniform1i(uMode, 7)
+            drawQuad(program)
+            counters?.recordQuad()
+
+            if (isEs3) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, ssaoFboB)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
+        }
+
+        if (runSsr) {
+            // Pass 8: Half-resolution ES 3.0 screen-space reflections (sceneColorTex + sceneDepthTex -> ssrFbo)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssrFbo)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
+            glUniform1i(uScene, 0)
+            GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
+            glUniform1i(uMode, 8)
+            drawQuad(program)
+            counters?.recordQuad()
+        }
+
+        if (uniforms.dofActive) {
             // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex -> dofFboA)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
             glViewport(0, 0, halfW, halfH)
@@ -919,7 +1101,7 @@ internal class GlesPostBloomPass(
             }
         }
 
-        // Pass 2: Final composite + bloom/flare + cinematic grading + vignette onto default framebuffer (0)
+        // Pass 2: Final composite + SSAO + SSR + DoF + bloom/flare + cinematic grading + vignette onto default framebuffer (0)
         glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         glViewport(0, 0, dstW, dstH)
         glActiveTexture(GLES20.GL_TEXTURE0)
@@ -929,7 +1111,7 @@ internal class GlesPostBloomPass(
         glBindTexture(GLES20.GL_TEXTURE_2D, if (runBloom) bloomTextures[0] else sceneColorTex)
         glUniform1i(uBloom, 1)
         glActiveTexture(GLES20.GL_TEXTURE2)
-        glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) sceneDepthTex else sceneColorTex)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (depthSampled) sceneDepthTex else sceneColorTex)
         glUniform1i(uDepth, 2)
         glActiveTexture(GLES20.GL_TEXTURE3)
         glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
@@ -940,6 +1122,12 @@ internal class GlesPostBloomPass(
             if (runLensFlare) bloomTextures[bloomLevelCount - 1] else sceneColorTex,
         )
         glUniform1i(uFlare, 4)
+        glActiveTexture(GLES20.GL_TEXTURE5)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsao) ssaoTexA else sceneColorTex)
+        glUniform1i(uSsao, 5)
+        glActiveTexture(GLES20.GL_TEXTURE6)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsr) ssrTex else sceneColorTex)
+        glUniform1i(uSsr, 6)
         GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
         glUniform1i(uMode, 2)
         drawQuad(program)
@@ -959,6 +1147,14 @@ internal class GlesPostBloomPass(
                     invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
                 }
             }
+            if (runSsao) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, ssaoFboA)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
+            if (runSsr) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, ssrFbo)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
             if (uniforms.dofActive) {
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, dofFboB)
                 invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
@@ -970,6 +1166,8 @@ internal class GlesPostBloomPass(
                     GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
                         isEs3 = isEs3,
                         dofActive = uniforms.dofActive,
+                        ssaoActive = runSsao,
+                        ssrActive = runSsr,
                     ),
                 )
             }
@@ -977,6 +1175,10 @@ internal class GlesPostBloomPass(
         }
 
         // Unbind post-process texture units before returning so FBO attachments do not leak across frames.
+        glActiveTexture(GLES20.GL_TEXTURE6)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glActiveTexture(GLES20.GL_TEXTURE5)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         glActiveTexture(GLES20.GL_TEXTURE4)
         glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         glActiveTexture(GLES20.GL_TEXTURE3)
@@ -1024,6 +1226,8 @@ internal class GlesPostBloomPass(
         wantDepthTex: Boolean,
         wantHdrColorTarget: Boolean,
         wantWaterRefraction: Boolean,
+        wantSsaoFbos: Boolean = false,
+        wantSsrFbo: Boolean = false,
     ): Boolean {
         destroyFbos()
         val halfW = (width / 2).coerceAtLeast(1)
@@ -1141,6 +1345,20 @@ internal class GlesPostBloomPass(
                 destroyDofFbos()
                 depthTexUnsupported = true
                 depthTexAllocated = false
+            }
+        }
+
+        if (wantSsaoFbos && depthTexAllocated) {
+            if (!allocateSsaoFbos(halfW, halfH)) {
+                destroySsaoFbos()
+                ssaoFboUnsupported = true
+            }
+        }
+
+        if (wantSsrFbo && depthTexAllocated) {
+            if (!allocateSsrFbo(halfW, halfH)) {
+                destroySsrFbo()
+                ssrFboUnsupported = true
             }
         }
 
@@ -1444,6 +1662,117 @@ internal class GlesPostBloomPass(
         refractFboAllocated = false
     }
 
+    private fun allocateSsaoFbos(
+        halfW: Int,
+        halfH: Int,
+    ): Boolean {
+        destroySsaoFbos()
+        val fbos = IntArray(2)
+        GLES20.glGenFramebuffers(2, fbos, 0)
+        ssaoFboA = fbos[0]
+        ssaoFboB = fbos[1]
+        val ssaoSpec = GlesOffscreenFormatPolicy.SPEC_RGBA8
+        ssaoTexA = createColorTexture(halfW, halfH, ssaoSpec)
+        ssaoTexB = createColorTexture(halfW, halfH, ssaoSpec)
+        if (ssaoFboA == 0 || ssaoFboB == 0 || ssaoTexA == 0 || ssaoTexB == 0) {
+            destroySsaoFbos()
+            return false
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboA)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER,
+            GLES20.GL_COLOR_ATTACHMENT0,
+            GLES20.GL_TEXTURE_2D,
+            ssaoTexA,
+            0,
+        )
+        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            destroySsaoFbos()
+            return false
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboB)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER,
+            GLES20.GL_COLOR_ATTACHMENT0,
+            GLES20.GL_TEXTURE_2D,
+            ssaoTexB,
+            0,
+        )
+        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            destroySsaoFbos()
+            return false
+        }
+        return true
+    }
+
+    private fun destroySsaoFbos() {
+        val fbos = intArrayOf(ssaoFboA, ssaoFboB).filter { it != 0 }.toIntArray()
+        if (fbos.isNotEmpty()) GLES20.glDeleteFramebuffers(fbos.size, fbos, 0)
+        val texs = intArrayOf(ssaoTexA, ssaoTexB).filter { it != 0 }.toIntArray()
+        if (texs.isNotEmpty()) GLES20.glDeleteTextures(texs.size, texs, 0)
+        ssaoFboA = 0
+        ssaoFboB = 0
+        ssaoTexA = 0
+        ssaoTexB = 0
+    }
+
+    private fun allocateSsrFbo(
+        halfW: Int,
+        halfH: Int,
+    ): Boolean {
+        destroySsrFbo()
+        val fbos = IntArray(1)
+        GLES20.glGenFramebuffers(1, fbos, 0)
+        ssrFbo = fbos[0]
+        if (ssrFbo == 0) return false
+
+        // SSR stores (reflectedRgb, confidenceAlpha), so always use an RGBA format
+        // even when sceneFbo uses 3-channel R11F_G11F_B10F.
+        val candidates = if (activeColorTarget == GlesOffscreenFormatPolicy.SPEC_RGBA16F) {
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA16F, GlesOffscreenFormatPolicy.SPEC_RGBA8)
+        } else {
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8)
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssrFbo)
+        for (spec in candidates) {
+            val tex = createColorTexture(halfW, halfH, spec)
+            if (tex == 0) continue
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                tex,
+                0,
+            )
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                ssrTex = tex
+                return true
+            }
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                0,
+                0,
+            )
+            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        destroySsrFbo()
+        return false
+    }
+
+    private fun destroySsrFbo() {
+        if (ssrFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(ssrFbo), 0)
+        if (ssrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ssrTex), 0)
+        ssrFbo = 0
+        ssrTex = 0
+    }
+
     private fun destroyDofFbos() {
         val fbos = intArrayOf(dofFboA, dofFboB).filter { it != 0 }.toIntArray()
         if (fbos.isNotEmpty()) GLES20.glDeleteFramebuffers(fbos.size, fbos, 0)
@@ -1456,8 +1785,9 @@ internal class GlesPostBloomPass(
     }
 
     /**
-     * Release all offscreen scene, bloom, and DoF framebuffers and textures to reclaim VRAM
-     * while keeping [quadVbo] alive for lazy reallocation on the next offscreen [beginScenePass].
+     * Release all offscreen scene, bloom, DoF, SSAO, SSR, and water refraction framebuffers and
+     * textures to reclaim VRAM while keeping [quadVbo] alive for lazy reallocation on the next
+     * offscreen [beginScenePass].
      * Must be called while the EGL context is current.
      */
     fun releaseTargets() {
@@ -1467,6 +1797,8 @@ internal class GlesPostBloomPass(
     private fun destroyFbos() {
         destroyBloomFbos()
         destroyDofFbos()
+        destroySsaoFbos()
+        destroySsrFbo()
         destroyRefractionFbo()
         if (sceneFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sceneFbo), 0)
         val texs = intArrayOf(sceneColorTex, sceneDepthTex).filter { it != 0 }.toIntArray()
@@ -1680,6 +2012,42 @@ internal class GlesPostBloomPass(
             plan.preferHdrColorTarget != allocatedHdrRequested ||
             (plan.allocateDepthTexture && !depthTexAllocated)
 
+        const val DEFAULT_SSR_STRENGTH: Float = 0.36f
+
+        fun resolveSsaoParams(quality: SsaoQuality): GlesSsaoParams = when (quality) {
+            SsaoQuality.OFF -> GlesSsaoParams(
+                enabled = false,
+                sampleCount = 0,
+                radiusMeters = 0f,
+                intensity = 0f,
+                bias = 0.025f,
+            )
+
+            SsaoQuality.LOW -> GlesSsaoParams(
+                enabled = true,
+                sampleCount = 4,
+                radiusMeters = 0.45f,
+                intensity = 0.45f,
+                bias = 0.030f,
+            )
+
+            SsaoQuality.MEDIUM -> GlesSsaoParams(
+                enabled = true,
+                sampleCount = 8,
+                radiusMeters = 0.65f,
+                intensity = 0.65f,
+                bias = 0.025f,
+            )
+
+            SsaoQuality.HIGH -> GlesSsaoParams(
+                enabled = true,
+                sampleCount = 12,
+                radiusMeters = 0.85f,
+                intensity = 0.80f,
+                bias = 0.020f,
+            )
+        }
+
         fun resolveAllocationPlan(
             isEs3: Boolean,
             fboBroken: Boolean,
@@ -1691,6 +2059,8 @@ internal class GlesPostBloomPass(
             depthTexUnsupported: Boolean = false,
             preferHdrColorTarget: Boolean = true,
             wantWaterRefraction: Boolean = false,
+            wantSsao: Boolean = false,
+            wantSsr: Boolean = false,
         ): GlesOffscreenAllocationPlan {
             val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
             if (!canAllocate) {
@@ -1703,10 +2073,14 @@ internal class GlesPostBloomPass(
                     sceneHeight = sceneHeight.coerceAtLeast(0),
                     preferHdrColorTarget = false,
                     allocateWaterRefractionFbo = false,
+                    allocateSsaoFbos = false,
+                    allocateSsrFbo = false,
                 )
             }
             val needDofDepth = wantDofDepth && !depthTexUnsupported
-            val needDepthTex = (wantDofDepth || wantWaterRefraction) && !depthTexUnsupported
+            val needSsaoDepth = wantSsao && !depthTexUnsupported
+            val needSsrDepth = wantSsr && !depthTexUnsupported
+            val needDepthTex = (wantDofDepth || wantSsao || wantSsr || wantWaterRefraction) && !depthTexUnsupported
             return GlesOffscreenAllocationPlan(
                 allocateSceneFbo = true,
                 allocateBloomFbos = wantBloom,
@@ -1714,8 +2088,10 @@ internal class GlesPostBloomPass(
                 allocateDepthTexture = needDepthTex,
                 sceneWidth = sceneWidth,
                 sceneHeight = sceneHeight,
-                preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDofDepth,
+                preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDofDepth || needSsaoDepth || needSsrDepth,
                 allocateWaterRefractionFbo = wantWaterRefraction,
+                allocateSsaoFbos = needSsaoDepth,
+                allocateSsrFbo = needSsrDepth,
             )
         }
 
@@ -1730,13 +2106,31 @@ internal class GlesPostBloomPass(
             cameraFar: Float = 512f,
             cameraTargetDistanceMeters: Float? = null,
             isHdrColorTargetActive: Boolean = true,
+            ssaoQuality: SsaoQuality = SsaoQuality.OFF,
+            ssaoTargetsAvailable: Boolean = depthTexAvailable,
+            ssrEnabled: Boolean = false,
+            ssrTargetsAvailable: Boolean = depthTexAvailable,
+            adaptiveExposureEnabled: Boolean = false,
+            adaptiveExposureEv: Float = 0f,
         ): GlesPostProcessUniforms {
+            val ssaoSpec = resolveSsaoParams(ssaoQuality)
+            val clampedAdaptiveEv = if (adaptiveExposureEv.isFinite()) {
+                adaptiveExposureEv.coerceIn(AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV)
+            } else {
+                0f
+            }
+            val adaptiveRequested = adaptiveExposureEnabled || abs(clampedAdaptiveEv) > 1e-4f
+            val ssaoRequested = ssaoSpec.enabled && ssaoTargetsAvailable
+            val ssrRequested = ssrEnabled && ssrTargetsAvailable
             val offscreen =
                 isEs3 && !fboBroken && !batterySaverEnabled &&
-                    (frame.bloomEnabled || grade.active)
+                    (frame.bloomEnabled || grade.active || adaptiveRequested || ssaoRequested || ssrRequested)
             val bloomActive = offscreen && frame.bloomEnabled
             val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
             val vignetteActive = offscreen && grade.vignetteEnabled
+            val ssaoActive = offscreen && ssaoRequested
+            val ssrActive = offscreen && ssrRequested
+            val appliedAdaptiveEv = if (offscreen && adaptiveRequested) clampedAdaptiveEv else 0f
             val resolvedFocusDistanceMeters = if (dofActive) {
                 CinematicLook.resolveLiveDofFocusDistanceMeters(grade, cameraTargetDistanceMeters)
             } else {
@@ -1785,346 +2179,16 @@ internal class GlesPostBloomPass(
                 dofCocScale = grade.dofCocScale,
                 cameraNear = cameraNear.coerceAtLeast(0.05f),
                 cameraFar = cameraFar.coerceAtLeast(cameraNear + 1f),
+                adaptiveExposureEv = appliedAdaptiveEv,
+                ssaoActive = ssaoActive,
+                ssaoSampleCount = if (ssaoActive) ssaoSpec.sampleCount else 0,
+                ssaoRadius = if (ssaoActive) ssaoSpec.radiusMeters else 0f,
+                ssaoIntensity = if (ssaoActive) ssaoSpec.intensity else 0f,
+                ssaoBias = ssaoSpec.bias,
+                ssrActive = ssrActive,
+                ssrStrength = if (ssrActive) DEFAULT_SSR_STRENGTH else 0f,
                 hdrInputActive = isHdrColorTargetActive,
             )
         }
     }
-}
-
-internal fun GlesShaderCatalog.buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
-    val d = GlesShaderCatalog.GlslDialect(isEs3)
-    return GlesShaderPair(
-        glslVersionLabel = d.label,
-        vertexSource =
-        """
-            ${d.header}
-            precision highp float;
-            ${d.attr} vec2 aPosition;
-            ${d.attr} vec2 aUv;
-            ${d.vOut} vec2 vUv;
-            void main() {
-                vUv = aUv;
-                gl_Position = vec4(aPosition, 0.0, 1.0);
-            }
-        """.trimIndent(),
-        fragmentSource =
-        """
-            ${d.header}
-            ${d.fragPrecisionPreamble("            ")}
-            ${d.vIn} vec2 vUv;
-            uniform sampler2D uSceneTex;
-            uniform sampler2D uBloomTex;
-            uniform ${d.highp} sampler2D uDepthTex;
-            uniform sampler2D uDofTex;
-            uniform sampler2D uFlareTex;
-            uniform vec2 uTexelSize;
-            uniform int uPassMode;
-            uniform float uBloomThreshold;
-            uniform float uBloomStrength;
-            uniform float uBloomLensFlare;
-            uniform float uHdrInput;
-            uniform float uExposure;
-            uniform int uToneMapper;
-            uniform float uGradeExposureEv;
-            uniform float uContrast;
-            uniform float uSaturation;
-            uniform vec2 uWhiteBalance;
-            uniform vec4 uShadowsBalance;
-            uniform vec4 uMidtonesBalance;
-            uniform vec4 uHighlightsBalance;
-            uniform vec4 uThreeWayRanges;
-            uniform vec4 uVignetteParams;
-            uniform float uDofEnabled;
-            uniform ${d.highp} float uDofFocusDistance;
-            uniform float uDofCocScale;
-            uniform ${d.highp} vec2 uCameraNearFar;
-            ${d.outDecl}
-
-            ${acesFilmSnippet("            ")}
-
-            ${srgbToLinearSnippet("            ")}
-
-            ${linearToSrgbSnippet("            ")}
-
-            vec3 decodeSceneInput(vec3 c) {
-                return (uHdrInput > 0.5) ? max(c, vec3(0.0)) : srgbToLinear(clamp(c, 0.0, 1.0));
-            }
-
-            float karisWeight(vec3 c) {
-                float luma = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0);
-                return 1.0 / (1.0 + luma);
-            }
-
-            vec3 filmicCurve(vec3 x) {
-                vec3 a = x * (0.15 * x + 0.05) + 0.004;
-                vec3 b = x * (0.15 * x + 0.50) + 0.06;
-                vec3 raw = (a / max(b, vec3(0.0001))) - (0.02 / 0.30);
-                float w = ((11.2 * (0.15 * 11.2 + 0.05) + 0.004) / (11.2 * (0.15 * 11.2 + 0.50) + 0.06)) - (0.02 / 0.30);
-                return clamp(raw / max(w, 0.0001), 0.0, 1.0);
-            }
-
-            vec3 neutralTone(vec3 x) {
-                vec3 safeX = max(x, vec3(0.0));
-                return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
-            }
-
-            ${d.highp} vec3 agxTone(${d.highp} vec3 val, int look) {
-                ${d.highp} mat3 agxInset = mat3(
-                    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
-                    0.0784335999999992, 0.878468636469772, 0.0784336,
-                    0.0792237451477643, 0.0791661274605434, 0.879142973793104
-                );
-                ${d.highp} mat3 agxOutset = mat3(
-                    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
-                    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
-                    -0.0990297440797205, -0.0989611768448433, 1.15107367264116
-                );
-                ${d.highp} float minEv = -12.47393;
-                ${d.highp} float maxEv = 4.026069;
-                ${d.highp} vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));
-                v = clamp(log2(v), minEv, maxEv);
-                v = (v - minEv) / (maxEv - minEv);
-                ${d.highp} vec3 x2 = v * v;
-                ${d.highp} vec3 x4 = x2 * x2;
-                v = 15.5 * x4 * x2
-                    - 40.14 * x4 * v
-                    + 31.96 * x4
-                    - 6.868 * x2 * v
-                    + 0.4298 * x2
-                    + 0.1191 * v
-                    - 0.00232;
-                if (look == 1) {
-                    ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                    ${d.highp} float luma = dot(v, lw);
-                    v = pow(max(v, vec3(0.0)), vec3(1.35));
-                    v = vec3(luma) + 1.4 * (v - vec3(luma));
-                } else if (look == 2) {
-                    ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                    ${d.highp} float luma = dot(v, lw);
-                    v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
-                    v = vec3(luma) + 0.8 * (v - vec3(luma));
-                }
-                v = clamp(agxOutset * v, 0.0, 1.0);
-                return pow(v, vec3(2.2));
-            }
-
-            vec3 pbrNeutralTone(vec3 color) {
-                vec3 c = max(color, vec3(0.0));
-                float startCompression = 0.8 - 0.04;
-                float desaturation = 0.15;
-                float x = min(c.r, min(c.g, c.b));
-                float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-                c -= offset;
-                float peak = max(c.r, max(c.g, c.b));
-                if (peak < startCompression) return clamp(c, 0.0, 1.0);
-                float d = 1.0 - startCompression;
-                float newPeak = 1.0 - d * d / (peak + d - startCompression);
-                c *= newPeak / peak;
-                float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-                return clamp(mix(c, vec3(newPeak), g), 0.0, 1.0);
-            }
-
-            vec3 applyToneMap(vec3 x, int curve) {
-                if (curve == 1) return acesFilm(x);
-                if (curve == 2) return filmicCurve(x);
-                if (curve == 3) return clamp(x, 0.0, 1.0);
-                if (curve == 4) return agxTone(x, 0);
-                if (curve == 5) return agxTone(x, 1);
-                if (curve == 6) return agxTone(x, 2);
-                if (curve == 7) return pbrNeutralTone(x);
-                return neutralTone(x);
-            }
-
-            ${d.highp} float linearizeDepth(${d.highp} float rawDepth) {
-                ${d.highp} float zNdc = rawDepth * 2.0 - 1.0;
-                ${d.highp} float n = uCameraNearFar.x;
-                ${d.highp} float f = uCameraNearFar.y;
-                return (2.0 * n * f) / max(f + n - zNdc * (f - n), 0.001);
-            }
-
-            ${d.highp} float computeSignedCoc(vec2 uv) {
-                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
-                ${d.highp} float linearD = linearizeDepth(rawDepth);
-                ${d.highp} float distDelta = abs(linearD - uDofFocusDistance);
-                ${d.highp} float signDir = (linearD < uDofFocusDistance) ? -1.0 : 1.0;
-                return signDir * clamp((distDelta / max(uDofFocusDistance, 0.5)) * uDofCocScale, 0.0, 1.0);
-            }
-
-            float computeCoc(vec2 uv) {
-                return abs(computeSignedCoc(uv));
-            }
-
-            float dofTapWeight(${d.highp} float centerDepth, float centerSignedCoc, ${d.highp} float tapDepth, float tapSignedCoc) {
-                float centerCoc = abs(centerSignedCoc);
-                float tapCoc = abs(tapSignedCoc);
-                ${d.highp} float depthScale = max(centerDepth * 0.12, 0.35);
-                float depthCompat = 1.0;
-                if (tapDepth < centerDepth) {
-                    float nearFactor = smoothstep(depthScale * 0.25, depthScale, centerDepth - tapDepth);
-                    float blurCompat = smoothstep(0.04, max(centerCoc * 0.85, 0.12), tapCoc);
-                    depthCompat = mix(1.0, blurCompat, nearFactor);
-                } else {
-                    float farFactor = smoothstep(depthScale * 0.25, depthScale, tapDepth - centerDepth);
-                    float centerBlur = smoothstep(0.05, 0.25, centerCoc);
-                    depthCompat = mix(1.0, centerBlur, farFactor);
-                }
-                float cocCompat = 1.0 / (1.0 + abs(tapCoc - centerCoc) * 4.0);
-                return depthCompat * cocCompat;
-            }
-
-            vec3 sampleLensFlare(vec2 uv) {
-                vec2 ghostVec = vec2(0.5) - uv;
-                vec3 flare = vec3(0.0);
-                vec2 uv1 = uv + ghostVec * 0.45;
-                float w1 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv1) * 1.414), 2.5);
-                flare += ${d.texFn}(uFlareTex, clamp(uv1, vec2(0.001), vec2(0.999))).rgb * vec3(1.0, 0.86, 0.72) * (w1 * 0.55);
-
-                vec2 uv2 = uv + ghostVec * 0.90;
-                float w2 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv2) * 1.414), 2.5);
-                flare += ${d.texFn}(uFlareTex, clamp(uv2, vec2(0.001), vec2(0.999))).rgb * vec3(0.75, 0.92, 1.0) * (w2 * 0.45);
-
-                vec2 uv3 = uv + ghostVec * 1.45;
-                float w3 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv3) * 1.414), 2.5);
-                flare += ${d.texFn}(uFlareTex, clamp(uv3, vec2(0.001), vec2(0.999))).rgb * vec3(0.96, 0.78, 1.0) * (w3 * 0.32);
-
-                float distToCenter = length(ghostVec);
-                vec2 haloDir = ghostVec / max(distToCenter, 1e-4);
-                vec2 haloUv = uv + haloDir * 0.32;
-                float haloW = pow(max(0.0, 1.0 - abs(distToCenter - 0.32) * 3.8), 3.0);
-                flare += ${d.texFn}(uFlareTex, clamp(haloUv, vec2(0.001), vec2(0.999))).rgb * vec3(0.88, 0.94, 1.0) * (haloW * 0.40);
-                return flare;
-            }
-
-            vec3 applyCinematicGrade(vec3 hdr) {
-                float effectiveBaseExposure = (uHdrInput > 0.5) ? uExposure : 1.0;
-                vec3 col = max(hdr * effectiveBaseExposure * exp2(uGradeExposureEv), vec3(0.0));
-                float temp = uWhiteBalance.x * 0.22;
-                float tint = uWhiteBalance.y * 0.18;
-                col *= vec3(1.0 + temp + tint * 0.5, 1.0 - tint, 1.0 - temp + tint * 0.5);
-                col = max(col, vec3(0.0));
-
-                float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-                float sWeight = 1.0 - smoothstep(uThreeWayRanges.x, uThreeWayRanges.y, luma);
-                float hWeight = smoothstep(uThreeWayRanges.z, uThreeWayRanges.w, luma);
-                float mWeight = max(0.0, 1.0 - sWeight - hWeight);
-                vec3 sCol = col * uShadowsBalance.rgb + vec3(uShadowsBalance.w * 0.18);
-                vec3 mCol = col * uMidtonesBalance.rgb + vec3(uMidtonesBalance.w * 0.18);
-                vec3 hCol = col * uHighlightsBalance.rgb + vec3(uHighlightsBalance.w * 0.18);
-                col = max(sCol * sWeight + mCol * mWeight + hCol * hWeight, vec3(0.0));
-
-                vec3 mapped = (uHdrInput > 0.5)
-                    ? linearToSrgb(applyToneMap(col, uToneMapper))
-                    : linearToSrgb(clamp(col, 0.0, 1.0));
-                vec3 contrasted = clamp((mapped - vec3(0.5)) * uContrast + vec3(0.5), 0.0, 1.0);
-                float outLuma = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
-                return clamp(mix(vec3(outLuma), contrasted, uSaturation), 0.0, 1.0);
-            }
-
-            vec3 applyVignette(vec3 col, vec2 uv) {
-                if (uVignetteParams.w <= 0.5) return col;
-                vec2 p = abs(uv * 2.0 - vec2(1.0));
-                float mid = clamp(uVignetteParams.x, 0.0, 1.0);
-                float roundness = clamp(uVignetteParams.y, 0.0, 1.0);
-                float feather = clamp(uVignetteParams.z, 0.05, 1.0);
-                float exponent = mix(6.0, 2.0, roundness);
-                float dist = pow(pow(max(p.x, 1e-4), exponent) + pow(max(p.y, 1e-4), exponent), 1.0 / exponent);
-                float inner = max(mid * 1.25 - feather * 0.55, 0.0);
-                float outer = max(inner + feather * 1.15, inner + 0.02);
-                float vig = 1.0 - smoothstep(inner, outer, dist);
-                return col * vig;
-            }
-
-            void main() {
-                if (uPassMode == 0) {
-                    vec2 halfPixel = uTexelSize * 0.5;
-                    vec3 c0 = decodeSceneInput(${d.texFn}(uSceneTex, vUv).rgb);
-                    vec3 c1 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv - halfPixel, vec2(0.001), vec2(0.999))).rgb);
-                    vec3 c2 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv + halfPixel, vec2(0.001), vec2(0.999))).rgb);
-                    vec3 c3 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb);
-                    vec3 c4 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv - vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb);
-                    float w0 = karisWeight(c0) * 4.0;
-                    float w1 = karisWeight(c1);
-                    float w2 = karisWeight(c2);
-                    float w3 = karisWeight(c3);
-                    float w4 = karisWeight(c4);
-                    vec3 c = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3 + c4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-4);
-                    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-                    float effThreshold = (uHdrInput > 0.5) ? uBloomThreshold : min(uBloomThreshold, 0.75);
-                    float soft = clamp((luma - effThreshold * 0.72) / max(0.35, 1.0 - effThreshold * 0.5), 0.0, 1.0);
-                    ${d.outAssign} = vec4(c * soft * soft, 1.0);
-                } else if (uPassMode == 1) {
-                    vec2 halfPixel = uTexelSize * 0.5;
-                    vec3 sum = ${d.texFn}(uSceneTex, vUv).rgb * 4.0;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv - halfPixel, vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + halfPixel, vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv - vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb;
-                    ${d.outAssign} = vec4(sum * 0.125, 1.0);
-                } else if (uPassMode == 5) {
-                    vec2 halfPixel = uTexelSize * 0.5;
-                    vec3 sum = ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x, halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(0.0, halfPixel.y * 2.0), vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(0.0, -halfPixel.y * 2.0), vec2(0.001), vec2(0.999))).rgb;
-                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
-                    ${d.outAssign} = vec4(sum * (0.65 / 12.0), 1.0);
-                } else if (uPassMode == 3 || uPassMode == 4) {
-                    ${d.highp} float centerDepth = linearizeDepth(${d.texFn}(uDepthTex, vUv).r);
-                    float centerSignedCoc = computeSignedCoc(vUv);
-                    float centerCoc = abs(centerSignedCoc);
-                    vec2 stepVec = uTexelSize * (0.65 + centerCoc * 2.6);
-                    vec3 centerRaw = ${d.texFn}(uSceneTex, vUv).rgb;
-                    vec3 centerCol = (uPassMode == 3) ? decodeSceneInput(centerRaw) : centerRaw;
-                    float totalWeight = 0.227027;
-                    vec3 sum = centerCol * totalWeight;
-
-                    vec2 uvP1 = clamp(vUv + stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP1).r), computeSignedCoc(uvP1));
-                    vec3 tapP1 = ${d.texFn}(uSceneTex, uvP1).rgb;
-                    sum += ((uPassMode == 3) ? decodeSceneInput(tapP1) : tapP1) * wP1;
-                    totalWeight += wP1;
-
-                    vec2 uvM1 = clamp(vUv - stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM1).r), computeSignedCoc(uvM1));
-                    vec3 tapM1 = ${d.texFn}(uSceneTex, uvM1).rgb;
-                    sum += ((uPassMode == 3) ? decodeSceneInput(tapM1) : tapM1) * wM1;
-                    totalWeight += wM1;
-
-                    vec2 uvP2 = clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP2).r), computeSignedCoc(uvP2));
-                    vec3 tapP2 = ${d.texFn}(uSceneTex, uvP2).rgb;
-                    sum += ((uPassMode == 3) ? decodeSceneInput(tapP2) : tapP2) * wP2;
-                    totalWeight += wP2;
-
-                    vec2 uvM2 = clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM2).r), computeSignedCoc(uvM2));
-                    vec3 tapM2 = ${d.texFn}(uSceneTex, uvM2).rgb;
-                    sum += ((uPassMode == 3) ? decodeSceneInput(tapM2) : tapM2) * wM2;
-                    totalWeight += wM2;
-
-                    ${d.outAssign} = vec4(sum / max(totalWeight, 1e-4), 1.0);
-                } else {
-                    vec3 sceneCol = decodeSceneInput(${d.texFn}(uSceneTex, vUv).rgb);
-                    if (uDofEnabled > 0.5) {
-                        float coc = computeCoc(vUv);
-                        vec3 dofCol = ${d.texFn}(uDofTex, vUv).rgb;
-                        sceneCol = mix(sceneCol, dofCol, smoothstep(0.06, 0.85, coc));
-                    }
-                    vec3 hdr = sceneCol;
-                    if (uBloomStrength > 0.001) {
-                        vec3 bloomCol = ${d.texFn}(uBloomTex, vUv).rgb;
-                        hdr += bloomCol * (uBloomStrength * 0.55);
-                        if (uBloomLensFlare > 0.5) {
-                            hdr += sampleLensFlare(vUv) * (uBloomStrength * 0.35);
-                        }
-                    }
-                    vec3 graded = applyCinematicGrade(hdr);
-                    ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
-                }
-            }
-        """.trimIndent(),
-    )
 }
