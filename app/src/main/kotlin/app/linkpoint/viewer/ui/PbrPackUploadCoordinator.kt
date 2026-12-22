@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -876,7 +876,7 @@ internal fun PbrPackUploadSummaryCard(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    ThemedSwitch(
                         checked = pack.applyToPreviewedFacesAfterUpload,
                         onCheckedChange = onToggleApplyAfterUpload,
                         modifier = Modifier.testTag("upload_pbr_apply_after_switch"),
