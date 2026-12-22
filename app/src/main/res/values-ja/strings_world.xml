@@ -2783,6 +2783,9 @@
     <string name="world_places_tab_history">履歴</string>
     <string name="world_places_tab_landmarks">ランドマーク</string>
     <string name="world_places_unpin_from_favorites">お気に入りからピン留め解除</string>
+    <string name="world_places_view_mode_list">リスト</string>
+    <string name="world_places_view_mode_tiles">タイル</string>
+    <string name="world_places_view_mode_toggle_cd">場所のタイル表示とリスト表示を切り替え</string>
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>

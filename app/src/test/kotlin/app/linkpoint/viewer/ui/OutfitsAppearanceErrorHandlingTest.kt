@@ -394,8 +394,8 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         val onRebakeStart = screenSrc.indexOf("val onRebakeAction:")
         assertTrue("OutfitsAppearanceScreen must define onRebakeAction", onRebakeStart >= 0)
-        val onRebakeEnd = screenSrc.indexOf("LazyColumn(", onRebakeStart)
-        assertTrue("LazyColumn must follow onRebakeAction", onRebakeEnd > onRebakeStart)
+        val onRebakeEnd = screenSrc.indexOf("LazyVerticalGrid(", onRebakeStart)
+        assertTrue("LazyVerticalGrid must follow onRebakeAction", onRebakeEnd > onRebakeStart)
         val onRebakeBlock = screenSrc.substring(onRebakeStart, onRebakeEnd)
         assertEquals(
             "onRebakeAction must invoke host.session.rebakeAvatarTextures() only inside executeRebakeAction",

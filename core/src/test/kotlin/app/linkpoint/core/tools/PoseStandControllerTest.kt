@@ -28,6 +28,7 @@ class PoseStandControllerTest {
         assertTrue(tx.state.aoPausedByStand)
         assertEquals(false, tx.aoEnabledChange)
         assertNull(tx.localPreviewAnimationId)
+        assertNull(tx.state.localPreviewStance)
         assertTrue(tx.clearLocalPreview)
         assertEquals(
             listOf(
@@ -137,16 +138,19 @@ class PoseStandControllerTest {
         assertTrue(activateTx.state.active)
         assertTrue(activateTx.animationUpdates.isEmpty())
         assertEquals(PoseStandStance.T_POSE.animationId, activateTx.localPreviewAnimationId)
+        assertEquals(PoseStandStance.T_POSE, activateTx.state.localPreviewStance)
         assertEquals(false, activateTx.aoEnabledChange)
 
         val switchTx = controller.selectStance(PoseStandStance.ARMS_UPWARD, connected = false)
         assertTrue(switchTx.animationUpdates.isEmpty())
         assertEquals(PoseStandStance.ARMS_UPWARD.animationId, switchTx.localPreviewAnimationId)
+        assertEquals(PoseStandStance.ARMS_UPWARD, switchTx.state.localPreviewStance)
 
         val deactivateTx = controller.deactivate(connected = false)
         assertFalse(deactivateTx.state.active)
         assertTrue(deactivateTx.animationUpdates.isEmpty())
         assertTrue(deactivateTx.clearLocalPreview)
+        assertNull(deactivateTx.state.localPreviewStance)
         assertEquals(true, deactivateTx.aoEnabledChange)
     }
 

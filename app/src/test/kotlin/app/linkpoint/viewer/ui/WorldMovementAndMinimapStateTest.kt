@@ -27,6 +27,7 @@ class WorldMovementAndMinimapStateTest {
                 File(file.parentFile, "WorldInputHandlerEffects.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldMinimapHud.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
