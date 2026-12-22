@@ -956,7 +956,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and retains elevated shadow
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and uses flat CRT elevation (ShadowPolicy.NONE)
         val pipBoyPack = LayoutPacks.PIP_BOY
         val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
         val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
@@ -972,7 +972,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(1.3.sp, pipBoyStyle.titleStyle.letterSpacing)
         assertEquals("// telemetry", pipBoyStyle.formatSubtitle("telemetry"))
         assertEquals(
-            ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
