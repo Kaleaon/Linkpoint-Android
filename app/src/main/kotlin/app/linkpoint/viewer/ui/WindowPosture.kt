@@ -48,12 +48,17 @@ data class WindowPostureState(
     val kind: DevicePostureKind = DevicePostureKind.FLAT,
     val hingeBoundsPx: HingeBoundsPx? = null,
     val isSeparating: Boolean = false,
+    val occlusionType: FoldingFeature.OcclusionType = FoldingFeature.OcclusionType.NONE,
+    val foldState: FoldingFeature.State = FoldingFeature.State.FLAT,
 ) {
     val isTabletop: Boolean
         get() = kind == DevicePostureKind.TABLETOP && isSeparating && hingeBoundsPx != null
 
     val isBook: Boolean
         get() = kind == DevicePostureKind.BOOK && isSeparating && hingeBoundsPx != null
+
+    val isOccluding: Boolean
+        get() = occlusionType == FoldingFeature.OcclusionType.FULL
 
     companion object {
         val FLAT = WindowPostureState()
@@ -107,12 +112,15 @@ internal const val PORTRAIT_TABLET_SPLIT_MIN_WIDTH_DP = 768f
 internal const val PORTRAIT_TABLET_SPLIT_MIN_HEIGHT_DP = 900f
 internal const val TABLET_HUD_MIN_WIDTH_DP = 800f
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP = 840f
 internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 internal const val COMPACT_HEIGHT_MIN_DP = 480f
+internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
 internal const val DESKTOP_SHEET_MIN_WIDTH_DP = 1024f
 internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
+internal const val BOOK_MIN_PANE_WIDTH_DP = 240f
 
 /**
  * Returns `true` when running in a ChromeOS, desktop PC, or Android freeform windowing
@@ -257,7 +265,9 @@ val LocalLinkpointWindowClass = compositionLocalOf<LinkpointWindowClass?> { null
  * Pure orientation-aware classifier mapping window dimensions, foldable [posture], and font scale
  * into a [LinkpointWindowClass].
  *
- * - Wide rail activates at `>= 720dp` (aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]).
+ * - Wide rail activates at `>= 720dp` (aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]), except
+ *   on book-posture foldables below `840dp` where wide rail is deferred so the leading pane keeps
+ *   the full left half beside the vertical hinge.
  * - Tablet HUD activates at `>= 800dp`; compact phone HUD applies below `600dp`.
  * - Split layouts activate for separating `TABLETOP`/`BOOK` postures, portrait tablets
  *   (`>= 768dp` wide and `>= 900dp` tall), and landscape/square tablets (`>= 840dp` wide).
@@ -298,7 +308,7 @@ internal fun classifyLinkpointWindowClass(
     }
     val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled)
     val isCompactPhone = safeWidth < COMPACT_PHONE_MAX_WIDTH_DP
-    val useWideRail = safeWidth >= WIDE_RAIL_MIN_WIDTH_DP
+    val useWideRail = shouldUseWideNavChrome(availWidthDp = safeWidth, posture = posture)
     val useTabletHud = safeWidth >= TABLET_HUD_MIN_WIDTH_DP && !isCompactHeight
     val splitAllowed = splitMode != SplitCockpitMode.NONE
     val collapseHeaderActions = !useWideRail || effectiveScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD
@@ -334,6 +344,12 @@ internal fun classifyFoldingFeature(
     isSeparating: Boolean,
     isHorizontal: Boolean,
     bounds: HingeBoundsPx,
+    occlusionType: FoldingFeature.OcclusionType = FoldingFeature.OcclusionType.NONE,
+    foldState: FoldingFeature.State = if (isHalfOpened) {
+        FoldingFeature.State.HALF_OPENED
+    } else {
+        FoldingFeature.State.FLAT
+    },
 ): WindowPostureState {
     val separatingPosture = isSeparating || isHalfOpened
     if (!separatingPosture) {
@@ -344,6 +360,8 @@ internal fun classifyFoldingFeature(
         kind = kind,
         hingeBoundsPx = bounds,
         isSeparating = true,
+        occlusionType = occlusionType,
+        foldState = foldState,
     )
 }
 
@@ -365,7 +383,39 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
             right = rect.right,
             bottom = rect.bottom,
         ),
+        occlusionType = activeFeature.occlusionType,
+        foldState = activeFeature.state,
     )
+}
+
+/**
+ * Returns the minimum crease/hinge gap in dp for [posture].
+ *
+ * Opaque physical hinges (`FULL` occlusion) preserve the full [DEFAULT_MIN_CREASE_GAP_DP] floor
+ * (in addition to their reported physical bounds), while seamless flexible creases (`NONE`) use
+ * [COMPACT_MIN_CREASE_GAP_DP] so narrow book panes keep maximum usable width.
+ */
+internal fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (posture.isOccluding) {
+    DEFAULT_MIN_CREASE_GAP_DP
+} else {
+    COMPACT_MIN_CREASE_GAP_DP
+}
+
+/**
+ * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
+ *
+ * Flat viewports and tabletop foldables switch to the wide rail at [WIDE_RAIL_MIN_WIDTH_DP]
+ * (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]). Book-posture foldables below
+ * [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact bottom navigation so the leading
+ * split pane keeps the full left half beside the vertical hinge.
+ */
+internal fun shouldUseWideNavChrome(
+    availWidthDp: Float,
+    posture: WindowPostureState,
+): Boolean = if (posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) {
+    false
+} else {
+    availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
 }
 
 /**
