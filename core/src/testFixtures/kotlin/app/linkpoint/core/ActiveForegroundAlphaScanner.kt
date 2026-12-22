@@ -31,7 +31,7 @@ object ActiveForegroundAlphaScanner {
      * audited contrast-fix files (except ChatScreen's unrelated historical body text).
      */
     val LEGACY_ALLOWLIST: Map<String, Int> = mapOf(
-        "ChatScreen.kt" to 1,
+        "ChatComposer.kt" to 1,
         "ClassicAppShells.kt" to 1,
         "LslScriptEditorDialog.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
