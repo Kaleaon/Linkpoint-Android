@@ -61,6 +61,58 @@ class WearLocalizationParityTest {
 
     private val unnumberedFormatRegex = Regex("""(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]""")
     private val positionalFormatRegex = Regex("""(?<!%)%(\d+)\$(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?([sdfoxegacSDX])""")
+    private val formatPlaceholderStripRegex = Regex(
+        """%(?:\d+\$)?(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?[sdfoxegacSDX]|%%""",
+    )
+    private val baseAsciiLetterRegex = Regex("""[A-Za-z]""")
+    private val passthroughWhitespaceRegex = Regex("""[\s\u00A0]+""")
+    private val passthroughPunctuationRegex = Regex("""[^\p{L}\p{N}\s%$]""")
+    private val targetScriptRegexByLocale: Map<String, Regex> = mapOf(
+        "values-ar" to Regex("""[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"""),
+        "values-ja" to Regex("""[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]"""),
+        "values-ko" to Regex("""[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]"""),
+        "values-ru" to Regex("""[\u0400-\u04FF]"""),
+        "values-zh-rCN" to Regex("""[\u4E00-\u9FFF]"""),
+    )
+
+    // Legitimate short units, acronyms, and loanwords/cognates in Wear OS catalogs.
+    private val wearEnglishPassthroughAllowlist: Map<String, Set<String>> = mapOf(
+        "global" to setOf(
+            "string:wear_complication_im_short",
+            "string:wear_complication_im_title",
+            "string:wear_nav_im_reply",
+            "string:wear_nav_radar",
+            "string:wear_radar_distance_m",
+            "string:wear_unread_im_count",
+        ),
+        "values-de" to setOf(
+            "string:wear_action_online",
+            "string:wear_complication_offline_cd",
+            "string:wear_complication_offline_long",
+            "string:wear_presence_offline",
+            "string:wear_presence_online",
+        ),
+        "values-fr" to setOf(
+            "string:wear_nav_routines",
+        ),
+        "values-it" to setOf(
+            "string:wear_action_online",
+            "string:wear_complication_offline_cd",
+            "string:wear_complication_offline_long",
+            "string:wear_complication_offline_short",
+            "string:wear_presence_offline",
+            "string:wear_presence_online",
+        ),
+        "values-pt-rBR" to setOf(
+            "string:wear_complication_offline_short",
+        ),
+    )
+
+    private fun normalizeForPassthroughComparison(text: String): String = text
+        .lowercase(java.util.Locale.ROOT)
+        .let { passthroughPunctuationRegex.replace(it, "") }
+        .let { passthroughWhitespaceRegex.replace(it, " ") }
+        .trim()
 
     @Test
     fun tier1LocaleCatalogsHaveFullKeyPluralPlaceholderAndConfigParity() {
@@ -175,13 +227,102 @@ class WearLocalizationParityTest {
         }
     }
 
+    @Test
+    fun validatorDetectsCollapsedArabicPluralMissingTargetScriptAndEnglishPassthrough() {
+        val tempResDir = Files.createTempDirectory("wear-l10n-semantic-test").toFile()
+        try {
+            val baseDir = File(tempResDir, "values").apply { mkdirs() }
+            File(baseDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="one">%1${'$'}d unread</item>
+                        <item quantity="other">%1${'$'}d unread</item>
+                    </plurals>
+                    <string name="wear_action_away">Away</string>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val brokenArDir = File(tempResDir, "values-ar").apply { mkdirs() }
+            File(brokenArDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="zero">%1${'$'}d غير مقروءة</item>
+                        <item quantity="one">%1${'$'}d غير مقروءة</item>
+                        <item quantity="two">%1${'$'}d غير مقروءة</item>
+                        <item quantity="few">%1${'$'}d غير مقروءة</item>
+                        <item quantity="many">%1${'$'}d غير مقروءة</item>
+                        <item quantity="other">%1${'$'}d غير مقروءة</item>
+                    </plurals>
+                    <string name="wear_action_away">Away</string>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val brokenJaDir = File(tempResDir, "values-ja").apply { mkdirs() }
+            File(brokenJaDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="other">%1${'$'}d unread</item>
+                    </plurals>
+                    <string name="wear_action_away">Away</string>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val violations = validateTier1CatalogParity(
+                resDir = tempResDir,
+                expectedLocales = mapOf(
+                    "values-ar" to setOf("zero", "one", "two", "few", "many", "other"),
+                    "values-ja" to setOf("other"),
+                ),
+            )
+
+            assertTrue(
+                "Expected collapsed Arabic plural violation, got: $violations",
+                violations.any {
+                    it.contains("values-ar/strings.xml:plurals:wear_nav_im_unread_summary [collapsed_arabic_plural]")
+                },
+            )
+            assertTrue(
+                "Expected missing target script violation for values-ar, got: $violations",
+                violations.any {
+                    it.contains("values-ar/strings.xml:string:wear_action_away [missing_target_script]")
+                },
+            )
+            assertTrue(
+                "Expected missing target script violation for values-ja plural, got: $violations",
+                violations.any {
+                    it.contains("values-ja/strings.xml:plurals:wear_nav_im_unread_summary[other] [missing_target_script]")
+                },
+            )
+            assertTrue(
+                "Expected English passthrough violation, got: $violations",
+                violations.any {
+                    it.contains("values-ja/strings.xml:string:wear_action_away [english_passthrough]")
+                },
+            )
+        } finally {
+            tempResDir.deleteRecursively()
+        }
+    }
+
     private data class BaseStringEntry(
         val translatable: Boolean,
         val formatted: Boolean,
+        val text: String,
         val placeholders: Map<Int, String>,
     )
 
     private data class BasePluralEntry(
+        val itemTexts: Set<String>,
+        val otherText: String,
         val placeholders: Map<Int, String>,
     )
 
@@ -217,6 +358,7 @@ class WearLocalizationParityTest {
                     strings[name] = BaseStringEntry(
                         translatable = translatable,
                         formatted = formatted,
+                        text = text,
                         placeholders = if (formatted) extractPlaceholders(text) else emptyMap(),
                     )
                 }
@@ -224,13 +366,22 @@ class WearLocalizationParityTest {
                 "plurals" -> {
                     val items = node.getElementsByTagName("item")
                     var otherPlaceholders = emptyMap<Int, String>()
+                    var otherText = ""
+                    val itemTexts = linkedSetOf<String>()
                     for (j in 0 until items.length) {
                         val item = items.item(j) as Element
+                        val text = item.textContent ?: ""
+                        itemTexts += text.trim()
                         if (item.getAttribute("quantity") == "other") {
-                            otherPlaceholders = extractPlaceholders(item.textContent ?: "")
+                            otherText = text
+                            otherPlaceholders = extractPlaceholders(text)
                         }
                     }
-                    plurals[name] = BasePluralEntry(placeholders = otherPlaceholders)
+                    plurals[name] = BasePluralEntry(
+                        itemTexts = itemTexts,
+                        otherText = otherText,
+                        placeholders = otherPlaceholders,
+                    )
                 }
             }
         }
@@ -240,6 +391,7 @@ class WearLocalizationParityTest {
     private fun validateTier1CatalogParity(
         resDir: File,
         expectedLocales: Map<String, Set<String>>,
+        passthroughAllowlist: Map<String, Set<String>> = wearEnglishPassthroughAllowlist,
     ): List<String> {
         val violations = mutableListOf<String>()
         val baseFile = File(resDir, "values/strings.xml")
@@ -258,6 +410,8 @@ class WearLocalizationParityTest {
                 violations += "Missing translated catalog: $localeDirName/strings.xml"
                 continue
             }
+            val allowed = passthroughAllowlist["global"].orEmpty() + passthroughAllowlist[localeDirName].orEmpty()
+            val scriptRegex = targetScriptRegexByLocale[localeDirName]
             val doc = factory.newDocumentBuilder().parse(localeFile)
             val foundStrings = mutableMapOf<String, String>()
             val foundPlurals = mutableMapOf<String, Map<String, String>>()
@@ -294,6 +448,23 @@ class WearLocalizationParityTest {
                                     "expected=${baseEntry.placeholders} actual=$actualPlaceholders text=\"$text\""
                             }
                         }
+                        val isAllowlisted = "string:$name" in allowed
+                        val baseWithoutPlaceholders = formatPlaceholderStripRegex.replace(baseEntry.text, "")
+                        val hasAsciiLetters = baseAsciiLetterRegex.find(baseWithoutPlaceholders) != null
+                        if (!isAllowlisted) {
+                            val isPassthrough = text.trim() == baseEntry.text.trim() ||
+                                (
+                                    hasAsciiLetters &&
+                                        normalizeForPassthroughComparison(text) ==
+                                        normalizeForPassthroughComparison(baseEntry.text)
+                                    )
+                            if (isPassthrough) {
+                                violations += "$localeDirName/strings.xml:string:$name [english_passthrough] (\"$text\")"
+                            }
+                            if (scriptRegex != null && hasAsciiLetters && scriptRegex.find(text) == null) {
+                                violations += "$localeDirName/strings.xml:string:$name [missing_target_script] (\"$text\")"
+                            }
+                        }
                     }
 
                     "plurals" -> {
@@ -304,6 +475,9 @@ class WearLocalizationParityTest {
                         }
                         val items = node.getElementsByTagName("item")
                         val actualQuantities = mutableMapOf<String, String>()
+                        val normalizedBaseTexts = baseEntry.itemTexts.map(::normalizeForPassthroughComparison).toSet()
+                        val baseWithoutPlaceholders = formatPlaceholderStripRegex.replace(baseEntry.otherText, "")
+                        val hasAsciiLetters = baseAsciiLetterRegex.find(baseWithoutPlaceholders) != null
                         for (j in 0 until items.length) {
                             val item = items.item(j) as Element
                             val q = item.getAttribute("quantity")
@@ -322,6 +496,17 @@ class WearLocalizationParityTest {
                                 violations += "Placeholder mismatch in $localeDirName/strings.xml/$name[$q]: " +
                                     "expected=${baseEntry.placeholders} actual=$actualPlaceholders text=\"$text\""
                             }
+                            val isItemAllowlisted = "plurals:$name" in allowed || "plurals:$name[$q]" in allowed
+                            if (!isItemAllowlisted) {
+                                val isPassthrough = text.trim() in baseEntry.itemTexts ||
+                                    normalizeForPassthroughComparison(text) in normalizedBaseTexts
+                                if (isPassthrough) {
+                                    violations += "$localeDirName/strings.xml:plurals:$name[$q] [english_passthrough] (\"$text\")"
+                                }
+                                if (scriptRegex != null && hasAsciiLetters && scriptRegex.find(text) == null) {
+                                    violations += "$localeDirName/strings.xml:plurals:$name[$q] [missing_target_script] (\"$text\")"
+                                }
+                            }
                         }
                         if (foundPlurals.put(name, actualQuantities) != null) {
                             violations += "Duplicate plurals $name in $localeDirName/strings.xml"
@@ -329,6 +514,14 @@ class WearLocalizationParityTest {
                         if (actualQuantities.keys != expectedQuantities) {
                             violations += "CLDR plural quantity mismatch in $localeDirName/strings.xml/$name: " +
                                 "expected=$expectedQuantities actual=${actualQuantities.keys}"
+                        }
+                        if (localeDirName == "values-ar" &&
+                            "plurals:$name" !in allowed &&
+                            actualQuantities.size >= 2 &&
+                            actualQuantities.values.map { it.trim() }.toSet().size == 1
+                        ) {
+                            violations += "$localeDirName/strings.xml:plurals:$name [collapsed_arabic_plural] " +
+                                "(\"${actualQuantities.values.first()}\")"
                         }
                     }
                 }
