@@ -83,26 +83,14 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Set up ccache
-        run: |
-          set -euo pipefail
-          ./tools/ci/install_ccache.sh
-          mkdir -p "${HOME}/.cache/ccache"
-          {
-            echo "CCACHE_DIR=${HOME}/.cache/ccache"
-            echo "CCACHE_MAXSIZE=2G"
-            echo "CCACHE_COMPRESS=1"
-          } >> "$GITHUB_ENV"
-
-      - name: Restore ccache (app-instrumentation)
+      - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-ccache
         with:
-          path: ~/.cache/ccache
-          key: ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore-keys: |
-            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
 
       - name: Run canonical thermal stability instrumentation suite
         id: thermal-stability-tests
@@ -169,4 +157,4 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

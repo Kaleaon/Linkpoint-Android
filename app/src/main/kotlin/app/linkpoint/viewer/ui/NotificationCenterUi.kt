@@ -124,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -1786,6 +1787,7 @@ private fun NotificationCard(
                                         Text(
                                             text = stringResource(R.string.shell_notification_center_decline),
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -2001,6 +2003,7 @@ private fun NotificationCard(
                                         },
                                         enabled = isConnected,
                                         variant = ThemedButtonVariant.PRIMARY,
+                                        testTag = "notif_offer_accept_${item.id}",
                                     ),
                                 )
                                 add(
@@ -2013,6 +2016,7 @@ private fun NotificationCard(
                                         },
                                         enabled = isConnected,
                                         variant = ThemedButtonVariant.OUTLINED,
+                                        testTag = "notif_offer_decline_${item.id}",
                                     ),
                                 )
                                 if (blockableId != null) {
@@ -2035,6 +2039,7 @@ private fun NotificationCard(
                                             border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                             variant = ThemedButtonVariant.OUTLINED,
+                                            testTag = "notif_offer_block_${item.id}",
                                         ),
                                     )
                                 }

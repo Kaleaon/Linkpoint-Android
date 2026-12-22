@@ -104,12 +104,12 @@ fun SkinSwitchIndicator(
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.controlTrackShape)
                     .background(fill)
                     .border(
-                        1.5.dp,
+                        resolved.controlBorderWidth,
                         if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
-                        RoundedCornerShape(2.dp),
+                        resolved.controlTrackShape,
                     )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
@@ -697,9 +697,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.checkboxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, RoundedCornerShape(2.dp))
+                    .border(resolved.controlBorderWidth, cs.primary, resolved.checkboxShape)
                     .testTag("skin_checkbox_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1120,7 +1120,7 @@ fun SkinRadioIndicator(
                     .size(20.dp)
                     .clip(CircleShape)
                     .border(
-                        1.5.dp,
+                        resolved.controlBorderWidth,
                         if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
                         CircleShape,
                     )
@@ -1605,7 +1605,7 @@ fun SkinSlider(
                 Box(modifier = Modifier.themedEnabledState(enabled)) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
-                            val shape = RoundedCornerShape(1.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
@@ -1683,12 +1683,9 @@ fun SkinSlider(
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.primaryContainer),
-                                        ),
-                                    )
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
+                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .testTag("skin_slider_thumb_aqua"),
                             )
                         }
 
