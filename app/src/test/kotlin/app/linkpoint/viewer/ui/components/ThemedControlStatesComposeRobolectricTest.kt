@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -90,10 +92,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedTextFieldPopulatesErrorAndDisabledColorsAcrossThemeFamilies() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
@@ -103,7 +105,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -177,7 +179,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.byKey(activePackKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -232,7 +234,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey(activePack),
             ) {
                 val look = LocalLinkpointLook.current
@@ -357,10 +359,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedButtonWiresDisabledStateTokensAcrossAllVariantsAndHonorsOverrides() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "vaporwave" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -376,7 +378,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -488,10 +490,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedChipWiresDisabledStateTokensForFilterAndAssistChips() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -508,7 +510,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -634,7 +636,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 val interactionSource = remember { MutableInteractionSource() }
@@ -687,7 +689,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("win95_classic"),
+                palette = Palettes.requireByKey("win95_classic"),
                 layout = LayoutPacks.byKey("win95"),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -774,7 +776,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("noir"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -839,5 +841,141 @@ class ThemedControlStatesComposeRobolectricTest {
         assertEquals(0, replaceDisabledClicks)
         assertEquals(1, thumbEnabledClicks)
         assertEquals(0, thumbDisabledClicks)
+    }
+
+    @Test
+    fun themedChipSuppressesDecorativeAndRendersHairlineTextTabWhenChipsDisabled() {
+        val paletteKeys = listOf("paper_day", "neon_cyber", "high_contrast")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
+        var filterSelected by mutableStateOf(true)
+        var filterClicks = 0
+        var assistClicks = 0
+        var decorativeClicks = 0
+        var disabledClicks = 0
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedStateTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedSelectedTokens by mutableStateOf<HairlineChipTabTokens?>(null)
+        var capturedUnselectedTokens by mutableStateOf<HairlineChipTabTokens?>(null)
+        var capturedDisabledTokens by mutableStateOf<HairlineChipTabTokens?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.SWISS,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
+                capturedStateTokens = stateTokens
+                capturedSelectedTokens = resolveHairlineChipTabTokens(
+                    selected = true,
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                capturedUnselectedTokens = resolveHairlineChipTabTokens(
+                    selected = false,
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                capturedDisabledTokens = resolveHairlineChipTabTokens(
+                    selected = true,
+                    enabled = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedChip(
+                        onClick = { decorativeClicks++ },
+                        label = { Text("Decorative Shortcut") },
+                        respectLookChips = true,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("swiss_decorative_chip"),
+                    )
+                    ThemedChip(
+                        onClick = {
+                            filterSelected = !filterSelected
+                            filterClicks++
+                        },
+                        selected = filterSelected,
+                        label = { Text("Functional Filter") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("swiss_functional_filter_tab"),
+                    )
+                    ThemedChip(
+                        onClick = { assistClicks++ },
+                        selected = null,
+                        label = { Text("Functional Action") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("swiss_functional_assist_tab"),
+                    )
+                    ThemedChip(
+                        onClick = { disabledClicks++ },
+                        selected = true,
+                        enabled = false,
+                        label = { Text("Disabled Tab") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("swiss_disabled_filter_tab"),
+                    )
+                }
+            }
+        }
+
+        for (paletteKey in paletteKeys) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val stateTokens = requireNotNull(capturedStateTokens)
+            val selectedTokens = requireNotNull(capturedSelectedTokens)
+            val unselectedTokens = requireNotNull(capturedUnselectedTokens)
+            val disabledTokens = requireNotNull(capturedDisabledTokens)
+
+            assertFalse("SWISS layout pack must have chipsEnabled == false", look.chipsEnabled)
+            assertEquals(Color.Transparent, selectedTokens.containerColor)
+            assertEquals(RectangleShape, selectedTokens.shape)
+            assertEquals(look.chipActiveContainer, selectedTokens.underlineColor)
+            assertEquals(look.segActiveContent, selectedTokens.contentColor)
+            assertNull(unselectedTokens.underlineColor)
+            assertEquals(look.segInactiveContent, unselectedTokens.contentColor)
+            assertEquals(stateTokens.buttonTextDisabledContentColor, disabledTokens.contentColor)
+            assertEquals(stateTokens.buttonOutlinedDisabledBorderColor, disabledTokens.underlineColor)
+
+            composeRule.onNodeWithTag("swiss_decorative_chip").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("swiss_functional_filter_tab")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("swiss_functional_assist_tab")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("swiss_disabled_filter_tab")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertIsSelected()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        val filterNode = composeRule.onNodeWithTag("swiss_functional_filter_tab").fetchSemanticsNode()
+        assertEquals(Role.Tab, filterNode.config.getOrNull(SemanticsProperties.Role))
+        val assistNode = composeRule.onNodeWithTag("swiss_functional_assist_tab").fetchSemanticsNode()
+        assertEquals(Role.Button, assistNode.config.getOrNull(SemanticsProperties.Role))
+
+        val _ = composeRule.onNodeWithTag("swiss_functional_filter_tab").assertIsSelected().performClick()
+        val _ = composeRule.onNodeWithTag("swiss_functional_assist_tab").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("swiss_functional_filter_tab").assertIsNotSelected()
+        assertEquals(1, filterClicks)
+        assertEquals(1, assistClicks)
+        assertEquals(0, decorativeClicks)
+        assertEquals(0, disabledClicks)
     }
 }

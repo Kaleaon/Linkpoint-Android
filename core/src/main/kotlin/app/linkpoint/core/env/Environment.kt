@@ -70,6 +70,22 @@ class Sky(
      * null here). Lerps like the other scalars (LLSettingsSky::blend).
      */
     val reflectionProbeAmbiance: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST,
+    /** EEP sky settings schema version (LLSettingsSky `sky_version`, PR #5461: 1 = legacy v1, 2 = SLVP v2). */
+    val skyVersion: Int = Env.DEFAULT_SKY_VERSION,
+    /** Diffuse irradiance sky saturation in `[0, 1]` (LLSettingsSky `ambient_sky_saturation`, PR #5500: default 0.0). */
+    val ambientSkySaturation: Double = Env.DEFAULT_AMBIENT_SKY_SATURATION,
+    /** Physical directional sun illuminance in lux (LLSettingsSky `sun_brightness`, PR #5461: default 130000.0). */
+    val sunBrightness: Double = Env.DEFAULT_SUN_BRIGHTNESS,
+    /** Discrete SLVP HDR tone mapper selector (LLSettingsSky `hdr_tonemapper`, PR #5461: 0 = default/none, 1 = ACES, 2 = Khronos PBR Neutral, 3 = AgX, 4 = Filmic). */
+    val hdrTonemapper: Int = Env.DEFAULT_HDR_TONEMAPPER,
+    /** Blend weight for `hdr_tonemapper` in `[0, 1]` (LLSettingsSky `hdr_tonemapper_amount`, PR #5461: default 1.0). */
+    val hdrTonemapperAmount: Double = Env.DEFAULT_HDR_TONEMAPPER_AMOUNT,
+    /** Minimum camera exposure EV bound (LLSettingsSky `hdr_min`, PR #5461). */
+    val hdrMin: Double = Env.DEFAULT_HDR_MIN,
+    /** Maximum camera exposure EV bound (LLSettingsSky `hdr_max`, PR #5461). */
+    val hdrMax: Double = Env.DEFAULT_HDR_MAX,
+    /** Camera exposure EV offset (LLSettingsSky `hdr_offset`, PR #5461: default 0.0). */
+    val hdrOffset: Double = Env.DEFAULT_HDR_OFFSET,
 )
 
 class Water(
@@ -118,6 +134,30 @@ class SkyState(
 object Env {
     /** Dome clamp for the cloud shader (DOME_OFFSET 0.96 * DOME_RADIUS 15000, llsettingssky.cpp:151-152). */
     const val CLOUD_DOME_MAX_Y = 14400.0
+
+    /** Default EEP sky schema version for v1 assets without `sky_version` (`LLSettingsSky`, PR #5461). */
+    const val DEFAULT_SKY_VERSION = 1
+
+    /** Default ambient sky saturation for diffuse SH irradiance (`ambient_sky_saturation`, PR #5500). */
+    const val DEFAULT_AMBIENT_SKY_SATURATION = 0.0
+
+    /** Default physical sun illuminance in lux (`sun_brightness`, PR #5461). */
+    const val DEFAULT_SUN_BRIGHTNESS = 130000.0
+
+    /** Default discrete HDR tone mapper selector (`hdr_tonemapper`, PR #5461: 0 = default/none). */
+    const val DEFAULT_HDR_TONEMAPPER = 0
+
+    /** Default HDR tone mapper blend weight (`hdr_tonemapper_amount`, PR #5461). */
+    const val DEFAULT_HDR_TONEMAPPER_AMOUNT = 1.0
+
+    /** Default minimum camera exposure EV bound (`hdr_min`, matching `AdaptiveExposure.MIN_EV`). */
+    const val DEFAULT_HDR_MIN = -1.2
+
+    /** Default maximum camera exposure EV bound (`hdr_max`, matching `AdaptiveExposure.MAX_EV`). */
+    const val DEFAULT_HDR_MAX = 1.0
+
+    /** Default camera exposure EV offset (`hdr_offset`, PR #5461). */
+    const val DEFAULT_HDR_OFFSET = 0.0
 
     /** Default cloud noise texture (LLSettingsSky::DEFAULT_CLOUD_ID, llsettingssky.cpp:147). */
     val DEFAULT_CLOUD_NOISE: UUID = UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b")
@@ -237,6 +277,26 @@ object Env {
         val x = if (v is List<*>) d(v.firstOrNull()) else d(v)
         return if (x != null && x.isFinite()) x else fallback
     }
+    private fun intVal(v: Any?, fallback: Int): Int {
+        val x = if (v is List<*>) v.firstOrNull() else v
+        return when (x) {
+            is Int -> x
+
+            is Long -> x.toInt()
+
+            is Number -> {
+                val dv = x.toDouble()
+                if (dv.isFinite()) dv.toInt() else fallback
+            }
+
+            is String -> {
+                val trimmed = x.trim()
+                trimmed.toIntOrNull() ?: trimmed.toDoubleOrNull()?.takeIf { it.isFinite() }?.toInt() ?: fallback
+            }
+
+            else -> fallback
+        }
+    }
     private fun quat(v: Any?, fallback: DoubleArray): DoubleArray {
         val l = v.asLlsdList()
         if (l != null && l.size >= 4) {
@@ -287,6 +347,16 @@ object Env {
             // absent/non-numeric → the default 1.0 (auto-adjust); a present
             // value passes through, including 0.0 (pure amblit).
             num(pick(frame, "reflectionProbeAmbiance", "reflection_probe_ambiance"), dflt.reflectionProbeAmbiance),
+            // SLVP EEP v2 fields (secondlife/viewer PR #5461 & PR #5500):
+            // absent/non-numeric keys fall back to backward-compatible v1 defaults.
+            intVal(pick(frame, "skyVersion", "sky_version"), dflt.skyVersion),
+            num(pick(frame, "ambientSkySaturation", "ambient_sky_saturation"), dflt.ambientSkySaturation),
+            num(pick(frame, "sunBrightness", "sun_brightness"), dflt.sunBrightness),
+            intVal(pick(frame, "hdrTonemapper", "hdr_tonemapper"), dflt.hdrTonemapper),
+            num(pick(frame, "hdrTonemapperAmount", "hdr_tonemapper_amount"), dflt.hdrTonemapperAmount),
+            num(pick(frame, "hdrMin", "hdr_min"), dflt.hdrMin),
+            num(pick(frame, "hdrMax", "hdr_max"), dflt.hdrMax),
+            num(pick(frame, "hdrOffset", "hdr_offset"), dflt.hdrOffset),
         )
     }
 
@@ -361,6 +431,22 @@ object Env {
         a.rainbowId, a.haloId,
         // The probe scale lerps like the other scalars (LLSettingsSky::blend).
         lerp(a.reflectionProbeAmbiance, b.reflectionProbeAmbiance, t),
+        // SLVP EEP v2 fields: discrete sky_version and hdr_tonemapper cannot lerp;
+        // continuous v2 scalars interpolate linearly across day-cycle keyframes.
+        if (t <= 0.0) {
+            a.skyVersion
+        } else if (t >= 1.0) {
+            b.skyVersion
+        } else {
+            max(a.skyVersion, b.skyVersion)
+        },
+        lerp(a.ambientSkySaturation, b.ambientSkySaturation, t),
+        lerp(a.sunBrightness, b.sunBrightness, t),
+        if (t < 0.5) a.hdrTonemapper else b.hdrTonemapper,
+        lerp(a.hdrTonemapperAmount, b.hdrTonemapperAmount, t),
+        lerp(a.hdrMin, b.hdrMin, t),
+        lerp(a.hdrMax, b.hdrMax, t),
+        lerp(a.hdrOffset, b.hdrOffset, t),
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {
