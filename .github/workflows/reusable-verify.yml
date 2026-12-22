@@ -414,6 +414,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
+            --results-dir world/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
@@ -604,6 +605,7 @@ jobs:
           name: app-lint-release-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
+            world/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-release)

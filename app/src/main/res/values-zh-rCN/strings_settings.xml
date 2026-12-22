@@ -845,6 +845,8 @@
     <string name="settings_controls_settings_binding_conflict">具有约束力的冲突</string>
     <string name="settings_controls_settings_camera_look_sensitivity">相机外观灵敏度: %1$s</string>
     <string name="settings_controls_settings_clear_binding">清除绑定</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s 已保留给桌面快捷键“%2$s”，在 3D 视口获得焦点时会拦截该快捷键。仍要绑定吗？</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">与桌面快捷键冲突：%1$s（%2$s）</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">游戏控制器（Second Life 双摇杆）</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">硬件键盘( SL 标准)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">倒转 Look X (Yaw)</string>
