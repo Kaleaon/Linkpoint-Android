@@ -2,6 +2,9 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import android.opengl.GLES30
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 
 /**
  * Reusable OpenGL ES 3.0 half-resolution planar reflection pass for the region water surface
@@ -219,9 +222,7 @@ internal class GlesWaterPlanarReflectionPass(
         }
         val depthOk =
             GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3 = true) { depthFormat ->
-                while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-                    // Drain prior GL error state before probing depth renderbuffer precision.
-                }
+                if (!drainGlErrors()) return@selectDepthRenderbufferFormat false
                 GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRb)
                 GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
                 GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
@@ -262,8 +263,10 @@ internal class GlesWaterPlanarReflectionPass(
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-            // Drain prior GL error state before probing color attachment format support.
+        if (!drainGlErrors()) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+            return 0
         }
         GLES20.glTexImage2D(
             GLES20.GL_TEXTURE_2D,
@@ -286,8 +289,54 @@ internal class GlesWaterPlanarReflectionPass(
     }
 
     companion object {
+        const val GL_CONTEXT_LOST: Int = GlesPostBloomPass.GL_CONTEXT_LOST
+
         /** Minimum camera elevation above `waterHeight` (meters) required to run the planar reflection pass. */
         const val MIN_CAMERA_CLEARANCE_METERS: Float = 0.05f
+
+        /**
+         * Drains up to [maxIterations] pre-existing GL error flags before probing reflection FBO
+         * attachment formats so EGL context loss cannot spin the GL thread indefinitely.
+         *
+         * Returns `true` once [getError] reaches [glNoError], or `false` immediately on
+         * [glContextLost] (`0x0507`) or if errors persist past [maxIterations].
+         */
+        fun drainGlErrors(
+            glNoError: Int = GLES20.GL_NO_ERROR,
+            glContextLost: Int = GL_CONTEXT_LOST,
+            maxIterations: Int = MAX_GL_ERROR_DRAIN_ITERATIONS,
+            getError: () -> Int = GLES20::glGetError,
+        ): Boolean = GlesPostBloomPass.drainGlErrors(
+            glNoError = glNoError,
+            glContextLost = glContextLost,
+            maxIterations = maxIterations,
+            getError = getError,
+        )
+
+        /**
+         * Write the mirrored camera position across `z = waterHeight` into [out] without allocating:
+         * `(camPos[0], camPos[1], 2 * waterHeight - camPos[2])`.
+         */
+        fun buildMirroredCameraPos(
+            camPos: FloatArray,
+            waterHeight: Float,
+            out: FloatArray,
+        ) {
+            out[0] = camPos[0]
+            out[1] = camPos[1]
+            out[2] = 2f * waterHeight - camPos[2]
+        }
+
+        /** Upload `uWaterClipZ` on a non-UBO program when the shader declares the uniform. */
+        fun uploadWaterClipUniform(
+            program: GlesProgram,
+            waterClipZ: Float,
+        ) {
+            val loc = program.uniform("uWaterClipZ")
+            if (loc >= 0) {
+                GLES20.glUniform1f(loc, waterClipZ)
+            }
+        }
 
         /** Small downward clip bias (meters) below `waterHeight` to prevent shoreline reflection cracks. */
         const val WATER_CLIP_BIAS_METERS: Float = 0.03f
@@ -430,5 +479,133 @@ internal class GlesWaterPlanarReflectionPass(
                 }
             }
         }
+    }
+}
+
+/**
+ * Reusable render-thread state for mirrored planar water reflection frustum culling and
+ * main/reflection draw-bucket filtering without per-frame scratch allocations.
+ */
+internal class GlesPlanarReflectionCullingState {
+    val reflViewMat = FloatArray(16)
+    val reflViewProjMat = FloatArray(16)
+    val reflSkyViewMat = FloatArray(16)
+    val reflSkyViewProjMat = FloatArray(16)
+    val reflCamPos = FloatArray(3)
+    var reflectionFrustumCuller: FrustumCuller? = null
+        private set
+    val reflectionOnlyLocalIds = HashSet<Long>()
+    val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
+    val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+
+    private var cacheValid = false
+    private var eyeX = 0f
+    private var eyeY = 0f
+    private var eyeZ = 0f
+    private var centerX = 0f
+    private var centerY = 0f
+    private var centerZ = 0f
+    private var upX = 0f
+    private var upY = 0f
+    private var upZ = 0f
+    private var fov = 0f
+    private var aspect = 0f
+    private var far = 0f
+    private var waterHeight = 0f
+
+    fun updateFrustum(
+        eligible: Boolean,
+        pose: CameraPose,
+        fovDegrees: Float,
+        safeAspect: Float,
+        near: Float,
+        farDist: Float,
+        waterHeight: Float,
+    ) {
+        if (!eligible) {
+            reflectionFrustumCuller = null
+            cacheValid = false
+            return
+        }
+        if (cacheValid &&
+            reflectionFrustumCuller != null &&
+            eyeX == pose.eye.x &&
+            eyeY == pose.eye.y &&
+            eyeZ == pose.eye.z &&
+            centerX == pose.center.x &&
+            centerY == pose.center.y &&
+            centerZ == pose.center.z &&
+            upX == pose.up.x &&
+            upY == pose.up.y &&
+            upZ == pose.up.z &&
+            fov == fovDegrees &&
+            aspect == safeAspect &&
+            far == farDist &&
+            this.waterHeight == waterHeight
+        ) {
+            return
+        }
+        reflectionFrustumCuller =
+            FrustumCuller.fromMirroredCamera(
+                pose = pose.copy(fovYDegrees = fovDegrees),
+                waterHeight = waterHeight,
+                aspect = safeAspect,
+                near = near,
+                far = farDist,
+            )
+        eyeX = pose.eye.x
+        eyeY = pose.eye.y
+        eyeZ = pose.eye.z
+        centerX = pose.center.x
+        centerY = pose.center.y
+        centerZ = pose.center.z
+        upX = pose.up.x
+        upY = pose.up.y
+        upZ = pose.up.z
+        fov = fovDegrees
+        aspect = safeAspect
+        far = farDist
+        this.waterHeight = waterHeight
+        cacheValid = true
+    }
+
+    fun recordReflectionOnlyCandidates(candidates: List<SceneDrawCandidate>) {
+        reflectionOnlyLocalIds.clear()
+        for (i in candidates.indices) {
+            val c = candidates[i]
+            if (c.reflectionOnly) {
+                val _ = reflectionOnlyLocalIds.add(c.obj.localId)
+            }
+        }
+    }
+
+    fun prepareReflectionPassMatrices(
+        viewMat: FloatArray,
+        projMat: FloatArray,
+        skyViewMat: FloatArray,
+        viewCamPos: FloatArray,
+        waterHeight: Float,
+    ): Float {
+        GlesWaterPlanarReflectionPass.buildMirroredCameraPos(viewCamPos, waterHeight, reflCamPos)
+        GlesWaterPlanarReflectionPass.buildMirroredViewProj(viewMat, projMat, waterHeight, reflViewMat, reflViewProjMat)
+        viewMat.copyInto(skyViewMat, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        skyViewMat[12] = 0f
+        skyViewMat[13] = 0f
+        skyViewMat[14] = 0f
+        GlesWaterPlanarReflectionPass.buildMirroredSkyViewProj(skyViewMat, projMat, reflSkyViewMat, reflSkyViewProjMat)
+        return waterHeight - GlesWaterPlanarReflectionPass.WATER_CLIP_BIAS_METERS
+    }
+
+    fun filterMainOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterDrawItemsForMainPass(opaque, reflectionOnlyLocalIds, mainOpaqueScratch)
+
+    fun filterMainTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterDrawItemsForMainPass(transparent, reflectionOnlyLocalIds, mainTransparentScratch)
+
+    fun filterReflectionOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForReflectionPass(opaque, reflectionFrustumCuller, reflectionOnlyLocalIds, reflOpaqueScratch)
+
+    fun reset() {
+        reflectionFrustumCuller = null
+        cacheValid = false
+        reflectionOnlyLocalIds.clear()
     }
 }
