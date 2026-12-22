@@ -339,7 +339,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
 
         try {
             // Warmup
-            repeat(2) {
+            repeat(4) {
                 val _ = runLegacyUnscopedBurst()
                 val _ = runScopedBurst()
             }

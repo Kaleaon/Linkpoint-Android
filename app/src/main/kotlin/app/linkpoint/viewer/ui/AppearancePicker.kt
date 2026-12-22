@@ -1004,8 +1004,12 @@ internal fun AppearanceStudioLauncherCard(
     }
 }
 
-internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome): Boolean = when (previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS,
+internal fun previewCardUsesShaderBackdrop(
+    previewCardChrome: PreviewCardChrome,
+    glassEnabled: Boolean = true,
+): Boolean = when (previewCardChrome) {
+    PreviewCardChrome.LIQUID_GLASS -> glassEnabled
+
     PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
     PreviewCardChrome.PSP_XMB_FROSTED,
@@ -1030,8 +1034,11 @@ internal fun previewCardContainerColor(
     cardSurface: Color,
     glassEnabled: Boolean = true,
 ): Color = when {
-    previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled -> cardSurface.copy(alpha = 1f)
-    previewCardUsesShaderBackdrop(previewCardChrome) -> Color.Transparent
+    previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled) -> Color.Transparent
+
+    previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled && cardSurface != Color.Transparent ->
+        cardSurface.copy(alpha = 1f)
+
     else -> cardSurface
 }
 
