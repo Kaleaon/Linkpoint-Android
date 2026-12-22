@@ -378,13 +378,16 @@ class LiveRegionsAndPanelFocusTest {
                 "group_edit_info_error",
                 "group_create_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "group_post_notice_error",
+                "group_invite_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
                 "LinkpointLoadingState(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",
-                "group_post_notice_error",
-                "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt" to listOf(
                 "resolvePoseCaptureLandmarkDetectionState(",
