@@ -12,11 +12,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
+import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
+import app.linkpoint.viewer.data.vulkanAutoFallbackReason
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import org.junit.Assert.assertEquals
@@ -192,5 +196,61 @@ class GraphicsSettingsRenderStatusComposeTest {
         assertEquals(FilamentBackendApi.VULKAN, app.host.renderBackendStatus.value.activeFilamentApi)
         assertFalse(app.host.renderBackendStatus.value.crashRecoveryReverted)
         assertTrue(app.host.renderBackendStatus.value.autoSelectionReason !is VulkanAutoSelectionReason)
+    }
+
+    @Test
+    fun latchedVulkanInitFailureDisplaysDistinctReasonAndRetryClearsAllMetadata() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val a53Cap = a53Capability()
+        val appVersionToken = RenderBackendProbe.currentAppVersionToken(app)
+        RenderBackendProbe.recordVulkanAutoFallback(
+            prefs = app.host.prefs,
+            currentAppVersion = appVersionToken,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_INITIALIZATION_FAILED",
+        )
+        val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = app.host.prefs,
+            currentAppVersion = appVersionToken,
+        )
+        app.host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        app.host.filamentGraphicsApi.value = FilamentGraphicsApi.AUTO
+        app.host.renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = a53Cap,
+            vulkanRuntimeFallbackActive = activeLatch != null,
+            vulkanRuntimeFallbackLatch = activeLatch,
+        )
+        val initialNonce = app.host.renderEngineRetryNonce.value
+
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                GraphicsSettingsPanel(host = app.host, presetGroup = PaletteFamily.DAYLIGHT)
+            }
+        }
+
+        val statusNode = composeRule.onNodeWithTag("settings_render_engine_status")
+        val _ = statusNode.performScrollTo().assertIsDisplayed()
+        val _ = statusNode.assertTextContains("Requested: Filament (Auto) · Active: Filament (OpenGL ES)", substring = true)
+        val _ = statusNode.assertTextContains("Vulkan failed to initialize", substring = true)
+        val _ = statusNode.assertTextContains("VK_ERROR_INITIALIZATION_FAILED", substring = true)
+
+        val retryButton = composeRule.onNodeWithTag("settings_render_engine_retry_button")
+        val _ = retryButton.performScrollTo().assertIsDisplayed().assertTextContains("Retry Vulkan")
+        val _ = retryButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("", app.host.prefs.vulkanAutoFallbackFingerprint)
+        assertEquals("", app.host.prefs.vulkanAutoFallbackAppVersion)
+        assertEquals("", app.host.prefs.vulkanAutoFallbackReason)
+        assertEquals("", app.host.prefs.vulkanAutoFallbackDetail)
+        assertEquals(FilamentBackendApi.VULKAN, app.host.renderBackendStatus.value.activeFilamentApi)
+        assertNull(app.host.renderBackendStatus.value.autoSelectionReason)
+        assertFalse(app.host.renderBackendStatus.value.fallbackOccurred)
+        assertEquals(initialNonce + 1, app.host.renderEngineRetryNonce.value)
+        val _ = statusNode.assertTextContains("Requested: Filament (Auto) · Active: Filament (Vulkan)", substring = true)
     }
 }

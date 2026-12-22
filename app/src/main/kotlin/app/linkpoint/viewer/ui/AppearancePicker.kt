@@ -16,10 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -372,7 +370,7 @@ fun AppearanceBottomSheet(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
-                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 14.dp)
+                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1214,7 +1212,7 @@ private fun LiveDesignPreviewCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(previewPad),
-                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 12.dp)),
+                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
@@ -1473,10 +1471,9 @@ private fun FeaturedDesignCombosStrip(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
-        Row(
+        FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .testTag("appearance_featured_combos"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1503,6 +1500,7 @@ private fun FeaturedDesignCombosStrip(
                     },
                     useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
+                        .stripFocusableItem()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
                         .then(
@@ -2396,10 +2394,10 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.PSP_XMB -> {
-                // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
+                // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
                 val wave = Path().apply {
-                    moveTo(2f, h * 0.65f)
-                    cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
+                    moveTo(2f, h * 0.60f)
+                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
                 }
                 drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
                 for (i in 0..4) {
@@ -2409,6 +2407,18 @@ internal fun LayoutWireframePreview(
                         center = Offset(7f + i * ((w - 14f) / 4f), 9f),
                     )
                 }
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.36f, h - 6f),
+                    size = Size(w * 0.28f, 3f),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
             }
 
             NavChrome.MAC_AQUA -> {

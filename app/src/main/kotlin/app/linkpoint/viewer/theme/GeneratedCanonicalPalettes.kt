@@ -2820,10 +2820,10 @@ private fun paletteMaterialDesign(): PaletteDef =
             ),
             surfaceDim = 0xFFE7E0EC,
             surfaceContainerLowest = 0xFFFFFFFF,
-            surfaceContainerLow = 0xFFFEF7FF,
-            surfaceContainer = 0xFFFEF7FF,
-            surfaceContainerHigh = 0xFFE7E0EC,
-            surfaceContainerHighest = 0xFFE7E0EC,
+            surfaceContainerLow = 0xFFF7F2FA,
+            surfaceContainer = 0xFFF3EDF7,
+            surfaceContainerHigh = 0xFFECE6F0,
+            surfaceContainerHighest = 0xFFE6E0E9,
             surfaceBright = 0xFFFEF7FF,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
@@ -2871,11 +2871,11 @@ private fun paletteMaterialDesignDark(): PaletteDef =
                 "gnd2" to 0xFF141218,
             ),
             surfaceDim = 0xFF141218,
-            surfaceContainerLowest = 0xFF141218,
-            surfaceContainerLow = 0xFF141218,
-            surfaceContainer = 0xFF141218,
-            surfaceContainerHigh = 0xFF49454F,
-            surfaceContainerHighest = 0xFF49454F,
+            surfaceContainerLowest = 0xFF0F0D13,
+            surfaceContainerLow = 0xFF1D1B20,
+            surfaceContainer = 0xFF211F26,
+            surfaceContainerHigh = 0xFF2B2930,
+            surfaceContainerHighest = 0xFF36343B,
             surfaceBright = 0xFF49454F,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
