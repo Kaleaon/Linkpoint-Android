@@ -356,4 +356,162 @@ class GltfMaterialTest {
         val fetcher = MaterialFetcher(FakeHttp { _, _ -> HttpResponse(200, ByteArray(0)) }, CoroutineScope(Dispatchers.Default), { null })
         assertNull(fetcher.request(UUID.randomUUID()))
     }
+
+    @Test fun khrMaterialsIorAndSpecularParseClampAndRoundTripJson() {
+        val specUuid = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val specColorUuid = UUID.fromString("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
+
+        // Packed specular + specularColor pointing to the same image + IOR + emissiveStrength
+        val packedJson = """
+            {
+              "asset": {"version": "2.0"},
+              "materials": [{
+                "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 0.4},
+                "emissiveFactor": [0.2, 0.4, 0.6],
+                "extensions": {
+                  "KHR_materials_emissive_strength": {"emissiveStrength": 2.5},
+                  "KHR_materials_ior": {"ior": 1.8},
+                  "KHR_materials_specular": {
+                    "specularFactor": 0.75,
+                    "specularColorFactor": [0.9, 0.6, 0.3],
+                    "specularTexture": {
+                      "index": 0,
+                      "extensions": {"KHR_texture_transform": {"offset": [0.1, 0.2], "scale": [2.0, 3.0], "rotation": 0.5}}
+                    },
+                    "specularColorTexture": {
+                      "index": 0,
+                      "extensions": {"KHR_texture_transform": {"offset": [0.1, 0.2], "scale": [2.0, 3.0], "rotation": 0.5}}
+                    }
+                  }
+                }
+              }],
+              "textures": [{"source": 0}],
+              "images": [{"uri": "$specUuid"}]
+            }
+        """.trimIndent()
+        val parsed = GltfMaterial.parseGltf(packedJson)
+        assertEquals(2.5f, parsed.emissiveStrength, 1e-5f)
+        assertEquals(1.8f, parsed.ior, 1e-5f)
+        assertEquals(0.75f, parsed.specularFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.9f, 0.6f, 0.3f), parsed.specularColorFactor, 1e-5f)
+        assertEquals(specUuid, parsed.textures[TextureSlot.SPECULAR])
+        assertEquals(specUuid, parsed.specularTextureId)
+        assertEquals(specUuid, parsed.specularColorTextureId)
+        val specXf = parsed.transforms[TextureSlot.SPECULAR]!!
+        assertEquals(0.1f, specXf.offsetU, 1e-5f)
+        assertEquals(0.2f, specXf.offsetV, 1e-5f)
+        assertEquals(2.0f, specXf.scaleU, 1e-5f)
+        assertEquals(3.0f, specXf.scaleV, 1e-5f)
+        assertEquals(0.5f, specXf.rotation, 1e-5f)
+
+        // Merged extensions round-trip via toGltfJson() -> parseGltf()
+        val roundTripped = GltfMaterial.parseGltf(parsed.toGltfJson())
+        assertEquals(parsed.emissiveStrength, roundTripped.emissiveStrength, 1e-5f)
+        assertEquals(parsed.ior, roundTripped.ior, 1e-5f)
+        assertEquals(parsed.specularFactor, roundTripped.specularFactor, 1e-5f)
+        assertArrayEquals(parsed.specularColorFactor, roundTripped.specularColorFactor, 1e-5f)
+        assertEquals(specUuid, roundTripped.textures[TextureSlot.SPECULAR])
+        assertEquals(specUuid, roundTripped.specularTextureId)
+        assertEquals(specUuid, roundTripped.specularColorTextureId)
+        assertEquals(specXf, roundTripped.transforms[TextureSlot.SPECULAR])
+
+        // Split specularTexture + specularColorTexture preserves both UUIDs on round-trip
+        val splitJson = """
+            {
+              "asset": {"version": "2.0"},
+              "materials": [{
+                "extensions": {
+                  "KHR_materials_specular": {
+                    "specularTexture": {"index": 0},
+                    "specularColorTexture": {"index": 1}
+                  }
+                }
+              }],
+              "textures": [{"source": 0}, {"source": 1}],
+              "images": [{"uri": "$specUuid"}, {"uri": "$specColorUuid"}]
+            }
+        """.trimIndent()
+        val splitParsed = GltfMaterial.parseGltf(splitJson)
+        assertEquals(specColorUuid, splitParsed.textures[TextureSlot.SPECULAR])
+        assertEquals(specUuid, splitParsed.specularTextureId)
+        assertEquals(specColorUuid, splitParsed.specularColorTextureId)
+        val splitRoundTrip = GltfMaterial.parseGltf(splitParsed.toGltfJson())
+        assertEquals(specUuid, splitRoundTrip.specularTextureId)
+        assertEquals(specColorUuid, splitRoundTrip.specularColorTextureId)
+
+        // Clamping: ior < 1.0 clamps to 1.0; specularFactor clamps to [0, 1]; negative specularColorFactor clamps to >= 0
+        val clampedJson = gltf(
+            """{"extensions":{"KHR_materials_ior":{"ior":0.5},"KHR_materials_specular":{"specularFactor":2.5,"specularColorFactor":[-0.2,1.5,0.4]}}}""",
+        )
+        val clamped = GltfMaterial.parseGltf(clampedJson)
+        assertEquals(1.0f, clamped.ior, 1e-5f)
+        assertEquals(1.0f, clamped.specularFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0f, 1.5f, 0.4f), clamped.specularColorFactor, 1e-5f)
+    }
+
+    @Test fun wireOverrideMapsIndexFourToSpecularAndPreservesPackedOrm() {
+        assertEquals(5, TextureSlot.SPECULAR.ordinal)
+        assertEquals(TextureSlot.BASE_COLOR, app.linkpoint.core.scene.wireOverrideSlot(0))
+        assertEquals(TextureSlot.NORMAL, app.linkpoint.core.scene.wireOverrideSlot(1))
+        assertEquals(TextureSlot.METALLIC_ROUGHNESS, app.linkpoint.core.scene.wireOverrideSlot(2))
+        assertEquals(TextureSlot.EMISSIVE, app.linkpoint.core.scene.wireOverrideSlot(3))
+        assertEquals(TextureSlot.SPECULAR, app.linkpoint.core.scene.wireOverrideSlot(4))
+        assertNull(app.linkpoint.core.scene.wireOverrideSlot(5))
+
+        val specOverrideUuid = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val llsdMap = mapOf(
+            "ior" to 2.1,
+            "sf" to 0.65,
+            "sc" to listOf(0.8, 0.5, 0.2),
+            "tex" to listOf(
+                null,
+                null,
+                null,
+                null,
+                specOverrideUuid,
+            ),
+            "ti" to listOf(
+                emptyMap<String, Any>(),
+                emptyMap<String, Any>(),
+                emptyMap<String, Any>(),
+                emptyMap<String, Any>(),
+                mapOf(
+                    "o" to listOf(0.25, 0.5),
+                    "s" to listOf(2.0, 2.0),
+                ),
+            ),
+        )
+        val override = app.linkpoint.core.scene.MaterialOverride.parse(llsdMap)
+        assertEquals(2.1f, override.ior!!, 1e-5f)
+        assertEquals(0.65f, override.specularFactor!!, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.5f, 0.2f), override.specularColorFactor!!, 1e-5f)
+        assertEquals(specOverrideUuid, override.textures[4])
+
+        // Base material has packed ORM (OCCLUSION == METALLIC_ROUGHNESS); wire index 4 must override SPECULAR, not OCCLUSION.
+        val base = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrUuid,
+                TextureSlot.OCCLUSION to mrUuid,
+            ),
+            occlusionStrength = 0.85f,
+        )
+        val resolved = ResolvedPbr.resolve(base, override)
+        assertEquals(2.1f, resolved.ior, 1e-5f)
+        assertEquals(0.65f, resolved.specularFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.5f, 0.2f), resolved.specularColorFactor, 1e-5f)
+        assertEquals(specOverrideUuid, resolved.textures[TextureSlot.SPECULAR])
+        assertEquals(mrUuid, resolved.textures[TextureSlot.OCCLUSION])
+        assertEquals(0.25f, resolved.transforms[TextureSlot.SPECULAR]!!.offsetU, 1e-5f)
+        assertEquals(2.0f, resolved.transforms[TextureSlot.SPECULAR]!!.scaleU, 1e-5f)
+
+        // Fingerprint changes when ior, specularFactor, specularColorFactor, or SPECULAR slot changes.
+        val defaultResolved = ResolvedPbr.resolve(base, null)
+        assertNotEquals(defaultResolved.fingerprint(), resolved.fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(ior = 1.9f).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(specularFactor = 0.3f).fingerprint())
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            defaultResolved.copy(specularColorFactor = floatArrayOf(0.5f, 0.5f, 0.5f)).fingerprint(),
+        )
+    }
 }
