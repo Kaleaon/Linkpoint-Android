@@ -569,7 +569,7 @@ object LookResolver {
 
         CardStyle.FROSTED -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
 
-        CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
+        CardStyle.SOFT -> if (layout.navChrome == NavChrome.MAC_AQUA || layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
 
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
     }
@@ -1480,8 +1480,7 @@ object LookResolver {
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
         val panelBorder = when (look.card) {
-            CardStyle.FLAT, CardStyle.CAP -> null
-            CardStyle.TONAL -> BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.65f))
+            CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
         }

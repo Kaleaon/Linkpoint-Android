@@ -1658,6 +1658,17 @@ class LookTokenAndControlContractTest {
                     ChromeSurfaceDecorationKind.STANDARD,
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
+                assertEquals(
+                    "${pack.key} frosted decoration must fall back to STANDARD when glass is disabled",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} ($expected) decoration must remain unchanged when glass is disabled",
+                    expected,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
             }
         }
 
@@ -1665,10 +1676,16 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
     }
 
@@ -2862,7 +2879,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(aeroPack.cornerSmall), LookResolver.buttonShapeFor(aeroPack))
         assertEquals(RoundedCornerShape(12.dp), LookResolver.buttonShapeFor(aeroPack))
         assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(nonAeroGlossPack))
-        assertEquals(RoundedCornerShape(macAquaPack.cornerSmall.coerceAtLeast(8.dp)), LookResolver.buttonShapeFor(macAquaPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(macAquaPack))
 
         val aeroLook = LookResolver.resolve(
             aeroPack,
@@ -3009,6 +3026,29 @@ class LookTokenAndControlContractTest {
             assertTrue("$entryName must describe 1dp borders: '$description'", "1dp" in normalized)
             assertFalse("$entryName must not describe thick borders: '$description'", "thick" in normalized)
             assertFalse("$entryName must not describe heavy borders: '$description'", "heavy" in normalized)
+        }
+    }
+
+    @Test
+    fun brutalistTypographyKeepsBodyStylesOnSansSerifInStandardAndLargeTypeModes() {
+        assertEquals(PackFontRegistry.MONOSPACE, LayoutPacks.BRUTALIST.displayFontFamily)
+        assertEquals(PackFontRegistry.SANS_SERIF, LayoutPacks.BRUTALIST.bodyFontFamily)
+        assertEquals(0.0f, LayoutPacks.BRUTALIST.headerLetterSpacing, 0.0f)
+
+        for (largeType in listOf(false, true)) {
+            val typography = LayoutPacks.typographyFor(
+                pack = LayoutPacks.BRUTALIST,
+                largeTypeEnabled = largeType,
+            )
+            assertEquals("BRUTALIST bodyLarge (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyLarge.fontFamily)
+            assertEquals("BRUTALIST bodyMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyMedium.fontFamily)
+            assertEquals("BRUTALIST bodySmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodySmall.fontFamily)
+            assertEquals("BRUTALIST labelMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelMedium.fontFamily)
+            assertEquals("BRUTALIST labelSmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelSmall.fontFamily)
+
+            assertEquals("BRUTALIST displayLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.displayLarge.fontFamily)
+            assertEquals("BRUTALIST titleMedium (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.titleMedium.fontFamily)
+            assertEquals("BRUTALIST labelLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.labelLarge.fontFamily)
         }
     }
 

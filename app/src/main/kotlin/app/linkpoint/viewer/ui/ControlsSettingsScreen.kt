@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -131,6 +132,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
+    val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -452,6 +454,18 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             selected = mouselookSelfVisibility,
                             onSelect = host::setMouselookSelfVisibility,
                             testTagPrefix = "controls_mouselook_visibility",
+                        )
+
+                        ThemedHorizontalDivider()
+
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.settings_show_huds_in_mouselook_title),
+                            summary = stringResource(R.string.settings_show_huds_in_mouselook_summary),
+                            checked = showHudsInMouselook,
+                            onCheckedChange = host::setShowHudsInMouselook,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) { stateDescription = if (showHudsInMouselook) onOffState.first else onOffState.second }
+                                .testTag("controls_show_huds_in_mouselook_toggle"),
                         )
                     }
                 }

@@ -9,6 +9,8 @@ import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.MocapProcessOptions
+import app.linkpoint.core.scene.MocapRawSample
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -232,5 +234,132 @@ class ViewerHostAvatarPoserControllerTest {
         assertTrue(controller.undoAvatarPose())
         assertTrue(state.value.enabled)
         assertEquals(firstRot, state.value.rotations["mHead"])
+    }
+
+    @Test
+    fun timelineKeyframesCrudScrubPlaybackAndUndoRedo() {
+        val (controller, state) = newController()
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val kf0 = controller.addTimelineKeyframe(timeSec = 0f)
+        assertEquals(1, controller.timelineState.value.keyframes.size)
+
+        val kf1 = controller.addTimelineKeyframe(timeSec = 1.0f)
+        assertEquals(2, controller.timelineState.value.keyframes.size)
+        assertEquals(kf1.id, controller.timelineState.value.selectedKeyframeId)
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 0f, yawDeg = 40f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+
+        // Scrubbing midway interpolates yaw to ~20 deg without mutating keyframes
+        controller.scrubTimeline(0.5f)
+        assertEquals(20f, state.value.rotations["mHead"]?.yawDeg ?: 0f, 1.0f)
+        assertEquals(0.5f, controller.timelineState.value.playheadSec, 1e-4f)
+
+        // Selecting kf1 and editing a bone syncs the edit into kf1
+        controller.selectTimelineKeyframe(kf1.id)
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 0f, yawDeg = 60f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        assertEquals(
+            60f,
+            controller.timelineState.value.keyframes.last().pose.rotations["mHead"]?.yawDeg ?: 0f,
+            1e-3f,
+        )
+
+        // Duplicate, move, and delete
+        val dup = controller.duplicateSelectedTimelineKeyframe(offsetSec = 0.5f)
+        assertTrue(dup != null)
+        assertEquals(3, controller.timelineState.value.keyframes.size)
+        controller.moveTimelineKeyframe(dup!!.id, 2.0f)
+        assertEquals(2.0f, controller.timelineState.value.durationSec, 1e-3f)
+
+        // Loop playback advances and wraps
+        controller.setTimelineLoopEnabled(true)
+        controller.setTimelineLoopBounds(0.0f, 2.0f)
+        controller.setTimelineSeamlessLoopBlend(true)
+        controller.setTimelinePlaying(true)
+        controller.scrubTimeline(1.8f)
+        controller.setTimelinePlaying(true)
+        controller.stepTimelinePlayback(0.5f)
+        assertTrue(controller.timelineState.value.isPlaying)
+        assertEquals(0.3f, controller.timelineState.value.playheadSec, 0.02f)
+
+        // Non-loop playback stops at duration
+        controller.setTimelineLoopEnabled(false)
+        controller.scrubTimeline(1.9f)
+        controller.setTimelinePlaying(true)
+        controller.stepTimelinePlayback(0.5f)
+        assertFalse(controller.timelineState.value.isPlaying)
+        assertEquals(2.0f, controller.timelineState.value.playheadSec, 1e-3f)
+
+        // Delete keyframe and undo restores it
+        controller.deleteTimelineKeyframe(dup.id)
+        assertEquals(2, controller.timelineState.value.keyframes.size)
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(3, controller.timelineState.value.keyframes.size)
+        assertTrue(controller.timelineState.value.keyframes.any { it.id == kf0.id })
+    }
+
+    @Test
+    fun compileCurrentPoseAnimCompilesMultiKeyframeTimeline() {
+        val (controller, _) = newController()
+        controller.setAvatarPoseBone("mShoulderLeft", BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(timeSec = 0f)
+
+        controller.setAvatarPoseBone("mShoulderLeft", BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = 45f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(timeSec = 1.0f)
+
+        controller.setAvatarPoseBone("mShoulderLeft", BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = 10f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(timeSec = 2.0f)
+
+        val compiled = controller.compileCurrentPoseAnim(
+            PoseAnimExportOptions(priority = 5, loop = true, easeInSec = 0.2f, easeOutSec = 0.2f),
+        )
+        assertEquals(2.0f, compiled.durationSec, 1e-3f)
+        val decoded = AnimDecoder.decode(compiled.animBytes)
+        assertEquals(5, decoded.basePriority)
+        assertTrue(decoded.loop)
+        val shoulderJoint = decoded.joints.first { it.name == "mShoulderLeft" }
+        assertTrue(
+            "Expected multi-keyframe animation for mShoulderLeft, got ${shoulderJoint.rotations.size}",
+            shoulderJoint.rotations.size >= 3,
+        )
+    }
+
+    @Test
+    fun applyRecordedMocapClipSmoothsDecimatesAndRevertsInSingleUndo() {
+        val (controller, state) = newController()
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 5f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val poseBefore = state.value
+
+        val samples = (0..30).map { idx ->
+            val t = idx * 0.05f
+            val angle = kotlin.math.sin(t * 2.0).toFloat() * 35f
+            MocapRawSample(
+                timeSec = t,
+                pose = AvatarPoseState(
+                    enabled = true,
+                    rotations = mapOf("mShoulderLeft" to BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = angle)),
+                ),
+            )
+        }
+
+        val processed = controller.applyRecordedMocapClip(
+            samples = samples,
+            options = MocapProcessOptions(seamlessLoopBlend = true),
+        )
+        assertTrue(processed.keyframes.size >= 2)
+        assertTrue(processed.keyframes.size < samples.size)
+        assertEquals(processed.keyframes.size, controller.timelineState.value.keyframes.size)
+        assertTrue(state.value.enabled)
+        assertTrue(controller.canUndo.value)
+
+        // Single undo reverts the entire imported mocap clip
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(poseBefore, state.value)
+        assertTrue(controller.timelineState.value.keyframes.isEmpty())
     }
 }

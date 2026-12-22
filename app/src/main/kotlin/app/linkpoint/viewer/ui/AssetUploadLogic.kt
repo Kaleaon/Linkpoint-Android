@@ -147,6 +147,99 @@ sealed class UploadQuoteState {
     ) : UploadQuoteState()
 }
 
+/** Lifecycle state of a single entry in the multi-asset bulk upload queue. */
+enum class BulkUploadItemStatus {
+    PREPARING,
+    READY,
+    SKIPPED,
+    QUOTING,
+    QUOTED,
+    UPLOADING,
+    UPLOADED,
+    FAILED,
+}
+
+/** Typed item in the multi-asset bulk upload queue supporting images, sounds, animations, materials, and text. */
+data class BulkUploadItem(
+    val id: Int,
+    val sourceUri: String,
+    val stagedFilePath: String? = null,
+    val fileName: String,
+    val assetName: String,
+    val kind: UploadAssetKind? = null,
+    val status: BulkUploadItemStatus = BulkUploadItemStatus.PREPARING,
+    val skipReason: String? = null,
+    val userSkipped: Boolean = false,
+    val inspection: AssetInspection? = null,
+    val payloadBytes: ByteArray? = null,
+    val quote: AssetUploadQuote? = null,
+    val uploadedAssetId: UUID? = null,
+    val errorMessage: String? = null,
+) {
+    /** True when the file is a supported non-mesh asset with a valid encoded payload and no blocking skip reason. */
+    val isCompatible: Boolean
+        get() = kind != null &&
+            kind != UploadAssetKind.MESH &&
+            skipReason == null &&
+            !userSkipped &&
+            status != BulkUploadItemStatus.SKIPPED &&
+            payloadBytes != null &&
+            payloadBytes.isNotEmpty()
+
+    /** True when this item is compatible and has not yet been uploaded in the current session. */
+    val isUploadableNow: Boolean
+        get() = isCompatible && status != BulkUploadItemStatus.UPLOADED
+}
+
+/** Aggregated counts and fee totals for the active bulk upload queue. */
+data class BulkQueueSummary(
+    val totalCount: Int,
+    val compatibleCount: Int,
+    val skippedCount: Int,
+    val uploadedCount: Int,
+    val failedCount: Int,
+    val preparingCount: Int,
+    val quotedCount: Int,
+    val totalQuotedFeeLinden: Int?,
+    val typeCounts: Map<UploadAssetKind, Int>,
+)
+
+/** Lifecycle state of batch `NewFileAgentInventory` step-1 quoting and sequential bulk upload. */
+sealed class BatchUploadQuoteState {
+    data object Idle : BatchUploadQuoteState()
+    data class Quoting(val completed: Int, val total: Int) : BatchUploadQuoteState()
+    data class Quoted(
+        val itemQuotes: Map<Int, AssetUploadQuote>,
+        val totalPriceLinden: Int,
+        val compatibleCount: Int,
+    ) : BatchUploadQuoteState()
+
+    data class Confirming(
+        val itemQuotes: Map<Int, AssetUploadQuote>,
+        val totalPriceLinden: Int,
+        val compatibleCount: Int,
+    ) : BatchUploadQuoteState()
+
+    data class Uploading(
+        val completed: Int,
+        val total: Int,
+        val currentItemName: String?,
+        val succeededCount: Int,
+        val failedCount: Int,
+    ) : BatchUploadQuoteState()
+
+    data class Completed(
+        val succeededCount: Int,
+        val failedCount: Int,
+        val skippedCount: Int,
+    ) : BatchUploadQuoteState()
+
+    data class Failed(
+        val message: String,
+        val reason: UploadQuoteFailureReason = UploadQuoteFailureReason.QuoteFetchFailed(message.takeIf { it.isNotBlank() }),
+    ) : BatchUploadQuoteState()
+}
+
 /** Format-specific pre-flight inspection metadata displayed before requesting a quote and confirming upload. */
 sealed class AssetInspection {
     data class Mesh(
@@ -466,8 +559,8 @@ object AssetUploadLogic {
         return head.contains("<COLLADA", ignoreCase = true)
     }
 
-    /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
-    fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind {
+    /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes, or null if unsupported. */
+    fun detectKindOrNull(fileName: String, bytes: ByteArray): UploadAssetKind? {
         val lower = fileName.lowercase(Locale.ROOT)
         if (isColladaSource(fileName, bytes)) return UploadAssetKind.MESH
         if (lower.endsWith(".glb")) return UploadAssetKind.MESH
@@ -486,6 +579,7 @@ object AssetUploadLogic {
             if (head.contains("pbrMetallicRoughness") || head.contains("\"materials\"")) {
                 return UploadAssetKind.MATERIAL
             }
+            return null
         }
         if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
             lower.endsWith(".webp") || lower.endsWith(".tga") || lower.endsWith(".j2k") ||
@@ -499,7 +593,7 @@ object AssetUploadLogic {
             return UploadAssetKind.TEXT
         }
 
-        // Magic-byte fallback
+        // Magic-byte fallback for extensionless or renamed files
         if (bytes.size >= 4) {
             if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
                 return UploadAssetKind.IMAGE
@@ -514,14 +608,20 @@ object AssetUploadLogic {
             if (fourCc == "RIFF" && bytes.size >= 12 && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP") {
                 return UploadAssetKind.IMAGE
             }
-            if (fourCc == "RIFF" || fourCc == "OggS") return UploadAssetKind.SOUND
+            if (fourCc == "RIFF" && bytes.size >= 12 && String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE") {
+                return UploadAssetKind.SOUND
+            }
+            if (fourCc == "OggS") return UploadAssetKind.SOUND
         }
         if (bytes.size >= 9) {
             val head = bytes.copyOfRange(0, minOf(bytes.size, 64)).toString(Charsets.UTF_8).trimStart()
             if (head.startsWith("HIERARCHY")) return UploadAssetKind.ANIMATION
         }
-        return fallback
+        return null
     }
+
+    /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
+    fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind = detectKindOrNull(fileName, bytes) ?: fallback
 
     /**
      * Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> multi-LOD `LLMesh` preparation pipeline.
@@ -1112,6 +1212,127 @@ object AssetUploadLogic {
         quotedFeeLinden: Int,
         currentBalance: Int?,
     ): PaymentValidationResult = LindenPaymentModalDefaults.evaluateAssetUploadFee(quotedFeeLinden, currentBalance)
+
+    /** True when [error] or any cause in its chain is an [UploadQuoteExpiredException]. */
+    fun isQuoteExpiredError(error: Throwable): Boolean = generateSequence<Throwable>(error) { it.cause }.any { it is UploadQuoteExpiredException }
+
+    /** Summarize counts, per-kind distribution, and combined quoted fee across a bulk queue. */
+    fun summarizeBulkQueue(items: List<BulkUploadItem>): BulkQueueSummary {
+        var compatible = 0
+        var skipped = 0
+        var uploaded = 0
+        var failed = 0
+        var preparing = 0
+        var quoted = 0
+        var quotedFeeSum = 0
+        var allUploadableQuoted = true
+        val typeCounts = linkedMapOf<UploadAssetKind, Int>()
+
+        for (item in items) {
+            when (item.status) {
+                BulkUploadItemStatus.PREPARING -> preparing++
+
+                BulkUploadItemStatus.UPLOADED -> uploaded++
+
+                BulkUploadItemStatus.FAILED -> failed++
+
+                BulkUploadItemStatus.SKIPPED -> skipped++
+
+                BulkUploadItemStatus.READY,
+                BulkUploadItemStatus.QUOTING,
+                BulkUploadItemStatus.QUOTED,
+                BulkUploadItemStatus.UPLOADING,
+                -> Unit
+            }
+            if (item.isUploadableNow) {
+                compatible++
+                val itemKind = item.kind
+                if (itemKind != null) {
+                    typeCounts[itemKind] = (typeCounts[itemKind] ?: 0) + 1
+                }
+                val q = item.quote
+                if (q != null) {
+                    quoted++
+                    quotedFeeSum += q.uploadPrice
+                } else {
+                    allUploadableQuoted = false
+                }
+            } else if (item.status != BulkUploadItemStatus.PREPARING &&
+                item.status != BulkUploadItemStatus.UPLOADED &&
+                item.status != BulkUploadItemStatus.SKIPPED
+            ) {
+                skipped++
+            }
+        }
+        val totalQuotedFee = if (compatible > 0 && allUploadableQuoted) quotedFeeSum else null
+        return BulkQueueSummary(
+            totalCount = items.size,
+            compatibleCount = compatible,
+            skippedCount = skipped,
+            uploadedCount = uploaded,
+            failedCount = failed,
+            preparingCount = preparing,
+            quotedCount = quoted,
+            totalQuotedFeeLinden = totalQuotedFee,
+            typeCounts = typeCounts,
+        )
+    }
+
+    /** Format a human-readable asset type breakdown (e.g. `"2 Images, 1 Sound, 1 Animation"`). */
+    fun formatBulkTypeBreakdown(
+        items: List<BulkUploadItem>,
+        labelForKind: (UploadAssetKind) -> String = { it.shortLabel },
+    ): String {
+        val counts = linkedMapOf<UploadAssetKind, Int>()
+        for (item in items) {
+            if (!item.isUploadableNow) continue
+            val k = item.kind ?: continue
+            counts[k] = (counts[k] ?: 0) + 1
+        }
+        return counts.entries.joinToString(", ") { (kind, count) ->
+            "$count ${labelForKind(kind)}"
+        }
+    }
+
+    /** Compute remaining L$ balance after a quoted batch upload, or null when either value is unknown. */
+    fun remainingBalanceForBatch(balanceLinden: Int?, totalFeeLinden: Int?): Int? {
+        if (balanceLinden == null || totalFeeLinden == null) return null
+        return balanceLinden - totalFeeLinden
+    }
+
+    /** Compute L$ shortfall when a quoted batch fee exceeds the live balance, or 0 otherwise. */
+    fun balanceShortfallForBatch(balanceLinden: Int?, totalFeeLinden: Int?): Int {
+        if (balanceLinden == null || totalFeeLinden == null) return 0
+        return (totalFeeLinden - balanceLinden).coerceAtLeast(0)
+    }
+
+    /**
+     * Gate batch payment confirmation: requires at least one compatible quoted item and
+     * sufficient resident L$ balance when `totalPriceLinden > 0`.
+     */
+    fun isBatchReadyForConfirmation(
+        items: List<BulkUploadItem>,
+        quoteState: BatchUploadQuoteState,
+        balanceLinden: Int?,
+    ): Boolean {
+        val quoted = quoteState as? BatchUploadQuoteState.Quoted ?: return false
+        if (quoted.compatibleCount <= 0 || quoted.itemQuotes.isEmpty()) return false
+        val uploadable = items.filter { it.isUploadableNow }
+        if (uploadable.isEmpty()) return false
+        if (uploadable.any { quoted.itemQuotes[it.id] == null }) return false
+        return validateUploadFeeBalance(quoted.totalPriceLinden, balanceLinden) is PaymentValidationResult.Valid
+    }
+
+    /** Transition batch quote state when the user cancels or dismisses the payment modal. */
+    fun transitionBatchAfterCancel(current: BatchUploadQuoteState): BatchUploadQuoteState = when (current) {
+        is BatchUploadQuoteState.Confirming -> BatchUploadQuoteState.Quoted(
+            itemQuotes = current.itemQuotes,
+            totalPriceLinden = current.totalPriceLinden,
+            compatibleCount = current.compatibleCount,
+        )
+
+        else -> current
+    }
 
     private fun isPowerOfTwo(v: Int): Boolean = v > 0 && (v and (v - 1)) == 0
 
