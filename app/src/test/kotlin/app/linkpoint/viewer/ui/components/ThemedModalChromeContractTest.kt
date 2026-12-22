@@ -272,10 +272,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    if (pack.isSharpCorners) {
-                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    val leadingShape = sheetLeadingEdgeShapeFor(pack)
+                    if (pack.cornerMedium == 0.dp) {
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) leading edge must use RectangleShape", RectangleShape, leadingShape)
                     } else {
-                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
@@ -601,6 +604,24 @@ class ThemedModalChromeContractTest {
         assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
         assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
         assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissPanel = panelChromeStyle(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissPanel.shape)
+        assertEquals(4.dp, swissPanel.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissPanel.divider)
+
+        val swissModal = modalChromeTokens(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissModal.dialogShape)
+        assertEquals(4.dp, swissModal.panelStyle.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissModal.panelStyle.divider)
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.SWISS))
+
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
     }
 
     @Test

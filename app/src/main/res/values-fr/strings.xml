@@ -958,6 +958,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Stock synchronisé pour \"%1$s\" (%2$d en stock).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Aucun ID d\'annonce · %1$d dossier de version</item>
+        <item quantity="many">Aucun ID d\'annonce · %1$d dossiers de version</item>
         <item quantity="other">Aucun ID d\'annonce · %1$d dossiers de version</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Retirer \"%1$s\" (ID #%2$d) de Second Life Marketplace ? L\'article ne sera plus en vente jusqu\'à sa réactivation.</string>

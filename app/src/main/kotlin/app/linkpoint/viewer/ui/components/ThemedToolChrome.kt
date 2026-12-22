@@ -325,7 +325,7 @@ internal fun panelChromeStyle(
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT -> 4.dp
+        NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
         NavChrome.PIP_BOY -> 2.dp
         else -> 0.dp
     }
@@ -2057,7 +2057,9 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
+    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+        pack.navChrome == NavChrome.WIN95_CLASSIC ||
+        pack.navChrome == NavChrome.SWISS_GRID
     Column(
         modifier = modifier
             .then(
