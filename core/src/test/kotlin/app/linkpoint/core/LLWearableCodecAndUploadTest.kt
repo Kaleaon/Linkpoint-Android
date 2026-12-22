@@ -2713,4 +2713,505 @@ class LLWearableCodecAndUploadTest {
             sim.close()
         }
     }
+
+    @Test
+    fun stackableWearableDirtyLayersSurviveAdditiveWearPartialTakeOffAndAvatarAppearance() = runBlocking {
+        val outfitFolderId = UUID.fromString("11111111-1111-4000-8000-000000000250")
+        val shirt1Id = UUID.fromString("11111111-1111-4000-8000-000000000251")
+        val shirt1AssetId = UUID.fromString("22222222-1111-4000-8000-000000000251")
+        val shirt2Id = UUID.fromString("11111111-1111-4000-8000-000000000252")
+        val shirt2AssetId = UUID.fromString("22222222-1111-4000-8000-000000000252")
+        val shirt3Id = UUID.fromString("11111111-1111-4000-8000-000000000253")
+        val shirt3AssetId = UUID.fromString("22222222-1111-4000-8000-000000000253")
+        val shirt4Id = UUID.fromString("11111111-1111-4000-8000-000000000254")
+        val shirt4AssetId = UUID.fromString("22222222-1111-4000-8000-000000000254")
+        val shape2Id = UUID.fromString("11111111-1111-4000-8000-000000000255")
+        val shape2AssetId = UUID.fromString("22222222-1111-4000-8000-000000000255")
+        val shirtParamIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val baseHttp = buildMockHttp(calls = calls, includeUpdateCap = true)
+        val http = object : Http by baseHttp {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "https://sim.test/inv") {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folders = (req["folders"] as List<*>).map { entry ->
+                        val folderId = (entry as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            outfitFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to shirt4Id,
+                                    "parent_id" to outfitFolderId,
+                                    "name" to "Outfit Shirt 4",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirt4AssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                                mapOf(
+                                    "item_id" to shape2Id,
+                                    "parent_id" to outfitFolderId,
+                                    "name" to "Outfit Shape 2",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "desc" to "",
+                                    "asset_id" to shape2AssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to folderId,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+                }
+                return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val invalidations = CopyOnWriteArrayList<ViewerSession.AppearanceSlotInvalidation>()
+        val collectJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            session.appearanceDraftSlotInvalidations.collect { val _ = invalidations.add(it) }
+        }
+        try {
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(outfitFolderId, rootId, "Additive Pack", 47, 1),
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "My Shape"),
+                    WornWearable(WearableType.SHIRT, shirt1Id, shirt1AssetId, "Shirt 1"),
+                    WornWearable(WearableType.SHIRT, shirt2Id, shirt2AssetId, "Shirt 2"),
+                ),
+            )
+            val _ = session.wornWearables.awaitState(what = "initial stacked shirts") {
+                it[WearableType.SHIRT]?.map { w -> w.itemId } == listOf(shirt1Id, shirt2Id)
+            }
+
+            // Seed local visual params with unsaved SHIRT edit (222) and SHAPE edit (210).
+            val localParams = VisualParams.defaultParams().also {
+                it[VisualParams.IDX_HEIGHT] = 210.toByte()
+                it[shirtParamIdx] = 222.toByte()
+            }
+            session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = localParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
+            session.setDirtyAppearanceLayers(
+                setOf(
+                    WearableType.SHAPE to shapeItemId,
+                    WearableType.SHIRT to shirt1Id,
+                    WearableType.SHIRT to shirt2Id,
+                ),
+            )
+
+            // 1. Additive single-item wear (shirt3) emits item-scoped invalidation and preserves dirty sibling shirts.
+            invalidations.clear()
+            val shirt3Item = InventoryItem(
+                id = shirt3Id,
+                parentId = outfitFolderId,
+                name = "Shirt 3",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = shirt3AssetId,
+                flags = WearableType.SHIRT.code,
+                creatorId = sim.agent,
+                ownerId = sim.agent,
+                baseMask = InventoryItem.PERM_ALL,
+                ownerMask = InventoryItem.PERM_ALL,
+            )
+            val addSingleRes = session.wearItemResult(shirt3Item, replace = false)
+            assertTrue("Expected Success, got $addSingleRes", addSingleRes is OutfitActionResult.Success)
+            assertEquals(
+                setOf(
+                    WearableType.SHAPE to shapeItemId,
+                    WearableType.SHIRT to shirt1Id,
+                    WearableType.SHIRT to shirt2Id,
+                ),
+                session.dirtyAppearanceLayers.value,
+            )
+            assertEquals(setOf(WearableType.SHAPE, WearableType.SHIRT), session.dirtyAppearanceSlots.value)
+            val deadline1 = System.currentTimeMillis() + 2_000L
+            while (invalidations.isEmpty() && System.currentTimeMillis() < deadline1) delay(10)
+            assertEquals(setOf(WearableType.SHIRT), invalidations.last().slots)
+            assertEquals(setOf(shirt3Id), invalidations.last().itemIds)
+
+            // Incoming self AvatarAppearance must not overwrite protected SHIRT param.
+            val serverParams1 = VisualParams.defaultParams().also {
+                it[VisualParams.IDX_HEIGHT] = 45.toByte()
+                it[shirtParamIdx] = 40.toByte()
+            }
+            sendAvatarAppearance(sim, sim.agent, serverParams1, appearanceVersion = 2)
+            val _ = session.scene.awaitSceneValue(what = "appearanceVersion 2") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+            }
+            assertEquals(
+                222,
+                session.scene.avatarAppearance(sim.agent)!!.visualParams[shirtParamIdx].toInt() and 0xFF,
+            )
+
+            // 2. Additive outfit wear (replace = false) containing shirt4 (stackable) + shape2 (non-stackable)
+            // clears SHAPE slot-wide while scoping SHIRT invalidation to shirt4Id and preserving dirty siblings.
+            invalidations.clear()
+            val addOutfitRes = session.wearOutfitFolderResult(outfitFolderId, replace = false)
+            assertTrue("Expected Success, got $addOutfitRes", addOutfitRes is OutfitActionResult.Success)
+            assertEquals(
+                setOf(
+                    WearableType.SHIRT to shirt1Id,
+                    WearableType.SHIRT to shirt2Id,
+                ),
+                session.dirtyAppearanceLayers.value,
+            )
+            assertEquals(setOf(WearableType.SHIRT), session.dirtyAppearanceSlots.value)
+            val deadline2 = System.currentTimeMillis() + 2_000L
+            while (invalidations.size < 2 && System.currentTimeMillis() < deadline2) delay(10)
+            val shapeInv = invalidations.first { WearableType.SHAPE in it.slots }
+            val shirtInv = invalidations.first { WearableType.SHIRT in it.slots }
+            assertTrue("Non-stackable SHAPE invalidation must be slot-wide", shapeInv.itemIds.isEmpty())
+            assertTrue("Stackable SHIRT invalidation must include shirt4Id", shirt4Id in shirtInv.itemIds)
+            assertFalse("Stackable SHIRT invalidation must not include untouched shirt1Id", shirt1Id in shirtInv.itemIds)
+            assertFalse("Stackable SHIRT invalidation must not include untouched shirt2Id", shirt2Id in shirtInv.itemIds)
+
+            // Incoming self AvatarAppearance updates cleared SHAPE but still preserves dirty SHIRT sibling.
+            val serverParams2 = VisualParams.defaultParams().also {
+                it[VisualParams.IDX_HEIGHT] = 55.toByte()
+                it[shirtParamIdx] = 50.toByte()
+            }
+            sendAvatarAppearance(sim, sim.agent, serverParams2, appearanceVersion = 3)
+            val _ = session.scene.awaitSceneValue(what = "appearanceVersion 3") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 3 }
+            }
+            val afterOutfitAppearance = session.scene.avatarAppearance(sim.agent)!!
+            assertEquals(55, afterOutfitAppearance.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+            assertEquals(222, afterOutfitAppearance.visualParams[shirtParamIdx].toInt() and 0xFF)
+
+            // 3. Partial stackable take-off (shirt1Id) clears only shirt1Id, preserving shirt2Id and SHIRT protection.
+            val takeOffRes = session.takeOffWearableItemResult(shirt1Id)
+            assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
+            assertEquals(setOf(WearableType.SHIRT to shirt2Id), session.dirtyAppearanceLayers.value)
+            assertEquals(setOf(WearableType.SHIRT), session.dirtyAppearanceSlots.value)
+
+            val serverParams3 = VisualParams.defaultParams().also {
+                it[shirtParamIdx] = 60.toByte()
+            }
+            sendAvatarAppearance(sim, sim.agent, serverParams3, appearanceVersion = 4)
+            val _ = session.scene.awaitSceneValue(what = "appearanceVersion 4") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 4 }
+            }
+            assertEquals(
+                "Surviving dirty sibling shirt2Id must stay protected from AvatarAppearance after partial take-off",
+                222,
+                session.scene.avatarAppearance(sim.agent)!!.visualParams[shirtParamIdx].toInt() and 0xFF,
+            )
+        } finally {
+            collectJob.cancel()
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun stackableSingleLayerSavesPreserveSiblingDirtyLayerAndProtectAvatarAppearance() = runBlocking {
+        val shirt1ItemId = UUID.fromString("11111111-1111-4000-8000-000000000351")
+        val shirt1AssetId = UUID.fromString("22222222-1111-4000-8000-000000000351")
+        val shirt2ItemId = UUID.fromString("11111111-1111-4000-8000-000000000352")
+        val shirt2AssetId = UUID.fromString("22222222-1111-4000-8000-000000000352")
+        val copiedShirt1ItemId = UUID.fromString("11111111-1111-4000-8000-000000000353")
+        val shirtParamIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+        val shirt1Wearable = LLWearable.createDefault(WearableType.SHIRT, "Shirt Layer 1")
+
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val baseHttp = buildMockHttp(calls = calls, includeUpdateCap = true)
+        val http = object : Http by baseHttp {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "https://sim.test/inv") {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folders = (req["folders"] as List<*>).map { entry ->
+                        val folderId = (entry as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            clothingFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to shirt1ItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Shirt Layer 1",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirt1AssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                                mapOf(
+                                    "item_id" to shirt2ItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Shirt Layer 2",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirt2AssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to folderId,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+                }
+                return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
+            session.fetchInventoryFolder(clothingFolderId)
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "My Shape"),
+                    WornWearable(WearableType.SHIRT, shirt1ItemId, shirt1AssetId, "Shirt Layer 1"),
+                    WornWearable(WearableType.SHIRT, shirt2ItemId, shirt2AssetId, "Shirt Layer 2"),
+                ),
+            )
+            val _ = session.wornWearables.awaitState(what = "two worn shirts") {
+                it[WearableType.SHIRT]?.map { w -> w.itemId } == listOf(shirt1ItemId, shirt2ItemId)
+            }
+
+            // 1. saveWearableInPlace on shirt1ItemId clears only shirt1ItemId while keeping shirt2ItemId dirty.
+            session.setDirtyAppearanceLayers(
+                setOf(
+                    WearableType.SHIRT to shirt1ItemId,
+                    WearableType.SHIRT to shirt2ItemId,
+                ),
+            )
+            val inPlaceResponder = scope.launch {
+                val body = sim.awaitPacket(Msg.AssetUploadRequest)
+                val r = WireReader(body)
+                val txId = r.uuid()
+                val assetType = r.u8()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(), true))
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
+            }
+            val _ = session.saveWearableInPlace(
+                wearableType = WearableType.SHIRT,
+                wearable = shirt1Wearable.copy(name = "Shirt Layer 1 Saved"),
+                itemId = shirt1ItemId,
+            )
+            inPlaceResponder.join()
+
+            assertEquals(setOf(WearableType.SHIRT to shirt2ItemId), session.dirtyAppearanceLayers.value)
+            assertEquals(setOf(WearableType.SHIRT), session.dirtyAppearanceSlots.value)
+
+            val localAfterInPlace = VisualParams.defaultParams().also {
+                it[shirtParamIdx] = 215.toByte()
+            }
+            session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = localAfterInPlace,
+                appearanceVersion = 10,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
+            val serverAfterInPlace = VisualParams.defaultParams().also {
+                it[shirtParamIdx] = 33.toByte()
+            }
+            sendAvatarAppearance(sim, sim.agent, serverAfterInPlace, appearanceVersion = 11)
+            val _ = session.scene.awaitSceneValue(what = "appearanceVersion 11") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 11 }
+            }
+            assertEquals(
+                "Surviving dirty sibling shirt2ItemId must protect SHIRT params after saveWearableInPlace",
+                215,
+                session.scene.avatarAppearance(sim.agent)!!.visualParams[shirtParamIdx].toInt() and 0xFF,
+            )
+
+            // 2. saveWearableAsCopy on shirt1ItemId clears both old and new IDs while keeping shirt2ItemId dirty.
+            session.setDirtyAppearanceLayers(
+                setOf(
+                    WearableType.SHIRT to shirt1ItemId,
+                    WearableType.SHIRT to copiedShirt1ItemId,
+                    WearableType.SHIRT to shirt2ItemId,
+                ),
+            )
+            val uploadsBeforeCopy = sim.packets.count { it.first == Msg.AssetUploadRequest }
+            val updatesBeforeCopy = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+            val copyResponder = scope.launch {
+                val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                val created = parseCreateInventoryItem(createBody)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = created.transactionId,
+                        callbackId = created.callbackId,
+                        item = InventoryItem(
+                            id = copiedShirt1ItemId,
+                            parentId = created.folderId,
+                            name = created.name,
+                            assetType = created.assetType,
+                            invType = created.invType,
+                            description = created.description,
+                            assetId = null,
+                            flags = created.wearableType,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                            nextOwnerMask = created.nextOwnerMask,
+                        ),
+                    ),
+                )
+                val req = sim.awaitState(what = "copy AssetUploadRequest") { f ->
+                    f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeCopy)
+                }
+                val rr = WireReader(req.second)
+                val txId = rr.uuid()
+                val assetType = rr.u8()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(), true))
+                val updPkt = sim.awaitState(what = "copy UpdateInventoryItem") { f ->
+                    f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeCopy)
+                }
+                val upd = parseUpdateInventoryItem(updPkt.second)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = upd.headerTransactionId,
+                        callbackId = upd.callbackId,
+                        item = InventoryItem(
+                            id = upd.itemId,
+                            parentId = upd.parentId,
+                            name = upd.name,
+                            assetType = upd.assetType,
+                            invType = upd.invType,
+                            description = upd.description,
+                            assetId = expectedAsset,
+                            flags = upd.flags,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                        ),
+                    ),
+                )
+            }
+            val copied = session.saveWearableAsCopy(
+                wearableType = WearableType.SHIRT,
+                wearable = shirt1Wearable,
+                newName = "Shirt Layer 1 Copy",
+                itemId = shirt1ItemId,
+            )
+            copyResponder.join()
+            assertEquals(copiedShirt1ItemId, copied.itemId)
+
+            assertEquals(setOf(WearableType.SHIRT to shirt2ItemId), session.dirtyAppearanceLayers.value)
+            assertEquals(setOf(WearableType.SHIRT), session.dirtyAppearanceSlots.value)
+
+            val localAfterCopy = VisualParams.defaultParams().also {
+                it[shirtParamIdx] = 219.toByte()
+            }
+            session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = localAfterCopy,
+                appearanceVersion = 12,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
+            val serverAfterCopy = VisualParams.defaultParams().also {
+                it[shirtParamIdx] = 44.toByte()
+            }
+            sendAvatarAppearance(sim, sim.agent, serverAfterCopy, appearanceVersion = 13)
+            val _ = session.scene.awaitSceneValue(what = "appearanceVersion 13") { scene ->
+                scene.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 13 }
+            }
+            assertEquals(
+                "Surviving dirty sibling shirt2ItemId must protect SHIRT params after saveWearableAsCopy",
+                219,
+                session.scene.avatarAppearance(sim.agent)!!.visualParams[shirtParamIdx].toInt() and 0xFF,
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
 }

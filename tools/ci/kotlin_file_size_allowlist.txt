@@ -17,7 +17,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 5939
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2883
 app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 2668
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2571
-app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt 11563
+app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt 11211
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionLogic.kt 2748
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 4845
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 2870
