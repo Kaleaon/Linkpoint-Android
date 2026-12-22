@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copiar link</string>
     <string name="chat_link_copy_message">Copiando mensagem</string>
     <string name="chat_link_copy_specific_link">Copiar link: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Ações do link</string>
     <string name="chat_link_open_copy_menu_a11y">Opções de cópia aberta</string>
+    <string name="chat_link_open_link">Abrir link</string>
+    <string name="chat_link_open_specific_link">Abrir link: %1$s</string>
     <string name="chat_logs_channels_more_cd">Mais canais de registro (%1$d)</string>
     <string name="contacts_open_link_failed">Nenhum aplicativo disponível para abrir este link.</string>
     <string name="core_appearance_bake_in_progress">Aplicando bake na aparência…</string>
@@ -376,6 +379,7 @@
     <string name="core_notice_teleport_failed">Falha no teleporte</string>
     <string name="core_notice_teleport_failed_detail">Falha no teleporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Tempo limite do teleporte excedido</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Anexos temporários não podem ser largados no terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">Não é possível remover trajes enquanto estiverem na Lixeira.</string>
     <string name="core_notice_trash_folder_cannot_update">Não é possível atualizar um traje enquanto ele estiver na Lixeira.</string>
     <string name="core_notice_trash_folder_cannot_wear">Não é possível vestir um traje enquanto ele estiver na Lixeira.</string>
@@ -1357,7 +1361,6 @@
     <string name="offline_grid_assets_refresh">Atualizar cena</string>
     <string name="offline_grid_assets_search">Filtrar objetos da cena</string>
     <string name="offline_grid_cache_budget_announced">Limite de cache offline atualizado para %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Limpar todos os caches da grade</string>
     <string name="offline_grid_cache_clear_bucket">Limpar</string>
     <string name="offline_grid_cache_gauge_cd">Uso da capacidade de cache offline</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1387,7 +1390,11 @@
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
     <string name="offline_grid_recovery_cancelled_notice">Recuperação automática cancelada.</string>
     <string name="offline_grid_recovery_exhausted_badge">Esgotado</string>
-    <string name="offline_grid_recovery_exhausted_body">A reconexão automática parou após %1$d tentativas. Tente novamente ou reinicie o servidor local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">A reconexão automática parou após %1$d tentativa. Tente novamente ou reinicie o servidor local.</item>
+        <item quantity="many">A reconexão automática parou após %1$d tentativas. Tente novamente ou reinicie o servidor local.</item>
+        <item quantity="other">A reconexão automática parou após %1$d tentativas. Tente novamente ou reinicie o servidor local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progresso de espera da recuperação automática</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progresso da recuperação</string>
     <string name="offline_grid_recovery_retry_btn">TENTAR RECONEXÃO AGORA</string>
@@ -2096,7 +2103,11 @@
     <string name="world_eep_slider_cloud_coverage">Cobertura de nuvens</string>
     <string name="world_eep_slider_cloud_scale">Escala de nuvens</string>
     <string name="world_eep_slider_day_length">Duração do dia</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densidade da névoa</string>
     <string name="world_eep_slider_fresnel_offset">Deslocamento Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Escala Fresnel</string>
