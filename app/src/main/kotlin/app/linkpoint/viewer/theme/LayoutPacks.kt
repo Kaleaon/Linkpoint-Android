@@ -360,12 +360,19 @@ object LayoutPacks {
         FeaturedDesignCombo("metro_zune_hd", "Zune Metro", METRO.key, "metro_zune"),
         FeaturedDesignCombo("winamp_classic_combo", "Winamp 2.x", WINAMP.key, "winamp_classic"),
         FeaturedDesignCombo("win95_desktop", "Windows 95", WIN95.key, "win95_classic"),
-        FeaturedDesignCombo("frutiger_aero_glass", "Frutiger Aero", FRUTIGER_AERO.key, "aero_aurora"),
+        FeaturedDesignCombo(
+            id = "frutiger_aero_glass",
+            label = "Frutiger Aero",
+            layoutKey = FRUTIGER_AERO.key,
+            paletteKey = "aero",
+            labelRes = R.string.settings_theme_combo_frutiger_aero_glass_label,
+        ),
         FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
         FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
+        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
     )
 
     fun byKey(key: String?): LayoutPack {
@@ -575,6 +582,7 @@ data class FeaturedDesignCombo(
     val label: String,
     val layoutKey: String,
     val paletteKey: String,
+    @param:StringRes val labelRes: Int? = null,
 )
 
 /**

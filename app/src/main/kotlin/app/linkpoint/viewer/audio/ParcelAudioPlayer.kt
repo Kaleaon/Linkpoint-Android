@@ -194,6 +194,8 @@ class ParcelAudioPlayer(
     ),
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val autoReconnectActive: StateFlow<Boolean> = MutableStateFlow(false),
+    private val musicBeatProcessor: ParcelAudioBeatProcessor? = null,
+    private val onMusicPlaybackInactive: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -247,12 +249,17 @@ class ParcelAudioPlayer(
         mediaPlayerFactory = resolvedMediaPlayerFactory,
         isPrimaryAudio = true,
         cacheController = cacheController,
+        audioProcessors = listOfNotNull(musicBeatProcessor),
         onPlayerChanged = { syncMediaSession() },
         onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
         ioDispatcher = ioDispatcher,
         mainDispatcher = mainDispatcher,
     ) { s, m, meta ->
+        val wasPlaying = _state.value.music == StreamStatus.PLAYING
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
+        if (wasPlaying && s != StreamStatus.PLAYING) {
+            onMusicPlaybackInactive()
+        }
         recordTrackFromStream(meta = meta, fallbackStreamUrl = _state.value.activeMusicUrl)
         syncMediaSession()
     }
@@ -995,6 +1002,7 @@ class ParcelAudioPlayer(
     }
 
     private fun handleAudioBecomingNoisy() {
+        onMusicPlaybackInactive()
         val coordinator = audioFocusCoordinator
         if (coordinator != null) {
             coordinator.onMediaAudioBecomingNoisy()
@@ -1215,6 +1223,7 @@ class ParcelAudioPlayer(
     }
 
     fun release() {
+        onMusicPlaybackInactive()
         lastMusicConfigured = false
         lastMediaConfigured = false
         awaitingPostReconnectParcel = false

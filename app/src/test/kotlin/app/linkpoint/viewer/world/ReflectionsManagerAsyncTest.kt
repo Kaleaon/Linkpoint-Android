@@ -562,4 +562,90 @@ class ReflectionsManagerAsyncTest {
             val _ = executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `skybox build error defers cubemap retirement instead of destroying in-flight prefilter texture immediately`() {
+        class FakeCubemap(
+            var nativeHandle: Long = 1L,
+            var destroyCount: Int = 0,
+        )
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = DeferredTextureDestroyQueue<FakeCubemap>(
+                frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY,
+                isAlive = { it.nativeHandle != 0L },
+                destroy = { tex ->
+                    tex.destroyCount++
+                    tex.nativeHandle = 0L
+                },
+            )
+            val scheduler = AsyncCubemapScheduler(
+                executor = executor,
+                ownsExecutor = false,
+                generator = { sky, state -> DynamicCubemap.generate(sky, state, size = 4) },
+            )
+            val sample = RegionEnvironment.FALLBACK.sample(3600.0)
+            val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
+            val fingerprint = 9001L
+
+            assertTrue(scheduler.request(fingerprint, sample, ambient))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val ready = scheduler.takeReady()
+            assertNotNull(ready)
+            ready!!.releaseBuffers(NativeBufferPool())
+
+            // Simulate Skybox.Builder throwing after GPU prefilter commands were submitted for inFlightCubemap.
+            val inFlightCubemap = FakeCubemap(nativeHandle = 42L)
+            val failedSkybox = ReflectionsManager.buildSkyboxOrRetire<FakeCubemap, String>(
+                newTexture = inFlightCubemap,
+                buildSkybox = { throw IllegalStateException("simulated skybox build failure") },
+                retireTexture = { val _ = queue.enqueue(it) },
+                onFailure = { scheduler.clearRequestedOnFailure(fingerprint) },
+            )
+            assertNull("Failed skybox build must return null", failedSkybox)
+            assertEquals("In-flight cubemap must not be destroyed immediately on skybox build error", 0, inFlightCubemap.destroyCount)
+            assertEquals(42L, inFlightCubemap.nativeHandle)
+            assertTrue("In-flight cubemap must be queued for deferred destruction", queue.isPendingDestroy(inFlightCubemap))
+            assertEquals(1, queue.pendingCount)
+
+            // Frames 1 and 2 keep the cubemap alive while in-flight GPU prefilter passes finish.
+            assertEquals(0, queue.onFrameCompleted())
+            assertEquals(0, queue.onFrameCompleted())
+            assertEquals(0, inFlightCubemap.destroyCount)
+
+            // Frame 3 destroys the retired cubemap exactly once.
+            assertEquals(1, queue.onFrameCompleted())
+            assertEquals(1, inFlightCubemap.destroyCount)
+            assertEquals(0L, inFlightCubemap.nativeHandle)
+            assertEquals(0, queue.pendingCount)
+
+            // Because clearRequestedOnFailure ran, the next environment tick can retry the same fingerprint.
+            assertTrue(
+                "Cleared failed fingerprint must be re-requestable on the next environment tick",
+                scheduler.request(fingerprint, sample, ambient),
+            )
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val retryReady = scheduler.takeReady()
+            assertNotNull(retryReady)
+            retryReady!!.releaseBuffers(NativeBufferPool())
+
+            // A successful skybox build returns the skybox without retiring the cubemap or invoking failure cleanup.
+            val healthyCubemap = FakeCubemap(nativeHandle = 99L)
+            var failureCalls = 0
+            val builtSkybox = ReflectionsManager.buildSkyboxOrRetire(
+                newTexture = healthyCubemap,
+                buildSkybox = { "skybox-${it.nativeHandle}" },
+                retireTexture = { val _ = queue.enqueue(it) },
+                onFailure = { failureCalls++ },
+            )
+            assertEquals("skybox-99", builtSkybox)
+            assertEquals(0, failureCalls)
+            assertEquals(0, queue.pendingCount)
+            assertEquals(0, healthyCubemap.destroyCount)
+            assertFalse(queue.isPendingDestroy(healthyCubemap))
+        } finally {
+            val _ = executor.shutdownNow()
+        }
+    }
 }
