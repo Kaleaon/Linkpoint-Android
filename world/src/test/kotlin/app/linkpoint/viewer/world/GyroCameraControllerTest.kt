@@ -379,6 +379,7 @@ class GyroCameraControllerTest {
             "WorldScreen.kt" -> listOf(
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 file,
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
             )
