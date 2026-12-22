@@ -11,6 +11,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -990,15 +992,24 @@ private fun WorldScreenActiveContent(
     state.worldReducedMotion = worldReducedMotion
     state.imeVisible = WindowInsets.ime.getBottom(density) > 0
 
+    var hudSharedMediaHost by remember { mutableStateOf<ViewGroup?>(null) }
+
     with(state) {
         SyncRendererSettingsAndFlows()
         SyncSessionAndControlFlows()
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
-        HudSharedMediaProducerEffect()
+        HudSharedMediaProducerEffect(hostContainer = hudSharedMediaHost)
         WorldInputHandlerEffects()
-        WorldViewportAndOverlayHost()
+        WorldViewportAndOverlayHost(
+            onHudSharedMediaHostChanged = { hudSharedMediaHost = it },
+            onHudSharedMediaHostReleased = { released ->
+                if (hudSharedMediaHost === released) {
+                    hudSharedMediaHost = null
+                }
+            },
+        )
     }
 }
 
@@ -1932,33 +1943,39 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
-private fun WorldScreenState.HudSharedMediaProducerEffect() {
+private fun WorldScreenState.HudSharedMediaProducerEffect(
+    hostContainer: ViewGroup?,
+) {
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
     val latestLanguageTag by rememberUpdatedState(appLanguageTag)
-    val producer = remember(ctx, host, activeGridCacheKey) {
-        HudSharedMediaWebViewProducer.createAndroid(
-            context = ctx,
-            session = host.session,
-            deviceTierProvider = { host.deviceTier },
-            webViewStorage = host.webViewStorage,
-            gridCacheKeyProvider = { activeGridCacheKey },
-            appLanguageTagProvider = { latestLanguageTag },
-        )
+    val producer = remember(ctx, host, activeGridCacheKey, hostContainer) {
+        hostContainer?.let { container ->
+            HudSharedMediaWebViewProducer.createAndroid(
+                context = ctx,
+                session = host.session,
+                deviceTierProvider = { host.deviceTier },
+                hostContainer = container,
+                webViewStorage = host.webViewStorage,
+                gridCacheKeyProvider = { activeGridCacheKey },
+                appLanguageTagProvider = { latestLanguageTag },
+            )
+        }
     }
     DisposableEffect(producer) {
         onDispose {
-            producer.dispose()
+            producer?.dispose()
         }
     }
     LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
+        val activeProducer = producer ?: return@LaunchedEffect
         if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
-            producer.clear()
+            activeProducer.clear()
             return@LaunchedEffect
         }
         while (true) {
-            val _ = producer.pollAndProduce()
-            delay(producer.effectiveCaptureIntervalMs)
+            val _ = activeProducer.pollAndProduce()
+            delay(activeProducer.effectiveCaptureIntervalMs)
         }
     }
 }
@@ -2678,8 +2695,34 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
     }
 }
 
+private class NonInteractiveOffscreenWebViewHost(
+    context: Context,
+) : FrameLayout(context) {
+    init {
+        visibility = View.VISIBLE
+        alpha = 0f
+        clipChildren = false
+        clipToPadding = false
+        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        isFocusable = false
+        isFocusableInTouchMode = false
+        isClickable = false
+        isLongClickable = false
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
+
+    override fun dispatchHoverEvent(event: MotionEvent?): Boolean = false
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent?): Boolean = false
+}
+
 @Composable
-private fun WorldScreenState.WorldViewportAndOverlayHost() {
+private fun WorldScreenState.WorldViewportAndOverlayHost(
+    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
+    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
+) {
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
@@ -2715,6 +2758,17 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 target = worldDropTarget,
             ),
     ) {
+        AndroidView(
+            factory = { c ->
+                NonInteractiveOffscreenWebViewHost(c).also { hostView ->
+                    onHudSharedMediaHostChanged(hostView)
+                }
+            },
+            onRelease = { hostView ->
+                onHudSharedMediaHostReleased(hostView)
+            },
+            modifier = Modifier.size(1.dp),
+        )
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
