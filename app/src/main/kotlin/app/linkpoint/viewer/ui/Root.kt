@@ -1327,11 +1327,12 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val desktopModeEnabled = isWide && desktopFloatersEnabled
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
-                    LaunchedEffect(isWide) {
-                        if (!isWide) return@LaunchedEffect
+                    LaunchedEffect(desktopModeEnabled) {
+                        if (!desktopModeEnabled) return@LaunchedEffect
                         while (true) {
                             desktopClockText = formatDesktopClockTime()
                             delay(30_000L)
@@ -1359,7 +1360,7 @@ internal fun Main(
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
                     val desktopChrome = DesktopChromeState(
-                        enabled = isWide,
+                        enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
                         camHudActive = desktopCamHudActive,
