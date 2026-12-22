@@ -7,6 +7,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.sunShadowsEnabled
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Identifier for each shader program in Linkpoint's Lumiya-inspired OpenGL ES pipeline. */
 enum class GlesShaderProgramId(
@@ -2606,6 +2608,8 @@ object GlesShaderCatalog {
             uniform vec4 uPbrMapFlipY;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
+            uniform float uIor;
+            uniform vec4 uGltfSpecular;
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -2739,7 +2743,10 @@ object GlesShaderCatalog {
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
                     vec3 albedoLin = texLin * uColor.rgb;
-                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                    float clampedIor = max(uIor, 1.0);
+                    float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
+                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * max(uGltfSpecular.rgb, vec3(0.0)), vec3(1.0)) * clamp(uGltfSpecular.a, 0.0, 1.0);
+                    vec3 F0 = mix(dielectricF0, albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
                         vec3 specTint = mr.rgb * uSpecColor;
                         float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
@@ -2756,7 +2763,7 @@ object GlesShaderCatalog {
                             packedOcc = mr.r;
                             roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                             metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                            F0 = mix(vec3(0.04), albedoLin, metallic);
+                            F0 = mix(dielectricF0, albedoLin, metallic);
                         }
                         if (uPbrMapFlags.w > 1.5) {
                             ao = mix(1.0, occSample, uOcclusionStrength);
@@ -2831,6 +2838,10 @@ internal class GlesProgram(
     var uNormalScaleLoc: Int = -1
         private set
     var uOcclusionStrengthLoc: Int = -1
+        private set
+    var uIorLoc: Int = -1
+        private set
+    var uGltfSpecularLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -2923,6 +2934,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
         uNormalScaleLoc = uniformLookup("uNormalScale")
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
+        uIorLoc = uniformLookup("uIor")
+        uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -2984,6 +2997,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = -1
         uNormalScaleLoc = -1
         uOcclusionStrengthLoc = -1
+        uIorLoc = -1
+        uGltfSpecularLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1
@@ -3021,66 +3036,6 @@ internal class GlesProgram(
         aUvLoc = -1
         aJointsLoc = -1
         aWeightsLoc = -1
-    }
-}
-
-/**
- * Pure-Kotlin eligibility policy determining which deferred OpenGL ES shader programs should be
- * warmed up for the active ES capability, [RenderTierPolicy], and [shadowDetail] setting.
- *
- * Mirrors [RenderTierPolicy.filterWarmupMaterialNames] and Filament's
- * `Materials.selectCoreWarmupMaterialNames` with zero Android GL dependencies so host JVM unit
- * tests can verify every tier, ES version, and shadow configuration matrix.
- */
-internal data class GlesShaderWarmupPolicy(
-    val preferEs3: Boolean,
-    val tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
-    val shadowDetail: Int = 1,
-) {
-    /** True when directional sun shadow shaders can run on the active GL context, tier, and setting. */
-    val shadowsEligible: Boolean
-        get() = preferEs3 && sunShadowsEnabled(shadowDetail) && tierPolicy.maxSunShadowCascades > 0
-
-    /** True when optional post-FX passes (bloom, god rays, weather precipitation) are permitted on this tier. */
-    val optionalPostFxEligible: Boolean
-        get() = !tierPolicy.capOptionalPostFx && tierPolicy.tier != DeviceTier.CONSTRAINED
-
-    /** True when offscreen bloom/composite can run (requires ES 3.0 and optional post-FX eligibility). */
-    val postBloomEligible: Boolean
-        get() = preferEs3 && optionalPostFxEligible
-
-    /** Returns whether [id] should be warmed up by [GlesShaderLibrary.warmUpNext]. */
-    fun isEligibleForWarmup(id: GlesShaderProgramId): Boolean = when (id) {
-        GlesShaderProgramId.SHADOW_DEPTH,
-        GlesShaderProgramId.SHADOW_RIGGED,
-        GlesShaderProgramId.SHADOW_DEPTH_MASKED,
-        GlesShaderProgramId.SHADOW_RIGGED_MASKED,
-        -> shadowsEligible
-
-        GlesShaderProgramId.POST_BLOOM -> postBloomEligible
-
-        GlesShaderProgramId.GOD_RAYS,
-        GlesShaderProgramId.WEATHER_PRECIP,
-        -> optionalPostFxEligible
-
-        else -> true
-    }
-
-    /** Returns the ordered subset of [programs] eligible for deferred warmup under this policy. */
-    fun selectDeferredWarmupPrograms(
-        programs: List<GlesShaderProgramId> = GlesShaderLibrary.DEFERRED_PROGRAMS,
-    ): List<GlesShaderProgramId> = programs.filter(::isEligibleForWarmup)
-
-    companion object {
-        fun resolve(
-            preferEs3: Boolean,
-            deviceTier: DeviceTier = DeviceTier.STANDARD,
-            shadowDetail: Int = 1,
-        ): GlesShaderWarmupPolicy = GlesShaderWarmupPolicy(
-            preferEs3 = preferEs3,
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            shadowDetail = shadowDetail,
-        )
     }
 }
 
