@@ -952,6 +952,39 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 1,
             )
 
+    def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
+        dup_json = """
+        {
+          "schemaVersion": 1,
+          "provenance": {
+            "commitSha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+            "timestampUtc": "2026-12-21T16:53:07Z",
+            "deviceProfile": "pixel6Api34Atd",
+            "gpuMode": "swiftshader_indirect"
+          },
+          "defaults": {
+            "softThresholdPct": 20.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbsMs": 3.0
+          },
+          "backends": {
+            "filament": {
+              "nominal": {"finalEmaFrameTimeMs": 12.0, "maxEmaFrameTimeMs": 18.0, "maxPacingRatio": 2.0}
+            },
+            "filament": {
+              "nominal": {"finalEmaFrameTimeMs": 15.0, "maxEmaFrameTimeMs": 20.0, "maxPacingRatio": 2.0}
+            }
+          }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = Path(tmp) / "dup_thermal_baseline.json"
+            bad_path.write_text(dup_json, encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx:
+                verifier.load_baseline(str(bad_path))
+            self.assertIn("Duplicate JSON key", str(ctx.exception))
+            self.assertEqual(verifier.main(["--validate-baseline", str(bad_path)]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

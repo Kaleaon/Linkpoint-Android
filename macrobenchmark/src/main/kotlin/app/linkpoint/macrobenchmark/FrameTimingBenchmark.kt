@@ -83,7 +83,7 @@ class FrameTimingBenchmark {
         measureViewportWorkload(
             backend = BenchmarkBackend.OPENGL_ES,
             workload = BenchmarkWorkload.DENSE_PBR,
-            tier = BenchmarkSuiteTier.FULL,
+            tier = BenchmarkSuiteTier.PR,
         )
     }
 

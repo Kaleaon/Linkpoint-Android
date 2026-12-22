@@ -1845,32 +1845,36 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
-        updateSceneAndCamera(dt, frameTimeNanos)
-        val _ = gpuTimerRing.beginFrameQuery()
-        try {
-            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
-                renderFrame(frameTimeNanos)
-            }
-        } finally {
-            gpuTimerRing.endFrameQuery()
-        }
         val telemetry = displayPowerMonitor.telemetry.value
-        val presentationTimeNanos = if (glContext.supportsPresentationTime) {
-            presentationPacing.computePresentationTimeNanos(
-                frameTimeNanos = frameTimeNanos,
-                decision = decision,
-                telemetry = telemetry,
-                capturingCubemap = capturingCubemap,
-            )
-        } else {
-            presentationPacing.reset()
-            null
-        }
-        val swapStartNs = System.nanoTime()
-        val workNanos = swapStartNs - workStartNs
-        val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
-            glesTraceSection("Linkpoint.GpuSubmitSwap") {
-                glContext.swapBuffersStatus(presentationTimeNanos)
+        var swapStartNs = 0L
+        var workNanos = 0L
+        val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Frame") {
+            updateSceneAndCamera(dt, frameTimeNanos)
+            val _ = gpuTimerRing.beginFrameQuery()
+            try {
+                app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
+                    renderFrame(frameTimeNanos)
+                }
+            } finally {
+                gpuTimerRing.endFrameQuery()
+            }
+            val presentationTimeNanos = if (glContext.supportsPresentationTime) {
+                presentationPacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    decision = decision,
+                    telemetry = telemetry,
+                    capturingCubemap = capturingCubemap,
+                )
+            } else {
+                presentationPacing.reset()
+                null
+            }
+            swapStartNs = System.nanoTime()
+            workNanos = swapStartNs - workStartNs
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
+                glesTraceSection("Linkpoint.GpuSubmitSwap") {
+                    glContext.swapBuffersStatus(presentationTimeNanos)
+                }
             }
         }
         when (swapStatus) {
