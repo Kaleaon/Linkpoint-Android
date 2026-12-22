@@ -1,17 +1,80 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.diagnostics.BugReportSanitizer
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * A failure retrying the same request cannot fix (e.g. the endpoint is gone).
+ * Thread-safe accumulator for `EventQueueGet` poll latency and idle-timeout counters,
+ * shared by [app.linkpoint.core.ViewerSession] to compose [NetworkTelemetry] snapshots.
+ */
+internal class EventQueueTelemetryAccumulator {
+    private val pollCount = java.util.concurrent.atomic.AtomicLong(0L)
+    private val totalMs = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lastMs = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val maxMs = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val idleTimeouts = java.util.concurrent.atomic.AtomicLong(0L)
+
+    val latestLatencyMs: Long? get() = lastMs.get().takeIf { it >= 0L }
+
+    fun recordPollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = pollCount.incrementAndGet()
+        val _ = totalMs.addAndGet(clamped)
+        lastMs.set(clamped)
+        var prev = maxMs.get()
+        while (clamped > prev && !maxMs.compareAndSet(prev, clamped)) {
+            prev = maxMs.get()
+        }
+    }
+
+    fun recordIdleTimeout() {
+        val _ = idleTimeouts.incrementAndGet()
+    }
+
+    fun recordLatencyForTest(latencyMs: Long) {
+        lastMs.set(latencyMs)
+    }
+
+    fun resetPolls() {
+        pollCount.set(0L)
+        totalMs.set(0L)
+        lastMs.set(-1L)
+        maxMs.set(-1L)
+    }
+
+    fun snapshotInto(baseProvider: () -> NetworkTelemetry?): NetworkTelemetry? {
+        val activeBase = baseProvider()
+        val eqCount = pollCount.get()
+        val timeouts = idleTimeouts.get()
+        if (activeBase == null && eqCount <= 0L && timeouts <= 0L) return null
+        val base = activeBase ?: NetworkTelemetry()
+        if (eqCount <= 0L) {
+            return if (timeouts > 0L) base.copy(eventQueueIdleTimeouts = timeouts) else base
+        }
+        val last = lastMs.get().takeIf { it >= 0L }
+        val max = maxMs.get().takeIf { it >= 0L }
+        val avg = (totalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = timeouts,
+        )
+    }
+}
+
+/** A failure retrying the same request cannot fix (e.g. the endpoint is gone).
  * [ErrorRecoveryManager] stops after the first attempt for these and does not
  * raise its active-error / bug-report path: a known grid condition is not a crash.
  */
@@ -269,6 +332,22 @@ class EventQueue(
     private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val backoffWakeGen = MutableStateFlow(0L)
+
+    /**
+     * Interrupts any in-flight transient retry backoff delay immediately (for example after
+     * Android CPU sleep when an AlarmManager wakeup heartbeat fires).
+     */
+    fun wakeBackoff() {
+        backoffWakeGen.update { it + 1L }
+    }
+
+    private suspend fun awaitBackoffOrWake(backoffMs: Long, startWakeGen: Long) {
+        if (backoffMs <= 0L) return
+        val _ = withTimeoutOrNull(backoffMs) {
+            backoffWakeGen.first { it > startWakeGen }
+        }
+    }
 
     private fun recordPollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -400,13 +479,14 @@ class EventQueue(
                     continue
                 }
                 failures++
+                val wakeGenBeforeBackoff = backoffWakeGen.value
                 onTransientFailure(failures, e.message)
                 if (failures >= maxTransientFailures) {
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES
                 }
                 val backoff = transientBackoffMs(failures)
-                if (backoff > 0L) delay(backoff)
+                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
             } catch (e: StackOverflowError) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
@@ -415,6 +495,7 @@ class EventQueue(
                     continue
                 }
                 failures++
+                val wakeGenBeforeBackoff = backoffWakeGen.value
                 val detail = e.message ?: e::class.simpleName
                 onTransientFailure(failures, detail)
                 if (failures >= maxTransientFailures) {
@@ -422,7 +503,7 @@ class EventQueue(
                     return EventQueueExit.MAX_FAILURES
                 }
                 val backoff = transientBackoffMs(failures)
-                if (backoff > 0L) delay(backoff)
+                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
             }
         }
         return EventQueueExit.CANCELLED
