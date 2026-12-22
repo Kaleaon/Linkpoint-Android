@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">在 App-Privated 外部存储中存储 Caches</string>
     <string name="settings_cache_shared_appsearch_index_label">旧版搜索索引</string>
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
+    <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>

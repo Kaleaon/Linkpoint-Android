@@ -621,6 +621,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Armazenar caches no armazenamento externo privado de aplicativos</string>
     <string name="settings_cache_shared_appsearch_index_label">Índice de pesquisa legado</string>
     <string name="settings_cache_shared_bug_reports_label">Relatórios de diagnóstico de erros</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Projetos do Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Transcrições de chat legadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>

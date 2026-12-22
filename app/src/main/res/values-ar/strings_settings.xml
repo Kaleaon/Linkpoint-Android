@@ -669,6 +669,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
     <string name="settings_cache_shared_appsearch_index_label">فهرس البحث القديم</string>
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
+    <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات L$</string>
