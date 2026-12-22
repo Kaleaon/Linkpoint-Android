@@ -1,9 +1,15 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.ErrorRecoveryManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -80,6 +86,29 @@ internal class TransportRecoveryCoordinator {
 
     /** True when a coalesced transport recovery trigger is waiting to be drained. */
     fun hasPending(): Boolean = synchronized(lock) { pendingReprobe }
+
+    /** Suspends up to [silenceTimeoutMs] waiting for connectivity, state change, or handover interrupt. */
+    suspend fun awaitOnlineForRecovery(
+        silenceTimeoutMs: Long,
+        onlineFlow: StateFlow<Boolean>,
+        stateFlow: StateFlow<ConnectionState>,
+        wakeOnConnected: Boolean = false,
+    ) {
+        val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
+            combine(
+                onlineFlow,
+                stateFlow,
+                interruptActiveProbeFlow,
+            ) { online, state, interrupted ->
+                val stateChanged = if (wakeOnConnected) {
+                    state != ConnectionState.RECONNECTING
+                } else {
+                    state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING
+                }
+                online || stateChanged || interrupted
+            }.first { it }
+        }
+    }
 
     /**
      * Enqueues a transport recovery [trigger] and coalesces it with any pending request.
@@ -175,6 +204,9 @@ internal class TransportRecoveryCoordinator {
                         }
                     }
                 }
+            } catch (t: Throwable) {
+                reset()
+                throw t
             } finally {
                 active.set(false)
             }
@@ -194,4 +226,23 @@ internal class TransportRecoveryCoordinator {
         TransportRecoveryTrigger.MANUAL -> 2
         TransportRecoveryTrigger.HANDOVER -> 3
     }
+}
+
+internal fun Circuit.rebindSafely(
+    errorRecoveryManager: ErrorRecoveryManager?,
+    telemetryCode: String,
+    failureContext: String,
+    details: Map<String, Any?>? = null,
+): Boolean = try {
+    rebind()
+} catch (ce: CancellationException) {
+    throw ce
+} catch (t: Exception) {
+    val _ = errorRecoveryManager?.logTelemetry(
+        "session",
+        telemetryCode,
+        "$failureContext threw ${t::class.simpleName ?: "Exception"}: ${t.message ?: "unknown error"}",
+        details,
+    )
+    false
 }
