@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -499,6 +501,7 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
@@ -513,7 +516,7 @@ fun Modifier.liquidGlassSurface(
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
-    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
+    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
     val asymmetricPath = if (hasAsymmetricCorners) {
         asymmetricRoundRectPath(
@@ -2245,6 +2248,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
@@ -2252,6 +2256,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    rimWidth = rimWidth,
     drawRim = drawRim,
 )
 
@@ -2261,6 +2266,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val rimWidth: Dp,
     val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
@@ -2270,6 +2276,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        rimWidth = rimWidth,
         drawRim = drawRim,
     )
 
@@ -2280,6 +2287,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            rimWidth = rimWidth,
             drawRim = drawRim,
         )
     }
@@ -2291,6 +2299,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["rimWidth"] = rimWidth
         properties["drawRim"] = drawRim
     }
 }
@@ -2301,6 +2310,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var rimWidth: Dp,
     private var drawRim: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
@@ -2316,6 +2326,7 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        rimWidth: Dp,
         drawRim: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
@@ -2323,12 +2334,14 @@ private class ThemedLiquidGlassNode(
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.borderColor != borderColor ||
+            this.rimWidth != rimWidth ||
             this.drawRim != drawRim
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.rimWidth = rimWidth
         this.drawRim = drawRim
         if (changed && isAttached) {
             invalidateDraw()
@@ -2341,7 +2354,7 @@ private class ThemedLiquidGlassNode(
         val topRadiusPx = cornerRadius.toPx()
         val bottomRadiusPx = bottomCornerRadius.toPx()
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
-        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = 1.dp.toPx()) else null
+        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
             size = size,
             topRadiusPx = topRadiusPx,
@@ -2424,6 +2437,46 @@ private class ThemedLiquidGlassNode(
     }
 }
 
+internal data class ThemedOutlinedButtonBorderPolicy(
+    val useFrostedRimBorder: Boolean,
+    val buttonBorder: BorderStroke?,
+    val frostedRimBorderColor: Color,
+    val frostedRimBorderWidth: Dp,
+)
+
+internal fun resolveThemedOutlinedButtonBorderPolicy(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    glassEnabled: Boolean,
+    callerBorder: BorderStroke? = null,
+): ThemedOutlinedButtonBorderPolicy {
+    val resolvedBorder = callerBorder ?: resolveThemedOutlinedButtonBorder(
+        enabled = enabled,
+        isRetroBevel = isRetroBevel,
+        look = look,
+        stateTokens = stateTokens,
+    )
+    val defaultRimColor = if (enabled) {
+        look.outlinedButtonBorder
+    } else {
+        stateTokens.buttonOutlinedDisabledBorderColor
+    }
+    val isFrostedShader = !isRetroBevel &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        enabled
+    val solidBorderColor = (resolvedBorder?.brush as? SolidColor)?.value
+    val routeToFrostedRim = isFrostedShader && (resolvedBorder == null || solidBorderColor != null)
+    return ThemedOutlinedButtonBorderPolicy(
+        useFrostedRimBorder = routeToFrostedRim,
+        buttonBorder = if (routeToFrostedRim) null else resolvedBorder,
+        frostedRimBorderColor = solidBorderColor ?: defaultRimColor,
+        frostedRimBorderWidth = resolvedBorder?.width ?: look.controlBorderWidth,
+    )
+}
+
 internal fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
@@ -2434,6 +2487,7 @@ internal fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    frostedRimBorderWidth: Dp = 1.dp,
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
@@ -2508,6 +2562,7 @@ internal fun Modifier.themedSurfaceTreatment(
             refractionStrength = 0.85f,
             glassEnabled = true,
             borderColor = frostedRimBorderColor,
+            rimWidth = frostedRimBorderWidth,
             overlayColor = overlayColor,
             overlayOpacity = overlayOpacity,
             overlayBlendMode = overlayBlendMode,

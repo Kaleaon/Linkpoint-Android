@@ -437,7 +437,13 @@ class ThemedSurfaceOverlaysContractTest {
                 useDefaultBorder = false,
             )
             assertEquals(tintedStroke, surfaceStyle.border)
-            assertEquals(tintedStroke, surfacePolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && surfacePolicy.useShaderBackdrop) {
+                assertEquals(null, surfacePolicy.surfaceBorder)
+                assertEquals(tint, surfacePolicy.frostedRimBorderColor)
+                assertEquals(look.controlBorderWidth, surfacePolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(tintedStroke, surfacePolicy.surfaceBorder)
+            }
 
             val cardPolicy = resolveThemedCardSurfacePolicy(
                 look = look,
@@ -446,7 +452,13 @@ class ThemedSurfaceOverlaysContractTest {
                 borderColor = tint,
                 useDefaultBorder = false,
             )
-            assertEquals(tintedStroke, cardPolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && cardPolicy.useShaderBackdrop) {
+                assertEquals(null, cardPolicy.surfaceBorder)
+                assertEquals(tint, cardPolicy.frostedRimBorderColor)
+                assertEquals(look.controlBorderWidth, cardPolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(tintedStroke, cardPolicy.surfaceBorder)
+            }
 
             val explicitOverride = look.borderStroke(scheme.error, width = 2.dp)
             val (_, overridePolicy) = resolveThemedSurfacePolicy(
@@ -456,7 +468,22 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            assertEquals(explicitOverride, overridePolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
+                assertEquals(null, overridePolicy.surfaceBorder)
+                assertEquals(scheme.error, overridePolicy.frostedRimBorderColor)
+                assertEquals(2.dp, overridePolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(explicitOverride, overridePolicy.surfaceBorder)
+            }
+
+            val (_, fallbackOverridePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = false,
+                border = explicitOverride,
+                borderColor = tint,
+            )
+            assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
         }
     }
 
