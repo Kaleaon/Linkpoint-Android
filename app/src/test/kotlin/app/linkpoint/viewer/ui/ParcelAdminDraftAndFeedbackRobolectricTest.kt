@@ -461,7 +461,12 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             ParcelAdminScreen(host = app.host)
         }
 
-        // Read-only authorization banner is visible for non-owner
+        // General tab hides the read-only banner for visitors so summary cards take priority
+        composeRule.onNodeWithTag("parcel_readonly_banner").assertDoesNotExist()
+
+        // Admin tabs still display the read-only authorization banner for non-owners
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_readonly_banner").assertIsDisplayed()
 
         // Switch to Estate tab and trigger an estate action to verify LinkpointInlineStatusBanner rendering
