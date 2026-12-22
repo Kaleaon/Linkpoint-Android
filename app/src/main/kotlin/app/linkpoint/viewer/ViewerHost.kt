@@ -15492,11 +15492,6 @@ internal fun shouldClearSessionStateOnLogin(
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
 }
 
-internal fun shouldClearSessionAudioAndSnoozesOnLogin(
-    isAutoReconnect: Boolean,
-    sessionChanged: Boolean,
-): Boolean = !isAutoReconnect || sessionChanged
-
 /**
  * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
  * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via

@@ -87,7 +87,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -129,7 +128,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -485,24 +483,6 @@ internal fun resolveThemedButtonColors(
             disabledContentColor = stateTokens.buttonTextDisabledContentColor,
         )
     }
-}
-
-internal fun resolveThemedOutlinedButtonBorder(
-    enabled: Boolean,
-    isRetroBevel: Boolean,
-    look: ResolvedLook,
-    stateTokens: ThemedControlStateTokens,
-): BorderStroke? = if (isRetroBevel) {
-    null
-} else {
-    BorderStroke(
-        width = look.controlBorderWidth,
-        color = if (enabled) {
-            look.outlinedButtonBorder
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
-    )
 }
 
 /**
@@ -1054,12 +1034,6 @@ internal fun resolveThemedFilterChipColors(
         selectedLeadingIconColor = look.chipActiveContent,
     )
 }
-
-internal fun resolveRetroChipBevelRaised(
-    selected: Boolean?,
-    isPressed: Boolean,
-    tokens: RetroControlBevelTokens,
-): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
 @Composable
 internal fun resolveThemedFilterChipBorder(
