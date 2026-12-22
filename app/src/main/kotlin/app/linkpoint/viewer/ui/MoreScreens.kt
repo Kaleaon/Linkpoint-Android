@@ -635,6 +635,7 @@ fun MoreScreen(
 
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
+        val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
         val hubChrome = resolveMoreHubChromeConfig(
             layout = layout,
             look = look,
@@ -675,6 +676,7 @@ fun MoreScreen(
                         layout = layout,
                         look = look,
                         hubChrome = hubChrome,
+                        glassEnabled = glassEnabled,
                         onClick = {
                             if (host.session.selfId != null) {
                                 host.openOwnProfile()
@@ -723,8 +725,8 @@ fun MoreScreen(
                                 ) {
                                     rowItems.forEach { tile ->
                                         val tileDecor =
-                                            when (navChrome) {
-                                                NavChrome.LIQUID_GLASS -> {
+                                            when {
+                                                isFrostedPreview -> {
                                                     Modifier.themedLiquidGlass(
                                                         cornerRadius = 20.dp,
                                                         alpha = 0.76f,
@@ -732,14 +734,15 @@ fun MoreScreen(
                                                     )
                                                 }
 
-                                                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                                navChrome == NavChrome.WINAMP_CLASSIC ||
+                                                    navChrome == NavChrome.WIN95_CLASSIC -> {
                                                     Modifier.bevel3DFrame(
                                                         raised = true,
                                                         thickness = 1.5.dp,
                                                     )
                                                 }
 
-                                                NavChrome.FRUTIGER_AERO -> {
+                                                navChrome == NavChrome.FRUTIGER_AERO -> {
                                                     if (hubChrome.useAeroTileGloss) {
                                                         Modifier.frutigerAeroGloss(
                                                             cornerRadius = hubChrome.tileGlossCornerRadius,
@@ -1494,6 +1497,7 @@ private fun MoreProfileCard(
     layout: LayoutPack,
     look: ResolvedLook,
     hubChrome: MoreHubChromeConfig,
+    glassEnabled: Boolean,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1514,11 +1518,15 @@ private fun MoreProfileCard(
     val profileDecor =
         when (look.previewCardChrome) {
             PreviewCardChrome.LIQUID_GLASS -> {
-                Modifier.themedLiquidGlass(
-                    cornerRadius = 26.dp,
-                    alpha = 0.80f,
-                    refractionStrength = 0.9f,
-                )
+                if (glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = 26.dp,
+                        alpha = 0.80f,
+                        refractionStrength = 0.9f,
+                    )
+                } else {
+                    Modifier
+                }
             }
 
             PreviewCardChrome.BEVEL_3D -> {
@@ -1703,9 +1711,10 @@ internal fun resolveMoreHubChromeConfig(
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
+    val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
     val sectionCardBorder =
         if (
-            navChrome == NavChrome.LIQUID_GLASS ||
+            isFrostedPreview ||
             navChrome == NavChrome.WINAMP_CLASSIC ||
             navChrome == NavChrome.WIN95_CLASSIC
         ) {
@@ -1714,15 +1723,15 @@ internal fun resolveMoreHubChromeConfig(
             look.cardBorder
         }
     return MoreHubChromeConfig(
-        profileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.cardSurface
+        profileSurfaceColor = when {
+            isFrostedPreview || aeroGlossActive -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.cardSurface.copy(alpha = 1f)
+            else -> look.cardSurface
         },
-        tileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.tileSurface
+        tileSurfaceColor = when {
+            isFrostedPreview || aeroGlossActive -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.tileSurface.copy(alpha = 1f)
+            else -> look.tileSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,

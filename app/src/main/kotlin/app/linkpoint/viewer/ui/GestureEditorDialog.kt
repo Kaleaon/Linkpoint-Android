@@ -99,6 +99,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1440,14 +1441,12 @@ internal fun GestureEditorDialogContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(
+                    ThemedSectionTitle(
+                        title = stringResource(
                             R.string.world_gesture_editor_steps_header,
                             steps.size,
                             GestureEditorLogic.MAX_STEPS,
                         ),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.testTag("gesture_editor_steps_header"),
                     )
                     if (hasUnsavedEdits && !isReadOnly) {
@@ -1648,11 +1647,9 @@ private fun GestureEditorPreviewControls(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.world_gesture_editor_local_preview_header),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.world_gesture_editor_local_preview_header),
+                    fillMaxWidth = true,
                 )
                 localPreviewLines.forEach { line ->
                     Text(
