@@ -187,7 +187,7 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val dockTelemetryInRail = state.isWide && state.isCompactHeight
-    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 

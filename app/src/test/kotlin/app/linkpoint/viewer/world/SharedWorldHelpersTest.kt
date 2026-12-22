@@ -1090,7 +1090,7 @@ class SharedWorldHelpersTest {
         focusedHudNodeProvider = { null },
         surfaceSizeProvider = { 1000 to 1000 },
         pickAt = { _, _, _, _ -> null },
-        pickHud = { _, _, _, _, _ -> null },
+        pickHud = { _, _, _, _, _, _ -> null },
         onTap = onTap,
         activateVirtualPrim = { _, _, _, _, _ -> false },
         beginTouchObject = { _, _, _, _, _, _, _ -> true },

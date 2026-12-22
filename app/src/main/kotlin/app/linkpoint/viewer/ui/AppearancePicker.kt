@@ -974,6 +974,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
     PreviewCardChrome.BRUTALIST_FRAME,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.LCARS_CAP,
     PreviewCardChrome.CRT_TERMINAL,
     PreviewCardChrome.METRO_FLAT,
@@ -1018,6 +1019,9 @@ internal fun previewCardBorder(
     -> previewLook.cardBorder
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
+
+    PreviewCardChrome.STARGATE_COMMAND ->
+        previewLook.borderStroke(previewLook.headerDividerColor, width = activeLayout.borderWidth.coerceAtLeast(1.5.dp))
 
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
@@ -1117,6 +1121,7 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.STARGATE_COMMAND,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1134,10 +1139,12 @@ private fun LiveDesignPreviewCard(
         activeLayout = activeLayout,
     )
     val topRuleWidth = previewCardTopRuleWidth(previewLook)
-    val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-        previewLook.cardElevation
-    } else {
-        0.dp
+    val cardElevation = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.STARGATE_COMMAND,
+        -> previewLook.cardElevation
+
+        else -> 0.dp
     }
 
     MaterialTheme(
@@ -1213,9 +1220,10 @@ private fun LiveDesignPreviewCard(
                                         if (chrome == NavChrome.MAC_AQUA) {
                                             MacAquaTrafficLights()
                                         }
+                                        val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
                                         Text(
                                             text = SettingsThemeStyle.formatTitle(
-                                                if (isPipBoy) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
+                                                if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
                                                 activeLayout,
                                             ),
                                             style = MaterialTheme.typography.labelLarge,
@@ -2088,9 +2096,61 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
-                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
-                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 18f))
-                drawRect(color = accent, topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
+                val strokePx = 1.dp.toPx()
+                val stroke = Stroke(width = strokePx)
+                val frameStrokeColor = ColorContrast.ensureMinContrast(
+                    accent,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val gridLineColor = ColorContrast.ensureMinContrast(
+                    muted,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val headerTop = 2f
+                val headerHeight = 6f
+                val bodyTop = headerTop + headerHeight + 2f
+                val footerHeight = 6f
+                val footerTop = h - footerHeight - 2f
+                val bodyHeight = (footerTop - bodyTop - 2f).coerceAtLeast(4f)
+
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, headerTop),
+                    size = Size(w - 4f, headerHeight),
+                    style = stroke,
+                )
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, bodyTop),
+                    size = Size(w - 4f, bodyHeight),
+                    style = stroke,
+                )
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(w * 0.42f, bodyTop),
+                    end = Offset(w * 0.42f, bodyTop + bodyHeight),
+                    strokeWidth = strokePx,
+                )
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(2f, bodyTop + bodyHeight * 0.5f),
+                    end = Offset(w - 2f, bodyTop + bodyHeight * 0.5f),
+                    strokeWidth = strokePx,
+                )
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, footerTop),
+                    size = Size(w - 4f, footerHeight),
+                    style = stroke,
+                )
+                drawLine(
+                    color = frameStrokeColor,
+                    start = Offset(5f, footerTop + footerHeight * 0.5f),
+                    end = Offset(w * 0.32f, footerTop + footerHeight * 0.5f),
+                    strokeWidth = strokePx,
+                )
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {

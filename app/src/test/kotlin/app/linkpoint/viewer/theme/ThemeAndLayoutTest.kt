@@ -477,6 +477,11 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        assertTrue(
+            "FEATURED_COMBOS must include a curated Terminal + ink combo",
+            LayoutPacks.FEATURED_COMBOS.any { it.layoutKey == LayoutPacks.TERMINAL.key && it.paletteKey == "ink" },
+        )
+
         val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
             it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
         }
