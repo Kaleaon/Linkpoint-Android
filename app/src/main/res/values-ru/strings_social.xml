@@ -1173,6 +1173,13 @@
     <string name="social_profile_copy_name">Копировать имя</string>
     <string name="social_profile_create_classified_ad">Создать объявление</string>
     <string name="social_profile_current_region">Текущий регион: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Удалить объявление</string>
+    <string name="social_profile_delete_classified_message">Удалить объявление \"%1$s\" навсегда? Оно будет удалено из вашего профиля и поиска. Еженедельная плата в L$ не возвращается.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Удалить объявление \"%1$s\" (L$%2$d/нед.) навсегда? Оно будет удалено из вашего профиля и поиска. Еженедельная плата в L$ не возвращается.</string>
+    <string name="social_profile_delete_classified_title">Удалить объявление?</string>
+    <string name="social_profile_delete_pick_confirm">Удалить избранное</string>
+    <string name="social_profile_delete_pick_message">Удалить избранное место \"%1$s\" навсегда? Оно будет удалено из профиля, отменить это действие нельзя.</string>
+    <string name="social_profile_delete_pick_title">Удалить избранное?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life позволяет менять отображаемое имя раз в 7 дней.</string>
     <string name="social_profile_display_name_cooldown_until">Следующая смена доступна после %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Изменить отображаемое имя</string>

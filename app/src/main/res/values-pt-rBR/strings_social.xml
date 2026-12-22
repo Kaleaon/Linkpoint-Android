@@ -1124,6 +1124,13 @@
     <string name="social_profile_copy_name">Copiar nome</string>
     <string name="social_profile_create_classified_ad">Criar anúncio classificado</string>
     <string name="social_profile_current_region">Região atual: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Excluir classificado</string>
+    <string name="social_profile_delete_classified_message">Excluir permanentemente o classificado \"%1$s\"? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Excluir permanentemente o classificado \"%1$s\" (L$%2$d/semana)? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_title">Excluir classificado?</string>
+    <string name="social_profile_delete_pick_confirm">Excluir destaque</string>
+    <string name="social_profile_delete_pick_message">Excluir permanentemente o destaque \"%1$s\"? Ele será removido do seu perfil e esta ação não pode ser desfeita.</string>
+    <string name="social_profile_delete_pick_title">Excluir destaque?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite mudar seu nome de exibição a cada 7 dias.</string>
     <string name="social_profile_display_name_cooldown_until">Próxima mudança disponível após %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar o Nome do Exibidor</string>

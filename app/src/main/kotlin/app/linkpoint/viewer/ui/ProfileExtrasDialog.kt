@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -175,6 +176,8 @@ private class ProfileExtrasDialogState {
     var notesState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle)
     var notesLoadAttempt by mutableIntStateOf(0)
     var showDiscardConfirm by mutableStateOf(false)
+    var pendingDeletePick by mutableStateOf<AvatarPickSummary?>(null)
+    var pendingDeleteClassified by mutableStateOf<AvatarClassifiedSummary?>(null)
 
     var statusText by mutableStateOf<String?>(null)
     var statusIsError by mutableStateOf(false)
@@ -454,7 +457,17 @@ fun ProfileExtrasDialog(
         }
 
         DisposableEffect(Unit) {
-            onDispose { host.worldInput.textInputFocused = false }
+            onDispose {
+                host.worldInput.textInputFocused = false
+                pendingDeletePick = null
+                pendingDeleteClassified = null
+            }
+        }
+
+        val dismissDialog: () -> Unit = {
+            pendingDeletePick = null
+            pendingDeleteClassified = null
+            onDismiss()
         }
 
         val residentFallback = stringResource(R.string.social_profile_resident_profile)
@@ -485,7 +498,7 @@ fun ProfileExtrasDialog(
         ThemedDialog(
             title = resolvedTitle,
             subtitle = resolvedSubtitle,
-            onDismissRequest = onDismiss,
+            onDismissRequest = dismissDialog,
             canDismiss = !hasUnsavedChanges,
             onDismissBlocked = { showDiscardConfirm = true },
             accentColor = cs.primary,
@@ -522,66 +535,15 @@ fun ProfileExtrasDialog(
             }
 
             // Tab bar
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.ABOUT.labelRes),
-                    icon = Icons.Filled.Person,
-                    selected = tab == ProfileTab.ABOUT,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.ABOUT
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.GROUPS.labelRes),
-                    icon = Icons.Filled.Groups,
-                    selected = tab == ProfileTab.GROUPS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.GROUPS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.PICKS.labelRes),
-                    icon = Icons.Filled.Star,
-                    selected = tab == ProfileTab.PICKS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.PICKS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
-                    icon = Icons.Filled.Campaign,
-                    selected = tab == ProfileTab.CLASSIFIEDS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.CLASSIFIEDS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.NOTES.labelRes),
-                    icon = Icons.Filled.EditNote,
-                    selected = tab == ProfileTab.NOTES,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.NOTES
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
-                )
-            }
+            ProfileExtrasTabBar(
+                selectedTab = tab,
+                onSelectTab = { newTab ->
+                    tab = newTab
+                    statusText = null
+                    pendingDeletePick = null
+                    pendingDeleteClassified = null
+                },
+            )
 
             statusText?.let { msg ->
                 Text(
@@ -633,7 +595,7 @@ fun ProfileExtrasDialog(
                             isOwnProfile = isOwnProfile,
                             currentRegion = currentRegion,
                             picksLoadFailedMsg = picksLoadFailedMsg,
-                            onDismiss = onDismiss,
+                            onDismiss = dismissDialog,
                         )
                     }
 
@@ -644,7 +606,7 @@ fun ProfileExtrasDialog(
                             isOwnProfile = isOwnProfile,
                             currentRegion = currentRegion,
                             classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
-                            onDismiss = onDismiss,
+                            onDismiss = dismissDialog,
                         )
                     }
 
@@ -668,7 +630,7 @@ fun ProfileExtrasDialog(
                 resolvedTitle = resolvedTitle,
                 onSendIm = onSendIm,
                 onPayResident = onPayResident,
-                onDismiss = onDismiss,
+                onDismiss = dismissDialog,
             )
         }
 
@@ -779,61 +741,75 @@ fun ProfileExtrasDialog(
             ConfirmDiscardChangesDialog(
                 onDiscard = {
                     showDiscardConfirm = false
-                    onDismiss()
+                    dismissDialog()
                 },
                 onKeepEditing = { showDiscardConfirm = false },
                 discardTestTag = "profile_discard_confirm",
                 keepEditingTestTag = "profile_discard_keep_editing",
             )
         }
+
+        pendingDeletePick?.let { pk ->
+            val pickLabel = pk.name.trim().ifBlank { stringResource(R.string.social_profile_untitled_pick) }
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.social_profile_delete_pick_title),
+                message = stringResource(R.string.social_profile_delete_pick_message, pickLabel),
+                confirmLabel = stringResource(R.string.social_profile_delete_pick_confirm),
+                confirmTestTag = "profile_pick_delete_confirm",
+                dismissTestTag = "profile_pick_delete_dismiss",
+                onConfirm = {
+                    pendingDeletePick = null
+                    val del = runCatching { host.session.deletePick(pk.pickId) }
+                    if (del.isSuccess) {
+                        picks = picks.filterNot { it.pickId == pk.pickId }
+                        picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
+                        if (selectedPick?.pickId == pk.pickId) selectedPick = null
+                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
+                    } else {
+                        setStatus(
+                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick),
+                            isError = true,
+                        )
+                    }
+                },
+                onDismiss = { pendingDeletePick = null },
+            )
+        }
+
+        pendingDeleteClassified?.let { ad ->
+            val adLabel = ad.name.trim().ifBlank { stringResource(R.string.social_profile_untitled_ad) }
+            val loadedFee = selectedClassified?.takeIf { it.classifiedId == ad.classifiedId }?.priceForListing
+            val confirmMessage = if (loadedFee != null) {
+                stringResource(R.string.social_profile_delete_classified_message_with_fee, adLabel, loadedFee)
+            } else {
+                stringResource(R.string.social_profile_delete_classified_message, adLabel)
+            }
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.social_profile_delete_classified_title),
+                message = confirmMessage,
+                confirmLabel = stringResource(R.string.social_profile_delete_classified_confirm),
+                confirmTestTag = "profile_classified_delete_confirm",
+                dismissTestTag = "profile_classified_delete_dismiss",
+                onConfirm = {
+                    pendingDeleteClassified = null
+                    val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
+                    if (del.isSuccess) {
+                        classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
+                        classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
+                        if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
+                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
+                    } else {
+                        setStatus(
+                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified),
+                            isError = true,
+                        )
+                    }
+                },
+                onDismiss = { pendingDeleteClassified = null },
+            )
+        }
     }
 }
-
-private fun isProfileBioDirty(
-    profile: AvatarProfile?,
-    editingBio: Boolean,
-    editAbout: String,
-    editFlAbout: String,
-    editUrl: String,
-    editImageId: String,
-    editFlImageId: String,
-    editAllowPublish: Boolean,
-    editMaturePublish: Boolean,
-): Boolean = editingBio && (
-    editAbout != profile?.about.orEmpty() ||
-        editFlAbout != profile?.flAbout.orEmpty() ||
-        editUrl != profile?.profileUrl.orEmpty() ||
-        editImageId != profile?.imageId?.toString().orEmpty() ||
-        editFlImageId != profile?.flImageId?.toString().orEmpty() ||
-        editAllowPublish != (profile?.let { (it.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L } ?: true) ||
-        editMaturePublish != (profile?.let { (it.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L } ?: false)
-    )
-
-private fun isProfileAdDirty(
-    showAdForm: Boolean,
-    adTitleInput: String,
-    adDescInput: String,
-    adFeeInput: String,
-    adCategory: ClassifiedCategory,
-    adAutoRenew: Boolean,
-    adMature: Boolean,
-    adUseCurrentLoc: Boolean,
-    adBaselineTitle: String,
-    adBaselineDesc: String,
-    adBaselineFee: String,
-    adBaselineCategory: ClassifiedCategory,
-    adBaselineAutoRenew: Boolean,
-    adBaselineMature: Boolean,
-    adBaselineUseCurrentLoc: Boolean,
-): Boolean = showAdForm && (
-    adTitleInput != adBaselineTitle ||
-        adDescInput != adBaselineDesc ||
-        adFeeInput != adBaselineFee ||
-        adCategory != adBaselineCategory ||
-        adAutoRenew != adBaselineAutoRenew ||
-        adMature != adBaselineMature ||
-        adUseCurrentLoc != adBaselineUseCurrentLoc
-    )
 
 @Composable
 private fun ProfileExtrasDialogState.AboutTabContent(
@@ -1521,6 +1497,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
         isSelected = { selectedPick?.pickId == it.pickId },
         itemLabel = { it.name.ifBlank { untitledPickLabel } },
         itemTestTag = { "profile_pick_item_${it.pickId}" },
+        deleteTestTag = { "profile_pick_delete_${it.pickId}" },
         onRetry = { picksLoadAttempt++ },
         onSelect = { pk ->
             scope.launch {
@@ -1542,17 +1519,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                 pickDetailLoading = false
             }
         },
-        onDelete = { pk ->
-            val del = runCatching { host.session.deletePick(pk.pickId) }
-            if (del.isSuccess) {
-                picks = picks.filterNot { it.pickId == pk.pickId }
-                picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
-                if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                setStatus(context.getString(R.string.social_profile_status_deleted_pick))
-            } else {
-                setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick), isError = true)
-            }
-        },
+        onDelete = { pk -> pendingDeletePick = pk },
     )
 
     ProfileLocationDetailPanel(
@@ -1838,6 +1805,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
         isSelected = { selectedClassified?.classifiedId == it.classifiedId },
         itemLabel = { it.name.ifBlank { untitledAdLabel } },
         itemTestTag = { "profile_classified_item_${it.classifiedId}" },
+        deleteTestTag = { "profile_classified_delete_${it.classifiedId}" },
         onRetry = { classifiedsLoadAttempt++ },
         onSelect = { ad ->
             scope.launch {
@@ -1861,17 +1829,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 classifiedDetailLoading = false
             }
         },
-        onDelete = { ad ->
-            val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
-            if (del.isSuccess) {
-                classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
-                classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
-                if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                setStatus(context.getString(R.string.social_profile_status_deleted_classified))
-            } else {
-                setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified), isError = true)
-            }
-        },
+        onDelete = { ad -> pendingDeleteClassified = ad },
     )
 
     ProfileLocationDetailPanel(
@@ -1972,6 +1930,7 @@ private fun <T> ProfileSelectableEntryList(
     isSelected: (T) -> Boolean,
     itemLabel: (T) -> String,
     itemTestTag: (T) -> String,
+    deleteTestTag: (T) -> String,
     onRetry: () -> Unit,
     onSelect: (T) -> Unit,
     onDelete: (T) -> Unit,
@@ -2018,6 +1977,7 @@ private fun <T> ProfileSelectableEntryList(
                         if (isOwnProfile) {
                             ThemedIconButton(
                                 onClick = { onDelete(item) },
+                                modifier = Modifier.testTag(deleteTestTag(item)),
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = deleteContentDescription)
                             }

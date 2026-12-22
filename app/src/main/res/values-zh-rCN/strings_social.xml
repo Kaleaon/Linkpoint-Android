@@ -1026,6 +1026,13 @@
     <string name="social_profile_copy_name">复制名称</string>
     <string name="social_profile_create_classified_ad">创建分类广告</string>
     <string name="social_profile_current_region">当前区域：%1$s</string>
+    <string name="social_profile_delete_classified_confirm">删除分类广告</string>
+    <string name="social_profile_delete_classified_message">确定要永久删除分类广告“%1$s”吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_message_with_fee">确定要永久删除分类广告“%1$s”（每周 L$%2$d）吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_title">删除分类广告？</string>
+    <string name="social_profile_delete_pick_confirm">删除精选</string>
+    <string name="social_profile_delete_pick_message">确定要永久删除精选“%1$s”吗？此操作会将其从您的个人资料中移除且无法撤销。</string>
+    <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>

@@ -1124,6 +1124,13 @@
     <string name="social_profile_copy_name">Copier le nom</string>
     <string name="social_profile_create_classified_ad">Créer une petite annonce</string>
     <string name="social_profile_current_region">Région actuelle : %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Supprimer la petite annonce</string>
+    <string name="social_profile_delete_classified_message">Supprimer définitivement la petite annonce \"%1$s\" ? Cela la retirera de votre profil et de la recherche. Les frais hebdomadaires en L$ ne sont pas remboursés.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Supprimer définitivement la petite annonce \"%1$s\" (L$%2$d/semaine) ? Cela la retirera de votre profil et de la recherche. Les frais hebdomadaires en L$ ne sont pas remboursés.</string>
+    <string name="social_profile_delete_classified_title">Supprimer la petite annonce ?</string>
+    <string name="social_profile_delete_pick_confirm">Supprimer le favori</string>
+    <string name="social_profile_delete_pick_message">Supprimer définitivement le favori \"%1$s\" ? Il sera retiré de votre profil et cette action est irréversible.</string>
+    <string name="social_profile_delete_pick_title">Supprimer le favori ?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permet de changer votre nom d\'affichage une fois tous les 7 jours.</string>
     <string name="social_profile_display_name_cooldown_until">Changement suivant disponible après %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifier le nom de l\'affichage</string>
