@@ -868,6 +868,8 @@
     <string name="settings_controls_settings_binding_conflict">Binding Conflict</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Camera Look Sensitivity: %1$s</string>
     <string name="settings_controls_settings_clear_binding">Clear Binding</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s is reserved for the “%2$s” desktop shortcut and will intercept it while the 3D viewport has focus. Bind anyway?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Conflicts with desktop shortcut: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Game Controller (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Hardware Keyboard (SL Standard)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Invert Look X (Yaw)</string>
