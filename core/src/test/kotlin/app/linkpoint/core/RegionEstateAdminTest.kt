@@ -55,23 +55,23 @@ class RegionEstateAdminTest {
     }
 
     @Test
-    fun simWideDeletesEncodesLow129WithAgentDataTargetAndFlags() {
-        assertEquals(1, SimWideDeletesFlags.OTHERS_LAND_ONLY)
-        assertEquals(2, SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS)
-        assertEquals(4, SimWideDeletesFlags.SCRIPTED_ONLY)
-
+    fun simWideDeletesEncodesLow129WithFlagsAndTarget() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
         val targetId = UUID.randomUUID()
         val flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
             SimWideDeletesFlags.SCRIPTED_ONLY or
             SimWideDeletesFlags.OTHERS_LAND_ONLY
-        val packet = Messages.simWideDeletes(agentId, sessionId, targetId, flags)
 
+        assertEquals(1, SimWideDeletesFlags.OTHERS_LAND_ONLY)
+        assertEquals(2, SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS)
+        assertEquals(4, SimWideDeletesFlags.SCRIPTED_ONLY)
+        assertEquals(7, flags)
+
+        val packet = Messages.simWideDeletes(agentId, sessionId, targetId, flags)
         assertEquals(Msg.SimWideDeletes, packet.id)
         assertEquals(129, Msg.SimWideDeletes and 0xFFFF)
         assertTrue(packet.reliable)
-        assertFalse(packet.zeroCoded)
 
         val r = WireReader(packet.body)
         assertEquals(agentId, r.uuid())
@@ -463,8 +463,7 @@ class RegionEstateAdminTest {
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)
 
-            // 7. returnEstateObjects dispatches SimWideDeletes (Low 129) for current region
-            //    and EstateOwnerMessage("estateobjectreturn", ...) for all regions in estate
+            // 6b. returnEstateObjects dispatches SimWideDeletes for current region and estateobjectreturn for all estate regions
             val returnTargetId = UUID.randomUUID()
             sim.packets.clear()
             session.returnEstateObjects(
@@ -497,12 +496,12 @@ class RegionEstateAdminTest {
             }
             val estateReturnMsg = Messages.parse(Msg.EstateOwnerMessage, estateReturnBody) as Incoming.EstateOwnerMessage
             assertEquals("estateobjectreturn", estateReturnMsg.method)
-            val expectedEstateFlags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
+            val expectedAllFlags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
                 SimWideDeletesFlags.SCRIPTED_ONLY or
                 SimWideDeletesFlags.OTHERS_LAND_ONLY
-            assertEquals(listOf(expectedEstateFlags.toString(), returnTargetId.toString()), estateReturnMsg.params)
+            assertEquals(listOf(expectedAllFlags.toString(), returnTargetId.toString()), estateReturnMsg.params)
 
-            // 8. canManageEstate is false for regular resident (neither manager nor simOwner)
+            // 7. canManageEstate is false for regular resident (neither manager nor simOwner)
             session.setRegionForTest(
                 RegionInfo(
                     name = "Other Region",

@@ -61,6 +61,51 @@ class TierFilteredMaterialLoadingTest {
         assertFalse(RenderTierPolicy.MATERIAL_AURORA_SKY in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_GOD_RAYS in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in prepared)
+    }
+
+    @Test
+    fun `STANDARD and HIGH_END coordinateRenderAttempt stage water_lit and prim_mirror asynchronously`() = runBlocking {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val prepared = mutableListOf<String>()
+            val attached = mutableListOf<String>()
+            val warmed = mutableListOf<String>()
+            val optionalNames = RenderTierPolicy.forTier(tier)
+                .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
+            val engine = StagedMaterialPreloader.coordinateRenderAttempt(
+                shouldTrack = true,
+                isActive = MutableStateFlow(true),
+                beginAttempt = {},
+                completeAttempt = {},
+                needsCorePreload = false,
+                optionalNames = optionalNames,
+                preloadCore = { emptyMap() },
+                createEngine = { "filament-${tier.name.lowercase()}" },
+                requiresFirstFrame = { true },
+                attachFirstFrameListener = { _, onRendered -> onRendered() },
+                onEngineReady = {},
+                prepareOptional = { name ->
+                    prepared += name
+                    PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+                },
+                attachOptional = { _, name, _ ->
+                    attached += name
+                    true
+                },
+                warmOptionalVariant = { _, name ->
+                    warmed += name
+                },
+            )
+
+            assertEquals("filament-${tier.name.lowercase()}", engine)
+            assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, prepared)
+            assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, attached)
+            assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, warmed)
+            assertTrue("$tier must stage prim_mirror asynchronously", RenderTierPolicy.MATERIAL_PRIM_MIRROR in attached)
+            assertTrue("$tier must stage water_lit asynchronously", RenderTierPolicy.MATERIAL_WATER_LIT in attached)
+        }
     }
 
     @Test
@@ -109,6 +154,8 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_AURORA_SKY,
             RenderTierPolicy.MATERIAL_GOD_RAYS,
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_WATER_LIT,
         )) {
             assertFalse("$disabled must not be prepared after downgrade", disabled in prepared)
             assertFalse("$disabled must not be attached after downgrade", disabled in attached)
@@ -121,6 +168,9 @@ class TierFilteredMaterialLoadingTest {
         assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.STANDARD))
         assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.HIGH_END))
+        assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.CONSTRAINED, deferOptionalMaterials = true))
+        assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.STANDARD, deferOptionalMaterials = true))
+        assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.HIGH_END, deferOptionalMaterials = true))
 
         val constrainedStartupCore = Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedStartupCore)
@@ -370,7 +420,10 @@ class TierFilteredMaterialLoadingTest {
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(resyncMaterial),
             )
         }
-        for (nonResyncMaterial in Materials.OPTIONAL_MATERIAL_NAMES + listOf("unknown_material")) {
+        val nonResyncOptional = Materials.OPTIONAL_MATERIAL_NAMES.filterNot {
+            it == RenderTierPolicy.MATERIAL_PRIM_MIRROR
+        }
+        for (nonResyncMaterial in nonResyncOptional + listOf("unknown_material")) {
             assertFalse(
                 "$nonResyncMaterial should not trigger forceSync on attach",
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(nonResyncMaterial),

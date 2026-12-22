@@ -2850,8 +2850,8 @@ object Messages {
     }
 
     /**
-     * Return or delete objects owned by [targetId] across the current region
-     * (`SimWideDeletes`, Low 129, NotTrusted, Unencoded in `message_template.msg`).
+     * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129,
+     * NotTrusted, Unencoded in `message_template.msg`).
      * Encodes `AgentData` (`AgentID`, `SessionID`) and `DataBlock` (`TargetID`, `Flags` U32).
      */
     fun simWideDeletes(
@@ -2865,7 +2865,7 @@ object Messages {
             .uuid(targetId)
             .u32(flags.toLong() and 0xFFFFFFFFL)
             .toByteArray(),
-        reliable = true,
+        true,
     )
 
     /** Apply a terraform brush stroke around [west]..[east], [south]..[north] (`ModifyLand`, Low 124). */
