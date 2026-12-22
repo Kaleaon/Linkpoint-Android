@@ -4,23 +4,30 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 
 @Composable
 internal fun World3dHudSafeRectGuide(
     hudOverlayLayout: HudOverlayLayoutSettings,
 ) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val cornerMode = resolveWorldHudCanvasCornerMode(layout)
+    val roundedCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp)
     val guideColor = cs.primary.copy(alpha = 0.42f)
     val cornerColor = cs.primary.copy(alpha = 0.78f)
+    val guidePath = remember { Path() }
     Canvas(
         modifier = Modifier
             .fillMaxSize()
@@ -37,27 +44,79 @@ internal fun World3dHudSafeRectGuide(
         val top = topInset.coerceAtMost(size.height - rectH)
         val right = left + rectW
         val bottom = top + rectH
-        val cornerRad = 12.dp.toPx()
         val strokePx = 1.25.dp.toPx()
-        drawRoundRect(
-            color = guideColor,
-            topLeft = Offset(left, top),
-            size = Size(rectW, rectH),
-            cornerRadius = CornerRadius(cornerRad, cornerRad),
-            style = Stroke(
-                width = strokePx,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-            ),
+        val dashStroke = Stroke(
+            width = strokePx,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
         )
-        val tickLen = 14.dp.toPx()
+        val maxTickReach = minOf(rectW, rectH) * 0.45f
+        val tickLen = minOf(14.dp.toPx(), maxTickReach)
         val tickStroke = 2.dp.toPx()
-        drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
-        drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
+
+        when (cornerMode) {
+            WorldHudCanvasCornerMode.CHAMFER -> {
+                val cutPx = minOf(10.dp.toPx(), minOf(rectW, rectH) * 0.25f)
+                guidePath.setWorldHudChamferedRect(left, top, rectW, rectH, cutPx)
+                drawPath(
+                    path = guidePath,
+                    color = guideColor,
+                    style = dashStroke,
+                )
+                val armEnd = minOf(maxOf(cutPx + 6.dp.toPx(), tickLen), maxTickReach)
+                // Top-left chamfer bevel + edge ticks
+                drawLine(cornerColor, Offset(left, top + cutPx), Offset(left + cutPx, top), tickStroke)
+                drawLine(cornerColor, Offset(left, top + cutPx), Offset(left, top + armEnd), tickStroke)
+                drawLine(cornerColor, Offset(left + cutPx, top), Offset(left + armEnd, top), tickStroke)
+                // Top-right chamfer bevel + edge ticks
+                drawLine(cornerColor, Offset(right - cutPx, top), Offset(right, top + cutPx), tickStroke)
+                drawLine(cornerColor, Offset(right - armEnd, top), Offset(right - cutPx, top), tickStroke)
+                drawLine(cornerColor, Offset(right, top + cutPx), Offset(right, top + armEnd), tickStroke)
+                // Bottom-left chamfer bevel + edge ticks
+                drawLine(cornerColor, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), tickStroke)
+                drawLine(cornerColor, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), tickStroke)
+                drawLine(cornerColor, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), tickStroke)
+                // Bottom-right chamfer bevel + edge ticks
+                drawLine(cornerColor, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), tickStroke)
+                drawLine(cornerColor, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), tickStroke)
+                drawLine(cornerColor, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), tickStroke)
+            }
+
+            WorldHudCanvasCornerMode.SHARP -> {
+                drawRect(
+                    color = guideColor,
+                    topLeft = Offset(left, top),
+                    size = Size(rectW, rectH),
+                    style = dashStroke,
+                )
+                drawLine(cornerColor, Offset(left, top), Offset(left, top + tickLen), tickStroke)
+                drawLine(cornerColor, Offset(left, top), Offset(left + tickLen, top), tickStroke)
+                drawLine(cornerColor, Offset(right - tickLen, top), Offset(right, top), tickStroke)
+                drawLine(cornerColor, Offset(right, top), Offset(right, top + tickLen), tickStroke)
+                drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom), tickStroke)
+                drawLine(cornerColor, Offset(left, bottom), Offset(left + tickLen, bottom), tickStroke)
+                drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right, bottom), tickStroke)
+                drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom), tickStroke)
+            }
+
+            WorldHudCanvasCornerMode.ROUNDED -> {
+                val cornerRad = minOf(roundedCornerDp.toPx(), minOf(rectW, rectH) * 0.25f)
+                val armEnd = minOf(maxOf(cornerRad + 4.dp.toPx(), tickLen), maxTickReach)
+                drawRoundRect(
+                    color = guideColor,
+                    topLeft = Offset(left, top),
+                    size = Size(rectW, rectH),
+                    cornerRadius = CornerRadius(cornerRad, cornerRad),
+                    style = dashStroke,
+                )
+                drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + armEnd), tickStroke)
+                drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + armEnd, top), tickStroke)
+                drawLine(cornerColor, Offset(right - armEnd, top), Offset(right - cornerRad, top), tickStroke)
+                drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + armEnd), tickStroke)
+                drawLine(cornerColor, Offset(left, bottom - armEnd), Offset(left, bottom - cornerRad), tickStroke)
+                drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + armEnd, bottom), tickStroke)
+                drawLine(cornerColor, Offset(right - armEnd, bottom), Offset(right - cornerRad, bottom), tickStroke)
+                drawLine(cornerColor, Offset(right, bottom - armEnd), Offset(right, bottom - cornerRad), tickStroke)
+            }
+        }
     }
 }
