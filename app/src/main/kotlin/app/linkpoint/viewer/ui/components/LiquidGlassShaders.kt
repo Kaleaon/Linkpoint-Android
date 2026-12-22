@@ -96,6 +96,7 @@ object LiquidGlassShaderSources {
     const val REFRACTIVE_GLASS_AGSL: String = """
         uniform float2 uResolution;
         uniform float uCornerRadius;
+        uniform float uBottomCornerRadius;
         uniform float4 uTint;
         uniform float4 uAccent;
         uniform float4 uHighlight;
@@ -112,11 +113,15 @@ object LiquidGlassShaderSources {
             float2 uv = fragCoord / res;
             float2 halfSize = res * 0.5;
             float2 p = fragCoord - halfSize;
-            float r = min(uCornerRadius, min(halfSize.x, halfSize.y));
+            float maxR = min(halfSize.x, halfSize.y);
+            float rTop = clamp(uCornerRadius, 0.0, maxR);
+            float rBottom = clamp(uBottomCornerRadius, 0.0, maxR);
+            float r = (p.y < 0.0) ? rTop : rBottom;
             float d = sdRoundBox(p, halfSize, r);
 
             // Edge Fresnel refraction factor strongest within outer 14px rim
-            float edgeDist = clamp(-d / max(14.0, r * 0.65), 0.0, 1.0);
+            float rRim = mix(rTop, rBottom, smoothstep(-14.0, 14.0, p.y));
+            float edgeDist = clamp(-d / max(14.0, rRim * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
             // Curved upper glass specular meniscus (damped in dark mode and concentrated toward the top edge
@@ -191,6 +196,211 @@ object LiquidGlassShaderSources {
             return half4(clamp(rgb, 0.0, 1.0), uBase.a);
         }
     """
+}
+
+internal const val LIQUID_GLASS_MAX_CORNER_RADIUS_PX: Float = 128f
+
+/**
+ * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(min(w, h) * 0.5, 128)]`
+ * so pill call sites (e.g. `999.dp`) stay within the `skin-contracts.v1.json` 128px uniform bound
+ * and degenerate zero/negative dimensions never produce `NaN` in `sdRoundBox`.
+ */
+internal fun clampLiquidGlassCornerRadiusPx(
+    radiusPx: Float,
+    widthPx: Float,
+    heightPx: Float,
+): Float {
+    val safeWidth = if (widthPx.isFinite()) widthPx.coerceAtLeast(1f) else 1f
+    val safeHeight = if (heightPx.isFinite()) heightPx.coerceAtLeast(1f) else 1f
+    val maxAllowed = minOf(minOf(safeWidth, safeHeight) * 0.5f, LIQUID_GLASS_MAX_CORNER_RADIUS_PX)
+    if (radiusPx.isNaN()) return 0f
+    return radiusPx.coerceIn(0f, maxAllowed)
+}
+
+/**
+ * Reusable per-surface draw cache for Liquid Glass surfaces, eliminating per-frame [Stroke],
+ * [ShaderBrush], [Brush], [Path], and WCAG border-contrast recomputations.
+ */
+internal class LiquidGlassDrawCache {
+    private var cachedStrokeWidthPx: Float = Float.NaN
+    private var cachedRimStroke: Stroke? = null
+
+    private var cachedShaderKey: Any? = null
+    private var cachedShaderBrush: Brush? = null
+
+    private var hasCachedBorderContrast: Boolean = false
+    private var cachedOutlineVariant: Color = Color.Unspecified
+    private var cachedSurfaceContainerHigh: Color = Color.Unspecified
+    private var cachedContrastBorderColor: Color = Color.Unspecified
+
+    private var hasCachedGlassBorderContrast: Boolean = false
+    private var cachedGlassOutlineVariant: Color = Color.Unspecified
+    private var cachedGlassOpaqueSurface: Color = Color.Unspecified
+    private var cachedGlassTint: Color = Color.Unspecified
+    private var cachedGlassHighlight: Color = Color.Unspecified
+    private var cachedGlassIsLight: Boolean = false
+    private var cachedGlassRefractionStrength: Float = Float.NaN
+    private var cachedGlassBorderColor: Color = Color.Unspecified
+
+    private var cachedFallbackFillBrush: Brush? = null
+    private var cachedFallbackTint: Color = Color.Unspecified
+
+    private var cachedSpecularCapBrush: Brush? = null
+    private var cachedSpecularHighlight: Color = Color.Unspecified
+    private var cachedSpecularIsLight: Boolean = false
+
+    private var cachedPathSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedAsymmetricPath: Path? = null
+
+    fun rimStroke(strokeWidthPx: Float): Stroke {
+        val existing = cachedRimStroke
+        if (existing != null && cachedStrokeWidthPx == strokeWidthPx) {
+            return existing
+        }
+        return Stroke(width = strokeWidthPx).also {
+            cachedStrokeWidthPx = strokeWidthPx
+            cachedRimStroke = it
+        }
+    }
+
+    fun shaderBrush(
+        shaderKey: Any,
+        createBrush: () -> Brush,
+    ): Brush {
+        val existing = cachedShaderBrush
+        if (existing != null && cachedShaderKey === shaderKey) {
+            return existing
+        }
+        return createBrush().also {
+            cachedShaderKey = shaderKey
+            cachedShaderBrush = it
+        }
+    }
+
+    fun resolvedBorderColor(
+        explicitBorderColor: Color?,
+        outlineVariant: Color,
+        surfaceContainerHigh: Color,
+        computeContrast: (Color, Color) -> Color = { fg, bg ->
+            ColorContrast.ensureMinContrast(
+                fg = fg,
+                bg = bg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        },
+    ): Color {
+        if (explicitBorderColor != null) return explicitBorderColor
+        if (!hasCachedBorderContrast ||
+            cachedOutlineVariant != outlineVariant ||
+            cachedSurfaceContainerHigh != surfaceContainerHigh
+        ) {
+            cachedContrastBorderColor = computeContrast(
+                outlineVariant,
+                surfaceContainerHigh.copy(alpha = 1f),
+            )
+            cachedOutlineVariant = outlineVariant
+            cachedSurfaceContainerHigh = surfaceContainerHigh
+            hasCachedBorderContrast = true
+        }
+        return cachedContrastBorderColor
+    }
+
+    fun resolvedLiquidGlassBorderColor(
+        explicitBorderColor: Color?,
+        outlineVariant: Color,
+        opaqueSurfaceColor: Color,
+        tint: Color,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float,
+        computeContrast: () -> Color = {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = outlineVariant,
+                backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
+                    ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = tint,
+                        highlight = highlight,
+                        isLight = isLight,
+                        refractionStrength = refractionStrength,
+                    ),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        },
+    ): Color {
+        if (explicitBorderColor != null) return explicitBorderColor
+        if (!hasCachedGlassBorderContrast ||
+            cachedGlassOutlineVariant != outlineVariant ||
+            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
+            cachedGlassTint != tint ||
+            cachedGlassHighlight != highlight ||
+            cachedGlassIsLight != isLight ||
+            cachedGlassRefractionStrength != refractionStrength
+        ) {
+            cachedGlassBorderColor = computeContrast()
+            cachedGlassOutlineVariant = outlineVariant
+            cachedGlassOpaqueSurface = opaqueSurfaceColor
+            cachedGlassTint = tint
+            cachedGlassHighlight = highlight
+            cachedGlassIsLight = isLight
+            cachedGlassRefractionStrength = refractionStrength
+            hasCachedGlassBorderContrast = true
+        }
+        return cachedGlassBorderColor
+    }
+
+    fun fallbackFillBrush(tint: Color): Brush {
+        val existing = cachedFallbackFillBrush
+        if (existing != null && cachedFallbackTint == tint) {
+            return existing
+        }
+        return liquidGlassFallbackFillBrush(tint).also {
+            cachedFallbackFillBrush = it
+            cachedFallbackTint = tint
+        }
+    }
+
+    fun specularCapBrush(
+        highlight: Color,
+        isLight: Boolean,
+    ): Brush {
+        val existing = cachedSpecularCapBrush
+        if (existing != null && cachedSpecularHighlight == highlight && cachedSpecularIsLight == isLight) {
+            return existing
+        }
+        return liquidGlassSpecularCapBrush(highlight, isLight).also {
+            cachedSpecularCapBrush = it
+            cachedSpecularHighlight = highlight
+            cachedSpecularIsLight = isLight
+        }
+    }
+
+    fun asymmetricPath(
+        size: Size,
+        topRadiusPx: Float,
+        bottomRadiusPx: Float,
+    ): Path? {
+        if (bottomRadiusPx == topRadiusPx) return null
+        val existing = cachedAsymmetricPath
+        if (existing != null &&
+            cachedPathSize == size &&
+            cachedTopRadiusPx == topRadiusPx &&
+            cachedBottomRadiusPx == bottomRadiusPx
+        ) {
+            return existing
+        }
+        return asymmetricRoundRectPath(
+            size = size,
+            topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
+        ).also {
+            cachedAsymmetricPath = it
+            cachedPathSize = size
+            cachedTopRadiusPx = topRadiusPx
+            cachedBottomRadiusPx = bottomRadiusPx
+        }
+    }
 }
 
 /**
@@ -361,6 +571,7 @@ fun Modifier.liquidGlassSurface(
     val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
     val asymmetricPath = if (hasAsymmetricCorners) {
         asymmetricRoundRectPath(
@@ -380,8 +591,7 @@ fun Modifier.liquidGlassSurface(
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = borderColor,
-                rimWidth = rimWidth,
-                drawRim = drawRim,
+                rimStroke = rimStroke,
             )
         }
     }
@@ -391,6 +601,7 @@ fun Modifier.liquidGlassSurface(
     } else {
         null
     }
+    val shaderBrush: Brush? = agslShader?.let(::ShaderBrush)
 
     val fallbackFillBrush = liquidGlassFallbackFillBrush(effectiveTint)
     val specularCapBrush = liquidGlassSpecularCapBrush(highlight, isLight)
@@ -398,19 +609,20 @@ fun Modifier.liquidGlassSurface(
     onDrawBehind {
         drawLiquidGlassSurface(
             agslShader = agslShader,
+            shaderBrush = shaderBrush,
+            rimStroke = rimStroke,
             tint = effectiveTint,
             accent = accent,
             highlight = highlight,
             topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = borderColor,
-            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
-            drawRim = drawRim,
         )
     }
 }
@@ -463,11 +675,9 @@ private fun DrawScope.drawOpaqueGlassFallback(
     topCorner: CornerRadius,
     asymmetricPath: Path?,
     borderColor: Color,
-    rimWidth: Dp = 1.dp,
-    drawRim: Boolean = true,
+    rimStroke: Stroke?,
 ) {
     val opaqueFill = fillColor.copy(alpha = 1f)
-    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, color = opaqueFill)
         if (rimStroke != null) {
@@ -490,34 +700,46 @@ private fun DrawScope.drawOpaqueGlassFallback(
 
 private fun DrawScope.drawLiquidGlassSurface(
     agslShader: RuntimeShader?,
+    shaderBrush: Brush?,
+    rimStroke: Stroke?,
     tint: Color,
     accent: Color,
     highlight: Color,
     topRadiusPx: Float,
+    bottomRadiusPx: Float,
     topCorner: CornerRadius,
     asymmetricPath: Path?,
     isLight: Boolean,
     refractionStrength: Float,
     borderColor: Color,
-    rimWidth: Dp = 1.dp,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
-    drawRim: Boolean = true,
 ) {
-    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
-    if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    if (agslShader != null && shaderBrush != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         drawContext.canvas.nativeCanvas.isHardwareAccelerated
     ) {
-        agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-        agslShader.setFloatUniform("uCornerRadius", topRadiusPx)
+        val safeWidth = size.width.coerceAtLeast(1f)
+        val safeHeight = size.height.coerceAtLeast(1f)
+        val clampedTopRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = topRadiusPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+        )
+        val clampedBottomRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = bottomRadiusPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+        )
+        agslShader.setFloatUniform("uResolution", safeWidth, safeHeight)
+        agslShader.setFloatUniform("uCornerRadius", clampedTopRadiusPx)
+        agslShader.setFloatUniform("uBottomCornerRadius", clampedBottomRadiusPx)
         agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
         agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
         agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
         agslShader.setFloatUniform("uRefraction", refractionStrength)
         agslShader.setFloatUniform("uIsLight", if (isLight) 1f else 0f)
-        val shaderBrush = ShaderBrush(agslShader)
         if (asymmetricPath != null) {
             drawPath(path = asymmetricPath, brush = shaderBrush)
             if (rimStroke != null) {
@@ -2154,15 +2376,7 @@ private class ThemedLiquidGlassNode(
 
     private var cachedAgslShader: RuntimeShader? = null
     private var shaderInitialized: Boolean = false
-    private var cachedFallbackFillBrush: Brush? = null
-    private var cachedFallbackTint: Color = Color.Unspecified
-    private var cachedSpecularCapBrush: Brush? = null
-    private var cachedSpecularHighlight: Color = Color.Unspecified
-    private var cachedSpecularIsLight: Boolean = false
-    private var cachedPathSize: Size = Size.Unspecified
-    private var cachedTopRadiusPx: Float = Float.NaN
-    private var cachedBottomRadiusPx: Float = Float.NaN
-    private var cachedAsymmetricPath: Path? = null
+    private val drawCache = LiquidGlassDrawCache()
 
     fun update(
         cornerRadius: Dp,
@@ -2200,39 +2414,25 @@ private class ThemedLiquidGlassNode(
         val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
-        val asymmetricPath = if (bottomRadiusPx != topRadiusPx) {
-            if (cachedAsymmetricPath == null ||
-                cachedPathSize != size ||
-                cachedTopRadiusPx != topRadiusPx ||
-                cachedBottomRadiusPx != bottomRadiusPx
-            ) {
-                cachedAsymmetricPath = asymmetricRoundRectPath(
-                    size = size,
-                    topRadiusPx = topRadiusPx,
-                    bottomRadiusPx = bottomRadiusPx,
-                )
-                cachedPathSize = size
-                cachedTopRadiusPx = topRadiusPx
-                cachedBottomRadiusPx = bottomRadiusPx
-            }
-            cachedAsymmetricPath
-        } else {
-            null
-        }
+        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
+        val asymmetricPath = drawCache.asymmetricPath(
+            size = size,
+            topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
+        )
 
         if (!glassEnabled) {
-            val opaqueBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
-                fg = cs.outlineVariant,
-                bg = opaqueSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+            val opaqueBorderColor = drawCache.resolvedBorderColor(
+                explicitBorderColor = borderColor,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = opaqueSurfaceColor,
             )
             drawOpaqueGlassFallback(
                 fillColor = opaqueSurfaceColor,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = opaqueBorderColor,
-                rimWidth = rimWidth,
-                drawRim = drawRim,
+                rimStroke = rimStroke,
             )
             drawContent()
             return
@@ -2259,16 +2459,14 @@ private class ThemedLiquidGlassNode(
             isLight = isLight,
             refractionStrength = refractionStrength,
         )
-        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrastAgainstAll(
-            fg = cs.outlineVariant,
-            backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = tint,
-                    highlight = highlight,
-                    isLight = isLight,
-                    refractionStrength = refractionStrength,
-                ),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+        val resolvedBorderColor = drawCache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = borderColor,
+            outlineVariant = cs.outlineVariant,
+            opaqueSurfaceColor = opaqueSurfaceColor,
+            tint = tint,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
         )
 
         val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -2280,44 +2478,29 @@ private class ThemedLiquidGlassNode(
         } else {
             null
         }
-
-        val fallbackFillBrush = if (cachedFallbackFillBrush == null || cachedFallbackTint != tint) {
-            liquidGlassFallbackFillBrush(tint).also {
-                cachedFallbackFillBrush = it
-                cachedFallbackTint = tint
-            }
-        } else {
-            cachedFallbackFillBrush!!
+        val shaderBrush = agslShader?.let { shader ->
+            drawCache.shaderBrush(shaderKey = shader) { ShaderBrush(shader) }
         }
 
-        val specularCapBrush = if (cachedSpecularCapBrush == null ||
-            cachedSpecularHighlight != highlight ||
-            cachedSpecularIsLight != isLight
-        ) {
-            liquidGlassSpecularCapBrush(highlight, isLight).also {
-                cachedSpecularCapBrush = it
-                cachedSpecularHighlight = highlight
-                cachedSpecularIsLight = isLight
-            }
-        } else {
-            cachedSpecularCapBrush!!
-        }
+        val fallbackFillBrush = drawCache.fallbackFillBrush(tint)
+        val specularCapBrush = drawCache.specularCapBrush(highlight, isLight)
 
         drawLiquidGlassSurface(
             agslShader = agslShader,
+            shaderBrush = shaderBrush,
+            rimStroke = rimStroke,
             tint = tint,
             accent = cs.primary,
             highlight = highlight,
             topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = resolvedBorderColor,
-            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
-            drawRim = drawRim,
         )
         drawContent()
     }

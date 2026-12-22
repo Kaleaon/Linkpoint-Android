@@ -632,4 +632,42 @@ class VoiceLiveCaptionControllerTest {
             transcript,
         )
     }
+
+    @Test
+    fun formatTranscriptUsesProvidedLocaleForTimestampsAndLanguagePairs() {
+        val timestampMs = 1_700_000_000_000L
+        val state = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            translationEnabled = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Alice Linden",
+                    text = "Ciao",
+                    timestampMs = timestampMs,
+                    isFinal = true,
+                    translatedText = "Merhaba",
+                    sourceLanguage = "it",
+                    targetLanguage = "tr",
+                    translationStatus = VoiceCaptionTranslationStatus.TRANSLATED,
+                ),
+            ),
+        )
+
+        val usExpectedTime = VoiceCaptionState.formatCaptionTimestamp(timestampMs, java.util.Locale.US)
+        val arEgLocale = java.util.Locale.forLanguageTag("ar-EG")
+        val arEgExpectedTime = VoiceCaptionState.formatCaptionTimestamp(timestampMs, arEgLocale)
+        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
+        val trExpectedTime = VoiceCaptionState.formatCaptionTimestamp(timestampMs, trLocale)
+
+        val usTranscript = state.formatTranscript(locale = java.util.Locale.US)
+        val arEgTranscript = state.formatTranscript(locale = arEgLocale)
+        val trTranscript = state.formatTranscript(locale = trLocale)
+
+        assertEquals("[$usExpectedTime] Alice Linden [IT->TR]: Merhaba (Ciao)", usTranscript)
+        assertEquals("[$arEgExpectedTime] Alice Linden [IT->TR]: Merhaba (Ciao)", arEgTranscript)
+        assertEquals("[$trExpectedTime] Alice Linden [İT->TR]: Merhaba (Ciao)", trTranscript)
+    }
 }
