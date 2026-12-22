@@ -20,7 +20,6 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -32,6 +31,13 @@ val hasLocalTestSuites =
 val isImportBuild =
     providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
         !hasLocalTestSuites
+
+if (!isImportBuild) {
+    apply(plugin = libs.plugins.roborazzi.get().pluginId)
+    extensions.configure<io.github.takahirom.roborazzi.RoborazziExtension> {
+        outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
+    }
+}
 val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
@@ -66,6 +72,7 @@ abstract class CompileFilamentMaterialsTask
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
 ) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.work.Incremental
     @get:org.gradle.api.tasks.InputDirectory
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val materialsDir: org.gradle.api.file.DirectoryProperty
@@ -167,20 +174,78 @@ constructor(
     }
 
     @org.gradle.api.tasks.TaskAction
-    fun compile() {
+    fun compile(inputChanges: org.gradle.work.InputChanges) {
+        val materialsRoot = materialsDir.get().asFile
+        val out = outputDir.get().asFile
+        out.mkdirs()
+
+        val targetMatFiles: List<File>? =
+            if (!inputChanges.isIncremental) {
+                out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
+                null
+            } else {
+                val dirtyMatFiles = sortedSetOf<File>(compareBy { it.absolutePath })
+                val changedIncludes = linkedSetOf<String>()
+
+                for (change in inputChanges.getFileChanges(materialsDir)) {
+                    if (change.fileType == org.gradle.api.file.FileType.DIRECTORY) continue
+                    val normalizedPath = change.normalizedPath
+                    val file = change.file
+                    when {
+                        '/' !in normalizedPath && file.extension == "mat" -> {
+                            if (change.changeType == org.gradle.work.ChangeType.REMOVED) {
+                                File(out, "${file.nameWithoutExtension}.filamat").delete()
+                            } else {
+                                dirtyMatFiles += file
+                            }
+                        }
+
+                        normalizedPath.startsWith("include/") -> {
+                            changedIncludes += normalizedPath.removePrefix("include/")
+                        }
+                    }
+                }
+
+                if (changedIncludes.isNotEmpty()) {
+                    val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
+                    materialsRoot
+                        .listFiles { f -> f.isFile && f.extension == "mat" }
+                        .orEmpty()
+                        .forEach { matFile ->
+                            val referencesChangedInclude =
+                                matFile.useLines { lines ->
+                                    lines.any { line ->
+                                        val match = includeDirectiveRegex.matchEntire(line)
+                                        match != null && match.groupValues[1].trim('"') in changedIncludes
+                                    }
+                                }
+                            if (referencesChangedInclude) {
+                                dirtyMatFiles += matFile
+                            }
+                        }
+                }
+
+                if (dirtyMatFiles.isEmpty()) {
+                    return
+                }
+                dirtyMatFiles.toList()
+            }
+
         val version = filamentVersion.get()
         val matcBinary = resolveMatcExecutable(version)
         val script = compileScript.get().asFile
-        val out = outputDir.get().asFile
-        if (out.exists()) {
-            out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
-        }
-        out.mkdirs()
+        val command =
+            if (targetMatFiles == null) {
+                listOf("bash", script.absolutePath)
+            } else {
+                listOf("bash", script.absolutePath) + targetMatFiles.map { it.absolutePath }
+            }
 
         val result =
             execOperations.exec {
-                commandLine("bash", script.absolutePath)
+                commandLine(command)
                 environment("MATC", matcBinary.absolutePath)
+                environment("SRC_DIR", materialsRoot.absolutePath)
                 environment("OUT_DIR", out.absolutePath)
                 isIgnoreExitValue = true
             }
@@ -1057,15 +1122,6 @@ androidComponents {
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
-    if (isImportBuild) {
-        onVariants(selector().withBuildType("debug")) { variant ->
-            // Compress native .so libraries inside import-build debug APKs (~103 MiB
-            // smaller) so cloud streaming emulators can download and install
-            // app-debug.apk reliably, while keeping release jniLibs uncompressed
-            // for 16 KB ELF page alignment.
-            variant.packaging.jniLibs.useLegacyPackaging.set(true)
-        }
-    }
     onVariants(selector().withBuildType("release")) { variant ->
         // Release ships ARM ABIs only (see release abiFilters above), but
         // abiFilters alone can retain prebuilt x86/x86_64 .so files from
@@ -1215,10 +1271,6 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
-}
-
-roborazzi {
-    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
@@ -2640,130 +2692,135 @@ val verifyDesignTokensParity =
         null
     }
 
-val hostOsNameProvider = providers.systemProperty("os.name").orElse("unknown")
-val hostOsArchProvider = providers.systemProperty("os.arch").orElse("unknown")
-val hostCCompilerProvider =
-    providers
-        .environmentVariable("CC")
-        .map { it.trim().ifEmpty { "cc" } }
-        .orElse("cc")
-val hostCxxCompilerProvider =
-    providers
-        .environmentVariable("CXX")
-        .map { it.trim().ifEmpty { "c++" } }
-        .orElse("c++")
-val hostCCompilerVersionProvider =
-    providers.of(CompilerVersionValueSource::class) {
-        parameters.executable.set(hostCCompilerProvider)
-    }
-val hostCxxCompilerVersionProvider =
-    providers.of(CompilerVersionValueSource::class) {
-        parameters.executable.set(hostCxxCompilerProvider)
-    }
-
-val testNativeTexcomp =
-    if (hasNativeTexcompTestSource) {
-        tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
-            group = "verification"
-            description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
-            testSourceFile.set(nativeTexcompTestSource)
-            compilerExecutable.set(hostCxxCompilerProvider)
-            compilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
-            resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
-        }
-    } else {
-        null
-    }
-
-val compileNativeOpenJpegHost =
-    if (hasNativeJ2kTestSource) {
-        tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
-            group = "verification"
-            description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
-            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
-        }
-    } else {
-        null
-    }
-
-val testNativeJ2k =
-    if (hasNativeJ2kTestSource && compileNativeOpenJpegHost != null) {
-        tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
-            group = "verification"
-            description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
-            testSourceFile.set(nativeJ2kTestSource)
-            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
-            corpusDir.set(nativeJ2kCorpusDir)
-            cxxCompilerExecutable.set(hostCxxCompilerProvider)
-            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
-            resultFile.set(layout.buildDirectory.file("native-tests/j2k/test-passed.txt"))
-        }
-    } else {
-        null
-    }
-
-val compileNativeVorbisHost =
-    if (hasNativeVorbisTestSource) {
-        tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
-            group = "verification"
-            description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
-            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
-            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
-            vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
-        }
-    } else {
-        null
-    }
-
-val testNativeVorbis =
-    if (hasNativeVorbisTestSource && compileNativeVorbisHost != null) {
-        tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
-            group = "verification"
-            description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
-            testSourceFile.set(nativeVorbisTestSource)
-            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
-            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
-            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
-            cxxCompilerExecutable.set(hostCxxCompilerProvider)
-            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/vorbis"))
-            resultFile.set(layout.buildDirectory.file("native-tests/vorbis/test-passed.txt"))
-        }
-    } else {
-        null
-    }
-
 tasks.named("check") {
     verifyDesignTokensParity?.let { dependsOn(it) }
-    testNativeTexcomp?.let { dependsOn(it) }
-    testNativeJ2k?.let { dependsOn(it) }
-    testNativeVorbis?.let { dependsOn(it) }
+}
+
+if (!isImportBuild) {
+    val hostOsNameProvider = providers.systemProperty("os.name").orElse("unknown")
+    val hostOsArchProvider = providers.systemProperty("os.arch").orElse("unknown")
+    val hostCCompilerProvider =
+        providers
+            .environmentVariable("CC")
+            .map { it.trim().ifEmpty { "cc" } }
+            .orElse("cc")
+    val hostCxxCompilerProvider =
+        providers
+            .environmentVariable("CXX")
+            .map { it.trim().ifEmpty { "c++" } }
+            .orElse("c++")
+    val hostCCompilerVersionProvider =
+        providers.of(CompilerVersionValueSource::class) {
+            parameters.executable.set(hostCCompilerProvider)
+        }
+    val hostCxxCompilerVersionProvider =
+        providers.of(CompilerVersionValueSource::class) {
+            parameters.executable.set(hostCxxCompilerProvider)
+        }
+
+    val testNativeTexcomp =
+        if (hasNativeTexcompTestSource) {
+            tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
+                group = "verification"
+                description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
+                testSourceFile.set(nativeTexcompTestSource)
+                compilerExecutable.set(hostCxxCompilerProvider)
+                compilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+                resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    val compileNativeOpenJpegHost =
+        if (hasNativeJ2kTestSource) {
+            tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
+                group = "verification"
+                description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    val testNativeJ2k =
+        if (hasNativeJ2kTestSource && compileNativeOpenJpegHost != null) {
+            tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
+                group = "verification"
+                description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
+                testSourceFile.set(nativeJ2kTestSource)
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+                corpusDir.set(nativeJ2kCorpusDir)
+                cxxCompilerExecutable.set(hostCxxCompilerProvider)
+                cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+                resultFile.set(layout.buildDirectory.file("native-tests/j2k/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    val compileNativeVorbisHost =
+        if (hasNativeVorbisTestSource) {
+            tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
+                group = "verification"
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
+                vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    val testNativeVorbis =
+        if (hasNativeVorbisTestSource && compileNativeVorbisHost != null) {
+            tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
+                group = "verification"
+                description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
+                testSourceFile.set(nativeVorbisTestSource)
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
+                vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+                cxxCompilerExecutable.set(hostCxxCompilerProvider)
+                cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/vorbis"))
+                resultFile.set(layout.buildDirectory.file("native-tests/vorbis/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    tasks.named("check") {
+        testNativeTexcomp?.let { dependsOn(it) }
+        testNativeJ2k?.let { dependsOn(it) }
+        testNativeVorbis?.let { dependsOn(it) }
+    }
 }
 
 if (hasAppBenchmarkTestSources) {

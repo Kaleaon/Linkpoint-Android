@@ -663,7 +663,7 @@
       "name": "Orbital HUD",
       "canonicalName": "Orbital HUD",
       "subtitle": "Floating translucent canopy, capsule chips, and wide 3D viewport",
-      "navChrome": "ORBITAL",
+      "navChrome": "ORBITAL_HUD",
       "cornerSmallDp": 14,
       "cornerMediumDp": 20,
       "cornerLargeDp": 26,
