@@ -81,7 +81,7 @@ class McpWorldHudSafetyContractTest {
 
         val minimapBlock = world
             .substringAfter("// Floating 3D Mini-Map HUD")
-            .substringBefore("private fun WorldScreenState.WorldDockedOverlayBand(")
+            .substringBefore("private fun WorldScreenState.WorldRadialAndCaptureOverlays(")
         assertFalse(
             "McpHudKillSwitchChip must not be gated inside the !zenMode minimap block",
             minimapBlock.contains("McpHudKillSwitchChip("),
