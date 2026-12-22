@@ -69,7 +69,9 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 return out
             }
 
-            val steps = 15 // 15 * 0.5 m = 7.5 m (< 8.0 m coarse radius)
+            val transparentWarmupSteps = 250
+            val fullWarmupSteps = 60
+            val sampleSteps = 30
             val baselineCache =
                 RetainedGlesDrawCache<String>(
                     cameraCellMeters = 0.5f,
@@ -78,64 +80,123 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 )
             val tieredCache = RetainedGlesDrawCache<String>()
 
-            // Warmup both caches.
+            // Warmup both transparent-only and combined opaque+transparent re-sort paths (>= 25 steps
+            // and past HotSpot C2 compilation thresholds so initial samples are steady-state).
             val _ = baselineCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
             val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
-            for (w in 1..5) {
-                val x = w * 0.5f
-                val _ = baselineCache.getOrRebuild(1L, true, x, 0f, 0f, false) { buildSceneItems(x, 0f, 0f) }
-                val _ = tieredCache.getOrRebuild(1L, true, x, 0f, 0f, false) { buildSceneItems(x, 0f, 0f) }
+            for (w in 1..transparentWarmupSteps) {
+                val tx = if (w % 2 == 0) 0.5f else 1.0f
+                val _ = tieredCache.getOrRebuild(1L, true, tx, 0f, 0f, false) { buildSceneItems(tx, 0f, 0f) }
+            }
+            for (w in 1..fullWarmupSteps) {
+                val fx = if (w % 2 == 0) 4.5f else -4.5f
+                val _ = baselineCache.getOrRebuild(1L, true, fx, 0f, 0f, false) { buildSceneItems(fx, 0f, 0f) }
+                val _ = tieredCache.getOrRebuild(1L, true, fx, 0f, 0f, false) { buildSceneItems(fx, 0f, 0f) }
             }
 
-            // Reset caches for timed measurement.
+            // 1. Measure baseline full rebuilds for comparison.
             baselineCache.clear()
-            tieredCache.clear()
             val _ = baselineCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
-            val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
-
             val baseRebuildsBefore = baselineCache.rebuildCount
-            val tieredRebuildsBefore = tieredCache.rebuildCount
-
             val baselineStartNs = System.nanoTime()
-            for (step in 1..steps) {
-                val camX = step * 0.5f
+            for (step in 1..sampleSteps) {
+                val camX = if (step % 2 == 0) 4.5f else -4.5f
                 val _ = baselineCache.getOrRebuild(1L, true, camX, 0f, 0f, false) { buildSceneItems(camX, 0f, 0f) }
             }
             val baselineElapsedNs = System.nanoTime() - baselineStartNs
+            assertEquals(sampleSteps.toLong(), baselineCache.rebuildCount - baseRebuildsBefore)
 
-            val tieredStepNs = LongArray(steps)
-            val tieredStartNs = System.nanoTime()
-            val firstStepStart = System.nanoTime()
-            var lastTieredBuckets =
-                tieredCache.getOrRebuild(1L, true, 0.5f, 0f, 0f, false) {
-                    error("Tiered cache must not rebuild on 0.5 m step")
+            // 2. Measure pure transparent-only re-sorts (fine cell changes across 0.5 m / 1.0 m,
+            // staying strictly inside the 4.0 m opaque threshold and 8.0 m coarse rebuild radius).
+            // Batch multiple steps per sample and normalize to per-step nanoseconds so sub-10us
+            // single-call scheduler jitter does not skew p95.
+            val transparentStepsPerSample = 20
+            tieredCache.clear()
+            val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
+            val transRebuildsBefore = tieredCache.rebuildCount
+            val transCountBefore = tieredCache.transparentResortCount
+            val opaqueCountBeforeTrans = tieredCache.opaqueResortCount
+
+            val transparentStepNs = LongArray(sampleSteps)
+            var lastTransparentBuckets =
+                tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) {
+                    error("Tiered cache must not rebuild at origin")
                 }
-            tieredStepNs[0] = System.nanoTime() - firstStepStart
-            for (step in 2..steps) {
-                val camX = step * 0.5f
-                val stepStart = System.nanoTime()
-                lastTieredBuckets =
-                    tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
-                        error("Tiered cache must not rebuild on 0.5 m step $step")
-                    }
-                tieredStepNs[step - 1] = System.nanoTime() - stepStart
+            var transStepIndex = 0
+            for (sample in 0 until sampleSteps) {
+                val sampleStart = System.nanoTime()
+                for (rep in 0 until transparentStepsPerSample) {
+                    val camX = if (transStepIndex % 2 == 0) 0.5f else 1.0f
+                    transStepIndex++
+                    lastTransparentBuckets =
+                        tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
+                            error("Tiered cache must not rebuild on transparent-only step $transStepIndex")
+                        }
+                }
+                transparentStepNs[sample] = (System.nanoTime() - sampleStart) / transparentStepsPerSample
             }
-            val tieredElapsedNs = System.nanoTime() - tieredStartNs
+            assertEquals(0L, tieredCache.rebuildCount - transRebuildsBefore)
+            assertEquals(
+                (sampleSteps * transparentStepsPerSample).toLong(),
+                tieredCache.transparentResortCount - transCountBefore,
+            )
+            assertEquals(0L, tieredCache.opaqueResortCount - opaqueCountBeforeTrans)
+            for (i in 1 until lastTransparentBuckets.transparent.size) {
+                assertTrue(lastTransparentBuckets.transparent[i - 1].distSq >= lastTransparentBuckets.transparent[i].distSq)
+            }
 
-            assertEquals(steps.toLong(), baselineCache.rebuildCount - baseRebuildsBefore)
-            assertEquals(0L, tieredCache.rebuildCount - tieredRebuildsBefore)
-            for (i in 1 until lastTieredBuckets.transparent.size) {
-                assertTrue(lastTieredBuckets.transparent[i - 1].distSq >= lastTieredBuckets.transparent[i].distSq)
+            // 3. Measure combined opaque-plus-transparent re-sorts (alternating +4.5 m / -4.5 m:
+            // every step exceeds the 4.0 m opaque threshold while staying inside the 8.0 m rebuild radius).
+            tieredCache.clear()
+            val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
+            val fullRebuildsBefore = tieredCache.rebuildCount
+            val fullTransBefore = tieredCache.transparentResortCount
+            val fullOpaqueBefore = tieredCache.opaqueResortCount
+
+            val fullResortStepNs = LongArray(sampleSteps)
+            val fullResortStartNs = System.nanoTime()
+            var lastFullBuckets = lastTransparentBuckets
+            for (step in 0 until sampleSteps) {
+                val camX = if (step % 2 == 0) 4.5f else -4.5f
+                val stepStart = System.nanoTime()
+                lastFullBuckets =
+                    tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
+                        error("Tiered cache must not rebuild on full-resort step $step")
+                    }
+                fullResortStepNs[step] = System.nanoTime() - stepStart
             }
+            val fullResortElapsedNs = System.nanoTime() - fullResortStartNs
+            assertEquals(0L, tieredCache.rebuildCount - fullRebuildsBefore)
+            assertEquals(sampleSteps.toLong(), tieredCache.transparentResortCount - fullTransBefore)
+            assertEquals(sampleSteps.toLong(), tieredCache.opaqueResortCount - fullOpaqueBefore)
+            for (i in 1 until lastFullBuckets.transparent.size) {
+                assertTrue(lastFullBuckets.transparent[i - 1].distSq >= lastFullBuckets.transparent[i].distSq)
+            }
+
             BenchmarkReporter.recordNanos(
                 suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
-                metric = "tiered_resort_${objectCount}_objs",
-                samplesNanos = tieredStepNs,
+                metric = "transparent_resort_${objectCount}_objs",
+                samplesNanos = transparentStepNs,
                 unit = "ms",
             )
+            BenchmarkReporter.recordNanos(
+                suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
+                metric = "full_resort_${objectCount}_objs",
+                samplesNanos = fullResortStepNs,
+                unit = "ms",
+            )
+
+            val sortedTransparentNs = transparentStepNs.sortedArray()
+            val sortedFullNs = fullResortStepNs.sortedArray()
+            val transparentMedianNs = sortedTransparentNs[sampleSteps / 2]
+            val fullMedianNs = sortedFullNs[sampleSteps / 2]
             assertTrue(
-                "Expected tiered re-sort (${tieredElapsedNs}ns) to be faster than full rebuild (${baselineElapsedNs}ns) for $objectCount objects",
-                tieredElapsedNs < baselineElapsedNs,
+                "Expected transparent-only re-sort (${transparentMedianNs}ns) to be faster than combined opaque+transparent re-sort (${fullMedianNs}ns) for $objectCount objects",
+                transparentMedianNs < fullMedianNs,
+            )
+            assertTrue(
+                "Expected full tiered re-sort (${fullResortElapsedNs}ns) to be faster than full rebuild (${baselineElapsedNs}ns) for $objectCount objects",
+                fullResortElapsedNs < baselineElapsedNs,
             )
         }
     }
