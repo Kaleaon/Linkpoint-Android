@@ -40,10 +40,8 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -830,6 +829,7 @@ private fun PhototoolsEnvironmentTabContent(
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
+    var matchResetSignal by remember { mutableIntStateOf(0) }
 
     fun applyCustomSun(
         azimuthDeg: Float,
@@ -849,37 +849,14 @@ private fun PhototoolsEnvironmentTabContent(
         title = stringResource(R.string.world_phototools_section_eep_sky),
         fillMaxWidth = true,
     )
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedHudChip(
-            label = stringResource(R.string.phototools_action_my_environments),
-            icon = Icons.Filled.WbSunny,
-            selected = skyState.activeAssetId != null,
-            enabled = !envLockedByRlva,
-            onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_my_environments"),
-        )
-        ThemedHudChip(
-            label =
-            stringResource(
-                if (envLockedByRlva) {
-                    R.string.phototools_action_locked_rlva
-                } else {
-                    R.string.phototools_action_full_eep_studio
-                },
-            ),
-            icon = Icons.Filled.Tune,
-            enabled = !envLockedByRlva,
-            onClick = { if (!envLockedByRlva) onOpenEepEditor() },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_open_eep_studio"),
-        )
-    }
+    PhototoolsEepActionsSection(
+        host = host,
+        hasActiveInventoryPreset = skyState.activeAssetId != null,
+        envLockedByRlva = envLockedByRlva,
+        resetSignal = matchResetSignal,
+        onShowMyEnvironmentsChange = onShowMyEnvironmentsChange,
+        onOpenEepEditor = onOpenEepEditor,
+    )
     if (envLockedByRlva) {
         Text(
             text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
@@ -915,6 +892,7 @@ private fun PhototoolsEnvironmentTabContent(
                 enabled = !envLockedByRlva,
                 onClick = {
                     if (envLockedByRlva) return@ThemedChip
+                    matchResetSignal++
                     when (preset) {
                         "Region" -> {
                             host.setPhototoolsSkyPreset("Region")
