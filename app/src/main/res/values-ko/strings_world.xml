@@ -1466,6 +1466,34 @@
     <string name="world_build_studio_script_status_unknown_cd">스크립트 상태를 알 수 없음</string>
     <string name="world_build_studio_script_stop">스크립트 중지</string>
     <string name="world_build_studio_script_stopped_status">%1$s 중지됨</string>
+    <string name="world_build_studio_scripts_recompile_all">다시 컴파일</string>
+    <string name="world_build_studio_scripts_recompile_cancel">취소</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">취소됨 · 스크립트 %2$d개 중 %1$d개 컴파일됨</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">다시 컴파일 시트 닫기</string>
+    <string name="world_build_studio_scripts_recompile_done">완료</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">스크립트 %2$d개 중 %1$d번째 컴파일 중…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">스크립트 다시 컴파일 진행률</string>
+    <string name="world_build_studio_scripts_recompile_start">다시 컴파일 시작</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">컴파일됨 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">컴파일 중…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">실패</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">컴파일 실패</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">대기 중</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">건너뜀 · 대상 언어 불일치</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">건너뜀 · 수정 권한 없음</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">건너뜀 · 권한 부족</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · 스크립트 %2$d개</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">컴파일 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">대상 런타임</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">레거시 LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">스크립트 다시 컴파일</string>
     <string name="world_build_studio_scripts_reset_all">모두 재설정</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">%2$s의 스크립트 %1$d개를 재설정할까요?</item>
@@ -1708,8 +1736,19 @@
     <string name="world_eep_error_parcel_denied">토지 EEP 업데이트가 거부되었습니다.</string>
     <string name="world_eep_error_region_estate_manager">리전 EEP 업데이트에는 에스테이트 관리자 권한이 필요합니다.</string>
     <string name="world_eep_error_save_settings">설정 애셋을 저장할 수 없습니다.</string>
+    <string name="world_eep_match_analyzing">분석 중…</string>
+    <string name="world_eep_match_camera_capture">조명 샘플링</string>
+    <string name="world_eep_match_camera_dialog_title">카메라로 하늘 일치</string>
+    <string name="world_eep_match_camera_hint">하늘과 지평선을 맞춘 뒤 조명 샘플링을 탭해 17개 EEP 하늘 매개변수를 일치시키세요.</string>
+    <string name="world_eep_match_camera_permission_denied">조명을 샘플링하려면 카메라 권한이 필요합니다.</string>
+    <string name="world_eep_match_error_unreadable">조명 일치를 위해 이미지를 디코딩할 수 없습니다.</string>
+    <string name="world_eep_match_finetune_eep_studio">EEP 스튜디오에서 미세 조정</string>
+    <string name="world_eep_match_from_camera">카메라에서 일치</string>
+    <string name="world_eep_match_from_photo">사진에서 일치</string>
+    <string name="world_eep_match_status_applied">일치된 EEP 하늘 조명이 적용되었습니다.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">대기, 구름 및 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">낮/밤 주기 모드 및 스크러버</string>
+    <string name="world_eep_section_match_lighting">사진 또는 카메라로 조명 일치</string>
     <string name="world_eep_section_save_settings_asset">설정 애셋을 인벤토리에 저장</string>
     <string name="world_eep_section_sun_moon_geometry">태양 및 달 기하학</string>
     <string name="world_eep_section_sunlight_horizon">햇빛 및 지평선 색상</string>

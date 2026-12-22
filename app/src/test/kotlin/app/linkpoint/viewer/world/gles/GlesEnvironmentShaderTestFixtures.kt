@@ -121,6 +121,10 @@ internal object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGrou
             "uProjCount",
             "uProjMap0",
             "uProjMap1",
+            "uIblEnvMap",
+            "uBrdfLut",
+            "uIblSh",
+            "uIblParams",
             "uWaterClipZ",
         )
 

@@ -187,3 +187,120 @@ data class FilamentEngineArenaBudget(
         }
     }
 }
+
+/**
+ * Pure-JVM representation of Filament's `Engine.AsynchronousMode`.
+ */
+enum class FilamentAsynchronousMode {
+    /** Asynchronous engine execution disabled (Filament default). */
+    NONE,
+
+    /** Prefer a dedicated async worker thread when supported by the backend. */
+    THREAD_PREFERRED,
+
+    /** Amortize async work on the engine thread within `asynchronousFrameBudget`. */
+    AMORTIZATION,
+}
+
+/**
+ * Pure-JVM Filament `Engine.Config` async execution and job-system worker tuning.
+ *
+ * Keeps `CONSTRAINED` devices, constrained-memory profiles, and lightweight workloads
+ * (`PLANET`, `DRESSING_ROOM`, `BUILD_STUDIO`) in [FilamentAsynchronousMode.AMORTIZATION] with a 1 ms frame
+ * budget and capped `jobSystemThreadCount` to avoid worker thread contention. Non-constrained
+ * `STANDARD` and `HIGH_END` `WORLD` scenes use [FilamentAsynchronousMode.THREAD_PREFERRED]
+ * with tier-scaled frame budgets (2 ms / 3 ms) and Filament's default `0` thread heuristic.
+ */
+data class FilamentEngineAsyncTuning(
+    val asynchronousMode: FilamentAsynchronousMode,
+    val asynchronousFrameBudgetNanos: Long,
+    val jobSystemThreadCount: Long,
+) {
+    init {
+        require(asynchronousFrameBudgetNanos > 0L) {
+            "asynchronousFrameBudgetNanos ($asynchronousFrameBudgetNanos) must be > 0"
+        }
+        require(jobSystemThreadCount >= 0L) {
+            "jobSystemThreadCount ($jobSystemThreadCount) must be >= 0"
+        }
+    }
+
+    companion object {
+        /** 1 ms amortized async frame budget for constrained devices and lightweight workloads. */
+        const val BUDGET_CONSTRAINED_OR_PLANET_NS: Long = 1_000_000L
+
+        /** 2 ms async frame budget for non-constrained STANDARD world scenes (Filament default). */
+        const val BUDGET_STANDARD_WORLD_NS: Long = 2_000_000L
+
+        /** 3 ms async frame budget for non-constrained HIGH_END world scenes. */
+        const val BUDGET_HIGH_END_WORLD_NS: Long = 3_000_000L
+
+        /** Delegates JobSystem worker thread count to Filament's built-in CPU heuristic. */
+        const val JOB_SYSTEM_THREADS_HEURISTIC: Long = 0L
+
+        /** Capped JobSystem worker count for constrained WORLD scenes to avoid CPU contention. */
+        const val JOB_SYSTEM_THREADS_CONSTRAINED_WORLD: Long = 2L
+
+        /** Capped JobSystem worker count for lightweight PLANET, DRESSING_ROOM, and BUILD_STUDIO scenes. */
+        const val JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD: Long = 1L
+
+        /** Async tuning for constrained WORLD scenes. */
+        val CONSTRAINED_WORLD: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.AMORTIZATION,
+            asynchronousFrameBudgetNanos = BUDGET_CONSTRAINED_OR_PLANET_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_CONSTRAINED_WORLD,
+        )
+
+        /** Async tuning for lightweight PLANET, DRESSING_ROOM, and BUILD_STUDIO workloads across all tiers. */
+        val LIGHTWEIGHT_WORKLOAD: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.AMORTIZATION,
+            asynchronousFrameBudgetNanos = BUDGET_CONSTRAINED_OR_PLANET_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD,
+        )
+
+        /** Async tuning for non-constrained STANDARD WORLD scenes. */
+        val STANDARD_WORLD: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.THREAD_PREFERRED,
+            asynchronousFrameBudgetNanos = BUDGET_STANDARD_WORLD_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_HEURISTIC,
+        )
+
+        /** Async tuning for non-constrained HIGH_END WORLD scenes. */
+        val HIGH_END_WORLD: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.THREAD_PREFERRED,
+            asynchronousFrameBudgetNanos = BUDGET_HIGH_END_WORLD_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_HEURISTIC,
+        )
+
+        /**
+         * Resolves tier-, memory-, and workload-aware async and JobSystem tuning for
+         * Filament `Engine.Config`.
+         */
+        fun resolve(
+            deviceTier: DeviceTier,
+            workload: FilamentEngineWorkload,
+            isLowRamDevice: Boolean = false,
+            totalDeviceRamBytes: Long = 0L,
+            maxHeapBytes: Long = 0L,
+        ): FilamentEngineAsyncTuning {
+            val constrained = deviceTier == DeviceTier.CONSTRAINED ||
+                FilamentEngineArenaBudget.isConstrainedMemory(
+                    isLowRamDevice = isLowRamDevice,
+                    totalDeviceRamBytes = totalDeviceRamBytes,
+                    maxHeapBytes = maxHeapBytes,
+                )
+            return when (workload) {
+                FilamentEngineWorkload.PLANET,
+                FilamentEngineWorkload.DRESSING_ROOM,
+                FilamentEngineWorkload.BUILD_STUDIO,
+                -> LIGHTWEIGHT_WORKLOAD
+
+                FilamentEngineWorkload.WORLD -> when {
+                    constrained -> CONSTRAINED_WORLD
+                    deviceTier == DeviceTier.HIGH_END -> HIGH_END_WORLD
+                    else -> STANDARD_WORLD
+                }
+            }
+        }
+    }
+}
