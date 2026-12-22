@@ -1382,6 +1382,83 @@ class ChatAnnouncementCoalescer(
     }
 
     /**
+     * Incrementally ingests a per-group transcript map without flattening or sorting historical
+     * entries. On the first call, establishes per-group high-water marks so scrollback is not
+     * re-announced. On subsequent calls, skips unchanged groups in O(1) via each group's tail
+     * entry ID, collects only newly arrived entries (`entry.id > prev`), and sorts only that new
+     * delta by `id` so multi-group bursts announce in deterministic ID order.
+     */
+    fun ingestGroupChat(
+        entriesByGroup: Map<UUID, List<GroupChatEntry>>,
+        groupNames: Map<UUID, String> = emptyMap(),
+        mutedIds: Set<UUID> = emptySet(),
+        suppress: Boolean = false,
+    ): Boolean {
+        if (!initializedGroup) {
+            initializedGroup = true
+            for ((_, entries) in entriesByGroup) {
+                for (entry in entries) {
+                    if (entry.isHistorical) continue
+                    val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
+                    if (entry.id > prev) lastSeenGroupIds[entry.groupId] = entry.id
+                }
+            }
+            return false
+        }
+
+        var delta: ArrayList<GroupChatEntry>? = null
+        for ((groupId, entries) in entriesByGroup) {
+            if (entries.isEmpty()) continue
+            val prev = lastSeenGroupIds[groupId] ?: Long.MIN_VALUE
+            val last = entries.last()
+            if (!last.isHistorical && last.groupId == groupId && last.id <= prev) {
+                continue
+            }
+            for (i in entries.lastIndex downTo 0) {
+                val entry = entries[i]
+                if (entry.isHistorical) continue
+                val entryPrev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
+                if (entry.id <= entryPrev) {
+                    if (entry.groupId == groupId) break
+                    continue
+                }
+                val collected = delta ?: ArrayList<GroupChatEntry>().also { delta = it }
+                collected += entry
+            }
+        }
+
+        val newEntries = delta
+        if (newEntries == null) {
+            if (suppress) {
+                pending.clear()
+            }
+            return false
+        }
+
+        if (newEntries.size > 1) {
+            newEntries.sortBy { it.id }
+        }
+
+        var added = false
+        for (entry in newEntries) {
+            val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
+            if (entry.id <= prev) continue
+            lastSeenGroupIds[entry.groupId] = entry.id
+            if (suppress) continue
+            if (entry.outgoing) continue
+            if (entry.fromId != null && entry.fromId in mutedIds) continue
+            if (entry.text.isBlank()) continue
+            pending += PendingItem.Group(entry, groupNames[entry.groupId])
+            added = true
+        }
+        if (suppress) {
+            pending.clear()
+            return false
+        }
+        return added
+    }
+
+    /**
      * Ingests a conference-chat transcript snapshot ([ConferenceChatEntry] list). On the first
      * call, establishes per-conference high-water marks so scrollback is not re-announced.
      */
