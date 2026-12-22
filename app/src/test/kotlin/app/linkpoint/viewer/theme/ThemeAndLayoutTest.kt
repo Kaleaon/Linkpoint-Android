@@ -29,6 +29,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
+import app.linkpoint.viewer.ui.resolveFeaturedComboChipColors
 import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1824,6 +1825,99 @@ class ThemeAndLayoutTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun featuredComboChipColorsMeetWcagAaAcrossAllPalettesAndLayouts() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
+
+        val regressionPaletteKeys = setOf("amber", "bauhaus", "royals", "lcars_tng")
+        val seenRegressionPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            if (palette.key in regressionPaletteKeys) {
+                val _ = seenRegressionPalettes.add(palette.key)
+            }
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+
+                val selectedColors = resolveFeaturedComboChipColors(scheme, selected = true)
+                assertEquals(
+                    "$tag selected chip containerColor must use subtleContainerTint(PRIMARY)",
+                    scheme.subtleContainerTint(ContainerTone.PRIMARY),
+                    selectedColors.containerColor,
+                )
+                assertEquals(
+                    "$tag selected chip contentColor must use onSurface",
+                    scheme.onSurface,
+                    selectedColors.contentColor,
+                )
+                assertEquals(
+                    "$tag selected chip labelColor must use primary",
+                    scheme.primary,
+                    selectedColors.labelColor,
+                )
+                assertEquals(
+                    "$tag selected chip borderColor must use primary",
+                    scheme.primary,
+                    selectedColors.borderColor,
+                )
+
+                val unselectedColors = resolveFeaturedComboChipColors(scheme, selected = false)
+                assertEquals(
+                    "$tag unselected chip containerColor must use surfaceContainerLow",
+                    scheme.surfaceContainerLow,
+                    unselectedColors.containerColor,
+                )
+                assertEquals(
+                    "$tag unselected chip contentColor must use onSurface",
+                    scheme.onSurface,
+                    unselectedColors.contentColor,
+                )
+                assertEquals(
+                    "$tag unselected chip labelColor must use onSurface",
+                    scheme.onSurface,
+                    unselectedColors.labelColor,
+                )
+                assertEquals(
+                    "$tag unselected chip borderColor must use outlineVariant",
+                    scheme.outlineVariant,
+                    unselectedColors.borderColor,
+                )
+
+                for ((stateName, chipColors) in listOf("selected" to selectedColors, "unselected" to unselectedColors)) {
+                    val backdrops = listOf(
+                        "surface" to ColorContrast.compositeOver(chipColors.containerColor, scheme.surface),
+                        "surfaceContainerHigh" to ColorContrast.compositeOver(
+                            chipColors.containerColor,
+                            scheme.surfaceContainerHigh,
+                        ),
+                    )
+                    for ((bgName, compositedBg) in backdrops) {
+                        assertContrast(
+                            "$tag $stateName featured combo chip label over $bgName",
+                            chipColors.labelColor,
+                            compositedBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertContrast(
+                            "$tag $stateName featured combo chip contentColor over $bgName",
+                            chipColors.contentColor,
+                            compositedBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected regression palettes to be covered",
+            regressionPaletteKeys,
+            seenRegressionPalettes,
+        )
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
