@@ -993,7 +993,7 @@ class LitMaterialTest {
             val src = mat(name)
             val samplerCount = samplerRegex.findAll(src).count()
             assertTrue("$name must stay within <= 10 sampler2d FL1 budget (found $samplerCount)", samplerCount <= 10)
-            assertEquals("$name expected exactly 8 sampler2d parameters (7 existing + packed uSpecularMap)", 8, samplerCount)
+            assertEquals("$name expected exactly 8 sampler2d parameters (9 total user samplers with uLocalProbeMap)", 8, samplerCount)
 
             assertTrue("$name: uLegacySpecularMode uniform", src.contains("{ type : float,  name : uLegacySpecularMode }"))
             assertTrue("$name: uSpecColor uniform", src.contains("{ type : float3, name : uSpecColor }"))
