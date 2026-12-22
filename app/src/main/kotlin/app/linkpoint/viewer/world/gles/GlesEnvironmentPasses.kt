@@ -3392,7 +3392,8 @@ internal class GlesHudPass(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-    ): app.linkpoint.viewer.world.HudPickHit? = passCoordinator.pickHud(hudRootId, transform, x, y, viewWidth, viewHeight)
+        targetLocalId: Long? = null,
+    ): app.linkpoint.viewer.world.HudPickHit? = passCoordinator.pickHud(hudRootId, transform, x, y, viewWidth, viewHeight, targetLocalId)
 
     fun onTap(
         visibleHudIds: List<Long>,
