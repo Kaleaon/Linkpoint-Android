@@ -941,7 +941,7 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
 
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(3.dp)
+        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
@@ -1211,7 +1211,7 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
 
         NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
 
@@ -1228,7 +1228,6 @@ object LookResolver {
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
         NavChrome.BOTTOM_DOCK,
-        NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
@@ -1431,6 +1430,7 @@ object LookResolver {
                 CardStyle.FROSTED -> 6.dp
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+                CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
                 else -> 0.dp
             }
         }
