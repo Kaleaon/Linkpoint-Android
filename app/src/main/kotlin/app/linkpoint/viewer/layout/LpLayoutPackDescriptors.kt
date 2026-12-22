@@ -273,11 +273,11 @@ object LpLayoutPackDescriptors {
     val PACK_OVERRIDES: Map<String, LpGeometryOverride> = mapOf(
         "polished" to LpGeometryOverride(
             dockRailWidthDp = 320,
-            dockBarHeightDp = 56,
+            dockBarHeightDp = 58,
             chatBarHeightDp = 120,
-            toolbarHeightDp = 56,
-            minimapSizeDp = 192,
-            panelGapDp = 8,
+            toolbarHeightDp = 58,
+            minimapSizeDp = 200,
+            panelGapDp = 12,
         ),
         "terminal" to LpGeometryOverride(
             dockRailWidthDp = 300,
@@ -318,7 +318,13 @@ object LpLayoutPackDescriptors {
             chatBarHeightDp = 110,
             toolbarHeightDp = 56,
             minimapSizeDp = 192,
-            panelGapDp = 8,
+            panelGapDp = 0,
+        ),
+        "orbital" to LpGeometryOverride(
+            dockRailWidthDp = 68,
+            dockBarHeightDp = 48,
+            toolbarHeightDp = 48,
+            panelGapDp = 6,
         ),
         "frutiger_aero" to LpGeometryOverride(
             dockRailWidthDp = 288,
@@ -399,7 +405,7 @@ object LpLayoutPackDescriptors {
             LpDensityProfile.COMFORTABLE -> 200
         }
 
-        val derivedPanelGapDp = descriptor.gapDp.coerceIn(4, 12)
+        val derivedPanelGapDp = if (descriptor.gapDp <= 0) 0 else descriptor.gapDp.coerceIn(4, 12)
 
         val override = PACK_OVERRIDES[descriptor.key]
         return LpPackGeometry(

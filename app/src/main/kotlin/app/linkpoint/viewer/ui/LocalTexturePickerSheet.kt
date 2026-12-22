@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +54,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
@@ -80,11 +84,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Session-scoped Local Texture picker sheet for Build Studio (Firestorm Local Texture parity).
+ * Local Texture picker sheet for Build Studio and Offline Studio (Firestorm Local Texture parity).
  *
- * Allows creators to pick an image via zero-permission Photo Picker or capture a square texture
- * with CameraX (requesting `CAMERA` strictly on demand), apply it to the selected prim face at
- * L$0 cost, promote any entry to Upload Studio with one tap, or remove entries to free GPU memory.
+ * Accepts an injectable [LocalTextureStore] so it operates both offline (backed by a project-scoped
+ * `StudioLocalAssetStore` with no active `ViewerSession`) and online inside a grid session.
  */
 @Composable
 internal fun LocalTexturePickerSheet(
@@ -92,6 +95,32 @@ internal fun LocalTexturePickerSheet(
     onApplyLocalTexture: (LocalTextureEntry) -> Boolean,
     onPromoteToUpload: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    textureStore: LocalTextureStore = host.session.localTextures,
+    undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
+    initialImporting: Boolean = false,
+) {
+    LocalTexturePickerSheet(
+        textureStore = textureStore,
+        onApplyLocalTexture = onApplyLocalTexture,
+        onPromoteToUpload = onPromoteToUpload,
+        onDismiss = onDismiss,
+        onRemoveLocalTexture = host::removeLocalTexture,
+        onEvictLocalTextureIds = host::evictLocalTextureIds,
+        host = host,
+        undoTimeoutMs = undoTimeoutMs,
+        initialImporting = initialImporting,
+    )
+}
+
+@Composable
+internal fun LocalTexturePickerSheet(
+    textureStore: LocalTextureStore,
+    onApplyLocalTexture: (LocalTextureEntry) -> Boolean,
+    onPromoteToUpload: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+    onRemoveLocalTexture: (UUID) -> Unit = { id -> val _ = textureStore.removeTexture(id) },
+    onEvictLocalTextureIds: (Collection<UUID>) -> Unit = {},
+    host: ViewerHost? = null,
     undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     initialImporting: Boolean = false,
 ) {
@@ -99,7 +128,7 @@ internal fun LocalTexturePickerSheet(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val accessibilityManager = LocalAccessibilityManager.current
-    val entries by host.session.localTextures.activeEntries.collectAsState()
+    val entries by textureStore.activeEntries.collectAsState()
 
     val cameraCaptureFocusRequester = remember { FocusRequester() }
     var showCameraDialog by remember { mutableStateOf(false) }
@@ -115,7 +144,7 @@ internal fun LocalTexturePickerSheet(
         pendingRemovalJob = null
         pendingRemoval = null
         pendingRemovalIdRef.getAndSet(null)?.let { id ->
-            host.removeLocalTexture(id)
+            onRemoveLocalTexture(id)
         }
     }
 
@@ -138,7 +167,7 @@ internal fun LocalTexturePickerSheet(
         pendingRemovalJob = scope.launch {
             delay(effectiveTimeoutMs)
             pendingRemovalIdRef.getAndSet(null)?.let { id ->
-                host.removeLocalTexture(id)
+                onRemoveLocalTexture(id)
             }
             pendingRemoval = null
             pendingRemovalJob = null
@@ -159,15 +188,31 @@ internal fun LocalTexturePickerSheet(
         onDispose {
             pendingRemovalJob?.cancel()
             pendingRemovalIdRef.getAndSet(null)?.let { id ->
-                host.removeLocalTexture(id)
+                onRemoveLocalTexture(id)
             }
         }
     }
 
-    val cameraPermissionRequester = rememberCameraPermissionRequester(
-        host = host,
-        reason = CameraPermissionReason.TEXTURE_CAPTURE,
-    )
+    val hostCameraPermissionRequester = if (host != null) {
+        rememberCameraPermissionRequester(
+            host = host,
+            reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        )
+    } else {
+        null
+    }
+    val offlineCameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            statusNotice = null
+            statusError = null
+            showCameraDialog = true
+        } else {
+            statusNotice = null
+            statusError = ctx.getString(R.string.upload_camera_permission_denied)
+        }
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -183,7 +228,7 @@ internal fun LocalTexturePickerSheet(
                         val label = "local_${System.currentTimeMillis() / 1000L}"
                         LocalTextureBitmapHelper.registerUri(
                             context = ctx,
-                            registry = host.session.localTextures,
+                            registry = textureStore,
                             uri = uri,
                             displayName = label,
                         )
@@ -194,7 +239,7 @@ internal fun LocalTexturePickerSheet(
             }
             if (registered != null) {
                 val (entry, evicted) = registered
-                host.evictLocalTextureIds(evicted)
+                onEvictLocalTextureIds(evicted)
                 applyAndMaybeDismiss(entry)
             } else {
                 statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
@@ -216,6 +261,7 @@ internal fun LocalTexturePickerSheet(
             }
         },
         canDismiss = !isImporting,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 enabled = !isImporting,
@@ -233,7 +279,10 @@ internal fun LocalTexturePickerSheet(
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .testTag("local_texture_picker_sheet"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -273,8 +322,8 @@ internal fun LocalTexturePickerSheet(
                         statusNotice = null
                         if (!hasCameraHardware(ctx)) {
                             statusError = ctx.getString(R.string.upload_camera_unavailable)
-                        } else {
-                            cameraPermissionRequester.request(
+                        } else if (hostCameraPermissionRequester != null) {
+                            hostCameraPermissionRequester.request(
                                 onGranted = {
                                     statusNotice = null
                                     statusError = null
@@ -285,6 +334,17 @@ internal fun LocalTexturePickerSheet(
                                     statusError = ctx.getString(R.string.upload_camera_permission_denied)
                                 },
                             )
+                        } else if (
+                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            statusNotice = null
+                            statusError = null
+                            showCameraDialog = true
+                        } else {
+                            val _ = offlineCameraPermissionLauncher.safeLaunch(Manifest.permission.CAMERA) {
+                                statusError = ctx.getString(R.string.upload_camera_permission_denied)
+                            }
                         }
                     },
                     variant = ThemedButtonVariant.OUTLINED,
@@ -397,12 +457,16 @@ internal fun LocalTexturePickerSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(380.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     items(visibleEntries.reversed(), key = { it.id }) { entry ->
                         LocalTextureEntryRow(
                             entry = entry,
+                            textureStore = textureStore,
                             onApply = {
                                 applyAndMaybeDismiss(entry)
                             },
@@ -428,7 +492,7 @@ internal fun LocalTexturePickerSheet(
 
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
-            maxDimension = host.session.localTextures.maxDimension,
+            maxDimension = textureStore.maxDimension,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 if (isImporting) {
@@ -440,10 +504,10 @@ internal fun LocalTexturePickerSheet(
                 isImporting = true
                 scope.launch {
                     val registered = try {
-                        withContext(Dispatchers.Default) {
+                        withContext(Dispatchers.IO) {
                             runCatching {
                                 LocalTextureBitmapHelper.registerBitmap(
-                                    registry = host.session.localTextures,
+                                    registry = textureStore,
                                     bitmap = bitmap,
                                     displayName = suggestedName.substringBeforeLast('.'),
                                 )
@@ -455,7 +519,7 @@ internal fun LocalTexturePickerSheet(
                     }
                     if (registered != null) {
                         val (entry, evicted) = registered
-                        host.evictLocalTextureIds(evicted)
+                        onEvictLocalTextureIds(evicted)
                         applyAndMaybeDismiss(entry)
                     } else {
                         statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
@@ -471,6 +535,7 @@ internal fun LocalTexturePickerSheet(
 @Composable
 private fun LocalTextureEntryRow(
     entry: LocalTextureEntry,
+    textureStore: LocalTextureStore,
     onApply: () -> Unit,
     onUpload: () -> Unit,
     onRemove: () -> Unit,
@@ -479,9 +544,9 @@ private fun LocalTextureEntryRow(
     val density = LocalLinkpointLook.current.densityTokens
     val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
-        value = withContext(Dispatchers.Default) {
+        value = withContext(Dispatchers.IO) {
             runCatching {
-                LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx)?.asImageBitmap()
+                LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx, textureStore)?.asImageBitmap()
             }.getOrNull()
         }
     }

@@ -2072,7 +2072,7 @@ object MeshSkinner {
      * otherwise allocates a new array.
      *
      * Preserves non-uniform fitted-mesh collision volume scale baked into [skin]'s prepared bind
-     * matrices.
+     * matrices while skipping unreferenced Bento joints.
      */
     fun paletteCompactedInto(
         skin: LlMesh.MeshSkin,
@@ -2105,6 +2105,14 @@ object MeshSkinner {
         }
         return dst
     }
+
+    /** Overload delegating to [paletteCompactedInto] for direct compacted palette evaluation. */
+    fun paletteInto(
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        activeJointIndices: IntArray,
+        outFlat: FloatArray? = null,
+    ): FloatArray = paletteCompactedInto(skin, pose, activeJointIndices, outFlat)
 
     /**
      * Precompute one column-major 4x4 skinning matrix per joint in [skin]:
@@ -2255,9 +2263,10 @@ object MeshSkinner {
      * contiguous `0..N-1` local palette so Filament renderables upload only actively weighted
      * bones instead of the full Bento skeleton.
      *
-     * Returns `null` if [faces] is empty, any face lacks valid skinning arrays, no weighted
-     * joints exist (`activeCount == 0`), or the union of weighted joints exceeds [maxBones],
-     * allowing callers to fall back safely to uncompacted GPU skinning or CPU skinning.
+     * Returns `null` if [faces] is empty, any face lacks valid skinning arrays, [skinJointCount] <= 0,
+     * [maxBones] <= 0, no weighted joints exist (`activeCount == 0`), or the union of weighted
+     * joints exceeds [maxBones], allowing callers to fall back safely to uncompacted GPU skinning
+     * or CPU skinning.
      */
     fun compactMeshJoints(
         faces: List<MeshFace>,

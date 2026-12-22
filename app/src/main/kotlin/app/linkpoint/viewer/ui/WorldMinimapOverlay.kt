@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,14 +119,19 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
+import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -137,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
+import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import kotlinx.coroutines.flow.StateFlow
@@ -1053,12 +1058,13 @@ fun WorldMinimapOverlay(
                     onClose = onClose,
                 )
 
+                val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
                 Box(
                     modifier = Modifier
                         .size(radarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .background(Color(MapTiles.WATER_COLOR))
+                        .background(if (isPipBoy) cs.background else Color(MapTiles.WATER_COLOR))
                         .linkpointFocusable(shape = look.tileShape)
                         .onKeyEvent { event ->
                             MinimapAccessibility.handleMinimapKeyEvent(
@@ -1288,11 +1294,12 @@ fun WorldMinimapOverlay(
                                 },
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)),
-                    )
+                    val minimapScrimColor = if (isPipBoy) {
+                        cs.background.copy(alpha = PIP_BOY_TERRAIN_SCRIM_ALPHA)
+                    } else {
+                        mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
+                    }
+                    Box(modifier = Modifier.fillMaxSize().background(minimapScrimColor))
 
                     val haloColor = cs.background
                     val friendColor = lp.ok
@@ -1460,9 +1467,18 @@ fun WorldMinimapOverlay(
                             }
                         }
 
-                        // Subtle viewport crosshairs
-                        drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
-                        drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
+                        // Subtle viewport crosshairs or shared Pip-Boy phosphor radar scope
+                        if (isPipBoy) {
+                            drawPipBoyRadarScope(
+                                scopeCenter = Offset(w * 0.5f, h * 0.5f),
+                                outerRadius = minOf(w, h) * 0.46f,
+                                primary = cs.primary,
+                                reticleStroke = lp.trackOutline,
+                            )
+                        } else {
+                            drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
+                            drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
+                        }
 
                         // Meter-scaled simulator Whisper, Chat, and Shout rings centered on projected user avatar
                         if (state.showChatRings) {
@@ -1470,52 +1486,32 @@ fun WorldMinimapOverlay(
                             if (state.showShoutRing) {
                                 val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
                                 if (shoutPx > 1f) {
-                                    drawCircle(
-                                        color = radarColors.shoutRingHalo,
-                                        radius = shoutPx,
-                                        center = selfPt,
-                                        style = shoutHaloStroke,
-                                    )
-                                    drawCircle(
-                                        color = radarColors.shoutRingColor,
-                                        radius = shoutPx,
-                                        center = selfPt,
-                                        style = shoutStroke,
-                                    )
+                                    val shoutColor = if (isPipBoy) {
+                                        radarColors.shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                                    } else {
+                                        radarColors.shoutRingColor
+                                    }
+                                    drawCircle(color = radarColors.shoutRingHalo, radius = shoutPx, center = selfPt, style = shoutHaloStroke)
+                                    drawCircle(color = shoutColor, radius = shoutPx, center = selfPt, style = shoutStroke)
                                 }
                             }
                             if (state.showChatRing) {
                                 val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, state.zoom)
                                 if (chatPx > 1f) {
-                                    drawCircle(
-                                        color = radarColors.chatRingHalo,
-                                        radius = chatPx,
-                                        center = selfPt,
-                                        style = chatHaloStroke,
-                                    )
-                                    drawCircle(
-                                        color = radarColors.chatRingColor,
-                                        radius = chatPx,
-                                        center = selfPt,
-                                        style = chatStroke,
-                                    )
+                                    drawCircle(color = radarColors.chatRingHalo, radius = chatPx, center = selfPt, style = chatHaloStroke)
+                                    drawCircle(color = radarColors.chatRingColor, radius = chatPx, center = selfPt, style = chatStroke)
                                 }
                             }
                             if (state.showWhisperRing) {
                                 val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
                                 if (whisperPx > 1f) {
-                                    drawCircle(
-                                        color = radarColors.whisperRingHalo,
-                                        radius = whisperPx,
-                                        center = selfPt,
-                                        style = whisperHaloStroke,
-                                    )
-                                    drawCircle(
-                                        color = radarColors.whisperRingColor,
-                                        radius = whisperPx,
-                                        center = selfPt,
-                                        style = whisperStroke,
-                                    )
+                                    val whisperColor = if (isPipBoy) {
+                                        radarColors.whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                                    } else {
+                                        radarColors.whisperRingColor
+                                    }
+                                    drawCircle(color = radarColors.whisperRingHalo, radius = whisperPx, center = selfPt, style = whisperHaloStroke)
+                                    drawCircle(color = whisperColor, radius = whisperPx, center = selfPt, style = whisperStroke)
                                 }
                             }
                         }
@@ -2411,7 +2407,6 @@ private fun MinimapResidentCalloutPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2452,13 +2447,10 @@ private fun MinimapResidentCalloutPill(
     )
     val markLabel = stringResource(R.string.world_minimap_mark)
 
-    Surface(
+    ThemedHudSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
-        shape = look.tileShape,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
             modifier = Modifier

@@ -119,6 +119,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -147,6 +148,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -3560,32 +3562,28 @@ private fun MapInspectorTabsSection(
 ) {
     with(uiState) {
         // Inspector Tabs: Sim Info | Landmarks
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedChip(
-                selected = activeInspectorTab == "sim_info",
-                onClick = { onActiveInspectorTabChange("sim_info") },
-                label = { Text(stringResource(R.string.world_map_tab_sim_info)) },
-                modifier = Modifier.testTag("map_inspector_tab_sim_info"),
-            )
-            ThemedChip(
-                selected = activeInspectorTab == "landmarks",
-                onClick = {
-                    onActiveInspectorTabChange("landmarks")
-                    host.session.loadPlacesFolders()
-                    host.session.resolveLandmarksForMap()
-                },
-                label = {
-                    Text(
-                        "${stringResource(R.string.world_map_tab_landmarks)} (${displayLandmarks.size})",
-                    )
-                },
-                leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                modifier = Modifier.testTag("map_inspector_tab_landmarks"),
+        val simInfoTabLabel = stringResource(R.string.world_map_tab_sim_info)
+        val landmarksTabLabel = "${stringResource(R.string.world_map_tab_landmarks)} (${displayLandmarks.size})"
+        val inspectorTabEntries = remember(simInfoTabLabel, landmarksTabLabel) {
+            listOf(
+                SubViewEntry(id = "sim_info", label = simInfoTabLabel),
+                SubViewEntry(id = "landmarks", label = landmarksTabLabel),
             )
         }
+        ThemedSegmentedSubViewBar(
+            entries = inspectorTabEntries,
+            selectedId = activeInspectorTab,
+            onSelect = { id ->
+                onActiveInspectorTabChange(id)
+                if (id == "landmarks") {
+                    host.session.loadPlacesFolders()
+                    host.session.resolveLandmarksForMap()
+                }
+            },
+            compact = true,
+            hideOnLcars = false,
+            testTagProvider = { entry -> "map_inspector_tab_${entry.id}" },
+        )
 
         if (activeInspectorTab == "sim_info") {
             WorldMapSimInfoSection(

@@ -60,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.CancellationException
 
 /**
  * Docked **Animation Explorer** panel (`WorldToolPresentationMode.DOCKED_VIEWPORT`) providing
@@ -134,23 +133,11 @@ fun AnimationExplorerPanel(
             .filter { host.animations.peek(it) == null }
             .take(16)
             .toList()
-        var decodedAny = false
-        for (animId in missingAnims) {
-            val deferred = host.animations.request(animId) ?: continue
-            val result = try {
-                deferred.await()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (result?.isSuccess == true) {
-                decodedAny = true
-            }
-        }
-        if (decodedAny) {
-            priorityRevision++
-        }
+        AnimationExplorerLogic.fetchMissingAnimations(
+            missingIds = missingAnims,
+            request = { animId -> host.animations.request(animId) },
+            onDecoded = { priorityRevision++ },
+        )
     }
 
     // Clear any local preview overlay when closing Animation Explorer

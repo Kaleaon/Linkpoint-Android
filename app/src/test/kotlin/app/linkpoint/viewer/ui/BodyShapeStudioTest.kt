@@ -5121,4 +5121,215 @@ class BodyShapeStudioTest {
         assertEquals(128.toByte(), reverted.params[heightSpec.paramIndex])
         assertEquals(195.toByte(), reverted.params[shirtIdx])
     }
+
+    @Test
+    fun stackableOnWearableSavedExplicitNullNewItemIdPreservesItemKeyAndDirtySibling() {
+        val shirtLayerA = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111101")
+        val shirtLayerB = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111102")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Shirt A")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Shirt B")
+            .withSliderNormalized(bottomSpec, 0.70f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.85f)
+        val paramsAfterA = VisualParams.writeSlider(state.params, sleeveSpec, 0.85f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.15f)
+        val paramsAfterB = VisualParams.writeSlider(state.params, bottomSpec, 0.15f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+
+        val afterSave = state.onWearableSaved(
+            slot = WearableType.SHIRT,
+            savedWearable = editedA,
+            itemId = shirtLayerA,
+            newItemId = null,
+        )
+
+        assertEquals(
+            WearableLoadState.Loaded(editedA),
+            afterSave.loadStateFor(WearableType.SHIRT, shirtLayerA),
+        )
+        assertEquals(editedA, afterSave.activeWearableFor(WearableType.SHIRT, shirtLayerA))
+        assertFalse(afterSave.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertNull(afterSave.loadStateFor(WearableType.SHIRT, null))
+        assertNull(afterSave.activeWearableFor(WearableType.SHIRT, null))
+        assertEquals(
+            WearableLoadState.Loaded(baseShirtB),
+            afterSave.loadStateFor(WearableType.SHIRT, shirtLayerB),
+        )
+        assertEquals(editedB, afterSave.activeWearableFor(WearableType.SHIRT, shirtLayerB))
+        assertTrue(afterSave.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertTrue(afterSave.hasAnyDirty)
+    }
+
+    @Test
+    fun stackableOnWearableSavedDistinctNewItemIdMigratesKeyWhilePreservingDirtySibling() {
+        val tattooLayerA = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222201")
+        val tattooLayerB = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222202")
+        val tattooCopyA = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222203")
+
+        val baseTattooA = LLWearable.createDefault(WearableType.TATTOO, name = "Tattoo A")
+        val baseTattooB = LLWearable.createDefault(WearableType.TATTOO, name = "Tattoo B")
+        val editedA = baseTattooA.withTexture(14, UUID.fromString("cccccccc-3333-4333-8333-333333333301"))
+        val editedB = baseTattooB.withTexture(14, UUID.fromString("cccccccc-3333-4333-8333-333333333302"))
+        val savedCopyA = editedA.copy(name = "Tattoo A Copy")
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.TATTOO, baseTattooA, tattooLayerA)
+            .onWearableLoaded(WearableType.TATTOO, baseTattooB, tattooLayerB)
+        state = state.onWearableEdited(WearableType.TATTOO, editedA, state.params, tattooLayerA)
+        state = state.onWearableEdited(WearableType.TATTOO, editedB, state.params, tattooLayerB)
+
+        val afterCopySave = state.onWearableSaved(
+            slot = WearableType.TATTOO,
+            savedWearable = savedCopyA,
+            itemId = tattooLayerA,
+            newItemId = tattooCopyA,
+        )
+
+        assertNull(afterCopySave.loadStateFor(WearableType.TATTOO, tattooLayerA))
+        assertNull(afterCopySave.activeWearableFor(WearableType.TATTOO, tattooLayerA))
+        assertFalse(afterCopySave.isSlotDirty(WearableType.TATTOO, tattooLayerA))
+        assertEquals(
+            WearableLoadState.Loaded(savedCopyA),
+            afterCopySave.loadStateFor(WearableType.TATTOO, tattooCopyA),
+        )
+        assertEquals(savedCopyA, afterCopySave.activeWearableFor(WearableType.TATTOO, tattooCopyA))
+        assertFalse(afterCopySave.isSlotDirty(WearableType.TATTOO, tattooCopyA))
+        assertEquals(
+            WearableLoadState.Loaded(baseTattooB),
+            afterCopySave.loadStateFor(WearableType.TATTOO, tattooLayerB),
+        )
+        assertEquals(editedB, afterCopySave.activeWearableFor(WearableType.TATTOO, tattooLayerB))
+        assertTrue(afterCopySave.isSlotDirty(WearableType.TATTOO, tattooLayerB))
+    }
+
+    @Test
+    fun nonStackableOnWearableSavedWithNullItemIdsPreservesFallbackBehavior() {
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, name = "Base Skin")
+            .withSliderNormalized(skinSpec, 0.30f)
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.75f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SKIN, baseSkin, itemId = null)
+        val editedParams = VisualParams.writeSlider(state.params, skinSpec, 0.75f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, itemId = null)
+
+        val afterSave = state.onWearableSaved(
+            slot = WearableType.SKIN,
+            savedWearable = editedSkin,
+            itemId = null,
+            newItemId = null,
+        )
+
+        assertEquals(WearableLoadState.Loaded(editedSkin), afterSave.loadStateFor(WearableType.SKIN, null))
+        assertEquals(editedSkin, afterSave.activeWearableFor(WearableType.SKIN, null))
+        assertFalse(afterSave.isSlotDirty(WearableType.SKIN, null))
+        assertFalse(afterSave.hasAnyDirty)
+    }
+
+    @Test
+    fun appearanceDraftControllerSyncsLayerScopedDirtyKeysAndPreservesSiblingDrafts() {
+        val selfId = UUID.randomUUID()
+        val shirtAId = UUID.randomUUID()
+        val shirtBId = UUID.randomUUID()
+        val shirtCId = UUID.randomUUID()
+        val copiedShirtBId = UUID.randomUUID()
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT)
+        val shirtSpecA = shirtSliders[0]
+        val shirtSpecB = shirtSliders.getOrElse(1) { shirtSliders[0] }
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[shirtSpecA.paramIndex] = 80.toByte()
+            it[shirtSpecB.paramIndex] = 90.toByte()
+        }
+        var sessionDirtyLayers: Set<Pair<WearableType, UUID?>> = emptySet()
+        val reportedLayerSets = mutableListOf<Set<Pair<WearableType, UUID?>>>()
+        val controller = AppearanceDraftController(
+            setSessionDirtyLayers = { layers ->
+                sessionDirtyLayers = layers
+                val _ = reportedLayerSets.add(layers)
+            },
+            getSessionDirtyLayers = { sessionDirtyLayers },
+        )
+        controller.bindSelfId(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        val shirtA = LLWearable.createDefault(WearableType.SHIRT, "Shirt A")
+            .withSliderNormalized(shirtSpecA, 80f / 255f)
+            .withSliderNormalized(shirtSpecB, 90f / 255f)
+        val shirtB = LLWearable.createDefault(WearableType.SHIRT, "Shirt B")
+            .withSliderNormalized(shirtSpecA, 80f / 255f)
+            .withSliderNormalized(shirtSpecB, 90f / 255f)
+
+        controller.onWearableLoaded(WearableType.SHIRT, shirtA, shirtAId)
+        controller.onWearableLoaded(WearableType.SHIRT, shirtB, shirtBId)
+        val _ = controller.onSliderCommitted(shirtSpecA, 0.92f, itemId = shirtAId)
+        val editedShirtADraft = controller.state.value.draftWearables[WearableType.SHIRT to shirtAId]
+        val _ = controller.onSliderCommitted(shirtSpecB, 0.12f, itemId = shirtBId)
+        val editedShirtBDraft = controller.state.value.draftWearables[WearableType.SHIRT to shirtBId]
+        val editedShirtBByte = controller.state.value.params[shirtSpecB.paramIndex]
+
+        assertEquals(
+            setOf(WearableType.SHIRT to shirtAId, WearableType.SHIRT to shirtBId),
+            sessionDirtyLayers,
+        )
+
+        // Additive wear of shirtC emits item-scoped invalidation for shirtCId only;
+        // both untouched sibling drafts (shirtA, shirtB) and session dirty layers stay intact.
+        controller.invalidateSlots(
+            slots = setOf(WearableType.SHIRT),
+            selfId = selfId,
+            appearance = null,
+            itemIds = setOf(shirtCId),
+        )
+        val afterAdditive = controller.state.value
+        assertTrue("shirtA must remain dirty after additive wear of shirtC", afterAdditive.isSlotDirty(WearableType.SHIRT, shirtAId))
+        assertTrue("shirtB must remain dirty after additive wear of shirtC", afterAdditive.isSlotDirty(WearableType.SHIRT, shirtBId))
+        assertNotNull("shirtA load state must survive additive wear", afterAdditive.loadStateFor(WearableType.SHIRT, shirtAId))
+        assertNotNull("shirtB load state must survive additive wear", afterAdditive.loadStateFor(WearableType.SHIRT, shirtBId))
+        assertEquals("shirtA draft wearable must survive additive wear", editedShirtADraft, afterAdditive.draftWearables[WearableType.SHIRT to shirtAId])
+        assertEquals("shirtB draft wearable must survive additive wear", editedShirtBDraft, afterAdditive.draftWearables[WearableType.SHIRT to shirtBId])
+        assertEquals(editedShirtBByte, afterAdditive.params[shirtSpecB.paramIndex])
+        assertEquals(
+            setOf(WearableType.SHIRT to shirtAId, WearableType.SHIRT to shirtBId),
+            sessionDirtyLayers,
+        )
+
+        // Saving shirtB as copy drops only shirtB from dirty layers while keeping shirtA dirty.
+        controller.onWearableSaved(
+            slot = WearableType.SHIRT,
+            savedWearable = shirtB,
+            itemId = shirtBId,
+            newItemId = copiedShirtBId,
+        )
+        assertEquals(setOf(WearableType.SHIRT to shirtAId), sessionDirtyLayers)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHIRT, shirtAId))
+        assertFalse(controller.state.value.isSlotDirty(WearableType.SHIRT, shirtBId))
+        assertFalse(controller.state.value.isSlotDirty(WearableType.SHIRT, copiedShirtBId))
+
+        // Legacy (slot, null) dirty entry is dropped cleanly when item-scoped invalidation arrives.
+        controller.onWearableLoaded(WearableType.SHIRT, shirtB, itemId = null)
+        val _ = controller.onSliderCommitted(shirtSpecB, 0.30f, itemId = null)
+        assertTrue(WearableType.SHIRT to null in sessionDirtyLayers)
+        controller.invalidateSlots(
+            slots = setOf(WearableType.SHIRT),
+            selfId = selfId,
+            appearance = null,
+            itemIds = setOf(shirtCId),
+        )
+        assertFalse("Legacy (SHIRT, null) entry must drop on item-scoped invalidation", WearableType.SHIRT to null in sessionDirtyLayers)
+        assertEquals(setOf(WearableType.SHIRT to shirtAId), sessionDirtyLayers)
+    }
 }
