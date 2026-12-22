@@ -206,10 +206,16 @@ class ThemedToolPanelStyleTest {
             )
         }
 
-        // PSP XMB must honor its canonical ELEVATED shadowPolicy without a one-off exclusion
+        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and HeadStyle.PIVOT light typography
         val pspStyle = stylesByKey.getValue(LayoutPacks.PSP_XMB.key)
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
+        assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
+        assertEquals(
+            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography",
+            typo.headlineSmall.copy(fontWeight = FontWeight.Light),
+            pspStyle.titleStyle,
+        )
 
         // Win95 and Winamp use BEVEL shadowPolicy
         for (key in listOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)) {

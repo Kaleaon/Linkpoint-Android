@@ -2378,10 +2378,10 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.PSP_XMB -> {
-                // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
+                // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
                 val wave = Path().apply {
-                    moveTo(2f, h * 0.65f)
-                    cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
+                    moveTo(2f, h * 0.60f)
+                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
                 }
                 drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
                 for (i in 0..4) {
@@ -2391,6 +2391,18 @@ internal fun LayoutWireframePreview(
                         center = Offset(7f + i * ((w - 14f) / 4f), 9f),
                     )
                 }
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.36f, h - 6f),
+                    size = Size(w * 0.28f, 3f),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
             }
 
             NavChrome.MAC_AQUA -> {
