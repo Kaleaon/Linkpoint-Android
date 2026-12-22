@@ -781,7 +781,16 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        SurfaceTreatment.BEVEL -> {
+            val effectiveCornerRadius = cornerRadius ?: pack.cornerLarge
+            val effectiveBottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius
+            bevel3DFrame(
+                raised = true,
+                thickness = 2.dp,
+                cornerRadius = effectiveCornerRadius,
+                bottomCornerRadius = effectiveBottomCornerRadius,
+            )
+        }
 
         SurfaceTreatment.STANDARD -> this
     }

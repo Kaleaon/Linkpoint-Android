@@ -485,6 +485,8 @@ internal fun SkeuomorphShell(
     val cs = MaterialTheme.colorScheme
     val pack = state.layout
     val navShape = state.look.navIndicatorShape
+    val navTopRadius = pack.navIndicatorRadius.topStart
+    val navBottomRadius = pack.navIndicatorRadius.bottomStart
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
     val packGeometry = state.packGeometry
@@ -527,7 +529,7 @@ internal fun SkeuomorphShell(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
                             .clip(navShape)
-                            .bevel3DFrame(raised = !active, thickness = 1.5.dp)
+                            .bevel3DFrame(raised = !active, thickness = 1.5.dp, cornerRadius = navTopRadius, bottomCornerRadius = navBottomRadius)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -613,7 +615,7 @@ internal fun SkeuomorphShell(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(navShape)
-                                    .bevel3DFrame(raised = !active, thickness = 1.5.dp)
+                                    .bevel3DFrame(raised = !active, thickness = 1.5.dp, cornerRadius = navTopRadius, bottomCornerRadius = navBottomRadius)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {
