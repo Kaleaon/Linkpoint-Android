@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -627,7 +629,8 @@ class InactiveGridCacheSweepTest {
     }
 
     @Test
-    fun mapTilesColdRestartIndexingGridSwitchStaleAgePurgeAndBackgroundHooks() = runBlocking {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun mapTilesColdRestartIndexingGridSwitchStaleAgePurgeAndBackgroundHooks() = runTest {
         val baseDir = File(tempRoot, "map-tiles-lifecycle")
         val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
         val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
@@ -668,10 +671,11 @@ class InactiveGridCacheSweepTest {
         assertEquals(0L, reopened.mapTiles.bytesUsed())
 
         val sweepObserved = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val testDispatcher = UnconfinedTestDispatcher(testScheduler)
         val engine = BackgroundAssetCacheEngine(
             cacheManager = reopened,
-            scope = scope,
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
             writePurgeThresholdBytes = 2048L,
             onOverviewChanged = {
                 if (reopened.mapTiles.isIndexed()) {
@@ -745,7 +749,6 @@ class InactiveGridCacheSweepTest {
             assertArrayEquals(aditiTile, reopened.mapTiles.get("map_tile:aditi-1"))
         } finally {
             engine.stop()
-            scope.cancel()
         }
     }
 
