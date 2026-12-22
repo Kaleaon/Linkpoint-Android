@@ -5336,6 +5336,7 @@ class GlesWorldRenderer(
         val faceHidden = BooleanArray(faceCount)
         var anyPendingBodyTex = false
 
+        val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
         for (i in d.faces.indices) {
             val buf = d.faces[i]
             val bakedSlot =
@@ -5348,8 +5349,8 @@ class GlesWorldRenderer(
                 isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             )
             val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
-            val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures)
-            val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures)
+            val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
+            val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
             val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
             d.appliedIsBom[i] = resolved.isBom
             touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
@@ -5688,12 +5689,18 @@ class GlesWorldRenderer(
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
+            val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAv != null && ownerAv.fullId == session.selfId) {
+                session.localTextures::resolveBomOverride
+            } else {
+                null
+            }
             val resolvedBase =
                 AvatarAppearanceResolver.resolveFaceTexture(
                     id = rawEffectiveId,
                     hasOwnerAvatar = ownerAv != null,
                     state = ownerAppState,
                     avatarObjectTextures = ownerAv?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             val isBom = resolvedBase.isBom
             val isInvisibleTex = resolvedBase.isInvisible

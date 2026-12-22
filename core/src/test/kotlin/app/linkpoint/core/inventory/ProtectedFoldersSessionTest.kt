@@ -1,8 +1,8 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
@@ -144,7 +144,7 @@ class ProtectedFoldersSessionTest {
                 }
             }
 
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val noticeJob = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                 session.notices.collect { notices.add(it) }
