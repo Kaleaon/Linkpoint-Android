@@ -19,8 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -43,11 +45,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -56,6 +60,9 @@ import app.linkpoint.viewer.ui.ChatMessageActionTarget
 import app.linkpoint.viewer.ui.ExperienceDetailSheetContent
 import app.linkpoint.viewer.ui.ExperienceDisplayItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -789,5 +796,99 @@ class ThemedModalChromeComposeRobolectricTest {
             "Swiss Grid ThemedSectionTitle with bottom hairline divider must have positive height",
             (swissSectionBounds.bottom - swissSectionBounds.top) > 16.dp,
         )
+    }
+
+    @Test
+    fun liquidGlassDrawCacheAsymmetricPathCachesFourCornersAndMirrorsInRtl() {
+        val cache = LiquidGlassDrawCache()
+        val size = Size(360f, 640f)
+        val density = Density(1f)
+        val trailingSideSheetRadii = SurfaceCornerRadii(
+            topStart = 22.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 22.dp,
+        )
+
+        val ltrPathFirst = cache.asymmetricPath(
+            size = size,
+            cornerRadii = trailingSideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertNotNull(
+            "Trailing side sheet with rounded leading and flat trailing corners must produce a non-null Path",
+            ltrPathFirst,
+        )
+        val ltrPathSecond = cache.asymmetricPath(
+            size = size,
+            cornerRadii = trailingSideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertSame(
+            "Steady-state frames with identical size and four-corner radii must reuse cached Path",
+            ltrPathFirst,
+            ltrPathSecond,
+        )
+
+        val rtlPath = cache.asymmetricPath(
+            size = size,
+            cornerRadii = trailingSideSheetRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            density = density,
+        )
+        assertNotNull("RTL trailing side sheet must produce a non-null Path", rtlPath)
+        assertNotSame(
+            "Switching LayoutDirection from Ltr to Rtl must invalidate and mirror cached Path",
+            ltrPathFirst,
+            rtlPath,
+        )
+        assertEquals(ltrPathFirst!!.getBounds(), rtlPath!!.getBounds())
+    }
+
+    @Test
+    fun themedDockedSheetSurfaceRendersTrailingSideSheetAcrossShaderPacksInLtrAndRtl() {
+        val packs = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.SKEUOMORPH,
+        )
+        var currentPack by mutableStateOf(packs.first())
+        var currentDirection by mutableStateOf(LayoutDirection.Ltr)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides currentDirection,
+                LocalGlassEffectsEnabled provides glassEnabled,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                    ThemedDockedSheetSurface(
+                        shape = sheetLeadingEdgeShapeFor(currentPack),
+                        modifier = Modifier.testTag("trailing_side_sheet_surface"),
+                    ) {
+                        Text("Trailing sheet content (${currentPack.key})")
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                for (glass in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        currentPack = pack
+                        currentDirection = direction
+                        glassEnabled = glass
+                    }
+                    composeRule.waitForIdle()
+                    val _ = composeRule
+                        .onNodeWithTag("trailing_side_sheet_surface")
+                        .assertIsDisplayed()
+                }
+            }
+        }
     }
 }

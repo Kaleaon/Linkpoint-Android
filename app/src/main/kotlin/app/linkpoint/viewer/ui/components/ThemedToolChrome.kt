@@ -1077,6 +1077,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -1096,6 +1097,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 borderColor = rimBorderColor,
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1106,6 +1108,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1114,6 +1117,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1126,6 +1130,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 bottomCornerRadius = bottomCornerRadius ?: bevelCornerRadius,
                 raised = true,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 

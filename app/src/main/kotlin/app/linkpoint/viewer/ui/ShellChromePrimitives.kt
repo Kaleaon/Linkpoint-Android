@@ -47,6 +47,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -158,12 +159,14 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
@@ -1516,6 +1519,14 @@ private fun DecoratedChromeSurface(
         resolveSheetShaderBottomCornerRadius(pack = pack, shape = shape) == 0.dp -> 0.dp
         else -> null
     }
+    val resolvedCornerRadii = when {
+        isRectangularEdgeChrome -> SurfaceCornerRadii.Zero
+
+        cornerRadius == null && bottomCornerRadius == null && shape is CornerBasedShape ->
+            resolveSheetShaderCornerRadii(pack = pack, shape = shape)
+
+        else -> null
+    }
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -1529,6 +1540,7 @@ private fun DecoratedChromeSurface(
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
+                    cornerRadii = resolvedCornerRadii,
                 )
         } else {
             Modifier
