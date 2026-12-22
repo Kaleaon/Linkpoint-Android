@@ -372,21 +372,23 @@ def validate_report_payload(
         if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
             errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
-        # Enforce pacing ratio budget from baseline (when present), report limit, or defaults.
-        effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+        # Enforce pacing ratio budget:
+        # 1. When a baseline supplies maxPacingRatio for this phase, use it as the authoritative
+        #    calibrated limit instead of clamping down to hardware DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 2. When no baseline maxPacingRatio is present, fall back to DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 3. If the report itself declares a stricter positive maxAllowedPacingRatio (for example,
+        #    a physical-device run enforcing 1.25-1.75), honor the stricter limit.
+        base_phase_cfg = baseline_phases.get(phase_name)
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
+            effective_max_ratio: float | None = float(base_phase_cfg["maxPacingRatio"])
+        else:
+            effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+
         if metrics["maxAllowedPacingRatio"] is not None and metrics["maxAllowedPacingRatio"] > 0.0:
             effective_max_ratio = (
                 min(effective_max_ratio, metrics["maxAllowedPacingRatio"])
                 if effective_max_ratio is not None
                 else metrics["maxAllowedPacingRatio"]
-            )
-        base_phase_cfg = baseline_phases.get(phase_name)
-        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
-            base_ratio = float(base_phase_cfg["maxPacingRatio"])
-            effective_max_ratio = (
-                min(effective_max_ratio, base_ratio)
-                if effective_max_ratio is not None
-                else base_ratio
             )
 
         if (

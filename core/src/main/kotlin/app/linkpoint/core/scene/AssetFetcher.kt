@@ -777,6 +777,7 @@ class MaterialFetcher(
     maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
     retryAfterMs: Long = 30_000L,
     clock: () -> Long = System::currentTimeMillis,
+    private val localMaterialResolver: ((UUID) -> GltfMaterial?)? = null,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -820,10 +821,20 @@ class MaterialFetcher(
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
-    fun peek(id: UUID): GltfMaterial? = cache.peek(id)
+    fun peek(id: UUID): GltfMaterial? {
+        if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
+            return localMaterialResolver?.invoke(id)
+        }
+        return cache.peek(id)
+    }
 
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
-    fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? = cache.request(id, forceRetry = forceRetry)
+    fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? {
+        if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
+            return null
+        }
+        return cache.request(id, forceRetry = forceRetry)
+    }
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
@@ -862,6 +873,7 @@ class MaterialFetcher(
             capability: () -> String?,
             diskCache: DiskByteCache? = null,
             maxCachedBytes: Long = DEFAULT_MAX_MATERIAL_CACHE_BYTES,
+            localMaterialResolver: ((UUID) -> GltfMaterial?)? = null,
         ): MaterialFetcher = MaterialFetcher(
             http = http,
             scope = scope,
@@ -871,6 +883,7 @@ class MaterialFetcher(
             maxCachedBytes = maxCachedBytes,
             maxPriorityConcurrent = tier.materialMaxPriorityConcurrent,
             maxResponseBytes = tier.materialMaxResponseBytes,
+            localMaterialResolver = localMaterialResolver,
         )
 
         internal fun estimateMaterialBytes(material: GltfMaterial): Long {

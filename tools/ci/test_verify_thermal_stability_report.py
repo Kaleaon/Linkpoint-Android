@@ -415,23 +415,244 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(baseline_path), f"Missing baseline: {baseline_path}")
         rc = verifier.main(["--validate-baseline", baseline_path])
         self.assertEqual(rc, 0)
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        provenance = baseline.get("provenance")
+        self.assertIsInstance(provenance, dict)
+        assert isinstance(provenance, dict)
+        self.assertEqual(provenance.get("deviceProfile"), "pixel6Api34Atd")
+        self.assertEqual(provenance.get("gpuMode"), "swiftshader_indirect")
+        self.assertTrue(provenance.get("commitSha"))
+        self.assertTrue(str(provenance.get("timestampUtc", "")).endswith("Z"))
+
+    def test_baseline_max_pacing_ratio_precedence_for_swiftshader_reports(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+
+        def _swiftshader_report(
+            backend: str,
+            *,
+            nominal_final_ema: float,
+            nominal_max_ema: float,
+            nominal_target_ms: float,
+            nominal_limit: float = 3.25,
+            recovery_final_ema: float = 70.0,
+            recovery_max_ema: float = 120.0,
+            recovery_target_ms: float = 41.67,
+            recovery_limit: float = 2.50,
+            recovery_tier: str = "BALANCED",
+            provenance: str = "live_renderer",
+            oscillation_count: int = 3,
+        ) -> dict:
+            return {
+                "schemaVersion": 1,
+                "suiteName": "ThermalStabilityInstrumentationTest",
+                "backend": backend,
+                "deviceSdkInt": 34,
+                "executionProfile": "software_emulator",
+                "isSoftwareEmulator": True,
+                "phases": [
+                    _valid_phase(
+                        "nominal",
+                        "FULL",
+                        "NONE",
+                        0.25,
+                        "NORMAL",
+                        False,
+                        final_ema_ms=nominal_final_ema,
+                        max_ema_ms=nominal_max_ema,
+                        target_ms=nominal_target_ms,
+                        max_allowed_pacing_ratio=nominal_limit,
+                    ),
+                    _valid_phase(
+                        "elevated",
+                        "BALANCED",
+                        "ELEVATED",
+                        0.82,
+                        "PRE_THROTTLE",
+                        True,
+                        final_ema_ms=95.0,
+                        max_ema_ms=145.0,
+                        target_ms=41.67,
+                        max_allowed_pacing_ratio=3.25,
+                    ),
+                    _valid_phase(
+                        "throttling",
+                        "CONSERVE",
+                        "THROTTLING",
+                        0.96,
+                        "THROTTLED",
+                        True,
+                        final_ema_ms=105.0,
+                        max_ema_ms=155.0,
+                        target_ms=50.0,
+                        max_allowed_pacing_ratio=2.50,
+                    ),
+                    _valid_phase(
+                        "recovery",
+                        recovery_tier,
+                        "NONE",
+                        0.20,
+                        "NORMAL",
+                        False,
+                        final_ema_ms=recovery_final_ema,
+                        max_ema_ms=recovery_max_ema,
+                        target_ms=recovery_target_ms,
+                        max_allowed_pacing_ratio=recovery_limit,
+                    ),
+                ],
+                "oscillationCount": oscillation_count,
+                "maxAllowedOscillations": 8,
+                "governorRamp": {
+                    "provenance": provenance,
+                    "tierTransitions": ["FULL", "BALANCED", "CONSERVE", "BALANCED"],
+                    "oscillationCount": oscillation_count,
+                    "sawFullToBalanced": True,
+                    "sawBalancedToConserve": True,
+                    "sawConserveToBalanced": True,
+                    "sawBalancedToFull": False,
+                    "sawPreferPowerEfficiencyTrue": True,
+                    "sawPreferPowerEfficiencyFalseAfterRecovery": True,
+                },
+                "passed": True,
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Observed SwiftShader ratios from CI run 50874736856:
+            # filament nominal ratio = 75.74 / 41.67 = 1.82 (> default 1.50, <= baseline 3.25)
+            # gles nominal ratio = 72.75 / 33.33 = 2.18 (> default 1.50, <= baseline 3.25)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(
+                    _swiftshader_report(
+                        "filament",
+                        nominal_final_ema=75.74,
+                        nominal_max_ema=75.74,
+                        nominal_target_ms=41.67,
+                    )
+                ),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(
+                    _swiftshader_report(
+                        "gles",
+                        nominal_final_ema=72.75,
+                        nominal_max_ema=130.50,
+                        nominal_target_ms=33.33,
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            # With calibrated SwiftShader baseline: passes cleanly with no errors or warnings.
+            summaries, _, errors, warnings, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+            self.assertEqual(len(summaries), 2)
+            self.assertTrue(all(s["passed"] for s in summaries))
+
+            # Without baseline: falls back to strict hardware DEFAULT_PHASE_MAX_PACING_RATIO (1.50) and fails.
+            _, _, no_baseline_errors = verifier.verify_directory(str(root), baseline=None)
+            self.assertTrue(
+                any("exceeds maxPacingRatio 1.50" in e for e in no_baseline_errors),
+                no_baseline_errors,
+            )
+
+            # Exceeding baseline maxPacingRatio (e.g. 115 / 33.33 = 3.45 > 3.25) still fails even with baseline.
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(
+                    _swiftshader_report(
+                        "gles",
+                        nominal_final_ema=115.0,
+                        nominal_max_ema=150.0,
+                        nominal_target_ms=33.33,
+                        nominal_limit=4.0,
+                    )
+                ),
+                encoding="utf-8",
+            )
+            _, _, ratio_breach_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("exceeds maxPacingRatio 3.25" in e for e in ratio_breach_errors),
+                ratio_breach_errors,
+            )
+
+            # Stricter report limit (e.g. physical device 1.50) is still enforced even with emulator baseline.
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(
+                    _swiftshader_report(
+                        "gles",
+                        nominal_final_ema=60.0,
+                        nominal_max_ema=80.0,
+                        nominal_target_ms=33.33,
+                        nominal_limit=1.50,
+                    )
+                ),
+                encoding="utf-8",
+            )
+            _, _, stricter_report_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("exceeds maxPacingRatio 1.50" in e for e in stricter_report_errors),
+                stricter_report_errors,
+            )
+
+            # Strict governor checks (recovery tier, synthetic provenance, oscillation limit) still fail with baseline.
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(
+                    _swiftshader_report(
+                        "gles",
+                        nominal_final_ema=72.75,
+                        nominal_max_ema=130.50,
+                        nominal_target_ms=33.33,
+                        recovery_tier="CONSERVE",
+                        provenance="deterministic_bridge",
+                        oscillation_count=10,
+                    )
+                ),
+                encoding="utf-8",
+            )
+            _, _, strict_gov_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(any("recovery phase expected live step-up" in e for e in strict_gov_errors), strict_gov_errors)
+            self.assertTrue(any("governorRamp.provenance" in e for e in strict_gov_errors), strict_gov_errors)
+            self.assertTrue(any("exceeds maxAllowedOscillations" in e for e in strict_gov_errors), strict_gov_errors)
 
     def test_baseline_soft_warning_and_hard_failure_gating(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
         baseline = verifier.load_baseline(baseline_path)
         self.assertIsNotNone(baseline)
         assert baseline is not None
-        baseline["backends"]["filament"]["phases"]["nominal"] = {
-            "finalEmaFrameTimeMs": 14.0,
-            "maxEmaFrameTimeMs": 22.0,
-            "maxPacingRatio": 1.5,
-        }
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            # Soft regression: nominal baseline is 14.0ms, soft=20%, hard=50%, minDeltaAbs=2.5ms.
-            # 18.0ms is +28.6% (>20%, <50%) and delta=4.0ms (>=2.5ms), ratio=18/16.67=1.08 <= 1.50.
-            soft_report = _valid_report("filament", nominal_final_ema=18.0, nominal_max_ema=22.0)
+            # Soft regression against calibrated SwiftShader baseline (filament nominal = 80.0ms,
+            # soft=20%, hard=50%, minDeltaAbs=5.0ms): 100.0ms is +25.0% and ratio=100/41.67=2.40 <= 3.25.
+            soft_report = _valid_report("filament")
+            soft_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=100.0,
+                max_ema_ms=140.0,
+                target_ms=41.67,
+                max_allowed_pacing_ratio=3.25,
+            )
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(soft_report),
                 encoding="utf-8",
@@ -443,8 +664,20 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertTrue(any("Soft thermal pacing regression" in w for w in warnings), warnings)
 
-            # Hard regression: nominal 22.0ms is +57.1% (>=50%), delta=8.0ms (>=2.5ms), ratio=1.32 <= 1.50.
-            hard_report = _valid_report("filament", nominal_final_ema=22.0, nominal_max_ema=24.0)
+            # Hard regression: 125.0ms is +56.25% (>=50%), delta=45.0ms (>=5.0ms), ratio=125/41.67=3.00 <= 3.25.
+            hard_report = _valid_report("filament")
+            hard_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=125.0,
+                max_ema_ms=140.0,
+                target_ms=41.67,
+                max_allowed_pacing_ratio=3.25,
+            )
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(hard_report),
                 encoding="utf-8",
@@ -459,15 +692,15 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
         baseline = verifier.load_baseline(baseline_path)
         assert baseline is not None
-        # Lower baseline to 4.0ms so +50% is only +2.0ms (< minDeltaAbs 2.5ms).
+        # Lower baseline to 8.0ms so +50% is +4.0ms (< minDeltaAbs 5.0ms).
         baseline["backends"]["filament"]["phases"]["nominal"] = {
-            "finalEmaFrameTimeMs": 4.0,
+            "finalEmaFrameTimeMs": 8.0,
             "maxEmaFrameTimeMs": 22.0,
             "maxPacingRatio": 1.5,
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            report = _valid_report("filament", nominal_final_ema=6.0, nominal_max_ema=18.0)
+            report = _valid_report("filament", nominal_final_ema=12.0, nominal_max_ema=18.0)
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(report),
                 encoding="utf-8",
@@ -478,6 +711,43 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             )
             self.assertEqual(errors, [])
             self.assertEqual(warnings, [])
+
+    def test_baseline_provenance_validation_and_preservation(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+
+        bad_provenance = json.loads(json.dumps(baseline))
+        bad_provenance["provenance"] = "pixel6Api34Atd"
+        with self.assertRaises(ValueError):
+            verifier.validate_baseline_document(bad_provenance, source="bad_prov.json")
+
+        empty_gpu_mode = json.loads(json.dumps(baseline))
+        empty_gpu_mode["provenance"]["gpuMode"] = "   "
+        with self.assertRaises(ValueError):
+            verifier.validate_baseline_document(empty_gpu_mode, source="empty_gpu.json")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            out_path = root / "refreshed_baseline.json"
+            rc = verifier.main([
+                "--results-dir",
+                str(root),
+                "--baseline",
+                baseline_path,
+                "--write-baseline",
+                str(out_path),
+            ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["provenance"]["deviceProfile"], baseline["provenance"]["deviceProfile"])
+            self.assertEqual(parsed["provenance"]["gpuMode"], baseline["provenance"]["gpuMode"])
+            self.assertTrue(parsed["provenance"]["timestampUtc"].endswith("Z"))
 
     def test_write_baseline_produces_valid_baseline_document(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

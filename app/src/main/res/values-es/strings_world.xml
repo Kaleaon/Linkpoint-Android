@@ -558,6 +558,7 @@
         <item quantity="other">No llegó ningún objeto a \"%1$s\" (0 de %2$d verificados). Revisa tu inventario o vuelve a desempaquetar.</item>
     </plurals>
     <string name="unpack_not_connected">No conectado a una región.</string>
+    <string name="unpack_not_owner">No tienes permiso para desempaquetar \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Solo se verificó %1$d de %2$d objeto en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
         <item quantity="many">Solo se verificaron %1$d de %2$d objetos en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
@@ -703,14 +704,21 @@
     <string name="world_action_status_detach_blocked_rlva">Desacoplar bloqueado por RLVa</string>
     <string name="world_action_status_friend_request_sent">Solicitud de amistad enviada</string>
     <string name="world_action_status_move_to_trash_sent">Solicitud de mover a la papelera enviada</string>
+    <string name="world_action_status_no_textures_to_refresh">No hay texturas para actualizar</string>
     <string name="world_action_status_return_sent">Solicitud de devolución enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitud de tomar copia enviada</string>
     <string name="world_action_status_take_sent">Solicitud de tomar enviada</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Se actualizó %1$d textura</item>
+        <item quantity="many">Se actualizaron %1$d texturas</item>
+        <item quantity="other">Se actualizaron %1$d texturas</item>
+    </plurals>
     <string name="world_action_status_touched_object">Tocado %1$s</string>
     <string name="world_action_status_tp_offer_sent">Oferta de teletransporte enviada</string>
     <string name="world_action_status_updated_name_desc">Nombre y descripción actualizados</string>
     <string name="world_action_take_chip">Tomar</string>
     <string name="world_action_take_copy_chip">Tomar copia</string>
+    <string name="world_action_texture_refresh">Actualizar texturas</string>
     <string name="world_action_touch_fallback">Tocar</string>
     <string name="world_action_touched_object">Objeto tocado</string>
     <string name="world_action_unpack_chip">Desempaquetar</string>
@@ -989,6 +997,8 @@
     <string name="world_avatar_health_offline_hint">Sin conexión — el restablecimiento del esqueleto es local; conéctate para revocar scripts o rehornear</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resincroniza malla puesta y anexos con scripts con la región</string>
     <string name="world_avatar_health_refresh_attachments_title">Actualizar anexos</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Volver a cargar las texturas de tu avatar y anexos puestos</string>
+    <string name="world_avatar_health_refresh_textures_title">Actualizar texturas</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Borra desplazamientos de pose y restaura las articulaciones del avatar</string>
     <string name="world_avatar_health_reset_skeleton_title">Restablecer esqueleto y quitar deformación</string>
     <string name="world_avatar_health_scripts_empty">No se detectaron accesorios con scripts.</string>
@@ -1814,8 +1824,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Esta región no admite la carga de gestos.</string>
     <string name="world_gesture_editor_error_create_timeout">Tiempo de espera agotado al esperar a que el simulador cree el gesto \"%1$s\". Inténtalo de nuevo.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Los gestos están desactivados. Activa los gestos para transmitir la vista previa en vivo.</string>
+    <string name="world_gesture_editor_error_in_trash">Restaura este gesto de la Papelera antes de editarlo.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">La región devolvió un ID de recurso de gesto no válido.</string>
     <string name="world_gesture_editor_error_library_folder">No se pueden crear gestos dentro de la Biblioteca.</string>
     <string name="world_gesture_editor_error_library_readonly">Los gestos de la Biblioteca son de solo lectura. Copia el gesto a tu inventario antes de editarlo.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">El elemento original de este gesto enlazado aún no se ha cargado.</string>
     <string name="world_gesture_editor_error_load_animations">No se pudo cargar la carpeta de Animaciones.</string>
     <string name="world_gesture_editor_error_load_metadata">No se pudieron cargar los metadatos de inventario de \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">No se pudo cargar la carpeta de Sonidos.</string>
@@ -1824,6 +1837,7 @@
     <string name="world_gesture_editor_error_preview_failed">No se pudo previsualizar el gesto.</string>
     <string name="world_gesture_editor_error_save_failed">Error al guardar el gesto.</string>
     <string name="world_gesture_editor_error_save_state">Error al guardar el gesto (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">No se pueden crear gestos dentro de la Papelera.</string>
     <string name="world_gesture_editor_error_update_request_http">Error en la solicitud de actualización del gesto (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Carga de gesto rechazada por la región.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Carga de gesto rechazada por la región: %1$s</string>
@@ -2631,6 +2645,7 @@
     <string name="world_phototools_quality_ssao_label">Oclusión ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflexiones para instantáneas (requiere el Sky dinámico IBL)</string>
     <string name="world_phototools_quality_ssr_title">Reflexiones de pantalla (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA y SSR están en pausa mientras la protección térmica está activa.</string>
     <string name="world_phototools_reset_cam">Restablecer cámara</string>
     <string name="world_phototools_reset_look">Restablecer estilo</string>
     <string name="world_phototools_saturation_label">Saturación</string>
@@ -2865,6 +2880,8 @@
     <string name="world_poser_section_quick_presets">Preajustes rápidos de pose</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s no está en venta</string>
+    <string name="world_quick_buy_sale_details_failed">No se pudieron cargar los detalles de venta de %1$s</string>
     <string name="world_quick_prefs_always_run">Correr siempre</string>
     <string name="world_quick_prefs_audio_camera">Cámara</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
