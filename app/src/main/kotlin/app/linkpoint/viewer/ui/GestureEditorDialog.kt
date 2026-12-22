@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,7 +75,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAsset
-import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
@@ -537,50 +535,6 @@ internal object GestureEditorLogic {
             }
         }
     }
-}
-
-internal fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (error) {
-    GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_readonly)
-
-    GestureAuthoringError.NO_MODIFY_PERMISSION -> context.getString(
-        R.string.world_gesture_editor_error_no_modify,
-        itemName.orEmpty(),
-    )
-
-    GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
-
-    GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
-
-    GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR -> context.getString(
-        R.string.world_gesture_editor_error_update_request_http,
-        httpStatus ?: 0,
-    )
-
-    GestureAuthoringError.MALFORMED_UPDATE_RESPONSE -> context.getString(R.string.world_gesture_editor_error_malformed_response)
-
-    GestureAuthoringError.UPLOAD_DENIED_BY_REGION -> {
-        val reason = detail?.takeIf { it.isNotBlank() }
-        if (reason != null) {
-            context.getString(R.string.world_gesture_editor_error_upload_denied_detail, reason)
-        } else {
-            context.getString(R.string.world_gesture_editor_error_upload_denied)
-        }
-    }
-
-    GestureAuthoringError.UPLOAD_HTTP_ERROR -> context.getString(
-        R.string.world_gesture_editor_error_upload_http,
-        httpStatus ?: 0,
-    )
-
-    GestureAuthoringError.SAVE_FAILED_STATE -> context.getString(
-        R.string.world_gesture_editor_error_save_state,
-        detail.orEmpty(),
-    )
-
-    GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
-        R.string.world_gesture_editor_error_create_timeout,
-        itemName.orEmpty(),
-    )
 }
 
 /**
@@ -1056,7 +1010,6 @@ private fun GesturePreviewLifecycleEffect(onStop: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GestureEditorDialogContent(
     mode: GestureEditMode,

@@ -441,13 +441,29 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             ":wear:lintDebug",
             ":wear:lintRelease",
         )
-        for include_wear in (False, True):
-            with self.subTest(include_wear=include_wear):
+        macrobenchmark_tasks = (
+            ":macrobenchmark:checkBenchmarkAarMetadata",
+            ":macrobenchmark:assembleBenchmark",
+        )
+        for include_wear, include_macrobenchmark in (
+            (False, False),
+            (True, False),
+            (False, True),
+            (True, True),
+        ):
+            with self.subTest(
+                include_wear=include_wear,
+                include_macrobenchmark=include_macrobenchmark,
+            ):
                 repo = self._create_git_fixture()
                 if include_wear:
                     wear_build = repo / "wear/build.gradle.kts"
                     wear_build.parent.mkdir(parents=True, exist_ok=True)
                     wear_build.write_text("// stub wear build\n", encoding="utf-8")
+                if include_macrobenchmark:
+                    macrobenchmark_build = repo / "macrobenchmark/build.gradle.kts"
+                    macrobenchmark_build.parent.mkdir(parents=True, exist_ok=True)
+                    macrobenchmark_build.write_text("// stub macrobenchmark build\n", encoding="utf-8")
                 kt_file = repo / "app/src/androidTest/kotlin/Dummy.kt"
                 kt_file.parent.mkdir(parents=True, exist_ok=True)
                 kt_file.write_text("class Dummy\n", encoding="utf-8")
@@ -488,6 +504,11 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                         self.assertIn(wear_task, main_args)
                     else:
                         self.assertNotIn(wear_task, main_args)
+                for macrobenchmark_task in macrobenchmark_tasks:
+                    if include_macrobenchmark:
+                        self.assertIn(macrobenchmark_task, main_args)
+                    else:
+                        self.assertNotIn(macrobenchmark_task, main_args)
                 self.assertNotIn("-PspotlessRatchetFrom=none", main_args)
                 self.assertIn(":mockgrid:runOar", gradle_calls[1].split())
 
