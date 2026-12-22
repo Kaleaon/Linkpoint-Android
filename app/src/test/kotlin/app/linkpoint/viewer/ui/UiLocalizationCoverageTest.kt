@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.text.TextStyle
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -56,12 +57,18 @@ import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.ThemeContrastPair
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.theme.localizedLabelResOrNull
+import app.linkpoint.viewer.theme.localizedNameResOrNull
+import app.linkpoint.viewer.theme.localizedNoteResOrNull
+import app.linkpoint.viewer.theme.localizedSubtitleResOrNull
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -3444,6 +3451,140 @@ class UiLocalizationCoverageTest {
             "R.string.social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
+    }
+
+    @Test
+    fun frutigerAeroTranslationsAvoidMistranslationsAndMapCatalogMetadataToStringResources() {
+        val resDir = resolveAppFile("src/main/res")
+        val factory = DocumentBuilderFactory.newInstance()
+
+        fun parseStringMap(xmlFile: File): Map<String, String> {
+            assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val result = linkedMapOf<String, String>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string") {
+                    result[node.getAttribute("name")] = node.textContent ?: ""
+                }
+            }
+            return result
+        }
+
+        // 1. Guard against the three mistranslated Frutiger Aero XML strings.
+        val esShell = parseStringMap(File(resDir, "values-es/strings_shell.xml"))
+        val esGridAccess = esShell["shell_login_aero_glass_grid_access"]
+        assertNotNull("Missing shell_login_aero_glass_grid_access in values-es/strings_shell.xml", esGridAccess)
+        assertFalse(
+            "Spanish shell_login_aero_glass_grid_access must not mistranslate Grid as plancha: $esGridAccess",
+            "plancha" in esGridAccess!!.lowercase(),
+        )
+        assertEquals("Aero Glass · Acceso al grid", esGridAccess)
+
+        val zhSettings = parseStringMap(File(resDir, "values-zh-rCN/strings_settings.xml"))
+        val zhDaylightTagline = zhSettings["settings_settings_theme_style_tagline_daylight"]
+        assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-zh-rCN/strings_settings.xml", zhDaylightTagline)
+        assertFalse(
+            "Simplified Chinese daylight tagline must not translate aero as 航空: $zhDaylightTagline",
+            "航空" in zhDaylightTagline!!,
+        )
+        assertTrue(
+            "Simplified Chinese daylight tagline should retain Aero as a style name: $zhDaylightTagline",
+            "Aero" in zhDaylightTagline,
+        )
+
+        val arSettings = parseStringMap(File(resDir, "values-ar/strings_settings.xml"))
+        val arDaylightTagline = arSettings["settings_settings_theme_style_tagline_daylight"]
+        assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-ar/strings_settings.xml", arDaylightTagline)
+        assertFalse(
+            "Arabic daylight tagline must not translate aero as هوائية: $arDaylightTagline",
+            "هوائية" in arDaylightTagline!!,
+        )
+        assertTrue(
+            "Arabic daylight tagline should retain Aero as a style name: $arDaylightTagline",
+            "Aero" in arDaylightTagline,
+        )
+
+        // 2. Verify @StringRes lookup helpers for Frutiger Aero catalog entries and null fallback for others.
+        assertEquals(
+            R.string.settings_theme_pack_frutiger_aero_name,
+            LayoutPacks.FRUTIGER_AERO.localizedNameResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_pack_frutiger_aero_subtitle,
+            LayoutPacks.FRUTIGER_AERO.localizedSubtitleResOrNull(),
+        )
+        assertNull(LayoutPacks.DEFAULT.localizedNameResOrNull())
+        assertNull(LayoutPacks.DEFAULT.localizedSubtitleResOrNull())
+
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroAuroraPalette = Palettes.byKey("aero_aurora")
+        assertEquals(R.string.settings_theme_palette_aero_name, aeroPalette.localizedNameResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_note, aeroPalette.localizedNoteResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_aurora_name, aeroAuroraPalette.localizedNameResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_aurora_note, aeroAuroraPalette.localizedNoteResOrNull())
+        assertNull(Palettes.byKey("obsidian").localizedNameResOrNull())
+        assertNull(Palettes.byKey("obsidian").localizedNoteResOrNull())
+
+        val aeroCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "frutiger_aero_glass" }
+        assertNotNull("Expected frutiger_aero_glass in LayoutPacks.FEATURED_COMBOS", aeroCombo)
+        assertEquals(
+            R.string.settings_theme_combo_frutiger_aero_glass_label,
+            aeroCombo!!.localizedLabelResOrNull(),
+        )
+        val pipBoyCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "pipboy_3000" }
+        assertNull(pipBoyCombo.localizedLabelResOrNull())
+
+        // 3. Verify resolveLayoutPackTileTypography supports localized displayName override while keeping default.
+        val defaultTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.FRUTIGER_AERO,
+            baseTitleStyle = TextStyle.Default,
+            baseSubtitleStyle = TextStyle.Default,
+        )
+        assertEquals("Frutiger Aero", defaultTile.formattedTitle)
+        val localizedTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.FRUTIGER_AERO,
+            baseTitleStyle = TextStyle.Default,
+            baseSubtitleStyle = TextStyle.Default,
+            displayName = "Frutiger Aero (Localized)",
+        )
+        assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
+
+        // 4. Verify all 7 Frutiger Aero catalog keys exist and are non-blank in default + all 10 shipped locales.
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredAeroKeys = setOf(
+            "settings_theme_combo_frutiger_aero_glass_label",
+            "settings_theme_pack_frutiger_aero_name",
+            "settings_theme_pack_frutiger_aero_subtitle",
+            "settings_theme_palette_aero_aurora_name",
+            "settings_theme_palette_aero_aurora_note",
+            "settings_theme_palette_aero_name",
+            "settings_theme_palette_aero_note",
+        )
+        val missingOrBlank = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
+            for (key in requiredAeroKeys) {
+                val value = catalog[key]
+                if (value.isNullOrBlank()) {
+                    missingOrBlank += "$dirName/strings_settings.xml missing or blank <string name=\"$key\">"
+                }
+            }
+        }
+        assertEquals("Missing or blank Frutiger Aero catalog keys", emptyList<String>(), missingOrBlank)
     }
 
     @Test

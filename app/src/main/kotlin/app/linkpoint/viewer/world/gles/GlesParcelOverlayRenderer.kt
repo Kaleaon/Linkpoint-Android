@@ -34,10 +34,16 @@ internal class GlesParcelOverlayRenderer {
         val vbo: Int,
         val ibo: Int,
         val indexCount: Int,
+        val gpuBytes: Long,
     )
 
     private var cachedKey: CacheKey? = null
     private val uploadedLayers = ArrayList<UploadedLayer>()
+
+    /** Total GPU VBO/IBO bytes resident for active parcel overlay layers. */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
 
     fun syncAndDraw(
         program: GlesProgram?,
@@ -50,6 +56,7 @@ internal class GlesParcelOverlayRenderer {
         banLineMode: BanLineMode,
         avatarPos: Vec3?,
         linearOutput: Boolean,
+        counters: GlesFrameCounters? = null,
     ) {
         if (program == null) return
         if (!showPropertyLines && !showLandOwners && banLineMode == BanLineMode.HIDE) {
@@ -126,6 +133,7 @@ internal class GlesParcelOverlayRenderer {
             if (locCol >= 0) GLES20.glVertexAttribPointer(locCol, 4, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 12)
             if (locUv >= 0) GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 28)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, layer.indexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+            counters?.recordIndexedTriangles(layer.indexCount)
         }
 
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
@@ -155,7 +163,10 @@ internal class GlesParcelOverlayRenderer {
             avatarPos = avatarPos,
         )
         for (layer in meshSet.allLayers()) {
-            uploadLayer(layer)?.let { uploadedLayers.add(it) }
+            uploadLayer(layer)?.let { uploaded ->
+                uploadedLayers.add(uploaded)
+                estimatedGeometryBytes += uploaded.gpuBytes
+            }
         }
     }
 
@@ -212,11 +223,16 @@ internal class GlesParcelOverlayRenderer {
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
 
-        return UploadedLayer(vbo = vbo, ibo = ibo, indexCount = idxCount)
+        val vboBytes = vertCount.toLong() * VERTEX_STRIDE_BYTES
+        val iboBytes = idxCount.toLong() * 2L
+        return UploadedLayer(vbo = vbo, ibo = ibo, indexCount = idxCount, gpuBytes = vboBytes + iboBytes)
     }
 
     private fun clearGpuLayers() {
-        if (uploadedLayers.isEmpty()) return
+        if (uploadedLayers.isEmpty()) {
+            estimatedGeometryBytes = 0L
+            return
+        }
         val handles = IntArray(uploadedLayers.size * 2)
         for (i in uploadedLayers.indices) {
             handles[i * 2] = uploadedLayers[i].vbo
@@ -224,6 +240,7 @@ internal class GlesParcelOverlayRenderer {
         }
         GLES20.glDeleteBuffers(handles.size, handles, 0)
         uploadedLayers.clear()
+        estimatedGeometryBytes = 0L
     }
 
     fun destroy() {
@@ -233,6 +250,7 @@ internal class GlesParcelOverlayRenderer {
 
     fun resetAfterContextLoss() {
         uploadedLayers.clear()
+        estimatedGeometryBytes = 0L
         cachedKey = null
     }
 

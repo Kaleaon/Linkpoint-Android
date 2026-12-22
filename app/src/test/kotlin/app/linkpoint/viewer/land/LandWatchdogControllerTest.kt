@@ -1,0 +1,226 @@
+package app.linkpoint.viewer.land
+
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.RentalDetectionSource
+import app.linkpoint.core.model.RentalNoticeParser
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.data.RentLeaseRecord
+import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.notifications.EventReminderBootReceiver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class LandWatchdogControllerTest {
+
+    private lateinit var app: TestLinkpointApp
+    private lateinit var store: RentLeaseStore
+    private lateinit var testScope: CoroutineScope
+    private var nowMs: Long = 1_800_000_000_000L
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        File(app.filesDir, "rent_leases").deleteRecursively()
+        store = RentLeaseStore(app.filesDir)
+        testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        EventReminderStore.clearAllForTesting(app)
+    }
+
+    @After
+    fun tearDown() {
+        testScope.cancel()
+        File(app.filesDir, "rent_leases").deleteRecursively()
+        EventReminderStore.clearAllForTesting(app)
+    }
+
+    @Test
+    fun newRentalPaymentRequiresConfirmationThenSchedulesMultiStageAlarmsAndAutoRenews() {
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        val accountKey = "secondlife_agni/alice.resident"
+        controller.bindAccount(accountKey, "secondlife_agni")
+
+        val boxId = UUID.randomUUID()
+        val firstPay = PaymentNotice(
+            id = 101L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = boxId,
+            targetName = "CasperLet Loft Box",
+            isResident = false,
+            amount = 500,
+            timestampMs = nowMs,
+        )
+
+        // First payment for an unknown rent box must prompt, NOT silently add a lease
+        val firstOutcome = controller.onConfirmedOutgoingObjectPayment(
+            accountKey = accountKey,
+            notice = firstPay,
+            currentRegionName = "Harbor",
+            localX = 128,
+            localY = 64,
+            localZ = 25,
+        )
+        assertTrue(firstOutcome is RentalSignalOutcome.PromptedForConfirmation)
+        assertTrue(controller.leases.value.isEmpty())
+        assertNotNull(controller.pendingLeasePrompt.value)
+
+        // Confirming persists the lease and schedules 48h, 24h, 2h reminders
+        val initialExpiry = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val saved = requireNotNull(
+            controller.confirmPendingLease(
+                rentBoxNameOverride = "CasperLet Loft Box",
+                cycleDurationDaysOverride = 7,
+                expiryTimeUtcMsOverride = initialExpiry,
+            ),
+        )
+        assertNull(controller.pendingLeasePrompt.value)
+        assertEquals(1, controller.leases.value.size)
+
+        val scheduled = EventReminderStore.loadAll(app)
+        assertEquals(3, scheduled.size)
+        assertEquals(listOf(2880, 1440, 120), scheduled.map { it.leadTimeMinutes }.sortedDescending())
+        assertTrue(scheduled.all { it.seriesId == EventCalendarIntents.rentLeaseSeriesId(saved.id, saved.gridScope) })
+
+        // Subsequent confirmed payment to the same rent box auto-advances expiry by 7 days
+        // and replaces the 3 alarms without prompting again
+        val secondPay = firstPay.copy(id = 102L, amount = 500, timestampMs = nowMs + 60_000L)
+        val secondOutcome = controller.onConfirmedOutgoingObjectPayment(
+            accountKey = accountKey,
+            notice = secondPay,
+            currentRegionName = "Harbor",
+            localX = 128,
+            localY = 64,
+            localZ = 25,
+        )
+        assertTrue(secondOutcome is RentalSignalOutcome.RenewedTrackedLease)
+        assertNull(controller.pendingLeasePrompt.value)
+        val renewed = controller.leases.value.single()
+        assertEquals(initialExpiry + 7L * RentLeaseRecord.MS_PER_DAY, renewed.expiryTimeUtcMs)
+
+        val rescheduled = EventReminderStore.loadAll(app)
+        assertEquals(3, rescheduled.size)
+        assertTrue(rescheduled.all { it.startTimeUtcMs == renewed.expiryTimeUtcMs })
+    }
+
+    @Test
+    fun bootReceiverReschedulesAndRollsOverRecurringLeaseAlarms() {
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        controller.bindAccount("secondlife_agni/alice.resident", "secondlife_agni")
+
+        val initialExpiry = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val lease = RentLeaseRecord(
+            id = "lease-boot",
+            rentBoxName = "Meadow Rental Box",
+            slurl = "https://maps.secondlife.com/secondlife/Meadow/40/80/22",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = initialExpiry,
+            cycleDurationDays = 7,
+        )
+        val _ = controller.saveManualLease(lease)
+
+        // Verify boot receiver schedules alarms for the persisted reminders
+        val alarmManager = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarm = shadowOf(alarmManager)
+        shadowAlarm.scheduledAlarms.clear()
+
+        EventReminderBootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertTrue(shadowAlarm.scheduledAlarms.isNotEmpty())
+
+        // Verify recurring rollover past the initial expiry advances the reminder by 1 cycle
+        val pastFirstCycleMs = initialExpiry + 3_600_000L
+        val rolledOver = EventReminderStore.pruneExpired(app, pastFirstCycleMs)
+        assertEquals(3, rolledOver.size)
+        assertTrue(rolledOver.all { it.startTimeUtcMs == initialExpiry + 7L * RentLeaseRecord.MS_PER_DAY })
+    }
+
+    @Test
+    fun calendarIntentsBuildsNativeIntentAndIcsFromRentLease() {
+        val expiryMs = 1_800_604_800_000L
+        val lease = RentLeaseRecord(
+            id = "lease-cal",
+            rentBoxName = "Coral Bay Cottage",
+            parcelName = "Coral Cottage",
+            slurl = "https://maps.secondlife.com/secondlife/Coral%20Bay/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = expiryMs,
+            cycleDurationDays = 7,
+            amountLinden = 750,
+        )
+
+        val draft = EventCalendarIntents.fromRentLease(lease)
+        val intent = EventCalendarIntents.buildCalendarInsertIntent(draft)
+        assertEquals(Intent.ACTION_INSERT, intent.action)
+        assertEquals(CalendarContract.Events.CONTENT_URI, intent.data)
+        assertEquals(expiryMs, intent.getLongExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, -1L))
+        assertTrue(intent.getStringExtra(CalendarContract.Events.TITLE).orEmpty().contains("Coral Bay Cottage"))
+        assertTrue(
+            intent.getStringExtra(CalendarContract.Events.DESCRIPTION).orEmpty()
+                .contains("maps.secondlife.com/secondlife/Coral%20Bay/128/64/25"),
+        )
+    }
+
+    @Test
+    fun objectImExpiryWarningPromptsForUntrackedRentBox() {
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        controller.bindAccount("secondlife_agni/alice.resident", "secondlife_agni")
+
+        val signal = requireNotNull(
+            RentalNoticeParser.parseObjectMessage(
+                senderId = UUID.randomUUID(),
+                senderName = "HippoRENT Tier Box",
+                text = "Rent expires in 2 days! Please pay soon.",
+                source = RentalDetectionSource.OBJECT_ALERT,
+                currentRegionName = "Harbor",
+                nowMs = nowMs,
+            ),
+        )
+        val outcome = controller.onObjectRentalSignal(signal)
+        assertTrue(outcome is RentalSignalOutcome.PromptedForConfirmation)
+        assertEquals("HippoRENT Tier Box", controller.pendingLeasePrompt.value?.rentBoxName)
+
+        controller.dismissPendingLease()
+        assertNull(controller.pendingLeasePrompt.value)
+    }
+}

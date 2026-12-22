@@ -621,6 +621,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Magasiner les caches dans l\'App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Index de recherche hérité</string>
     <string name="settings_cache_shared_bug_reports_label">Rapports de diagnostic de bogues</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Projets Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Transcriptions de chat héritées</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
     <string name="settings_cache_shared_linden_ledger_label">Registre des transactions L$</string>
@@ -1640,6 +1641,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Masque la tête, les yeux et les attachements de la tête tout en gardant le corps et les objets tenus visibles.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Affiche l’intégralité du corps de votre avatar et tous ses attachements en vue subjective.</string>
     <string name="settings_mouselook_self_visibility_title">Visibilité de soi en vue subjective</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensité haptique musicale</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Règle la puissance des impulsions de basses sur téléphone ou manette Bluetooth</string>
+    <string name="settings_music_beat_haptics_summary_off">Désactivée — la musique de parcelle ne déclenche pas de vibrations rythmiques</string>
+    <string name="settings_music_beat_haptics_summary_on">Activée — les basses du flux musical de parcelle vibrent au premier plan sur téléphone ou manette</string>
+    <string name="settings_music_beat_haptics_title">Haptique musicale réactive au rythme</string>
     <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>
     <string name="settings_notifications_allow_button">Autoriser les notifications</string>
@@ -2168,6 +2174,13 @@
     <string name="settings_tactile_haptic_feedback">Retour haptique tactile</string>
     <string name="settings_tactile_haptics_disabled_summary">Désactivée — aucune vibration pour la vue 3D ou les réglages</string>
     <string name="settings_tactile_haptics_enabled_summary">Activée — retour tactile net pour les clics 3D, le HUD, les mouvements et les options (suit les réglages système)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Reflet verre humide brillant, lueur d’aurore et dock lumineux Vista/7</string>
+    <string name="settings_theme_palette_aero_aurora_name">Verre Aero Aurore</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero aurore, cyan lumineux d’aurore Vista/7 et touches feuille de printemps sur verre de minuit</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, ciel et nature, clair d’abord</string>
     <string name="settings_world_haptics_intensity_label">Intensité haptique du monde</string>
     <string name="settings_world_haptics_intensity_summary">Ajuste la puissance des ondes du téléphone et des vibrations de la manette Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Inactif — les vibrations du monde suivent le curseur d\'intensité et Ne pas déranger</string>

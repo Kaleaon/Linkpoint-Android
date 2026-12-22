@@ -655,6 +655,63 @@ class InventoryActionLogicTest {
                 ),
             ),
         )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    2,
+                    "Starter Look",
+                    2,
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    3,
+                    3,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Starter Look",
+                    linkedItemCount = 2,
+                    skippedLibraryItemCount = 3,
+                ),
+            ),
+        )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.StringResource(
+                    app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                    UiText.PluralResource(
+                        app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                        1,
+                        "Mixed Look",
+                        1,
+                    ),
+                    UiText.PluralResource(
+                        app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                        1,
+                        1,
+                    ),
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    2,
+                    2,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Mixed Look",
+                    linkedItemCount = 1,
+                    skippedBrokenLinkCount = 1,
+                    skippedLibraryItemCount = 2,
+                ),
+            ),
+        )
         val partialMsg = InventoryActionLogic.formatSaveOutfitResult(
             SaveOutfitResult.PartialFailure(
                 folderId = folderId,
