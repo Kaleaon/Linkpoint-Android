@@ -150,6 +150,13 @@ object Palettes {
         val resolved = resolveKey(key)
         return (if (resolved != null) byKeyMap[resolved] else null) ?: ALL.first()
     }
+
+    /** Resolves a palette key or canonical alias, throwing [IllegalArgumentException] if unknown. */
+    fun requireByKey(key: String): PaletteDef {
+        val resolved = resolveKey(key)
+            ?: throw IllegalArgumentException("Unknown palette key: '$key'")
+        return byKeyMap.getValue(resolved)
+    }
 }
 
 /**
