@@ -1752,6 +1752,7 @@ fun ThemedSurface(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
@@ -1824,22 +1825,28 @@ fun ThemedSurface(
     ) {
         Box(
             modifier = Modifier
-                .themedSurfaceTreatment(
-                    surfaceTreatment = look.surfaceTreatment,
-                    resolvedContainer = style.containerColor,
-                    isLight = lp.isLight,
-                    colorScheme = cs,
-                    cornerRadius = cornerRadius,
-                    bevelThickness = bevelThicknessFor(look, layout),
-                    glassEnabled = glassEnabled,
-                    useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                    frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                    frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
-                    overlayColor = look.paletteOverlayColor,
-                    overlayOpacity = look.paletteOverlayOpacity,
-                    overlayBlendMode = look.paletteOverlayBlendMode,
-                    isSharpBevel = LookResolver.isSharpBevel(layout),
-                    drawRim = surfacePolicy.surfaceBorder == null,
+                .then(
+                    if (applySurfaceTreatment) {
+                        Modifier.themedSurfaceTreatment(
+                            surfaceTreatment = look.surfaceTreatment,
+                            resolvedContainer = style.containerColor,
+                            isLight = lp.isLight,
+                            colorScheme = cs,
+                            cornerRadius = cornerRadius,
+                            bevelThickness = bevelThicknessFor(look, layout),
+                            glassEnabled = glassEnabled,
+                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                            overlayColor = look.paletteOverlayColor,
+                            overlayOpacity = look.paletteOverlayOpacity,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            isSharpBevel = LookResolver.isSharpBevel(layout),
+                            drawRim = surfacePolicy.surfaceBorder == null,
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .then(ruleDecorationModifier)
                 .padding(contentPadding),

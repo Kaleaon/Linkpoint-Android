@@ -125,6 +125,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -1186,14 +1190,13 @@ fun PlacesDrawer(
                         },
                     )
 
-                    // Quick-teleport SLURL / Region/x/y/z bar with compact inline history navigation
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                            ThemedIconButton(
+                    // Quick-teleport SLURL / Region/x/y/z bar with adaptive inline/overflow history navigation
+                    val historyNavActions = if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+                        listOf(
+                            AdaptiveActionItem(
+                                label = stringResource(R.string.shell_root_tp_back),
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                enabled = canLocationTeleport && teleportHistory.canGoBack,
                                 onClick = {
                                     if (canLocationTeleport && runConnectedSessionAction(
                                             host.session,
@@ -1209,17 +1212,12 @@ fun PlacesDrawer(
                                         onDismiss()
                                     }
                                 },
-                                enabled = canLocationTeleport && teleportHistory.canGoBack,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("places_tp_back_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.shell_root_tp_back),
-                                )
-                            }
-                            ThemedIconButton(
+                                testTag = "places_tp_back_button",
+                            ),
+                            AdaptiveActionItem(
+                                label = stringResource(R.string.shell_root_tp_forward),
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                enabled = canLocationTeleport && teleportHistory.canGoForward,
                                 onClick = {
                                     if (canLocationTeleport && runConnectedSessionAction(
                                             host.session,
@@ -1235,83 +1233,119 @@ fun PlacesDrawer(
                                         onDismiss()
                                     }
                                 },
-                                enabled = canLocationTeleport && teleportHistory.canGoForward,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("places_tp_forward_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = stringResource(R.string.shell_root_tp_forward),
-                                )
-                            }
-                        }
-                        ThemedTextField(
-                            value = slurlInput,
-                            onValueChange = {
-                                slurlInput = it
-                                slurlError = null
-                                statusMessage = null
-                            },
-                            label = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
-                            isError = slurlError != null,
-                            errorMessage = slurlError,
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(slurlFocusRequester)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("places_slurl_input"),
+                                testTag = "places_tp_forward_button",
+                            ),
                         )
-                        ThemedButton(
-                            enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                            onClick = {
-                                val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
-                                if (target != null && canLocationTeleport) {
-                                    slurlError = null
-                                    statusMessage = null
-                                    scope.launch {
-                                        if (runConnectedSessionAction(
-                                                host.session,
-                                                disconnectedMsg,
-                                                {
-                                                    statusIsError = true
-                                                    statusMessage = it
-                                                },
-                                            ) {
-                                                host.session.teleport(
-                                                    target.region,
-                                                    target.x,
-                                                    target.y,
-                                                    target.z,
-                                                )
-                                            }
-                                        ) {
-                                            onDismiss()
-                                        }
+                    } else {
+                        emptyList()
+                    }
+                    val goLabel = stringResource(R.string.dest_teleport_go)
+                    val triggerQuickTeleport: () -> Unit = {
+                        val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
+                        if (target != null && canLocationTeleport) {
+                            slurlError = null
+                            statusMessage = null
+                            scope.launch {
+                                if (runConnectedSessionAction(
+                                        host.session,
+                                        disconnectedMsg,
+                                        {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.teleport(
+                                            target.region,
+                                            target.x,
+                                            target.y,
+                                            target.z,
+                                        )
                                     }
-                                } else if (target == null) {
-                                    slurlError = invalidSlurlMsg
-                                    statusIsError = true
-                                    statusMessage = null
+                                ) {
+                                    onDismiss()
                                 }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("places_slurl_go_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Explore,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.dest_teleport_go),
-                                maxLines = 1,
-                            )
+                            }
+                        } else if (target == null) {
+                            slurlError = invalidSlurlMsg
+                            statusIsError = true
+                            statusMessage = null
                         }
                     }
+                    AdaptiveComposerInputBar(
+                        horizontalSpacing = 6.dp,
+                        secondaryActions = historyNavActions,
+                        leadingSecondaryActions = true,
+                        overflowButtonTestTag = "places_slurl_more_button",
+                        overflowMenuTestTag = "places_slurl_more_menu",
+                        input = {
+                            ThemedTextField(
+                                value = slurlInput,
+                                onValueChange = {
+                                    slurlInput = it
+                                    slurlError = null
+                                    statusMessage = null
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.dest_teleport_slurl_label),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                isError = slurlError != null,
+                                errorMessage = slurlError,
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(slurlFocusRequester)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("places_slurl_input"),
+                            )
+                        },
+                        primarySubmit = { isCompactBar ->
+                            val isLargeFont =
+                                LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
+                            if (isCompactBar && isLargeFont) {
+                                ThemedIconButton(
+                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                                    onClick = triggerQuickTeleport,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("places_slurl_go_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Explore,
+                                        contentDescription = goLabel,
+                                    )
+                                }
+                            } else {
+                                ThemedButton(
+                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                                    onClick = triggerQuickTeleport,
+                                    contentPadding = if (isCompactBar) {
+                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("places_slurl_go_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Explore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = goLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                    )
                 }
             }
 

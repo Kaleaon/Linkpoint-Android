@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.data.placesLayoutModeOverride
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -146,147 +148,154 @@ internal fun PlacesHistoryRow(
             .defaultMinSize(minHeight = 52.dp)
             .testTag("places_history_row_$rowKey"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.History,
-                contentDescription = null,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.regionName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            if (MapTiles.showsDestinationBadge(regionHealth)) {
-                Spacer(Modifier.width(6.dp))
-                RegionHealthBadge(
-                    health = regionHealth,
-                    testTag = "places_history_health_${entry.regionName}_${entry.timestampMs}",
-                )
-            }
-            ThemedIconButton(
-                onClick = onCopySlurl,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("places_history_copy_slurl_$rowKey"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = stringResource(R.string.world_places_history_copy_slurl_cd, entry.regionName),
-                    tint = cs.primary,
-                )
-            }
-            ThemedIconButton(
-                onClick = onSaveAsLandmark,
-                enabled = canSaveLandmark,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("places_history_save_landmark_$rowKey"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AddLocationAlt,
-                    contentDescription = stringResource(R.string.world_places_history_save_landmark_cd, entry.regionName),
-                    tint = if (canSaveLandmark) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
-                )
-            }
-            Box {
-                ThemedIconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_history_more_$rowKey"),
+        AdaptiveContentActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            content = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.world_places_landmark_actions_cd, entry.regionName),
+                        imageVector = Icons.Filled.History,
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.regionName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (MapTiles.showsDestinationBadge(regionHealth)) {
+                        Spacer(Modifier.width(6.dp))
+                        RegionHealthBadge(
+                            health = regionHealth,
+                            testTag = "places_history_health_${entry.regionName}_${entry.timestampMs}",
+                        )
+                    }
                 }
-                ThemedDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
+            },
+            actions = {
+                ThemedIconButton(
+                    onClick = onCopySlurl,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_history_copy_slurl_$rowKey"),
                 ) {
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onCopySlurl()
-                        },
-                        modifier = Modifier.testTag("places_history_action_copy_slurl_$rowKey"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_places_history_save_landmark)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.AddLocationAlt,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        enabled = canSaveLandmark,
-                        onClick = {
-                            menuExpanded = false
-                            onSaveAsLandmark()
-                        },
-                        modifier = Modifier.testTag("places_history_action_save_landmark_$rowKey"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_places_action_show_on_map)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Map,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onPreviewOnMap()
-                        },
-                        modifier = Modifier.testTag("places_history_action_map_$rowKey"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_places_action_share_qr)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.QrCode2,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onShowQr()
-                        },
-                        modifier = Modifier.testTag("places_history_qr_$rowKey"),
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.world_places_history_copy_slurl_cd, entry.regionName),
+                        tint = cs.primary,
                     )
                 }
-            }
-        }
+                ThemedIconButton(
+                    onClick = onSaveAsLandmark,
+                    enabled = canSaveLandmark,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_history_save_landmark_$rowKey"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AddLocationAlt,
+                        contentDescription = stringResource(R.string.world_places_history_save_landmark_cd, entry.regionName),
+                        tint = if (canSaveLandmark) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    )
+                }
+                Box {
+                    ThemedIconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("places_history_more_$rowKey"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.world_places_landmark_actions_cd, entry.regionName),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onCopySlurl()
+                            },
+                            modifier = Modifier.testTag("places_history_action_copy_slurl_$rowKey"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_history_save_landmark)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.AddLocationAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            enabled = canSaveLandmark,
+                            onClick = {
+                                menuExpanded = false
+                                onSaveAsLandmark()
+                            },
+                            modifier = Modifier.testTag("places_history_action_save_landmark_$rowKey"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_action_show_on_map)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Map,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onPreviewOnMap()
+                            },
+                            modifier = Modifier.testTag("places_history_action_map_$rowKey"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_action_share_qr)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCode2,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onShowQr()
+                            },
+                            modifier = Modifier.testTag("places_history_qr_$rowKey"),
+                        )
+                    }
+                }
+            },
+        )
     }
 }

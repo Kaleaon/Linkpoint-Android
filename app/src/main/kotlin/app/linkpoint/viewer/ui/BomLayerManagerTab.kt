@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
@@ -51,6 +52,7 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
@@ -128,12 +130,14 @@ fun BomLayerManagerTab(
     val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
     val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
+    val activeBomBindings by host.session.localTextures.activeBomBindings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
+    var sketchpadTargetSlot by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -204,13 +208,18 @@ fun BomLayerManagerTab(
         )
     }
 
-    val bomDiagnostics = remember(mergedLayers, appearanceState, meObj, selfAttachments, hiddenClassicSlots) {
+    val localBomOverrides = remember(activeBomBindings) {
+        activeBomBindings.associate { it.bakedSlot to it.localTextureId }
+    }
+
+    val bomDiagnostics = remember(mergedLayers, appearanceState, meObj, selfAttachments, hiddenClassicSlots, localBomOverrides) {
         BomLayerManagerLogic.buildBomDiagnostics(
             wornLayers = mergedLayers,
             appearanceState = appearanceState,
             avatarObjectTextures = meObj?.textures,
             selfAttachments = selfAttachments,
             hiddenClassicSlotsOverride = hiddenClassicSlots,
+            localBomOverrides = localBomOverrides,
         )
     }
 
@@ -373,6 +382,20 @@ fun BomLayerManagerTab(
                         }
                     }
                 }
+                ThemedButton(
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        sketchpadTargetSlot = selectedBakeSlot ?: AvatarTextureSlots.HEAD_BAKED
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("bom_open_sketchpad_button"),
+                ) {
+                    Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)
                     Row(
@@ -482,9 +505,13 @@ fun BomLayerManagerTab(
                             }
                             ThemedHudChip(
                                 label = layerCountLabel,
-                                icon = if (diag.isHiddenClassic) Icons.Filled.VisibilityOff else null,
+                                icon = when {
+                                    diag.hasLocalPreview -> Icons.Filled.Brush
+                                    diag.isHiddenClassic -> Icons.Filled.VisibilityOff
+                                    else -> null
+                                },
                                 selected = selected,
-                                active = selected || diag.isHiddenClassic,
+                                active = selected || diag.isHiddenClassic || diag.hasLocalPreview,
                                 accent = if (diag.hasBakedTexture) cs.primary else cs.secondary,
                                 onClick = {
                                     selectedBakeSlot = if (selected) null else slotCode
@@ -495,7 +522,15 @@ fun BomLayerManagerTab(
                     }
 
                     if (selectedChannelDiag != null) {
-                        BomChannelInspectorCard(diag = selectedChannelDiag)
+                        BomChannelInspectorCard(
+                            diag = selectedChannelDiag,
+                            onSketchChannel = {
+                                sketchpadTargetSlot = selectedChannelDiag.spec.bakedSlot
+                            },
+                            onClearLocalPreview = {
+                                val _ = host.clearLocalBomOverride(selectedChannelDiag.spec.bakedSlot)
+                            },
+                        )
                     }
                 }
             }
@@ -706,6 +741,39 @@ fun BomLayerManagerTab(
                 if (result.isSuccess) pickerOpen = false
             },
             onDismiss = { pickerOpen = false },
+        )
+    }
+
+    sketchpadTargetSlot?.let { targetSlot ->
+        val channelSpec = remember(targetSlot) {
+            AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == targetSlot }
+        }
+        val channelLabel = channelSpec?.label ?: stringResource(R.string.bom_layer_this_channel)
+        val maxTierDim = host.session.localTextures.maxDimension
+        val canvasDim = resolveSketchpadCanvasDimension(maxTierDim)
+        val initialOverlay = SecondLifeUvOverlay.fromBakedSlot(targetSlot).let {
+            if (it == SecondLifeUvOverlay.NONE) SecondLifeUvOverlay.HEAD else it
+        }
+        LocalTextureSketchpadDialog(
+            host = host,
+            displayName = "bom_${channelSpec?.shortLabel?.lowercase()?.replace(' ', '_') ?: targetSlot}_${System.currentTimeMillis() / 1000L}",
+            initialUvOverlay = initialOverlay,
+            initialLocalTextureId = localBomOverrides[targetSlot],
+            targetSubtitle = stringResource(
+                R.string.bom_layer_sketch_channel_subtitle,
+                channelLabel,
+                canvasDim,
+                canvasDim,
+                maxTierDim,
+            ),
+            onBoundLocalTexture = { entry ->
+                val _ = host.applyLocalBomOverride(targetSlot, entry.id)
+            },
+            onPromoteToUpload = { id ->
+                sketchpadTargetSlot = null
+                val _ = host.promoteLocalTextureToUpload(id)
+            },
+            onDismiss = { sketchpadTargetSlot = null },
         )
     }
 }
