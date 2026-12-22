@@ -382,7 +382,8 @@ private fun TouchCockpitSeatedStandBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -438,7 +439,7 @@ private fun TouchCockpitHeader(
     val stargateColors = if (isStargate) {
         resolveStargateTacticalColors(
             accentColor = cs.primary,
-            containerColor = look.panelSurface,
+            containerColor = look.viewportOverlaySurface,
             colorScheme = cs,
         )
     } else {
@@ -455,7 +456,8 @@ private fun TouchCockpitHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .then(
                 if (stargateColors != null) {
                     Modifier.stargateTacticalFrame(
@@ -478,7 +480,7 @@ private fun TouchCockpitHeader(
             if (isStargate) {
                 StargateChevronTelemetryAccent(
                     accentColor = cs.primary,
-                    containerColor = look.panelSurface,
+                    containerColor = look.viewportOverlaySurface,
                     chevronCount = 3,
                     activeIndex = 0,
                     compact = true,

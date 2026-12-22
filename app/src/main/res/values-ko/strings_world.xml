@@ -1699,8 +1699,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">이 지역은 제스처 업로드를 지원하지 않습니다.</string>
     <string name="world_gesture_editor_error_create_timeout">시뮬레이터에서 제스처 \"%1$s\" 생성 대기 시간이 초과되었습니다. 다시 시도하세요.</string>
     <string name="world_gesture_editor_error_gestures_disabled">제스처가 비활성화되어 있습니다. 실시간 미리보기를 전송하려면 제스처를 활성화하세요.</string>
+    <string name="world_gesture_editor_error_in_trash">편집하기 전에 휴지통에서 이 제스처를 복원하세요.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">지역에서 잘못된 제스처 에셋 ID를 반환했습니다.</string>
     <string name="world_gesture_editor_error_library_folder">라이브러리 안에는 제스처를 만들 수 없습니다.</string>
     <string name="world_gesture_editor_error_library_readonly">라이브러리 제스처는 읽기 전용입니다. 편집하려면 먼저 인벤토리로 복사하세요.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">이 연결된 제스처의 원본 항목이 아직 로드되지 않았습니다.</string>
     <string name="world_gesture_editor_error_load_animations">애니메이션 폴더를 불러올 수 없습니다.</string>
     <string name="world_gesture_editor_error_load_metadata">\"%1$s\"의 인벤토리 메타데이터를 불러올 수 없습니다.</string>
     <string name="world_gesture_editor_error_load_sounds">사운드 폴더를 불러올 수 없습니다.</string>
@@ -1709,6 +1712,7 @@
     <string name="world_gesture_editor_error_preview_failed">제스처를 미리 볼 수 없습니다.</string>
     <string name="world_gesture_editor_error_save_failed">제스처를 저장하지 못했습니다.</string>
     <string name="world_gesture_editor_error_save_state">제스처 저장 실패(%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">휴지통 안에서는 제스처를 만들 수 없습니다.</string>
     <string name="world_gesture_editor_error_update_request_http">제스처 업데이트 요청 실패(HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">지역에서 제스처 업로드를 거부했습니다.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">지역에서 제스처 업로드를 거부했습니다: %1$s</string>
@@ -2689,6 +2693,8 @@
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
     <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s은(는) 판매 중이 아닙니다</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s 판매 세부 정보를 불러올 수 없습니다</string>
     <string name="world_quick_prefs_always_run">항상 달리기</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>

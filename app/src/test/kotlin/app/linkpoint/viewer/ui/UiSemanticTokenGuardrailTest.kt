@@ -722,7 +722,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldScreen.kt" to 3,
         "components/LiquidGlassShaders.kt" to 1,
         "components/RegionHealthBadge.kt" to 1,
-        "components/SkinNativeControls.kt" to 21,
+        "components/SkinNativeControls.kt" to 19,
         "components/ThemedToolChrome.kt" to 4,
     )
 
@@ -3111,5 +3111,139 @@ class UiSemanticTokenGuardrailTest {
             4,
             violations.size,
         )
+    }
+
+    private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
+    private val lcarsContextHeaderRegex = Regex(
+        """\b(?:LcarsSplitFrameShell|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|CardStyle\.CAP)\b""",
+    )
+    private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
+    private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
+
+    private fun findLcarsBranchViolations(
+        relPath: String,
+        lines: List<String>,
+        forbiddenRegex: Regex,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var inLcarsBranch = false
+        var branchBraceDepth = 0
+        var branchSawBrace = false
+        var nonBracedLinesRemaining = 0
+
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+
+            if (!inLcarsBranch && lcarsContextHeaderRegex.find(code) != null) {
+                inLcarsBranch = true
+                branchBraceDepth = 0
+                branchSawBrace = false
+                nonBracedLinesRemaining = 12
+            }
+
+            if (inLcarsBranch) {
+                if (forbiddenRegex.find(code) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+                for (ch in code) {
+                    if (ch == '{') {
+                        branchBraceDepth++
+                        branchSawBrace = true
+                    } else if (ch == '}') {
+                        branchBraceDepth--
+                    }
+                }
+                if (branchSawBrace && branchBraceDepth <= 0) {
+                    inLcarsBranch = false
+                } else if (!branchSawBrace) {
+                    nonBracedLinesRemaining--
+                    if (nonBracedLinesRemaining <= 0) {
+                        inLcarsBranch = false
+                    }
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawColorBlackInLookResolver() {
+        val lookResolverFile = File(resolveUiDir().parentFile, "theme/LookResolver.kt")
+        assertTrue("Expected LookResolver.kt at ${lookResolverFile.path}", lookResolverFile.isFile)
+        val violations = mutableListOf<String>()
+        readSourceLines(lookResolverFile).forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+            if (rawColorBlackRegex.find(code) != null) {
+                violations += "theme/LookResolver.kt:${idx + 1}: $trimmed"
+            }
+        }
+        assertTrue(
+            "Found raw Color.Black literal in LookResolver.kt " +
+                "(derive LCARS and panel surfaces from colorScheme tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noLiteralPill999RoundedCornerShapeInLcarsBranchesOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), literalPill999Regex)
+        }
+
+        assertTrue(
+            "Found literal RoundedCornerShape(999.dp) in LCARS branch(es) outside components/LcarsPrimitives.kt " +
+                "(use LcarsPrimitives / LcarsChromeTokens / resolved.controlTrackShape / resolved.controlThumbShape):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noInlineLcarsCanvasElbowPathsOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), inlineLcarsElbowCanvasRegex)
+        }
+
+        assertTrue(
+            "Found inline LCARS Canvas elbow path(s) outside components/LcarsPrimitives.kt " +
+                "(use LcarsElbowHeader, LcarsPanelSpine, or buildLcarsElbowPath from LcarsPrimitives.kt):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsGuardrailHelpersRejectHardcodedElbowsAndPillsAndAllowPrimitives() {
+        val sampleLines = listOf(
+            "NavChrome.LCARS_SPLIT_FRAME -> {",
+            "    Box(Modifier.clip(RoundedCornerShape(999.dp)))",
+            "    val elbowPath = Path().apply { arcTo(rect, 180f, 90f, false) }",
+            "}",
+            "SwitchControlStyle.LCARS_PILL -> {",
+            "    val shape = resolved.controlTrackShape",
+            "    LcarsPillCap(color = cs.primary, width = lcars.sectionCapWidth, height = lcars.sectionCapHeight)",
+            "}",
+        )
+        val pillViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, literalPill999Regex)
+        val elbowViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, inlineLcarsElbowCanvasRegex)
+        assertEquals(1, pillViolations.size)
+        assertEquals(1, elbowViolations.size)
     }
 }

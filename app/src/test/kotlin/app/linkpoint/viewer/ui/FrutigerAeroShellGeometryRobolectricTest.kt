@@ -1,0 +1,292 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1280dp-h800dp-land")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FrutigerAeroShellGeometryRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Composable
+    private fun makeAeroState(
+        isWide: Boolean,
+        isCompactHeight: Boolean,
+        onOpenBalance: () -> Unit = {},
+        onOpenMyProfile: () -> Unit = {},
+        onOpenAppearance: () -> Unit = {},
+        onLogout: () -> Unit = {},
+    ): ShellChromeState {
+        val layout = LocalLinkpointLayout.current
+        return ShellChromeState(
+            title = "Welcome Island",
+            subtitle = "Resident · 128,128",
+            balance = "L$1,250",
+            isWide = isWide,
+            isCompactHeight = isCompactHeight,
+            snack = SnackbarHostState(),
+            host = testHost(),
+            onOpenBalance = onOpenBalance,
+            onOpenMyProfile = onOpenMyProfile,
+            onOpenAppearance = onOpenAppearance,
+            onLogout = onLogout,
+            selectedDestination = NavDestination.WORLD,
+            onSelectDestination = {},
+            layout = layout,
+            look = LocalLinkpointLook.current,
+            packGeometry = LpLayoutModel.geometryFor("frutiger_aero"),
+        )
+    }
+
+    @Test
+    fun compactPhone360x800_meets85PercentViewportFloorAndBarHeightBudgets() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    FrutigerAeroShell(
+                        state = makeAeroState(isWide = false, isCompactHeight = false),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("aero_viewport_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val topBarBounds = composeRule.onNodeWithTag("shell_frutiger_aero_topbar").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_frutiger_aero_dock").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+
+        val topBarTotalHeight = contentBounds.top
+        val dockTotalHeight = 800.dp - contentBounds.bottom
+
+        assertTrue(
+            "Total top bar height $topBarTotalHeight (inner=${topBarBounds.height}, totalDock=$dockTotalHeight) must be <= 54.dp",
+            topBarTotalHeight <= 54.5.dp,
+        )
+        assertTrue(
+            "Total bottom dock height $dockTotalHeight (inner=${dockBounds.height}) must be <= 56.dp",
+            dockTotalHeight <= 56.5.dp,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
+
+        val rawUnobstructedFraction = (contentBounds.width.value * contentBounds.height.value) / (360f * 800f)
+        assertTrue(
+            "Compact phone raw unobstructed fraction $rawUnobstructedFraction must be >= 0.85",
+            rawUnobstructedFraction >= 0.85f,
+        )
+
+        // Safe-area inset check (24dp status bar + 24dp navigation bar = 48dp vertical insets).
+        val safeHeight = 800f - 48f
+        val chromeHeight = topBarTotalHeight.value + dockTotalHeight.value
+        val safeUnobstructedFraction = (safeHeight - chromeHeight) / safeHeight
+        assertTrue(
+            "Compact phone safe-area unobstructed fraction $safeUnobstructedFraction must be >= 0.85",
+            safeUnobstructedFraction >= 0.85f,
+        )
+    }
+
+    @Test
+    fun landscapePhone800x360_mergesHeaderIntoRailPreservesErrorBannerAndMeets87PercentFloor() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        var balanceClicks = 0
+        var appearanceClicks = 0
+        var profileClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                    FrutigerAeroShell(
+                        state = makeAeroState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { appearanceClicks++ },
+                            onOpenMyProfile = { profileClicks++ },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("aero_viewport_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_frutiger_aero_topbar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail_header").assertExists()
+
+        val railBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+        val actionsButtonBounds =
+            composeRule.onNodeWithTag("shell_frutiger_aero_rail_actions_button").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Landscape rail right edge (footprint) ${railBounds.right} must be <= 104.dp",
+            railBounds.right <= 104.5.dp,
+        )
+        assertTrue(
+            "Rail actions trigger width ${actionsButtonBounds.width} must be >= 48.dp",
+            actionsButtonBounds.width >= 47.5.dp,
+        )
+        assertTrue(
+            "Rail actions trigger height ${actionsButtonBounds.height} must be >= 48.dp",
+            actionsButtonBounds.height >= 47.5.dp,
+        )
+
+        val rawUnobstructedFraction = (contentBounds.width.value * contentBounds.height.value) / (800f * 360f)
+        assertTrue(
+            "Landscape phone raw unobstructed fraction $rawUnobstructedFraction must be >= 0.87",
+            rawUnobstructedFraction >= 0.87f,
+        )
+
+        // Open merged header actions menu and verify Balance / Appearance / My Profile callbacks.
+        val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+
+        val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceClicks)
+
+        val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_my_profile_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, profileClicks)
+
+        // Verify ErrorRecoveryBanner remains visible at the top of content when offline.
+        try {
+            runBlocking { host.errorRecoveryManager.setOnlineStatus(false) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("error_recovery_banner").assertExists()
+        } finally {
+            runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun tablet1280x800_rendersTrimmedTopBarAnd104dpRailFootprintAbove85PercentFloor() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    FrutigerAeroShell(
+                        state = makeAeroState(isWide = true, isCompactHeight = false),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("aero_viewport_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_frutiger_aero_rail_header").assertDoesNotExist()
+        val topBarBounds = composeRule.onNodeWithTag("shell_frutiger_aero_topbar").getUnclippedBoundsInRoot()
+        val railBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+
+        val topBarTotalHeight = contentBounds.top
+        val railFootprint = contentBounds.left
+
+        assertTrue("Tablet total top bar height $topBarTotalHeight (inner=${topBarBounds.height}) must be <= 54.dp", topBarTotalHeight <= 54.5.dp)
+        assertTrue(
+            "Tablet rail footprint $railFootprint (railRight=${railBounds.right}) must be <= 104.dp",
+            railFootprint <= 104.5.dp,
+        )
+
+        val rawUnobstructedFraction = (contentBounds.width.value * contentBounds.height.value) / (1280f * 800f)
+        assertTrue(
+            "Tablet raw unobstructed fraction $rawUnobstructedFraction must be >= 0.85",
+            rawUnobstructedFraction >= 0.85f,
+        )
+
+        // Safe-area inset check (24dp status bar inset).
+        val safeHeight = 800f - 24f
+        val safeUnobstructedFraction =
+            ((1280f - railFootprint.value) * (safeHeight - topBarTotalHeight.value)) / (1280f * safeHeight)
+        assertTrue(
+            "Tablet safe-area unobstructed fraction $safeUnobstructedFraction must be >= 0.85",
+            safeUnobstructedFraction >= 0.85f,
+        )
+    }
+
+    @Test
+    fun shellHeaderRow_appliesHeightInBeforeCallerPadding() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                Box(Modifier.size(width = 360.dp, height = 120.dp)) {
+                    ShellHeaderRow(
+                        state = makeAeroState(isWide = false, isCompactHeight = false),
+                        trailingActions = {},
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("test_shell_header_row"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds = composeRule.onNodeWithTag("test_shell_header_row").getUnclippedBoundsInRoot()
+        assertTrue(
+            "ShellHeaderRow height ${bounds.height} must stay at toolbarHeightDp (50.dp) without stacking vertical padding",
+            bounds.height <= 50.5.dp,
+        )
+    }
+}
