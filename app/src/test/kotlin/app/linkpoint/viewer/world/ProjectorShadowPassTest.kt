@@ -1080,6 +1080,7 @@ class ProjectorShadowPassTest {
             delta = swapDelta,
             isActivePoolInstance = { it !in retiredSet },
             applyShadow = { inst, d -> appliedLog += inst to d },
+            applyDisable = { inst -> appliedLog += inst to ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE },
         )
         assertEquals(1, frame1Count)
         assertEquals(listOf(activeInRange to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC), appliedLog)
@@ -1091,6 +1092,7 @@ class ProjectorShadowPassTest {
             delta = swapDelta,
             isActivePoolInstance = { it !in retiredSet },
             applyShadow = { inst, d -> appliedLog += inst to d },
+            applyDisable = { inst -> appliedLog += inst to ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE },
         )
         assertEquals(1, frame2Count)
         assertEquals(listOf(activeInRange to swapDelta), appliedLog)
@@ -1105,7 +1107,55 @@ class ProjectorShadowPassTest {
         assertEquals(1, lazyCount)
         assertEquals(listOf(activeEnteringLater to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC), appliedLog)
 
-        // Frame 4: unbind sweeps BOTH active AND retired pools so no dangling texture handles remain.
+        // Frame 4: activeInRange leaves scope while activeEnteringLater stays in scope.
+        // activeInRange must be unbound (DISABLE) and evicted from synced tracking to prevent ping-pong feedback.
+        appliedLog.clear()
+        val disabled = mutableListOf<String>()
+        val frame4Count = scope.onActiveShadowUpdated(
+            scopedActiveInstances = allActive + retiredPool,
+            delta = swapDelta,
+            isActivePoolInstance = { it !in retiredSet },
+            isInScope = { it == activeEnteringLater },
+            applyShadow = { inst, d -> appliedLog += inst to d },
+            applyDisable = { inst -> disabled += inst },
+        )
+        assertEquals(1, frame4Count)
+        assertEquals(listOf(activeEnteringLater to swapDelta), appliedLog)
+        assertEquals(listOf(activeInRange), disabled)
+        assertTrue(scope.isInstanceSynced(activeEnteringLater))
+        assertFalse(scope.isInstanceSynced(activeInRange))
+        assertFalse(scope.isInstanceSynced(activeOutOfRange))
+        assertEquals(1, scope.trackedInstanceCount)
+
+        // Frame 5: activeInRange re-enters scope -> receives FULL_SYNC because it was evicted on exit.
+        appliedLog.clear()
+        disabled.clear()
+        val frame5Count = scope.onActiveShadowUpdated(
+            scopedActiveInstances = allActive + retiredPool,
+            delta = swapDelta,
+            isActivePoolInstance = { it !in retiredSet },
+            isInScope = { it == activeInRange || it == activeEnteringLater },
+            applyShadow = { inst, d -> appliedLog += inst to d },
+            applyDisable = { inst -> disabled += inst },
+        )
+        assertEquals(2, frame5Count)
+        assertTrue(disabled.isEmpty())
+        assertEquals(
+            listOf(
+                activeInRange to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC,
+                activeEnteringLater to swapDelta,
+            ),
+            appliedLog,
+        )
+        assertTrue(scope.isInstanceSynced(activeInRange))
+        assertTrue(scope.isInstanceSynced(activeEnteringLater))
+
+        // Retiring an instance removes it from synced tracking.
+        scope.onInstanceRetired(activeInRange)
+        assertFalse(scope.isInstanceSynced(activeInRange))
+        assertTrue(scope.isInstanceSynced(activeEnteringLater))
+
+        // Frame 6: unbind sweeps BOTH active AND retired pools so no dangling texture handles remain.
         val unbound = mutableListOf<String>()
         val unbindCount = scope.unbindAllIncludingRetired(
             activeInstances = allActive,
@@ -1116,5 +1166,6 @@ class ProjectorShadowPassTest {
         assertTrue(unbound.containsAll(allActive))
         assertTrue(unbound.containsAll(retiredPool))
         assertEquals(0, scope.trackedInstanceCount)
+        assertFalse(scope.isInstanceSynced(activeEnteringLater))
     }
 }
