@@ -1,4 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
     <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
@@ -459,6 +461,16 @@
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
+    <string name="social_batch_teleport_adhoc_title">Selected Friends</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d selected friend is offline. Enable the toggle below to send a SLURL IM instead.</item>
+        <item quantity="other">%1$d selected friends are offline. Enable the toggle below to send SLURL IMs instead.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d offline friend skipped — send SLURL IM instead</item>
+        <item quantity="other">%1$d offline friends skipped — send SLURL IM instead</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Includes your current region SLURL (rate-limited within the 20-recipient cap).</string>
     <string name="social_blocked_list_empty">Nobody and nothing is blocked.</string>
     <string name="social_blocked_list_filter_empty">No blocked entries match the current filter.</string>
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
@@ -501,7 +513,6 @@
     <string name="social_chat_announce_you_sender">You</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
-    <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>
     <string name="social_chat_auto_translate_chip">Auto-translate</string>
     <string name="social_chat_auto_translate_pair">Auto-translate: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-translate -&gt; %1$s</string>
@@ -616,6 +627,8 @@
     <string name="social_conference_selected_hint">Select 2 or more residents</string>
     <string name="social_conference_start">Start Conference</string>
     <string name="social_conference_start_count">Start Conference (%1$d)</string>
+    <string name="social_conference_teleport">Teleport</string>
+    <string name="social_conference_teleport_count">Teleport (%1$d)</string>
     <string name="social_confirm_remove_account_action">Remove Account</string>
     <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any Keystore-encrypted password stored on this device.</string>
     <string name="social_confirm_remove_account_title">Remove Saved Account?</string>
@@ -1290,6 +1303,24 @@
     <string name="social_radar_summary_nearest_here_roles">Region radar: %1$s, nearest %2$s at current position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Region radar: %1$s, nearest %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Region radar: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Conference</string>
+    <string name="social_rally_action_details">Details</string>
+    <string name="social_rally_action_dismiss">Dismiss</string>
+    <string name="social_rally_action_resend">Resend</string>
+    <string name="social_rally_card_title">Teleport Rally</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d offline SLURL sent</item>
+        <item quantity="other">%1$d offline SLURLs sent</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d arrived</string>
+    <string name="social_rally_sheet_message_label">Invite: %1$s</string>
+    <string name="social_rally_sheet_region_label">Host region: %1$s</string>
+    <string name="social_rally_status_accepted">Accepted</string>
+    <string name="social_rally_status_arrived">Arrived</string>
+    <string name="social_rally_status_declined">Declined</string>
+    <string name="social_rally_status_invited">Invited</string>
+    <string name="social_rally_status_offline_slurl_sent">Offline SLURL Sent</string>
+    <string name="social_rally_status_queued">Queued</string>
     <string name="social_recent_clear">Clear</string>
     <string name="social_recent_clear_confirm_action">Clear Recent</string>
     <string name="social_recent_clear_confirm_message">This removes all recently encountered residents from this account on this device.</string>

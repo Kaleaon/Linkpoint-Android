@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPick
+import app.linkpoint.core.scene.HudPickPrim
 import app.linkpoint.core.scene.HudPrimPlacement
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MediaEntry
@@ -4124,7 +4125,7 @@ class SharedHudCoordinatorTest {
     }
 
     @Test
-    fun `cpuFacesFor pickHud and activateVirtualPrim apply planar UV projection for TEX_GEN_PLANAR prims only`() {
+    fun `cpuFacesFor projects planar UVs for render upload while pickHud and activateVirtualPrim keep raw ST and planar UV`() {
         val scene = SceneStore()
         val planarAppearance = FaceAppearance(
             textureId = UUID.randomUUID(),
@@ -4215,16 +4216,40 @@ class SharedHudCoordinatorTest {
         assertNotNull("Expected off-center ray to hit default HUD prim", defaultHit)
         assertEquals(defaultHit!!.pick.faceIndex, planarHit!!.pick.faceIndex)
 
-        // Planar ST must differ from default ST on a non-uniformly scaled prim.
-        assertNotEquals(defaultHit.pick.st.x, planarHit.pick.st.x, 1e-3f)
-        assertNotEquals(defaultHit.pick.st.y, planarHit.pick.st.y, 1e-3f)
+        // Raw surface ST must match TEX_GEN_DEFAULT regardless of planar mapping or prim scale.
+        assertEquals(defaultHit.pick.st.x, planarHit.pick.st.x, 1e-5f)
+        assertEquals(defaultHit.pick.st.y, planarHit.pick.st.y, 1e-5f)
 
-        // Planar UV must match HudLayout.stCoords applied to the planar-projected ST.
-        val expectedPlanarUv = HudLayout.stCoords(planarHit.pick.st.x, planarHit.pick.st.y, planarAppearance)
-        assertEquals(expectedPlanarUv.x, planarHit.pick.uv.x, 1e-5f)
-        assertEquals(expectedPlanarUv.y, planarHit.pick.uv.y, 1e-5f)
+        // Planar texture UV must diverge from default UV on a non-uniformly scaled prim and
+        // match HudLayout.stCoords applied to the pre-projected planar face's interpolated UV.
+        assertNotEquals(defaultHit.pick.uv.x, planarHit.pick.uv.x, 1e-3f)
+        assertNotEquals(defaultHit.pick.uv.y, planarHit.pick.uv.y, 1e-3f)
+        val (rayOrigin, rayDir) = HudLayout.pickRay(
+            ndcX = 2f * pickX / 1000f - 1f,
+            ndcY = 1f - 2f * pickY / 1000f,
+            aspect = 1f,
+            extents = HudLayout.extents(planarPlacements)!!,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+        )
+        val projectedRefHit = HudLayout.pick(
+            rayOrigin,
+            rayDir,
+            listOf(
+                HudPickPrim(
+                    localId = 950L,
+                    placement = planarPlacements.single(),
+                    scale = scale,
+                    faces = expectedPlanarFaces,
+                    appearances = coordinator.appearancesFor(defaultRoot, expectedPlanarFaces),
+                ),
+            ),
+        )!!
+        assertEquals(projectedRefHit.uv.x, planarHit.pick.uv.x, 1e-5f)
+        assertEquals(projectedRefHit.uv.y, planarHit.pick.uv.y, 1e-5f)
 
-        // activateVirtualPrim must dispatch the exact same planar-projected ST and UV.
+        // activateVirtualPrim must dispatch the exact same raw ST and planar-projected UV.
         val activated = coordinator.activateVirtualPrim(
             visibleIds = listOf(950L),
             transformFor = { HudLayoutTransform() },
@@ -4236,6 +4261,8 @@ class SharedHudCoordinatorTest {
         )
         assertTrue(activated)
         assertEquals(1, touches.size)
+        assertEquals(defaultHit.pick.st.x, touches[0].st.x, 1e-5f)
+        assertEquals(defaultHit.pick.st.y, touches[0].st.y, 1e-5f)
         assertEquals(planarHit.pick.st.x, touches[0].st.x, 1e-5f)
         assertEquals(planarHit.pick.st.y, touches[0].st.y, 1e-5f)
         assertEquals(planarHit.pick.uv.x, touches[0].uv.x, 1e-5f)

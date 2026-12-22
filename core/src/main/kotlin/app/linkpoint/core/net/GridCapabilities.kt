@@ -98,6 +98,12 @@ data class GridCapabilityProfile(
     /** AIS v3 (`InventoryAPIv3`) capability granted by this grid. */
     val supportsAis3: Boolean get() = hasCapability("InventoryAPIv3")
 
+    /** Second Life Marketplace Direct Delivery (`DirectDelivery`) capability granted on non-OpenSim/non-Local grids. */
+    val supportsDirectDelivery: Boolean
+        get() = platform != GridPlatform.LOCAL &&
+            platform != GridPlatform.OPENSIM &&
+            hasCapability(Caps.CAP_DIRECT_DELIVERY)
+
     /** HTTP inventory fetching via `FetchInventoryDescendents2` or `FetchInventory2`. */
     val supportsFetchInventory2: Boolean
         get() = hasCapability("FetchInventoryDescendents2") || hasCapability("FetchInventory2")
