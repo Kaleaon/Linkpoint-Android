@@ -584,4 +584,32 @@ class RadarPolarScopeAndInlineActionsTest {
             app.host.rlvaEnabled.value = false
         }
     }
+
+    @Test
+    fun cyberpunkRadarRendersPolarScopeAndReadoutCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val targetId = UUID(0L, 8801L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(targetId, "Nova Cyber", x = 136, y = 134, z = 27, distance = 10.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.requireByKey("cyber_ice"), layout = LayoutPacks.CYBERPUNK) {
+                Box(Modifier.width(420.dp).height(840.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("radar_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_ring_legend").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_nearest_readout").assertIsDisplayed()
+    }
 }

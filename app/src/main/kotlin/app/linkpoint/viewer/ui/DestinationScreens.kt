@@ -192,7 +192,18 @@ internal data class ReceiptLabels(
     val timestamp: String = "Timestamp: %1\$s",
     val balanceAfter: String = "Balance After: %1\$s",
     val details: String = "Details: %1\$s",
-)
+    val statusSent: String = "Sent",
+    val statusConfirmed: String = "Confirmed",
+    val statusReceived: String = "Received",
+    val statusFailed: String = "Failed",
+) {
+    fun statusLabel(status: PaymentStatus): String = when (status) {
+        PaymentStatus.SENT -> statusSent
+        PaymentStatus.CONFIRMED -> statusConfirmed
+        PaymentStatus.RECEIVED -> statusReceived
+        PaymentStatus.FAILED -> statusFailed
+    }
+}
 
 @Composable
 internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
@@ -203,6 +214,10 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
     timestamp = stringResource(R.string.transactions_receipt_timestamp),
     balanceAfter = stringResource(R.string.transactions_receipt_balance_after),
     details = stringResource(R.string.transactions_receipt_details),
+    statusSent = stringResource(R.string.commerce_payment_status_sent),
+    statusConfirmed = stringResource(R.string.commerce_payment_status_confirmed),
+    statusReceived = stringResource(R.string.commerce_payment_status_received),
+    statusFailed = stringResource(R.string.commerce_payment_status_failed),
 )
 
 internal object TransactionsLogic {
@@ -410,7 +425,7 @@ internal object TransactionsLogic {
             appendLine(labels.transactionId.format(notice.id))
             appendLine(labels.counterparty.format(notice.targetName.ifBlank { "—" }))
             appendLine(labels.amount.format(signedAmount))
-            appendLine(labels.status.format(notice.status.name))
+            appendLine(labels.status.format(labels.statusLabel(notice.status)))
             appendLine(labels.timestamp.format(timeText))
             notice.balanceAfter?.let {
                 appendLine(labels.balanceAfter.format(LocaleFormatters.formatLinden(it, locale = locale)))
@@ -2083,6 +2098,13 @@ internal object GridConsoleLogic {
         else -> GridConsoleEmptyState.FILTER_NO_MATCH
     }
 
+    @StringRes
+    fun severityLabelRes(severity: GridConsoleSeverity): Int = when (severity) {
+        GridConsoleSeverity.INFO -> R.string.dest_grid_console_severity_info
+        GridConsoleSeverity.WARN -> R.string.dest_grid_console_severity_warn
+        GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
+    }
+
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
         val level = classifySeverity(log).name
         "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
@@ -2525,8 +2547,9 @@ fun GridConsoleScreen(
                                 GridConsoleSeverity.WARN -> lp.warn
                                 GridConsoleSeverity.INFO -> lp.ok
                             }
+                            val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
                             Text(
-                                text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
+                                text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
                                     fontFamily = LocalLinkpointLook.current.monoFontFamily,

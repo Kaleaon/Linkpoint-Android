@@ -68,6 +68,9 @@ class ForegroundAlertRouterTest {
         val isGroupMuted: (UUID) -> Boolean = { false },
         val isMcpApprovalsEnabled: () -> Boolean = { true },
         val isInPictureInPictureMode: () -> Boolean = { false },
+        val isAppInForeground: () -> Boolean = { true },
+        val isConversationOpenInBubble: (String) -> Boolean = { false },
+        val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -79,6 +82,7 @@ class ForegroundAlertRouterTest {
         val groupNotices = MutableStateFlow(initialGroupNotices)
         val mcpPendingApprovals = MutableStateFlow(initialMcpPendingApprovals)
         val experiencePermissions = MutableStateFlow(initialExperiencePermissions)
+        val radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 8)
         val scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
         val played = mutableListOf<SoundCall>()
         val playedChannels = mutableListOf<AlertBackgroundChannel?>()
@@ -93,6 +97,8 @@ class ForegroundAlertRouterTest {
             scriptPermissions = scriptPermissions,
             paymentNotices = paymentNotices,
             groupNotices = groupNotices,
+            radarPresenceEvents = radarPresenceEvents,
+            shouldPlayRadarPresenceSound = shouldPlayRadarPresenceSound,
             scriptTeleportRequests = scriptTeleportRequests,
             playSound = { effect, senderId, respectDnd, channel, cooldownBucket ->
                 val allowed = policy?.shouldPlay(
@@ -115,6 +121,8 @@ class ForegroundAlertRouterTest {
             isMcpApprovalsEnabled = isMcpApprovalsEnabled,
             isInPictureInPictureMode = isInPictureInPictureMode,
             experiencePermissions = experiencePermissions,
+            isAppInForeground = isAppInForeground,
+            isConversationOpenInBubble = isConversationOpenInBubble,
         )
     }
 
@@ -1022,6 +1030,257 @@ class ForegroundAlertRouterTest {
                 SoundCall(UiSoundEffect.GROUP_NOTICE, mutedGroupId, true),
             ),
             fixture.played,
+        )
+    }
+
+    @Test
+    fun `backgrounded router plays chimes only for Private IM Conference Group and Group Notice open in bubbles`() = runTest {
+        val openPeerId = UUID.randomUUID()
+        val closedPeerId = UUID.randomUUID()
+        val openConferenceId = UUID.randomUUID()
+        val closedConferenceId = UUID.randomUUID()
+        val openGroupId = UUID.randomUUID()
+        val closedGroupId = UUID.randomUUID()
+        val openBubbleKeys = setOf(
+            BackgroundNotificationManager.privateImKey(openPeerId),
+            BackgroundNotificationManager.conferenceChatKey(openConferenceId),
+            BackgroundNotificationManager.groupChatKey(openGroupId),
+        )
+        val fixture = RouterFixture(
+            scope = this,
+            isAppInForeground = { false },
+            isConversationOpenInBubble = { it in openBubbleKeys },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        val senderA = UUID.randomUUID()
+        val senderB = UUID.randomUUID()
+        fixture.chat.value = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = openPeerId,
+                fromName = "Open Peer",
+                text = "Hello in open bubble",
+                timestampMs = 1_000L,
+            ),
+            ChatEntry(
+                id = 2L,
+                kind = ChatKind.IM,
+                fromId = closedPeerId,
+                fromName = "Other Peer",
+                text = "Should be OS-only",
+                timestampMs = 1_100L,
+            ),
+            ChatEntry(
+                id = 3L,
+                kind = ChatKind.LOCAL,
+                fromId = openPeerId,
+                fromName = "Open Peer",
+                text = "Local chat should stay silent in bubble mode",
+                timestampMs = 1_200L,
+            ),
+            ChatEntry(
+                id = 4L,
+                kind = ChatKind.OBJECT_IM,
+                fromId = openPeerId,
+                fromName = "Scripted Vendor",
+                text = "Object IM should stay silent in bubble mode",
+                timestampMs = 1_300L,
+            ),
+        )
+        fixture.conferenceChat.value = mapOf(
+            openConferenceId to listOf(
+                ConferenceChatEntry(
+                    id = 10L,
+                    sessionId = openConferenceId,
+                    fromId = senderA,
+                    fromName = "Conf Speaker",
+                    text = "Open conference ping",
+                    timestampMs = 1_400L,
+                ),
+            ),
+            closedConferenceId to listOf(
+                ConferenceChatEntry(
+                    id = 11L,
+                    sessionId = closedConferenceId,
+                    fromId = senderB,
+                    fromName = "Other Speaker",
+                    text = "Closed conference ping",
+                    timestampMs = 1_500L,
+                ),
+            ),
+        )
+        fixture.groupChat.value = mapOf(
+            openGroupId to listOf(
+                GroupChatEntry(
+                    id = 20L,
+                    groupId = openGroupId,
+                    fromId = senderA,
+                    fromName = "Group Member",
+                    text = "Open group message",
+                    timestampMs = 1_600L,
+                ),
+            ),
+            closedGroupId to listOf(
+                GroupChatEntry(
+                    id = 21L,
+                    groupId = closedGroupId,
+                    fromId = senderB,
+                    fromName = "Other Member",
+                    text = "Closed group message",
+                    timestampMs = 1_700L,
+                ),
+            ),
+        )
+        fixture.groupNotices.value = listOf(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = openGroupId,
+                groupName = "Open Group",
+                senderName = "Officer",
+                subject = "Bubble Notice",
+                body = "Visible in bubble",
+                timestampMs = 1_000L,
+            ),
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = closedGroupId,
+                groupName = "Closed Group",
+                senderName = "Officer",
+                subject = "Other Notice",
+                body = "OS alert only",
+                timestampMs = 2_000L,
+            ),
+        )
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                SoundCall(UiSoundEffect.IM_RECEIVED, openPeerId, true),
+                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
+                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
+                SoundCall(UiSoundEffect.GROUP_NOTICE, openGroupId, true),
+            ),
+            fixture.played,
+        )
+    }
+
+    @Test
+    fun `backgrounded router suppresses non-bubble offers dialogs radar and world alerts to prevent double alerts`() = runTest {
+        val fixture = RouterFixture(
+            scope = this,
+            isAppInForeground = { false },
+            isConversationOpenInBubble = { true },
+            shouldPlayRadarPresenceSound = { true },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        fixture.offers.value = listOf(
+            PendingOffer.Lure(
+                UUID.randomUUID(),
+                "Gift Giver",
+                "Jacket",
+                UUID.randomUUID(),
+            ),
+        )
+        fixture.dialogs.value = listOf(
+            ScriptDialog(
+                objectId = UUID.randomUUID(),
+                objectName = "Elevator",
+                ownerName = "Owner Resident",
+                message = "Choose a floor",
+                channel = 42,
+                imageId = UUID.randomUUID(),
+                buttons = listOf("1", "2"),
+                receivedAt = 1_000L,
+            ),
+        )
+        fixture.scriptPermissions.value = listOf(
+            ScriptPermissionPrompt(
+                taskId = UUID.randomUUID(),
+                itemId = UUID.randomUUID(),
+                objectName = "HUD",
+                objectOwner = "Owner",
+                questions = ScriptPermissionPrompt.PERM_DEBIT,
+                receivedAt = 1_000L,
+            ),
+        )
+        fixture.experiencePermissions.value = listOf(
+            ExperiencePermissionPrompt(
+                experienceId = UUID.randomUUID(),
+                summary = ExperienceSummary(
+                    experienceId = UUID.randomUUID(),
+                    name = "Quest",
+                    ownerId = UUID.randomUUID(),
+                    ownerName = "Creator",
+                ),
+            ),
+        )
+        fixture.paymentNotices.value = listOf(
+            PaymentNotice(
+                id = 1L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Buyer",
+                isResident = true,
+                amount = 50,
+                description = "Tip",
+                timestampMs = 1_000L,
+            ),
+        )
+        fixture.mcpPendingApprovals.value = listOf(
+            McpPendingApproval(
+                id = "approval-1",
+                clientName = "Claude Desktop",
+                toolName = "send_im",
+                toolTitle = "Send IM",
+                category = McpToolCategory.SOCIAL,
+                argumentsSummary = "{}",
+                createdAtMs = 1_000L,
+                expiresAtMs = 60_000L,
+                canApproveForSession = true,
+            ),
+        )
+        val _ = fixture.radarPresenceEvents.tryEmit(
+            RadarPresenceEvent(
+                avatarId = UUID.randomUUID(),
+                displayName = "Visitor",
+                zone = RadarPresenceZone.CHAT_RANGE,
+                transition = RadarPresenceTransition.ENTER,
+                distanceMeters = 10.0,
+                timestampMs = 1_000L,
+            ),
+        )
+        val _ = fixture.scriptTeleportRequests.tryEmit(
+            ScriptTeleportRequestEvent(
+                objectName = "Teleporter",
+                simName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 24,
+            ),
+        )
+        fixture.router.onNotificationPresented(
+            NotificationRecord(
+                id = "sim-alert-1",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Region Restart",
+                subtitle = "",
+                body = "Region restarting in 5 minutes",
+                timestampMs = 1_000L,
+                status = NotificationStatus.UNREAD,
+            ),
+        )
+        runCurrent()
+
+        assertTrue(
+            "Non-bubble alerts must emit zero in-app chimes when MainActivity is backgrounded",
+            fixture.played.isEmpty(),
         )
     }
 }

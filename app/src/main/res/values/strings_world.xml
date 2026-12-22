@@ -1535,6 +1535,37 @@
     <string name="world_build_studio_script_status_unknown_cd">Script status unknown</string>
     <string name="world_build_studio_script_stop">Stop script</string>
     <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">Recompile</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Cancel</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Cancelled · %1$d of %2$d script compiled</item>
+        <item quantity="other">Cancelled · %1$d of %2$d scripts compiled</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Close recompile sheet</string>
+    <string name="world_build_studio_scripts_recompile_done">Done</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Compiling %1$d of %2$d script…</item>
+        <item quantity="other">Compiling %1$d of %2$d scripts…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Script recompilation progress</string>
+    <string name="world_build_studio_scripts_recompile_start">Start Recompile</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Compiled (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Compiling…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Failed</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Compilation failed</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">Queued</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Skipped · Target language mismatch</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Skipped · No modify permission</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Skipped · Insufficient permissions</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d script</item>
+        <item quantity="other">%1$s · %2$d scripts</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Compiled %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Target Runtime</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">Legacy LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Recompile Scripts</string>
     <string name="world_build_studio_scripts_reset_all">Reset All</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">Reset %1$d script in %2$s?</item>

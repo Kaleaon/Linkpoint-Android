@@ -1577,6 +1577,40 @@
     <string name="world_build_studio_script_status_unknown_cd">Stato dello script sconosciuto</string>
     <string name="world_build_studio_script_stop">Ferma script</string>
     <string name="world_build_studio_script_stopped_status">%1$s fermato</string>
+    <string name="world_build_studio_scripts_recompile_all">Ricompila</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Annulla</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Annullato · %1$d di %2$d script compilato</item>
+        <item quantity="many">Annullato · %1$d di %2$d script compilati</item>
+        <item quantity="other">Annullato · %1$d di %2$d script compilati</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Chiudi pannello di ricompilazione</string>
+    <string name="world_build_studio_scripts_recompile_done">Fine</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Compilazione di %1$d di %2$d script…</item>
+        <item quantity="many">Compilazione di %1$d di %2$d script…</item>
+        <item quantity="other">Compilazione di %1$d di %2$d script…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Avanzamento ricompilazione script</string>
+    <string name="world_build_studio_scripts_recompile_start">Avvia ricompilazione</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Compilato (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Compilazione…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Non riuscito</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Compilazione non riuscita</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">In coda</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Ignorato · Linguaggio di destinazione non corrispondente</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Ignorato · Nessun permesso di modifica</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Ignorato · Permessi insufficienti</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d script</item>
+        <item quantity="many">%1$s · %2$d script</item>
+        <item quantity="other">%1$s · %2$d script</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Compilati %1$d · Ignorati %2$d · Non riusciti %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Runtime di destinazione</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">LSL legacy (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Ricompila script</string>
     <string name="world_build_studio_scripts_reset_all">Ripristina tutti</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">Ripristinare %1$d script in %2$s?</item>
