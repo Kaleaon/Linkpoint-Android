@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPeopleResult
@@ -295,8 +296,8 @@ fun GridSearchScreen(host: ViewerHost) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
-    val myFriends by host.session.friends.collectAsState()
-    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsState()
+    val myFriends by host.session.friends.collectAsStateWithLifecycle()
+    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
     val friendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"

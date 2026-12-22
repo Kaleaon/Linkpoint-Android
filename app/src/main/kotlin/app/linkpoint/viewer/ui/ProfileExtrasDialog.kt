@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -345,7 +346,7 @@ fun ProfileExtrasDialog(
         val avatarNames by host.session.avatarNames.collectAsState()
         val avatarGroupsMap by host.session.avatarGroups.collectAsState()
         val friends by host.session.friends.collectAsState()
-        val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsState()
+        val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
         val mutedIds by host.session.mutedIds.collectAsState()
         val currentRegion by host.session.region.collectAsState()
         val sessionState by host.session.state.collectAsState()
