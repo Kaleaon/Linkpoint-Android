@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -49,7 +50,9 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.Job
@@ -580,17 +583,71 @@ fun VirtualTouchJoystick(
                 }
             },
     ) {
+        val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+        val strokePx = with(density) { layout.borderWidth.coerceAtLeast(1.dp).toPx() }
+        val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
+        val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
+        val pipBoyOuterHaloStroke = remember(outerStrokeWidth, strokePx) {
+            Stroke(width = outerStrokeWidth + strokePx * 2.0f)
+        }
+        val pipBoyOuterBorderStroke = remember(outerStrokeWidth) {
+            Stroke(width = outerStrokeWidth)
+        }
+        val pipBoyRunHaloStroke = remember(strokePx, pipBoyRunDashEffect) {
+            Stroke(width = strokePx * 2.6f, pathEffect = pipBoyRunDashEffect)
+        }
+        val pipBoyRunStroke = remember(strokePx, pipBoyRunDashEffect) {
+            Stroke(width = strokePx * 1.4f, pathEffect = pipBoyRunDashEffect)
+        }
+        val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
+        val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
             val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
-            val strokePx = layout.borderWidth.coerceAtLeast(1.dp).toPx()
             val colors = resolveJoystickContrastColors(
                 colorScheme = cs,
                 extra = lp,
                 isPressed = isPressed,
                 isRunDetent = isRunDetent,
             )
+            val knobCenter = Offset(
+                x = center.x + knobNormX * maxRadiusPx,
+                y = center.y - knobNormY * maxRadiusPx,
+            )
+            val knobRadius = outerRadius * 0.40f
+
+            if (isPipBoy) {
+                val knobAccentColor = when {
+                    isRunDetent -> cs.tertiary
+                    isPressed -> cs.primary
+                    else -> colors.directionTick
+                }
+                val knobFillColor = when {
+                    isRunDetent -> cs.tertiaryContainer.copy(alpha = 0.22f)
+                    isPressed -> cs.primaryContainer.copy(alpha = 0.22f)
+                    else -> cs.background.copy(alpha = 0.72f)
+                }
+                drawPipBoyJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    colors = colors,
+                    knobAccentColor = knobAccentColor,
+                    knobFillColor = knobFillColor,
+                    outerHaloStroke = pipBoyOuterHaloStroke,
+                    outerBorderStroke = pipBoyOuterBorderStroke,
+                    runDetentHaloStroke = pipBoyRunHaloStroke,
+                    runDetentStroke = pipBoyRunStroke,
+                    knobHaloStroke = pipBoyKnobHaloStroke,
+                    knobRingStroke = pipBoyKnobRingStroke,
+                )
+                return@Canvas
+            }
 
             // High-opacity themed base fill for strong separation over bright/dark 3D scenes
             drawCircle(
@@ -599,7 +656,6 @@ fun VirtualTouchJoystick(
                 center = center,
             )
             // Dual-ring outer halo + border (matching WorldCenterReticle) for >= 3.0:1 over black & white scenes
-            val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
             drawCircle(
                 color = colors.outerHalo,
                 radius = outerRadius,
@@ -642,11 +698,6 @@ fun VirtualTouchJoystick(
             }
 
             // Thumbstick knob
-            val knobCenter = Offset(
-                x = center.x + knobNormX * maxRadiusPx,
-                y = center.y - knobNormY * maxRadiusPx,
-            )
-            val knobRadius = outerRadius * 0.40f
             drawCircle(
                 color = when {
                     isRunDetent -> cs.tertiaryContainer
