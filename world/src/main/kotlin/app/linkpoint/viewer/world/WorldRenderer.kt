@@ -268,6 +268,14 @@ data class WorldStats(
     val preferPowerEfficiency: Boolean = false,
     /** Exponential moving average frame time in milliseconds used by the adaptive governor. */
     val emaFrameTimeMs: Float = 0f,
+    /** Cumulative Filament `skipFrame` invocations with `Renderer.SkipFrameHint.IDLE`. */
+    val skipFrameIdleCount: Long = 0L,
+    /** Cumulative Filament `skipFrame` invocations with `Renderer.SkipFrameHint.SPURIOUS`. */
+    val skipFrameSpuriousCount: Long = 0L,
+    /** Cumulative Filament `skipFrame` invocations with `Renderer.SkipFrameHint.DISPLAY_STUFFED`. */
+    val skipFrameDisplayStuffedCount: Long = 0L,
+    /** Cumulative Filament `skipFrame` invocations with `Renderer.SkipFrameHint.RECLAIM_MEMORY`. */
+    val skipFrameReclaimMemoryCount: Long = 0L,
 )
 
 /**
@@ -4304,7 +4312,8 @@ class WorldRenderer(
                     capturingCubemap = capturingCubemap,
                 ),
                 frameTimeNanos = frameTimeNanos,
-                onSkipFrame = { renderer.skipFrame(it) },
+                skipReason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+                onSkipFrame = ::recordAndSkipFrame,
             )
         ) {
             return
@@ -4319,6 +4328,13 @@ class WorldRenderer(
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
         if (!beginFrameBackoff.shouldAttemptBeginFrame(bypassForCapture = capturingCubemap)) {
+            val _ = skipFilamentFrameIfAlive(
+                destroyed = destroyed,
+                hasRenderer = true,
+                frameTimeNanos = frameTimeNanos,
+                reason = FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF,
+                onSkipFrame = ::recordAndSkipFrame,
+            )
             return
         }
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
@@ -5080,6 +5096,10 @@ class WorldRenderer(
             gpuOverloaded = thermalGov.gpuOverloaded,
             preferPowerEfficiency = thermalGov.preferPowerEfficiency,
             emaFrameTimeMs = thermalGov.emaFrameTimeMs,
+            skipFrameIdleCount = skipFrameStats.idleCount,
+            skipFrameSpuriousCount = skipFrameStats.spuriousCount,
+            skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
+            skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
         )
     }
 
@@ -5179,6 +5199,17 @@ class WorldRenderer(
         private set
 
     private val beginFrameBackoff = FilamentBeginFrameBackoff()
+
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
+
+    private fun recordAndSkipFrame(
+        frameTimeNanos: Long,
+        hint: Renderer.SkipFrameHint,
+    ) {
+        if (destroyed) return
+        skipFrameStats.record(hint)
+        renderer.skipFrame(frameTimeNanos, hint)
+    }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
@@ -5371,7 +5402,8 @@ class WorldRenderer(
                     capturingCubemap = capturingCubemap,
                 ),
                 frameTimeNanos = frameTimeNanos,
-                onSkipFrame = { renderer.skipFrame(it) },
+                skipReason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+                onSkipFrame = ::recordAndSkipFrame,
             )
         ) {
             return
@@ -5383,6 +5415,13 @@ class WorldRenderer(
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
         if (!beginFrameBackoff.shouldAttemptBeginFrame(bypassForCapture = capturingCubemap)) {
+            val _ = skipFilamentFrameIfAlive(
+                destroyed = destroyed,
+                hasRenderer = true,
+                frameTimeNanos = frameTimeNanos,
+                reason = FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF,
+                onSkipFrame = ::recordAndSkipFrame,
+            )
             return
         }
         if (renderer.beginFrame(sc, frameTimeNanos)) {
@@ -14304,6 +14343,13 @@ class WorldRenderer(
             )
         }
         cubemapGgxPrefilterPass.releaseResources()
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = true,
+            aggressive = aggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            onSkipFrame = ::recordAndSkipFrame,
+        )
         if (fromStoppedHandler) {
             val _ = flushStoppedTrimTexturesBounded(
                 timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
@@ -14343,6 +14389,10 @@ class WorldRenderer(
             trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
             gpuTextureEvictions = gpuTextures.gpuTextureEvictions,
             gpuTextureEvictedBytes = gpuTextures.gpuTextureEvictedBytes,
+            skipFrameIdleCount = skipFrameStats.idleCount,
+            skipFrameSpuriousCount = skipFrameStats.spuriousCount,
+            skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
+            skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
         )
     }
 
@@ -14906,6 +14956,10 @@ class WorldRenderer(
             refractionPassActive = refractionPassActiveNow,
             shaderVariantsWarmed = materials.warmedVariantCount,
             shaderVariantsScheduled = materials.scheduledWarmupCount,
+            skipFrameIdleCount = skipFrameStats.idleCount,
+            skipFrameSpuriousCount = skipFrameStats.spuriousCount,
+            skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
+            skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
         )
         val pacingSnapshot = frameTelemetry.snapshot()
         return SharedSceneDiagnostics.buildSnapshot(
