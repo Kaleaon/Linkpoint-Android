@@ -186,7 +186,7 @@ class PspXmbShellAccessibilityRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                Box(Modifier.width(411.dp).height(891.dp)) {
+                Box(Modifier.width(360.dp).height(720.dp)) {
                     PspXmbShell(
                         state = ShellChromeState(
                             title = "World",
@@ -213,6 +213,12 @@ class PspXmbShellAccessibilityRobolectricTest {
             val interaction = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
             val _ = interaction.assertWidthIsAtLeast(48.dp)
             val _ = interaction.assertHeightIsAtLeast(48.dp)
+            val node = interaction.fetchSemanticsNode()
+            assertEquals(Role.Tab, node.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                listOf(app.getString(dest.labelRes)),
+                node.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
         }
     }
 

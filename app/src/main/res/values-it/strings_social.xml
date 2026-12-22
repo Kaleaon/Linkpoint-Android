@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">L\'autorizzazione fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare la luce reale per il cielo EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Accesso fotocamera per luce EEP</string>
     <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Accesso alla fotocamera per espressioni facciali dal vivo</string>
     <string name="camera_permission_recovery_passthrough_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e usare il passthrough fotocamera negli Strumenti foto.</string>
@@ -480,6 +482,18 @@
     <string name="social_alt_switch_biometric_failed">Sblocco biometrico non riuscito: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifica la tua identità per accedere come %1$s</string>
     <string name="social_alt_switch_biometric_title">Sblocca account salvato</string>
+    <string name="social_batch_teleport_adhoc_title">Amici selezionati</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d amico selezionato è offline. Attiva l\'opzione qui sotto per inviare un IM con SLURL.</item>
+        <item quantity="many">%1$d amici selezionati sono offline. Attiva l\'opzione qui sotto per inviare IM con SLURL.</item>
+        <item quantity="other">%1$d amici selezionati sono offline. Attiva l\'opzione qui sotto per inviare IM con SLURL.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d amico offline escluso — invia invece un IM con SLURL</item>
+        <item quantity="many">%1$d amici offline esclusi — invia invece un IM con SLURL</item>
+        <item quantity="other">%1$d amici offline esclusi — invia invece un IM con SLURL</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Include lo SLURL della tua regione attuale (con limite di frequenza entro il massimo di 20 destinatari).</string>
     <string name="social_blocked_list_empty">Nessuno e nulla è bloccato.</string>
     <string name="social_blocked_list_filter_empty">Nessuna voce bloccata corrisponde al filtro attuale.</string>
     <string name="social_calendar_error_minutes_required">Inserisci una durata in minuti.</string>
@@ -527,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Tu</string>
     <string name="social_chat_auto_replace_banner_summary">Espanso «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Annulla</string>
-    <string name="social_chat_auto_translate_cd">Traduci automaticamente i messaggi in arrivo</string>
     <string name="social_chat_auto_translate_chip">Traduzione automatica</string>
     <string name="social_chat_auto_translate_pair">Traduzione automatica: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traduzione automatica -&gt; %1$s</string>
@@ -644,6 +657,8 @@
     <string name="social_conference_selected_hint">Seleziona 2 o più residenti</string>
     <string name="social_conference_start">Avvia conferenza</string>
     <string name="social_conference_start_count">Avvia conferenza (%1$d)</string>
+    <string name="social_conference_teleport">Teletrasporta</string>
+    <string name="social_conference_teleport_count">Teletrasporta (%1$d)</string>
     <string name="social_confirm_remove_account_action">Rimuovi account</string>
     <string name="social_confirm_remove_account_message">Rimuove \"%1$s\" (%2$s) e qualsiasi password crittografata nel Keystore salvata su questo dispositivo.</string>
     <string name="social_confirm_remove_account_title">Rimuovere account salvato?</string>
@@ -1343,6 +1358,25 @@
     <string name="social_radar_summary_nearest_here_roles">Radar regione: %1$s, più vicino a %2$s nella posizione attuale, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Radar regione: %1$s, più vicino a %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Radar regione: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Conferenza</string>
+    <string name="social_rally_action_details">Dettagli</string>
+    <string name="social_rally_action_dismiss">Chiudi</string>
+    <string name="social_rally_action_resend">Invia di nuovo</string>
+    <string name="social_rally_card_title">Raduno teletrasporto</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d SLURL offline inviato</item>
+        <item quantity="many">%1$d SLURL offline inviati</item>
+        <item quantity="other">%1$d SLURL offline inviati</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d arrivati</string>
+    <string name="social_rally_sheet_message_label">Invito: %1$s</string>
+    <string name="social_rally_sheet_region_label">Regione ospitante: %1$s</string>
+    <string name="social_rally_status_accepted">Accettato</string>
+    <string name="social_rally_status_arrived">Arrivato</string>
+    <string name="social_rally_status_declined">Rifiutato</string>
+    <string name="social_rally_status_invited">Invitato</string>
+    <string name="social_rally_status_offline_slurl_sent">SLURL offline inviato</string>
+    <string name="social_rally_status_queued">In coda</string>
     <string name="social_recent_clear">Cancella</string>
     <string name="social_recent_clear_confirm_action">Cancella recenti</string>
     <string name="social_recent_clear_confirm_message">Rimuove tutti i residenti incontrati di recente da questo account su questo dispositivo.</string>

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -14,9 +15,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,7 +36,12 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Visibility
@@ -44,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,15 +65,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
@@ -84,6 +113,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +124,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 import android.util.Size as AndroidSize
 
 /** Capture mode for [CameraTextureCaptureDialog]. */
@@ -839,6 +871,122 @@ internal fun CameraTextureCaptureDialog(
     }
 }
 
+internal interface CameraColorSessionHandle {
+    val hasTorch: Boolean
+    fun setTorchEnabled(enabled: Boolean)
+}
+
+internal typealias CameraColorSessionBinder = (
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    analysisExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    isFrozen: AtomicBoolean,
+    onSample: (CameraColorFrameSample) -> Unit,
+    onBound: (CameraColorSessionHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+) -> () -> Unit
+
+private fun buildColorAnalysisResolutionSelector(): ResolutionSelector = ResolutionSelector.Builder()
+    .setResolutionStrategy(
+        ResolutionStrategy(
+            AndroidSize(320, 240),
+            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+        ),
+    )
+    .build()
+
+private fun defaultCameraColorSessionBinder(
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    analysisExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    isFrozen: AtomicBoolean,
+    onSample: (CameraColorFrameSample) -> Unit,
+    onBound: (CameraColorSessionHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+): () -> Unit {
+    val ctx = previewView.context
+    val mainExecutor = ctx.mainExecutor
+    var effectDisposed = false
+    var resolvedProvider: ProcessCameraProvider? = null
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            runCatching {
+                val provider = providerFuture.get()
+                if (effectDisposed || dialogDisposed.get()) {
+                    provider.unbindAll()
+                    return@runCatching
+                }
+                resolvedProvider = provider
+                val preview = Preview.Builder().build().apply {
+                    surfaceProvider = previewView.surfaceProvider
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setResolutionSelector(buildColorAnalysisResolutionSelector())
+                    .build()
+                analysis.setAnalyzer(analysisExecutor) { image ->
+                    try {
+                        if (effectDisposed || dialogDisposed.get() || isFrozen.get()) {
+                            return@setAnalyzer
+                        }
+                        val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
+                            ?: return@setAnalyzer
+                        mainExecutor.execute {
+                            if (!effectDisposed && !dialogDisposed.get() && !isFrozen.get()) {
+                                onSample(sample)
+                            }
+                        }
+                    } finally {
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                val preferred = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                val fallback = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+                val selector = when {
+                    provider.hasCamera(preferred) -> preferred
+                    provider.hasCamera(fallback) -> fallback
+                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
+                }
+                val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                val hasFlash = camera.cameraInfo.hasFlashUnit() && selector == CameraSelector.DEFAULT_BACK_CAMERA
+                onBound(
+                    object : CameraColorSessionHandle {
+                        override val hasTorch: Boolean = hasFlash
+                        override fun setTorchEnabled(enabled: Boolean) {
+                            if (hasFlash && !effectDisposed && !dialogDisposed.get()) {
+                                val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { err ->
+                if (!effectDisposed && !dialogDisposed.get()) {
+                    onError(err)
+                }
+            }
+        },
+        mainExecutor,
+    )
+    return {
+        effectDisposed = true
+        val _ = runCatching { resolvedProvider?.unbindAll() }
+    }
+}
+
 @Composable
 private fun PbrScannerSliderControls(
     params: PbrSynthesisParams,
@@ -933,6 +1081,830 @@ private fun PbrParamSliderRow(
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth().testTag(tag),
         )
+    }
+}
+
+/**
+ * Live CameraX color eyedropper dialog using `Preview` + `ImageAnalysis` (`STRATEGY_KEEP_ONLY_LATEST`).
+ *
+ * Averages the center reticle off the main thread, supports freezing a frame to extract up to 5
+ * dominant palette swatches, toggling front/rear camera and torch, and degrades gracefully when
+ * camera permission is denied or camera hardware is unavailable.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CameraColorEyedropperDialog(
+    hasCameraHardware: Boolean,
+    cameraPermissionGranted: Boolean,
+    cameraPermissionDenied: Boolean,
+    onRequestCameraPermission: () -> Unit,
+    onColorSelected: (SampledSrgbColor) -> Unit,
+    onDismiss: () -> Unit,
+    onFallbackToViewport: (() -> Unit)? = null,
+    cameraSessionBinder: CameraColorSessionBinder? = null,
+) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val dialogDisposed = remember { AtomicBoolean(false) }
+    val isFrozenFlag = remember { AtomicBoolean(false) }
+
+    var useFrontCamera by remember { mutableStateOf(false) }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var isFrozen by remember { mutableStateOf(false) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var sessionHandle by remember { mutableStateOf<CameraColorSessionHandle?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var liveSample by remember { mutableStateOf<CameraColorFrameSample?>(null) }
+    var dominantPalette by remember { mutableStateOf<List<SampledSrgbColor>>(emptyList()) }
+
+    val activeColor = liveSample?.centerColor ?: SampledSrgbColor.WHITE
+    val canRunCamera = hasCameraHardware && cameraPermissionGranted
+
+    DisposableEffect(Unit) {
+        onDispose {
+            dialogDisposed.set(true)
+            sessionHandle?.setTorchEnabled(false)
+            analysisExecutor.shutdown()
+        }
+    }
+
+    DisposableEffect(canRunCamera, previewView, lifecycleOwner, useFrontCamera, cameraSessionBinder) {
+        val activePreview = previewView
+        if (!canRunCamera || activePreview == null) {
+            sessionHandle = null
+            onDispose {}
+        } else {
+            val binder = cameraSessionBinder ?: ::defaultCameraColorSessionBinder
+            val unbind = binder(
+                activePreview,
+                lifecycleOwner,
+                useFrontCamera,
+                analysisExecutor,
+                dialogDisposed,
+                isFrozenFlag,
+                { sample -> liveSample = sample },
+                { handle ->
+                    sessionHandle = handle
+                    cameraError = null
+                    if (torchEnabled && handle.hasTorch && !useFrontCamera) {
+                        handle.setTorchEnabled(true)
+                    } else if (!handle.hasTorch || useFrontCamera) {
+                        torchEnabled = false
+                    }
+                },
+                { err ->
+                    sessionHandle = null
+                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                },
+            )
+            onDispose {
+                sessionHandle?.setTorchEnabled(false)
+                sessionHandle = null
+                unbind()
+            }
+        }
+    }
+
+    fun toggleFreeze() {
+        val nextFrozen = !isFrozen
+        isFrozen = nextFrozen
+        isFrozenFlag.set(nextFrozen)
+        if (nextFrozen) {
+            val grid = liveSample?.gridArgbSamples
+            if (grid != null && grid.isNotEmpty()) {
+                val mainExecutor = ctx.mainExecutor
+                if (!analysisExecutor.isShutdown) {
+                    analysisExecutor.execute {
+                        val extracted = BuildStudioColorSamplerLogic.extractDominantPalette(
+                            argbSamples = grid,
+                            maxSwatches = BuildStudioColorSamplerLogic.MAX_DOMINANT_PALETTE_SWATCHES,
+                        )
+                        mainExecutor.execute {
+                            if (!dialogDisposed.get() && isFrozenFlag.get()) {
+                                dominantPalette = extracted
+                            }
+                        }
+                    }
+                } else {
+                    dominantPalette = BuildStudioColorSamplerLogic.extractDominantPalette(
+                        argbSamples = grid,
+                        maxSwatches = BuildStudioColorSamplerLogic.MAX_DOMINANT_PALETTE_SWATCHES,
+                    )
+                }
+            } else {
+                dominantPalette = listOf(activeColor)
+            }
+        } else {
+            dominantPalette = emptyList()
+        }
+    }
+
+    val hexLabel = activeColor.toHexString()
+    val rgbLabel = stringResource(
+        R.string.world_build_studio_rgb_channels,
+        activeColor.red8,
+        activeColor.green8,
+        activeColor.blue8,
+    )
+
+    ThemedDialog(
+        title = stringResource(R.string.world_build_studio_camera_eyedropper_title),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("camera_eyedropper_cancel_btn"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+        confirmButton = if (canRunCamera && cameraError == null) {
+            {
+                ThemedButton(
+                    onClick = { onColorSelected(activeColor) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("camera_eyedropper_apply_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("camera_color_eyedropper_dialog"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (!hasCameraHardware || !cameraPermissionGranted || cameraError != null) {
+                CameraEyedropperFallbackContent(
+                    hasCameraHardware = hasCameraHardware,
+                    cameraPermissionGranted = cameraPermissionGranted,
+                    cameraPermissionDenied = cameraPermissionDenied,
+                    cameraError = cameraError,
+                    onRequestCameraPermission = onRequestCameraPermission,
+                    onFallbackToViewport = onFallbackToViewport,
+                )
+            } else {
+                // Live CameraX viewfinder with center reticle and live averaged swatch ring
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.scrim,
+                    shape = MaterialTheme.shapes.medium,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 3f)
+                        .testTag("camera_eyedropper_viewfinder"),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AndroidView(
+                            factory = { viewCtx ->
+                                PreviewView(viewCtx).apply {
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewView = this
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val ringRadius = 26.dp.toPx()
+                            drawCircle(
+                                color = cs.scrim.copy(alpha = 0.6f),
+                                radius = ringRadius + 4.dp.toPx(),
+                                center = center,
+                                style = Stroke(width = 3.dp.toPx()),
+                            )
+                            drawCircle(
+                                color = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                                radius = ringRadius,
+                                center = center,
+                                style = Stroke(width = 6.dp.toPx()),
+                            )
+                            drawCircle(
+                                color = cs.inverseOnSurface,
+                                radius = 3.dp.toPx(),
+                                center = center,
+                            )
+                        }
+                    }
+                }
+
+                // Live hex/RGB readout bar
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("camera_eyedropper_readout"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.cardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                            shape = LocalLinkpointLook.current.badgeShape,
+                            borderColor = cs.outline,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("camera_eyedropper_live_swatch"),
+                        ) {}
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = hexLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
+                            )
+                            Text(
+                                text = rgbLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
+                            )
+                        }
+                    }
+                }
+
+                // Controls: Lock/Freeze, Switch Camera, Torch
+                ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                    ThemedButton(
+                        onClick = { toggleFreeze() },
+                        variant = if (isFrozen) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { selected = isFrozen }
+                            .testTag("camera_eyedropper_freeze_btn"),
+                    ) {
+                        Icon(
+                            imageVector = if (isFrozen) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (isFrozen) {
+                                    R.string.world_build_studio_camera_eyedropper_unfreeze
+                                } else {
+                                    R.string.world_build_studio_camera_eyedropper_freeze
+                                },
+                            ),
+                        )
+                    }
+                    ThemedButton(
+                        onClick = {
+                            if (!useFrontCamera && torchEnabled) {
+                                torchEnabled = false
+                                sessionHandle?.setTorchEnabled(false)
+                            }
+                            useFrontCamera = !useFrontCamera
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_switch_camera"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Cameraswitch,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_switch_camera))
+                    }
+                    if (sessionHandle?.hasTorch == true && !useFrontCamera) {
+                        ThemedButton(
+                            onClick = {
+                                val nextTorch = !torchEnabled
+                                torchEnabled = nextTorch
+                                sessionHandle?.setTorchEnabled(nextTorch)
+                            },
+                            variant = if (torchEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { selected = torchEnabled }
+                                .testTag("camera_eyedropper_torch_btn"),
+                        ) {
+                            Icon(
+                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_build_studio_camera_eyedropper_torch))
+                        }
+                    }
+                }
+
+                // Extracted dominant palette chips when frame is frozen
+                if (isFrozen && dominantPalette.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("camera_eyedropper_palette_section"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_camera_eyedropper_palette_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            dominantPalette.forEachIndexed { index, swatch ->
+                                val swatchDesc = stringResource(
+                                    R.string.world_build_studio_eyedropper_swatch_cd,
+                                    swatch.toHexString(),
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .audioClickable(role = Role.Button) {
+                                            onColorSelected(swatch)
+                                        }
+                                        .semantics { contentDescription = swatchDesc }
+                                        .testTag("camera_eyedropper_palette_chip_$index"),
+                                ) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                                        shape = LocalLinkpointLook.current.badgeShape,
+                                        borderColor = cs.outline,
+                                        modifier = Modifier.size(36.dp),
+                                    ) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraEyedropperFallbackContent(
+    hasCameraHardware: Boolean,
+    cameraPermissionGranted: Boolean,
+    cameraPermissionDenied: Boolean,
+    cameraError: String?,
+    onRequestCameraPermission: () -> Unit,
+    onFallbackToViewport: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val fallbackMessage = when {
+        !hasCameraHardware -> stringResource(R.string.world_build_studio_camera_eyedropper_no_hardware)
+        cameraError != null -> cameraError
+        cameraPermissionDenied -> stringResource(R.string.world_build_studio_camera_eyedropper_permission_denied)
+        else -> stringResource(R.string.world_build_studio_camera_eyedropper_permission_required)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("camera_eyedropper_fallback_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = fallbackMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("camera_eyedropper_fallback_message"),
+            )
+            ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {
+                    ThemedButton(
+                        onClick = onRequestCameraPermission,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_grant_permission_btn"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                    }
+                }
+                if (onFallbackToViewport != null) {
+                    ThemedButton(
+                        onClick = onFallbackToViewport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_fallback_viewport_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Colorize,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val LOUPE_NUDGE_STEP = 0.03f
+private const val LOUPE_ZOOM_FACTOR = 4f
+
+/**
+ * Full-frame touch-drag viewport color loupe dialog over a frozen `WorldSurfaceView` snapshot.
+ *
+ * Samples a 3x3 pixel average around the touch coordinate, renders a magnified loupe circle
+ * offset above the finger, and commits the sampled sRGB color when the user releases a drag
+ * or taps Apply. Recycles [snapshotBitmap] on close/cancel when [recycleOnDispose] is true.
+ */
+@Composable
+internal fun ViewportColorLoupeDialog(
+    snapshotBitmap: Bitmap,
+    onColorSelected: (SampledSrgbColor) -> Unit,
+    onDismiss: () -> Unit,
+    recycleOnDispose: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+
+    DisposableEffect(snapshotBitmap, recycleOnDispose) {
+        onDispose {
+            if (recycleOnDispose && !snapshotBitmap.isRecycled) {
+                snapshotBitmap.recycle()
+            }
+        }
+    }
+
+    val imageBitmap = remember(snapshotBitmap) { snapshotBitmap.asImageBitmap() }
+    val bitmapAspect = remember(snapshotBitmap) {
+        val w = snapshotBitmap.width.coerceAtLeast(1).toFloat()
+        val h = snapshotBitmap.height.coerceAtLeast(1).toFloat()
+        (w / h).coerceIn(0.45f, 2.2f)
+    }
+
+    var normX by remember(snapshotBitmap) { mutableFloatStateOf(0.5f) }
+    var normY by remember(snapshotBitmap) { mutableFloatStateOf(0.5f) }
+    var isDragging by remember(snapshotBitmap) { mutableStateOf(false) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var sampledColor by remember(snapshotBitmap) {
+        mutableStateOf(BuildStudioColorSamplerLogic.sampleBitmap3x3Average(snapshotBitmap, 0.5f, 0.5f))
+    }
+
+    fun updateSampleAt(nextNormX: Float, nextNormY: Float) {
+        val clampedX = nextNormX.coerceIn(0f, 1f)
+        val clampedY = nextNormY.coerceIn(0f, 1f)
+        normX = clampedX
+        normY = clampedY
+        sampledColor = BuildStudioColorSamplerLogic.sampleBitmap3x3Average(
+            bitmap = snapshotBitmap,
+            normX = clampedX,
+            normY = clampedY,
+        )
+    }
+
+    fun updateSampleFromOffset(offset: Offset) {
+        val w = canvasSize.width.coerceAtLeast(1).toFloat()
+        val h = canvasSize.height.coerceAtLeast(1).toFloat()
+        updateSampleAt(offset.x / w, offset.y / h)
+    }
+
+    val surfaceDesc = stringResource(R.string.world_build_studio_viewport_loupe_surface_desc)
+    val hexLabel = sampledColor.toHexString()
+    val rgbLabel = stringResource(
+        R.string.world_build_studio_rgb_channels,
+        sampledColor.red8,
+        sampledColor.green8,
+        sampledColor.blue8,
+    )
+    val stateDesc = stringResource(
+        R.string.world_build_studio_eyedropper_live_readout_desc,
+        hexLabel,
+        sampledColor.red8,
+        sampledColor.green8,
+        sampledColor.blue8,
+    )
+
+    ThemedDialog(
+        title = stringResource(R.string.world_build_studio_viewport_loupe_title),
+        subtitle = stringResource(R.string.world_build_studio_viewport_loupe_hint),
+        onDismissRequest = onDismiss,
+        maxWidth = 640.dp,
+        maxHeight = 760.dp,
+        widthFraction = 0.96f,
+        scrollableBody = false,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("viewport_loupe_cancel_btn"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = { onColorSelected(sampledColor) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("viewport_loupe_apply_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("viewport_color_loupe_dialog"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            // Compact live color readout bar
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+                borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("viewport_loupe_readout_bar"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = Color(sampledColor.r, sampledColor.g, sampledColor.b, 1f),
+                        shape = LocalLinkpointLook.current.badgeShape,
+                        borderColor = cs.outline,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("viewport_loupe_swatch_preview"),
+                    ) {}
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = hexLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                            modifier = Modifier.testTag("viewport_loupe_hex_readout"),
+                        )
+                        Text(
+                            text = rgbLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("viewport_loupe_rgb_readout"),
+                        )
+                    }
+                }
+            }
+
+            // Interactive frozen viewport frame with touch-drag magnified loupe
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.scrim,
+                shape = MaterialTheme.shapes.medium,
+                borderColor = cs.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(bitmapAspect),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onSizeChanged { canvasSize = it }
+                            .linkpointFocusable()
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        updateSampleAt(normX - LOUPE_NUDGE_STEP, normY)
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        updateSampleAt(normX + LOUPE_NUDGE_STEP, normY)
+                                        true
+                                    }
+
+                                    Key.DirectionUp -> {
+                                        updateSampleAt(normX, normY - LOUPE_NUDGE_STEP)
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        updateSampleAt(normX, normY + LOUPE_NUDGE_STEP)
+                                        true
+                                    }
+
+                                    Key.Enter, Key.Spacebar -> {
+                                        onColorSelected(sampledColor)
+                                        true
+                                    }
+
+                                    Key.Escape -> {
+                                        onDismiss()
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                            .pointerInput(snapshotBitmap) {
+                                detectTapGestures { offset ->
+                                    updateSampleFromOffset(offset)
+                                }
+                            }
+                            .pointerInput(snapshotBitmap) {
+                                detectDragGestures(
+                                    onDragStart = { startOffset ->
+                                        isDragging = true
+                                        updateSampleFromOffset(startOffset)
+                                    },
+                                    onDragEnd = {
+                                        isDragging = false
+                                        onColorSelected(sampledColor)
+                                    },
+                                    onDragCancel = {
+                                        isDragging = false
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        updateSampleFromOffset(change.position)
+                                    },
+                                )
+                            }
+                            .semantics {
+                                contentDescription = surfaceDesc
+                                stateDescription = stateDesc
+                            }
+                            .testTag("viewport_loupe_canvas"),
+                    ) {
+                        val dstW = size.width.roundToInt().coerceAtLeast(1)
+                        val dstH = size.height.roundToInt().coerceAtLeast(1)
+                        drawImage(
+                            image = imageBitmap,
+                            dstSize = IntSize(dstW, dstH),
+                        )
+
+                        val touchX = normX * size.width
+                        val touchY = normY * size.height
+                        val crosshairColor = cs.inverseOnSurface
+                        val crosshairShadow = cs.scrim.copy(alpha = 0.65f)
+
+                        // Touch point reticle
+                        val reticleRadius = 10.dp.toPx()
+                        drawCircle(
+                            color = crosshairShadow,
+                            radius = reticleRadius + 1.5.dp.toPx(),
+                            center = Offset(touchX, touchY),
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        drawCircle(
+                            color = crosshairColor,
+                            radius = reticleRadius,
+                            center = Offset(touchX, touchY),
+                            style = Stroke(width = 1.5.dp.toPx()),
+                        )
+
+                        // Offset magnified loupe circle above the finger (flips below near top edge)
+                        val loupeRadius = 46.dp.toPx()
+                        val verticalOffset = 74.dp.toPx()
+                        val preferredY = touchY - verticalOffset
+                        val loupeCenterY = if (preferredY - loupeRadius >= 4.dp.toPx()) {
+                            preferredY
+                        } else {
+                            (touchY + verticalOffset).coerceAtMost(size.height - loupeRadius - 4.dp.toPx())
+                        }.coerceIn(loupeRadius + 4.dp.toPx(), (size.height - loupeRadius - 4.dp.toPx()).coerceAtLeast(loupeRadius))
+                        val loupeCenterX = touchX.coerceIn(
+                            loupeRadius + 4.dp.toPx(),
+                            (size.width - loupeRadius - 4.dp.toPx()).coerceAtLeast(loupeRadius),
+                        )
+                        val loupeCenter = Offset(loupeCenterX, loupeCenterY)
+                        val loupeRect = Rect(
+                            left = loupeCenter.x - loupeRadius,
+                            top = loupeCenter.y - loupeRadius,
+                            right = loupeCenter.x + loupeRadius,
+                            bottom = loupeCenter.y + loupeRadius,
+                        )
+                        val loupePath = Path().apply { addOval(loupeRect) }
+
+                        val bmpW = imageBitmap.width.coerceAtLeast(1)
+                        val bmpH = imageBitmap.height.coerceAtLeast(1)
+                        val srcSpanW = ((loupeRadius * 2f / size.width.coerceAtLeast(1f)) * bmpW / LOUPE_ZOOM_FACTOR)
+                            .roundToInt()
+                            .coerceIn(5, bmpW)
+                        val srcSpanH = ((loupeRadius * 2f / size.height.coerceAtLeast(1f)) * bmpH / LOUPE_ZOOM_FACTOR)
+                            .roundToInt()
+                            .coerceIn(5, bmpH)
+                        val samplePxX = (normX * (bmpW - 1)).roundToInt()
+                        val samplePxY = (normY * (bmpH - 1)).roundToInt()
+                        val srcLeft = (samplePxX - srcSpanW / 2).coerceIn(0, (bmpW - srcSpanW).coerceAtLeast(0))
+                        val srcTop = (samplePxY - srcSpanH / 2).coerceIn(0, (bmpH - srcSpanH).coerceAtLeast(0))
+
+                        clipPath(loupePath) {
+                            drawImage(
+                                image = imageBitmap,
+                                srcOffset = IntOffset(srcLeft, srcTop),
+                                srcSize = IntSize(srcSpanW, srcSpanH),
+                                dstOffset = IntOffset(loupeRect.left.roundToInt(), loupeRect.top.roundToInt()),
+                                dstSize = IntSize(loupeRect.width.roundToInt().coerceAtLeast(1), loupeRect.height.roundToInt().coerceAtLeast(1)),
+                                filterQuality = FilterQuality.None,
+                            )
+                            // Center pixel crosshair inside magnified loupe
+                            val crossHalf = 8.dp.toPx()
+                            drawLine(
+                                color = crosshairShadow,
+                                start = Offset(loupeCenter.x - crossHalf, loupeCenter.y),
+                                end = Offset(loupeCenter.x + crossHalf, loupeCenter.y),
+                                strokeWidth = 3.dp.toPx(),
+                            )
+                            drawLine(
+                                color = crosshairShadow,
+                                start = Offset(loupeCenter.x, loupeCenter.y - crossHalf),
+                                end = Offset(loupeCenter.x, loupeCenter.y + crossHalf),
+                                strokeWidth = 3.dp.toPx(),
+                            )
+                            drawLine(
+                                color = crosshairColor,
+                                start = Offset(loupeCenter.x - crossHalf, loupeCenter.y),
+                                end = Offset(loupeCenter.x + crossHalf, loupeCenter.y),
+                                strokeWidth = 1.5.dp.toPx(),
+                            )
+                            drawLine(
+                                color = crosshairColor,
+                                start = Offset(loupeCenter.x, loupeCenter.y - crossHalf),
+                                end = Offset(loupeCenter.x, loupeCenter.y + crossHalf),
+                                strokeWidth = 1.5.dp.toPx(),
+                            )
+                        }
+
+                        // Colored swatch ring around loupe
+                        val ringWidth = if (isDragging) 7.dp.toPx() else 5.dp.toPx()
+                        drawCircle(
+                            color = Color(sampledColor.r, sampledColor.g, sampledColor.b, 1f),
+                            radius = loupeRadius,
+                            center = loupeCenter,
+                            style = Stroke(width = ringWidth),
+                        )
+                        drawCircle(
+                            color = crosshairShadow,
+                            radius = loupeRadius + ringWidth / 2f,
+                            center = loupeCenter,
+                            style = Stroke(width = 1.5.dp.toPx()),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -986,10 +985,12 @@ fun FriendsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
+    var showRallySheet by remember { mutableStateOf(false) }
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     var selectedSetId by remember { mutableStateOf<String?>(null) }
     var showSetsManager by remember { mutableStateOf(false) }
-    var confirmBatchTeleport by remember { mutableStateOf<Pair<ContactSet, List<Friend>>?>(null) }
+    var confirmBatchTeleport by remember { mutableStateOf<PendingBatchTeleport?>(null) }
     var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
@@ -1041,33 +1042,22 @@ fun FriendsScreen(host: ViewerHost) {
             onDismiss = { showSetsManager = false },
         )
     }
-    val localCtx = LocalContext.current
-    confirmBatchTeleport?.let { (targetSet, recipients) ->
-        BatchTeleportConfirmDialog(
-            setName = targetSet.name,
-            recipients = recipients,
-            resolveDisplayName = { friend ->
-                ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
-                    .displayName(friend.name)
-            },
-            onConfirm = { message ->
-                confirmBatchTeleport = null
-                host.offerBatchTeleport(
-                    recipientIds = recipients.map { it.id },
-                    message = message,
-                ) { sentCount ->
-                    batchTeleportFeedback = AsyncActionFeedback.Success(
-                        localCtx.resources.getQuantityString(
-                            R.plurals.social_contact_sets_teleport_sent_feedback,
-                            sentCount,
-                            sentCount,
-                        ),
-                    )
-                }
-            },
-            onDismiss = { confirmBatchTeleport = null },
-        )
-    }
+    FriendsTeleportRallyOverlays(
+        host = host,
+        sessionState = sessionState,
+        contactSetState = contactSetState,
+        mutedIds = mutedIds,
+        pendingBatchTeleport = confirmBatchTeleport,
+        activeRally = activeRally,
+        showRallySheet = showRallySheet,
+        onClearPendingBatchTeleport = { confirmBatchTeleport = null },
+        onClearSelectionMode = {
+            conferenceSelectMode = false
+            selectedConferenceIds = emptySet()
+        },
+        onBatchTeleportFeedback = { batchTeleportFeedback = it },
+        onCloseRallySheet = { showRallySheet = false },
+    )
     confirmRemoveFriend?.let { friend ->
         RemoveFriendConfirmationDialog(
             friendName = friend.name,
@@ -1160,12 +1150,31 @@ fun FriendsScreen(host: ViewerHost) {
                     },
                     onOpenManager = { showSetsManager = true },
                 )
+                activeRally?.let { rally ->
+                    TeleportRallyStatusCard(
+                        rally = rally,
+                        isConnected = isConnected,
+                        onExpandDetails = { showRallySheet = true },
+                        onResendPending = { host.resendTeleportRallyToPending() },
+                        onStartConference = { launchRallyConference(host, rally) },
+                        onDismiss = { host.dismissTeleportRally() },
+                    )
+                }
                 activeSet?.let { currentSet ->
                     val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
                         ContactSets.onlineBatchRecipients(
                             set = currentSet,
                             friends = friends,
                             selfId = host.session.selfId,
+                        )
+                    }
+                    val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
+                        val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
+                        ContactSets.offlineBatchRecipients(
+                            set = currentSet,
+                            friends = friends,
+                            selfId = host.session.selfId,
+                            maxCount = remainingCap,
                         )
                     }
                     ContactSetBatchActionBar(
@@ -1187,8 +1196,12 @@ fun FriendsScreen(host: ViewerHost) {
                             }
                         },
                         onRequestBatchTeleport = {
-                            if (onlineRecipients.isNotEmpty()) {
-                                confirmBatchTeleport = currentSet to onlineRecipients
+                            if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
+                                confirmBatchTeleport = PendingBatchTeleport(
+                                    title = currentSet.name,
+                                    onlineRecipients = onlineRecipients,
+                                    offlineRecipients = offlineRecipients,
+                                )
                             }
                         },
                     )
@@ -1286,6 +1299,14 @@ fun FriendsScreen(host: ViewerHost) {
                     }
                 }
                 if (conferenceSelectMode) {
+                    val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
+                    val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
+                        ContactSets.partitionAdHocBatchRecipients(
+                            selectedIds = selectedConferenceIds,
+                            friends = friends,
+                            selfId = host.session.selfId,
+                        )
+                    }
                     ConferenceSelectionActionBar(
                         selectedCount = selectedConferenceIds.size,
                         onStart = {
@@ -1305,6 +1326,17 @@ fun FriendsScreen(host: ViewerHost) {
                         },
                         barTestTag = "friends_conference_action_bar",
                         buttonTestTag = "friends_conference_start_btn",
+                        onTeleport = {
+                            if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
+                                confirmBatchTeleport = PendingBatchTeleport(
+                                    title = adHocTitle,
+                                    onlineRecipients = adHocOnline,
+                                    offlineRecipients = adHocOffline,
+                                )
+                            }
+                        },
+                        teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
+                        teleportButtonTestTag = "friends_conference_teleport_btn",
                     )
                 }
             }
@@ -2252,7 +2284,6 @@ fun RadarScreen(host: ViewerHost) {
     RadarScreenContent(host = host)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private class RadarUiState {
     var selectedObjectLocalId by mutableStateOf<Long?>(null)
     var moderationAvatarId by mutableStateOf<UUID?>(null)
@@ -5791,61 +5822,6 @@ private fun RadarModerationBar(
                 verticalSpacing = 6.dp,
             ) {
                 content()
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ConferenceSelectionActionBar(
-    selectedCount: Int,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    barTestTag: String,
-    buttonTestTag: String,
-    modifier: Modifier = Modifier,
-) {
-    val canStart = selectedCount >= 2
-    val startLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_start_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_start)
-    }
-    ThemedToolPanel(
-        title = stringResource(R.string.social_conference_select),
-        subtitle = stringResource(R.string.social_conference_selected_hint),
-        onClose = onCancel,
-        closeContentDescription = stringResource(R.string.social_conference_cancel),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag(barTestTag),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            ThemedButton(
-                onClick = onCancel,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_conference_cancel))
-            }
-            ThemedButton(
-                onClick = onStart,
-                enabled = canStart,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Groups,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(startLabel)
             }
         }
     }

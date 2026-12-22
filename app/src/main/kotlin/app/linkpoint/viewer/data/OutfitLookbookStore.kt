@@ -838,25 +838,28 @@ class OutfitLookbookStore(
      * Deletes all thumbnail directories belonging to accounts on [gridScope] (matching either
      * `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
-    fun clearGrid(gridScope: String): Int = synchronized(lock) {
-        val safeGrid = sanitizeScope(gridScope)
-        val canonicalGrid = GridCacheKey.sanitize(gridScope)
-        if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
-        val prefix = "${safeGrid}_"
-        var deleted = 0
-        rootDir.listFiles()?.forEach { child ->
-            if (!child.isDirectory) return@forEach
-            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-            val matches = if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
+    fun clearGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
+        return synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized 0
+            val safeGrid = sanitizeScope(gridScope)
+            val canonicalGrid = GridCacheKey.sanitize(gridScope)
+            val prefix = "${safeGrid}_"
+            var deleted = 0
+            rootDir.listFiles()?.forEach { child ->
+                if (!child.isDirectory) return@forEach
+                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
+                val matches = if (parsedCanonical != null) {
+                    parsedCanonical.first == canonicalGrid
+                } else {
+                    child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
+                }
+                if (matches && child.deleteRecursively()) {
+                    deleted++
+                }
             }
-            if (matches && child.deleteRecursively()) {
-                deleted++
-            }
+            deleted
         }
-        deleted
     }
 
     /**

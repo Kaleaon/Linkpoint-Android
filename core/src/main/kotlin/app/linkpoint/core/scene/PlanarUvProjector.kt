@@ -120,18 +120,7 @@ object PlanarUvProjector {
         val pos = face.positions
         val norm = face.normals
         for (i in 0 until count) {
-            val p3 = i * 3
-            val px = pos[p3] * sx
-            val py = pos[p3 + 1] * sy
-            val pz = pos[p3 + 2] * sz
-            val nx = if (p3 + 2 < norm.size) norm[p3] else 0f
-            val ny = if (p3 + 2 < norm.size) norm[p3 + 1] else 0f
-            val nz = if (p3 + 2 < norm.size) norm[p3 + 2] else 1f
-            computePlanarBasis(nx, ny, nz, sx, sy, sz, basis)
-            val u = (px * basis[0] + py * basis[1] + pz * basis[2]) * PLANAR_UV_SCALE + 0.5f
-            val v = (px * basis[3] + py * basis[4] + pz * basis[5]) * PLANAR_UV_SCALE + 0.5f
-            outUvs[i * 2] = u
-            outUvs[i * 2 + 1] = v
+            projectVertexWithAbsScale(pos, norm, i, sx, sy, sz, basis, outUvs, i * 2)
         }
         return MeshFace(
             faceIndex = face.faceIndex,
@@ -142,6 +131,93 @@ object PlanarUvProjector {
             skinJoints = face.skinJoints,
             skinWeights = face.skinWeights,
         )
+    }
+
+    /**
+     * Projects a single vertex at [vertexIndex] of [face] into Second Life planar texture
+     * coordinates for a prim of dimensions [scale], writing `(u, v)` to
+     * `outUv[outOffset..outOffset + 1]`.
+     */
+    fun projectVertex(
+        face: MeshFace,
+        vertexIndex: Int,
+        scale: Vec3,
+        basis: FloatArray,
+        outUv: FloatArray,
+        outOffset: Int = 0,
+    ) {
+        val sx = canonicalAbsScale(scale.x)
+        val sy = canonicalAbsScale(scale.y)
+        val sz = canonicalAbsScale(scale.z)
+        projectVertexWithAbsScale(face.positions, face.normals, vertexIndex, sx, sy, sz, basis, outUv, outOffset)
+    }
+
+    /**
+     * Computes barycentrically interpolated planar texture coordinates `(u, v, 0)` for triangle
+     * `(i0, i1, i2)` of [face] at weights `(w0, bu, bv)` on a prim of dimensions [scale].
+     *
+     * Projects only the three triangle vertices (matching GPU vertex-interpolated planar UVs on
+     * both flat and curved faces) without allocating a full-face UV buffer.
+     */
+    fun projectTriangleUv(
+        face: MeshFace,
+        i0: Int,
+        i1: Int,
+        i2: Int,
+        w0: Float,
+        bu: Float,
+        bv: Float,
+        scale: Vec3,
+    ): Vec3 {
+        val sx = canonicalAbsScale(scale.x)
+        val sy = canonicalAbsScale(scale.y)
+        val sz = canonicalAbsScale(scale.z)
+        val basis = FloatArray(6)
+        val uv = FloatArray(2)
+        val pos = face.positions
+        val norm = face.normals
+        projectVertexWithAbsScale(pos, norm, i0, sx, sy, sz, basis, uv, 0)
+        val u0 = uv[0]
+        val v0 = uv[1]
+        projectVertexWithAbsScale(pos, norm, i1, sx, sy, sz, basis, uv, 0)
+        val u1 = uv[0]
+        val v1 = uv[1]
+        projectVertexWithAbsScale(pos, norm, i2, sx, sy, sz, basis, uv, 0)
+        val u2 = uv[0]
+        val v2 = uv[1]
+        return Vec3(
+            w0 * u0 + bu * u1 + bv * u2,
+            w0 * v0 + bu * v1 + bv * v2,
+            0f,
+        )
+    }
+
+    private fun projectVertexWithAbsScale(
+        pos: FloatArray,
+        norm: FloatArray,
+        vertexIndex: Int,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        basis: FloatArray,
+        outUv: FloatArray,
+        outOffset: Int,
+    ) {
+        val p3 = vertexIndex * 3
+        if (p3 < 0 || p3 + 2 >= pos.size) {
+            outUv[outOffset] = 0.5f
+            outUv[outOffset + 1] = 0.5f
+            return
+        }
+        val px = pos[p3] * sx
+        val py = pos[p3 + 1] * sy
+        val pz = pos[p3 + 2] * sz
+        val nx = if (p3 + 2 < norm.size) norm[p3] else 0f
+        val ny = if (p3 + 2 < norm.size) norm[p3 + 1] else 0f
+        val nz = if (p3 + 2 < norm.size) norm[p3 + 2] else 1f
+        computePlanarBasis(nx, ny, nz, sx, sy, sz, basis)
+        outUv[outOffset] = (px * basis[0] + py * basis[1] + pz * basis[2]) * PLANAR_UV_SCALE + 0.5f
+        outUv[outOffset + 1] = (px * basis[3] + py * basis[4] + pz * basis[5]) * PLANAR_UV_SCALE + 0.5f
     }
 
     /**
