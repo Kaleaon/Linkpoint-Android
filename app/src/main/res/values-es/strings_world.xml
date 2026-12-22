@@ -704,14 +704,21 @@
     <string name="world_action_status_detach_blocked_rlva">Desacoplar bloqueado por RLVa</string>
     <string name="world_action_status_friend_request_sent">Solicitud de amistad enviada</string>
     <string name="world_action_status_move_to_trash_sent">Solicitud de mover a la papelera enviada</string>
+    <string name="world_action_status_no_textures_to_refresh">No hay texturas para actualizar</string>
     <string name="world_action_status_return_sent">Solicitud de devolución enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitud de tomar copia enviada</string>
     <string name="world_action_status_take_sent">Solicitud de tomar enviada</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Se actualizó %1$d textura</item>
+        <item quantity="many">Se actualizaron %1$d texturas</item>
+        <item quantity="other">Se actualizaron %1$d texturas</item>
+    </plurals>
     <string name="world_action_status_touched_object">Tocado %1$s</string>
     <string name="world_action_status_tp_offer_sent">Oferta de teletransporte enviada</string>
     <string name="world_action_status_updated_name_desc">Nombre y descripción actualizados</string>
     <string name="world_action_take_chip">Tomar</string>
     <string name="world_action_take_copy_chip">Tomar copia</string>
+    <string name="world_action_texture_refresh">Actualizar texturas</string>
     <string name="world_action_touch_fallback">Tocar</string>
     <string name="world_action_touched_object">Objeto tocado</string>
     <string name="world_action_unpack_chip">Desempaquetar</string>
@@ -990,6 +997,8 @@
     <string name="world_avatar_health_offline_hint">Sin conexión — el restablecimiento del esqueleto es local; conéctate para revocar scripts o rehornear</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resincroniza malla puesta y anexos con scripts con la región</string>
     <string name="world_avatar_health_refresh_attachments_title">Actualizar anexos</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Volver a cargar las texturas de tu avatar y anexos puestos</string>
+    <string name="world_avatar_health_refresh_textures_title">Actualizar texturas</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Borra desplazamientos de pose y restaura las articulaciones del avatar</string>
     <string name="world_avatar_health_reset_skeleton_title">Restablecer esqueleto y quitar deformación</string>
     <string name="world_avatar_health_scripts_empty">No se detectaron accesorios con scripts.</string>
