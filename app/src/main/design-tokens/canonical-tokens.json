@@ -613,15 +613,15 @@
         "bottomEnd": 999,
         "bottomStart": 999
       },
-      "borderWidthDp": 1,
+      "borderWidthDp": 0,
       "useVoidBackground": false,
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
-      "displayFontToken": "SANS_SERIF",
-      "bodyFontToken": "SANS_SERIF",
+      "displayFontToken": "ROBOTO",
+      "bodyFontToken": "ROBOTO",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.1,
+      "headerLetterSpacing": 0,
       "look": {
         "head": "STACK",
         "card": "TONAL",
@@ -631,7 +631,7 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "STANDARD",
+      "motionProfile": "EXPRESSIVE",
       "shadowPolicy": "ELEVATED"
     },
     {

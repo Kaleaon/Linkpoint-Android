@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
@@ -957,7 +958,11 @@ private fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
-                        if (!isZen) {
+                        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+                            navChrome = LocalLinkpointLayout.current.navChrome,
+                            screenKey = shellSubViewKey,
+                        )
+                        if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
                                 host = host,
                                 screenKey = shellSubViewKey,
@@ -1042,25 +1047,37 @@ private fun Main(
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
-                                val destinationBody: @Composable () -> Unit = {
-                                    RootDestinationBody(
-                                        host = host,
-                                        currentDestination = currentDestination,
-                                        isZen = isZen,
-                                        canSplit = canSplit,
-                                        splitMode = splitMode,
-                                        splitCockpitEnabled = splitCockpitEnabled,
-                                        mountWorldViewport = mountWorldViewport,
-                                        returnDestination = returnDestination,
-                                        toggleZen = toggleZen,
-                                        onExpandSplitCockpit = { splitCockpitEnabled = true },
-                                        onSelectDestination = handleSelectDestination,
-                                        onReturnToDestination = { target ->
-                                            handleSelectDestination(target)
-                                            returnDestination = null
-                                        },
-                                        worldViewport = worldViewport,
-                                    )
+                                val currentDestinationState = rememberUpdatedState(currentDestination)
+                                val currentIsZenState = rememberUpdatedState(isZen)
+                                val currentCanSplitState = rememberUpdatedState(canSplit)
+                                val currentSplitModeState = rememberUpdatedState(splitMode)
+                                val currentSplitCockpitEnabledState = rememberUpdatedState(splitCockpitEnabled)
+                                val currentMountWorldViewportState = rememberUpdatedState(mountWorldViewport)
+                                val currentReturnDestinationState = rememberUpdatedState(returnDestination)
+                                val currentToggleZenState = rememberUpdatedState(toggleZen)
+                                val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
+                                val currentWorldViewportState = rememberUpdatedState(worldViewport)
+                                val destinationBody = remember(host) {
+                                    movableContentOf {
+                                        RootDestinationBody(
+                                            host = host,
+                                            currentDestination = currentDestinationState.value,
+                                            isZen = currentIsZenState.value,
+                                            canSplit = currentCanSplitState.value,
+                                            splitMode = currentSplitModeState.value,
+                                            splitCockpitEnabled = currentSplitCockpitEnabledState.value,
+                                            mountWorldViewport = currentMountWorldViewportState.value,
+                                            returnDestination = currentReturnDestinationState.value,
+                                            toggleZen = currentToggleZenState.value,
+                                            onExpandSplitCockpit = { splitCockpitEnabled = true },
+                                            onSelectDestination = currentHandleSelectDestinationState.value,
+                                            onReturnToDestination = { target ->
+                                                currentHandleSelectDestinationState.value(target)
+                                                returnDestination = null
+                                            },
+                                            worldViewport = currentWorldViewportState.value,
+                                        )
+                                    }
                                 }
                                 if (nonWorldSplitMode != SplitCockpitMode.NONE) {
                                     NonWorldSplitHost(
@@ -1190,9 +1207,10 @@ private fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+                    val isWide = maxWidth >= MEDIUM_WIDTH_BREAKPOINT
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                    val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -1227,6 +1245,7 @@ private fun Main(
                             balance = balanceText,
                             isWide = isWide,
                             isCompactHeight = isCompactHeight,
+                            isUltraCompactWidth = isUltraCompactWidth,
                             snack = snack,
                             host = host,
                             destinationBadges = destinationBadges,
@@ -1511,7 +1530,7 @@ private fun RootModalDialogs(
 }
 
 @Composable
-private fun RootSplitCockpitContent(
+internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
     currentPosture: WindowPostureState,
@@ -1530,7 +1549,6 @@ private fun RootSplitCockpitContent(
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
-    val density = LocalDensity.current
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
     val expandFullScreen: (() -> Unit)? =
@@ -1545,160 +1563,39 @@ private fun RootSplitCockpitContent(
 
             else -> null
         }
-    when (splitMode) {
-        SplitCockpitMode.TABLETOP -> {
-            val hingeBounds = currentPosture.hingeBoundsPx
-            val geometry =
-                hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.y,
-                            containerSizePx = containerMaxHeightPx,
-                            hingeStartPx = bounds.top.toFloat(),
-                            hingeEndPx = bounds.bottom.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
+    val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
+    FoldableTwoPaneScaffold(
+        splitMode = splitMode,
+        posture = currentPosture,
+        containerOriginInWindow = containerOriginInWindow,
+        containerWidthPx = containerMaxWidthPx,
+        containerHeightPx = containerMaxHeightPx,
+        primaryWeight = if (isWideTablet) 0.64f else worldWeight,
+        secondaryWeight = if (isWideTablet) 0.36f else dockedWeight,
+        tabletopFallbackPrimaryWeight = 0.5f,
+        tabletopFallbackSecondaryWeight = 1f,
+        bookFallbackPrimaryWeight = 0.5f,
+        bookFallbackSecondaryWeight = 1f,
+        primaryContent = { paneModifier ->
+            Box(paneModifier) {
+                if (mountWorldViewport) {
+                    worldViewport(true, false, toggleZen) {
+                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
                     }
                 }
-            val hingeGapDp =
-                with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-            Column(Modifier.fillMaxSize()) {
-                val topModifier =
-                    if (geometry != null) {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(with(density) { geometry.leadingSizePx.toDp() })
-                    } else {
-                        Modifier.fillMaxWidth().weight(0.5f)
-                    }
-                Box(topModifier) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(hingeGapDp)
-                        .background(MaterialTheme.colorScheme.background)
-                        .testTag("posture_hinge_spacer"),
-                ) {
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
             }
-        }
-
-        SplitCockpitMode.BOOK -> {
-            val hingeBounds = currentPosture.hingeBoundsPx
-            val geometry =
-                hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.x,
-                            containerSizePx = containerMaxWidthPx,
-                            hingeStartPx = bounds.left.toFloat(),
-                            hingeEndPx = bounds.right.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
-                    }
-                }
-            val hingeGapDp =
-                with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-            Row(Modifier.fillMaxSize()) {
-                val leadingModifier =
-                    if (geometry != null) {
-                        Modifier
-                            .width(with(density) { geometry.leadingSizePx.toDp() })
-                            .fillMaxHeight()
-                    } else {
-                        Modifier.weight(0.5f).fillMaxHeight()
-                    }
-                Box(leadingModifier) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .width(hingeGapDp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background)
-                        .testTag("posture_hinge_spacer"),
-                ) {
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    )
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
-                }
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-        }
-
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
-            val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
-            Row(Modifier.fillMaxSize()) {
-                Box(
-                    if (isWideTablet) {
-                        Modifier.weight(0.64f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(worldWeight).fillMaxHeight()
-                    },
-                ) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                ThemedVerticalDivider()
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier =
-                    if (isWideTablet) {
-                        Modifier.weight(0.36f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(dockedWeight).fillMaxHeight()
-                    },
-                )
-            }
-        }
-    }
+        },
+        secondaryContent = { paneModifier ->
+            AdaptiveSplitCockpitPane(
+                host = host,
+                selected = splitPaneTab,
+                onSelect = onSelectSplitPaneTab,
+                onCollapse = onCollapseSplitCockpit,
+                onExpandFullScreen = expandFullScreen,
+                modifier = paneModifier,
+            )
+        },
+    )
 }
 
 internal fun selectShellDestinationWithAudio(
@@ -2594,6 +2491,8 @@ internal fun shouldCollapseHeaderActions(
     largeTypeEnabled: Boolean = false,
 ): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
 
+internal fun shouldFoldBalanceIntoOverflow(screenWidthDp: Int): Boolean = screenWidthDp < 360
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeaderActionIcons(
@@ -2604,6 +2503,7 @@ internal fun HeaderActionIcons(
     onLogout: () -> Unit,
     host: ViewerHost? = null,
     snack: SnackbarHostState? = null,
+    isUltraCompactWidth: Boolean = false,
     forceCollapseSecondary: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2614,7 +2514,11 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
-    val collapseSecondary = forceCollapseSecondary || shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled)
+    val foldBalanceIntoOverflow = isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowWidthDp)
+    val collapseSecondary =
+        forceCollapseSecondary ||
+            shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled) ||
+            foldBalanceIntoOverflow
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -2762,34 +2666,36 @@ internal fun HeaderActionIcons(
         }
     }
 
-    // Anchor 1: Compact L$ Balance pill
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = lp.hudScrim,
-        borderColor = cs.primary,
-        modifier = Modifier
-            .padding(end = 2.dp)
-            .minimumInteractiveComponentSize()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                onClick = onOpenBalance,
-            ).testTag("topbar_balance_pill"),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp)
+    if (!foldBalanceIntoOverflow) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = lp.hudScrim,
+            borderColor = cs.primary,
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .minimumInteractiveComponentSize()
+                .clip(MaterialTheme.shapes.extraLarge)
+                .audioClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                    onClick = onOpenBalance,
+                ).testTag("topbar_balance_pill"),
         ) {
-            Text(
-                text = balance,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
-                maxLines = 1,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = balance,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 
@@ -2828,6 +2734,16 @@ internal fun HeaderActionIcons(
             voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
         val overflowActions =
             buildList {
+                if (foldBalanceIntoOverflow) {
+                    add(
+                        OverflowMenuAction(
+                            label = balance,
+                            icon = Icons.Filled.AccountBalanceWallet,
+                            onClick = onOpenBalance,
+                            testTag = "topbar_balance_menu_item",
+                        ),
+                    )
+                }
                 if (host != null && voiceMenuLabel != null) {
                     add(
                         OverflowMenuAction(
@@ -3269,6 +3185,7 @@ internal fun HeaderActionIcons(
         onLogout = state.onLogout,
         host = state.host,
         snack = state.snack,
+        isUltraCompactWidth = state.isUltraCompactWidth,
         forceCollapseSecondary = forceCollapseSecondary,
     )
 }
@@ -3400,19 +3317,25 @@ internal fun ShellHeaderRow(
     titleColor: Color = Color.Unspecified,
     titleFontWeight: FontWeight? = null,
     titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
+    minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = state.packGeometry.toolbarHeightDp.dp)
+            .heightIn(min = minHeight)
             .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
-        Column(Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .testTag("shell_header_title_slot"),
+        ) {
             ShellTitleHeading(
                 text = titleText,
                 style = titleStyle,
@@ -3423,7 +3346,7 @@ internal fun ShellHeaderRow(
             if (subtitleText.isNotBlank()) {
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = subtitleStyle,
                     color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -3658,18 +3581,20 @@ private fun PolishedGlassShell(
                 }
             },
             bottomBar = {
+                val dockPillRadius = 999.dp
+                val dockPillShape = RoundedCornerShape(dockPillRadius)
                 Box(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(cs.background)
                         .safeBottomBarPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
+                        shape = dockPillShape,
+                        cornerRadius = dockPillRadius,
                         border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
@@ -3698,11 +3623,11 @@ private fun PolishedGlassShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(dockPillShape)
                                     .background(pillBg)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = dockPillShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -4117,7 +4042,7 @@ private fun LcarsSplitFrameShell(
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                             leadingContent =
-                            if (isWorldMode) {
+                            if (isWorldMode && !state.isUltraCompactWidth) {
                                 {
                                     Box(
                                         modifier =
@@ -4169,6 +4094,7 @@ private fun LcarsSplitFrameShell(
                             accentBlockWidth = lcars.sweepAccentBlockWidth,
                             endCapWidth = lcars.sweepEndCapWidth,
                             endCapShape = look.navIndicatorShape,
+                            showLeadingElbow = !state.isUltraCompactWidth,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             headerContent = compactHeaderContent,
                         )
@@ -4626,7 +4552,20 @@ private fun MetroPivotShell(
                         .background(cs.background)
                         .testTag("shell_metro_pivot"),
                 ) {
-                    if (!compactWorldMode) {
+                    val ultraCompactMetro = !state.isWide && state.isUltraCompact
+                    if (ultraCompactMetro) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 0.dp),
+                            titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
+                            subtitleText = "",
+                            titleStyle = MaterialTheme.typography.labelMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            titleLetterSpacing = 1.4.sp,
+                            minHeight = 48.dp,
+                        )
+                    } else if (!compactWorldMode) {
                         // Crisp WP7/Zune uppercase app eyebrow row
                         ShellHeaderRow(
                             state = state,
@@ -4639,7 +4578,7 @@ private fun MetroPivotShell(
                             titleLetterSpacing = 1.4.sp,
                         )
                     }
-                    if (!state.isWide) {
+                    if (!state.isWide && !state.isUltraCompact) {
                         // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_PIVOT_ITEMS,
@@ -4666,25 +4605,94 @@ private fun MetroPivotShell(
                 }
             },
             bottomBar = {
-                // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
-                val overflowActions = metroOverflowMenuActions(
-                    state = state,
-                    includeHeaderActions = compactWorldMode,
-                )
-                ShellBottomBarContainer(
-                    minHeight = compactAppBarMinHeight,
-                    color = cs.surfaceContainerLow,
-                    border = chromeBorder,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.testTag("shell_metro_appbar"),
-                ) {
-                    MetroCompactAppBarRow(
-                        statusText = "${localizedTabLabel(
-                            state.selectedDestination,
-                            ShellTabLabelCasing.LOWERCASE,
-                        )}  ·  ${state.balance}",
-                        actions = overflowActions,
+                if (!state.isWide && state.isUltraCompact) {
+                    ShellBottomBarContainer(
+                        minHeight = 52.dp,
+                        color = cs.surfaceContainerLow,
+                        border = chromeBorder,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.testTag("shell_metro_appbar"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                vertical = 2.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val badgeCount = state.badgeCount(dest)
+                            val fg = if (active) cs.primary else lp.mutedTabOnBackground
+                            Column(
+                                modifier =
+                                itemModifier
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(navShape)
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = navShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 4.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                            ) {
+                                Box(
+                                    modifier =
+                                    Modifier
+                                        .width(if (active) 24.dp else 0.dp)
+                                        .height(2.dp)
+                                        .background(if (active) cs.primary else Color.Transparent),
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = badgeCount,
+                                        tint = fg,
+                                        iconSize = 16.dp,
+                                        active = active,
+                                    )
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Light,
+                                        color = fg,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
+                    val overflowActions = metroOverflowMenuActions(
+                        state = state,
+                        includeHeaderActions = compactWorldMode,
                     )
+                    ShellBottomBarContainer(
+                        minHeight = compactAppBarMinHeight,
+                        color = cs.surfaceContainerLow,
+                        border = chromeBorder,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.testTag("shell_metro_appbar"),
+                    ) {
+                        MetroCompactAppBarRow(
+                            statusText = "${localizedTabLabel(
+                                state.selectedDestination,
+                                ShellTabLabelCasing.LOWERCASE,
+                            )}  ·  ${state.balance}",
+                            actions = overflowActions,
+                        )
+                    }
                 }
             },
             content = content,
@@ -4810,17 +4818,21 @@ private fun RuleAndRailShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                    )
-                    // Signature double hairline architectural stepped rule with metallic gold highlights
+                    // Signature leading double hairline architectural stepped rule with metallic gold highlights
                     ArtDecoRuleHeaderDivider(
+                        modifier = Modifier.testTag("shell_rule_rail_top_divider"),
                         metallic = LocalLinkpoint.current.metallic,
                         fallbackAccent = cs.primary,
                         showSteppedTicks = true,
+                    )
+                    ShellHeaderRow(
+                        state = state,
+                        modifier =
+                        Modifier
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                            .testTag("shell_rule_rail_header_row"),
+                        subtitleText = state.subtitle.uppercase(),
+                        titleStyle = MaterialTheme.typography.titleSmall,
                     )
                 }
             },
@@ -4829,9 +4841,11 @@ private fun RuleAndRailShell(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
+                    topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
                     ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
                         thickness = chromeRuleWidth,
                         color = cs.primary,
                         style = ThemedDividerStyle.DOUBLE_EDITORIAL,
@@ -4986,10 +5000,12 @@ private fun PressEditorialShell(
                     host = state.host,
                     modifier = Modifier.background(cs.background),
                 ) {
+                    val typography = MaterialTheme.typography
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-                        titleStyle = MaterialTheme.typography.titleLarge,
+                        titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
+                        subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
                     )
                     ThemedHorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -5556,6 +5572,16 @@ private fun CompactDockShell(
         )
     }
 }
+
+/**
+ * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
+ * renders its own layout-specific sub-tab bar (for example, Pip-Boy Inventory docks sub-tabs in
+ * the bottom thumb zone above the shell telemetry bar).
+ */
+internal fun shouldSuppressTopSubViewBar(
+    navChrome: NavChrome,
+    screenKey: String?,
+): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
 
 /**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].

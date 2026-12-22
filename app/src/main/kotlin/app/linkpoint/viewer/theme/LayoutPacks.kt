@@ -566,7 +566,7 @@ object LayoutPacks {
 
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
-    val DEFAULT: LayoutPack = POLISHED
+    val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */
     val CANONICAL_KEYS: Set<String> = CanonicalLayoutPacks.CANONICAL_KEYS
@@ -675,6 +675,7 @@ object LayoutPacks {
             else -> FontWeight.SemiBold
         }
         val minMetadataDp = LpLayoutModel.geometryFor(pack.key).minMetadataDp
+        val isEditorial = pack.navChrome == NavChrome.BOTTOM_EDITORIAL
         val isTerminal = pack.navChrome == NavChrome.BOTTOM_TERMINAL
         val resolved = if (!largeTypeEnabled) {
             Typography(
@@ -732,18 +733,21 @@ object LayoutPacks {
                     letterSpacing = tracking,
                     lineHeight = if (isTerminal) 18.sp else base.titleSmall.lineHeight,
                 ),
-                bodyLarge = base.bodyLarge.copy(
-                    fontFamily = bf,
-                    lineHeight = if (isTerminal) 20.sp else base.bodyLarge.lineHeight,
-                ),
-                bodyMedium = base.bodyMedium.copy(
-                    fontFamily = bf,
-                    lineHeight = if (isTerminal) 18.sp else base.bodyMedium.lineHeight,
-                ),
-                bodySmall = base.bodySmall.copy(
-                    fontFamily = bf,
-                    lineHeight = if (isTerminal) 15.sp else base.bodySmall.lineHeight,
-                ),
+                bodyLarge = when {
+                    isEditorial -> base.bodyLarge.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 24.sp)
+                    isTerminal -> base.bodyLarge.copy(fontFamily = bf, lineHeight = 20.sp)
+                    else -> base.bodyLarge.copy(fontFamily = bf)
+                },
+                bodyMedium = when {
+                    isEditorial -> base.bodyMedium.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 21.sp)
+                    isTerminal -> base.bodyMedium.copy(fontFamily = bf, lineHeight = 18.sp)
+                    else -> base.bodyMedium.copy(fontFamily = bf)
+                },
+                bodySmall = when {
+                    isEditorial -> base.bodySmall.copy(fontFamily = bf, fontSize = 12.sp, lineHeight = 18.sp)
+                    isTerminal -> base.bodySmall.copy(fontFamily = bf, lineHeight = 15.sp)
+                    else -> base.bodySmall.copy(fontFamily = bf)
+                },
                 labelLarge = base.labelLarge.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
@@ -853,6 +857,47 @@ object LayoutPacks {
             )
         }
         return resolved.clampToMinMetadataDp(minMetadataDp)
+    }
+
+    /**
+     * Resolves the shared editorial masthead title style for [HeadStyle.EDITORIAL] chrome:
+     * serif [LayoutPack.bodyFontFamily], [FontWeight.SemiBold], tight negative tracking (`-0.25.sp`),
+     * and `1.12x` line height derived from the active [Typography.titleLarge] scale.
+     */
+    fun editorialMastheadTitleStyle(
+        pack: LayoutPack,
+        typography: Typography,
+    ): TextStyle {
+        val base = typography.titleLarge
+        val fontSize = base.fontSize
+        return base.copy(
+            fontFamily = pack.bodyFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.25f).sp,
+            lineHeight = if (fontSize.isSp) (fontSize.value * 1.12f).sp else base.lineHeight,
+        )
+    }
+
+    /**
+     * Resolves the shared editorial masthead subtitle style for [HeadStyle.EDITORIAL] chrome:
+     * serif [LayoutPack.bodyFontFamily] with at least `1.5x` line height derived from the active
+     * [Typography.labelSmall] scale.
+     */
+    fun editorialMastheadSubtitleStyle(
+        pack: LayoutPack,
+        typography: Typography,
+    ): TextStyle {
+        val base = typography.labelSmall
+        val fontSize = base.fontSize
+        val minLineHeight = if (fontSize.isSp) {
+            maxOf(if (base.lineHeight.isSp) base.lineHeight.value else 0f, fontSize.value * 1.5f).sp
+        } else {
+            base.lineHeight
+        }
+        return base.copy(
+            fontFamily = pack.bodyFontFamily,
+            lineHeight = minLineHeight,
+        )
     }
 }
 

@@ -136,10 +136,12 @@ import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
@@ -150,14 +152,20 @@ import kotlin.math.roundToInt
 
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
 internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
+internal val SHELL_COMPACT_NARROW_WIDTH_THRESHOLD: Dp = 400.dp
+internal const val SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD: Float = 1.15f
 internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val SHELL_RULE_RAIL_BASE_WIDTH: Dp = 104.dp
+internal val SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD: Dp = 320.dp
 internal val ORBITAL_WIDE_CANOPY_MAX_WIDTH: Dp = 360.dp
 internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
 internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
+
+private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
 
 /**
  * Extra inset padding reserved by floating shell chrome (for example the floating Orbital HUD
@@ -167,16 +175,22 @@ internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
- * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
- * Enables horizontal scrolling on compact bottom bars and segmented sub-view bars when
- * Android font scale exceeds `1.3f` or the viewport width is below `360.dp`.
+ * Shared responsive scaling policy aligned with [shouldCollapseHeaderActions] on wide viewports.
+ * Enables horizontal scrolling on compact bottom bars and segmented sub-view bars when:
+ * - Android font scale (or large-type boost) exceeds `1.3f`,
+ * - viewport width is below `360.dp`, or
+ * - viewport width is below `400.dp` and effective font scale is at least `1.15f`.
  */
 internal fun shouldScrollCompactNavBar(
     windowWidthDp: Dp,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Boolean = effectiveFontScale(fontScale, largeTypeEnabled) > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
-    windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
+): Boolean {
+    val scale = effectiveFontScale(fontScale, largeTypeEnabled)
+    return scale > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
+        windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD ||
+        (windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD && scale >= SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD)
+}
 
 internal fun shouldScrollCompactNavBar(
     screenWidthDp: Int,
@@ -217,7 +231,10 @@ internal fun rememberShouldScrollCompactNavBar(): Boolean {
 /**
  * Scales a side navigation rail's [baseWidth] proportionally with [fontScale] (for `fontScale > 1f`),
  * capped at the lesser of [maxWidth] (`148.dp`) and `windowWidthDp * maxViewportFraction` (`35%`),
- * while preserving [baseWidth] at default `1.0f` font scale.
+ * while preserving [baseWidth] at default `1.0f` font scale on standard viewports (`>= 320.dp`).
+ * On extra-narrow split-screen windows (`< 320.dp`), the effective base width clamps gracefully to
+ * `windowWidthDp * maxViewportFraction` (floored at `minOf(baseWidth, SHELL_PACK_RAIL_MIN_WIDTH)`)
+ * so main content retains usable width.
  */
 internal fun computeAdaptiveRailWidth(
     baseWidth: Dp,
@@ -228,10 +245,16 @@ internal fun computeAdaptiveRailWidth(
     largeTypeEnabled: Boolean = false,
 ): Dp {
     val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
-    val scaled = baseWidth * effectiveScale
     val viewportCap = if (windowWidthDp > 0.dp) windowWidthDp * maxViewportFraction else maxWidth
-    val cap = minOf(maxWidth, viewportCap).coerceAtLeast(baseWidth)
-    return scaled.coerceIn(baseWidth, cap)
+    val effectiveBase = if (windowWidthDp > 0.dp && windowWidthDp < SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD) {
+        val minFloor = minOf(baseWidth, SHELL_PACK_RAIL_MIN_WIDTH)
+        minOf(baseWidth, viewportCap.coerceAtLeast(minFloor))
+    } else {
+        baseWidth
+    }
+    val scaled = effectiveBase * effectiveScale
+    val cap = minOf(maxWidth, viewportCap).coerceAtLeast(effectiveBase)
+    return scaled.coerceIn(effectiveBase, cap)
 }
 
 @Composable
@@ -255,10 +278,17 @@ internal fun rememberAdaptiveRailWidth(
 
 /**
  * Maps a layout pack's declared [LpPackGeometry.dockRailWidthDp] into the wide navigation rail
- * band while preserving exact standards contracts (such as LCARS `76.dp`) verbatim and keeping
- * desktop side-dock budgets (`260dp-328dp`) within `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
+ * band while preserving exact standards contracts (such as LCARS `76.dp` and Art Deco `rule_rail`
+ * `104.dp`) and keeping desktop side-dock budgets (`260dp-328dp`) within
+ * `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
  */
 internal fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
+    if (packGeometry.packKey == "rule_rail") {
+        return SHELL_RULE_RAIL_BASE_WIDTH.coerceIn(
+            SHELL_PACK_RAIL_MIN_WIDTH,
+            SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+        )
+    }
     val declared = packGeometry.dockRailWidthDp
     if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
         return declared.dp.coerceIn(SHELL_PACK_RAIL_MIN_WIDTH, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)
@@ -413,7 +443,9 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            navScope.content()
+            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+                navScope.content()
+            }
         }
         AdaptiveNavBarOverflowOverlay(
             showStart = showStartOverflow,
@@ -475,30 +507,40 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            leadingContent?.invoke(this)
-            items.forEach { item ->
-                val isSelected = item == selectedItem
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                LaunchedEffect(isSelected, isScrollable) {
-                    if (isScrollable && isSelected) {
-                        bringIntoViewRequester.bringIntoView()
-                    }
-                }
-                val slotModifier = if (isScrollable) {
-                    Modifier
-                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.hasFocus) {
-                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
-                            }
+            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+                leadingContent?.invoke(this)
+                items.forEach { item ->
+                    val isSelected = item == selectedItem
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    LaunchedEffect(isSelected, isScrollable) {
+                        if (isScrollable && isSelected) {
+                            bringIntoViewRequester.bringIntoView()
                         }
-                } else {
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                    }
+                    val baseSlotModifier = if (isScrollable) {
+                        Modifier
+                            .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .bringIntoViewRequester(bringIntoViewRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.hasFocus) {
+                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                                }
+                            }
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    }
+                    val slotModifier = if (item is NavDestination) {
+                        baseSlotModifier.compactTabFullLabelSemantics(
+                            destination = item,
+                            isScrollable = isScrollable,
+                        )
+                    } else {
+                        baseSlotModifier
+                    }
+                    itemContent(item, slotModifier, isScrollable)
                 }
-                itemContent(item, slotModifier, isScrollable)
             }
         }
         AdaptiveNavBarOverflowOverlay(
@@ -798,10 +840,16 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
- * Height threshold below which wide viewports (such as landscape phones) are treated as
- * compact-height shells so chrome can dock secondary bars into the side rail.
+ * Height threshold below which viewports (such as landscape phones and 320x533dp flip phones)
+ * are treated as compact-height shells so chrome can compact or dock secondary bars.
  */
-internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 560.dp
+
+/**
+ * Width threshold below which narrow viewports (such as 320dp flip phones) enter the
+ * ultra-compact shell tier, omitting decorative header chrome and folding the balance pill.
+ */
+internal val SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT = 360.dp
 
 /**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
@@ -954,6 +1002,7 @@ internal data class ShellChromeState(
     val balance: String,
     val isWide: Boolean,
     val isCompactHeight: Boolean = false,
+    val isUltraCompactWidth: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),
@@ -971,6 +1020,9 @@ internal data class ShellChromeState(
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
+    val isUltraCompact: Boolean
+        get() = isUltraCompactWidth || isCompactHeight
+
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
 }
@@ -1026,7 +1078,54 @@ internal enum class ShellTabLabelCasing {
 }
 
 /**
+ * Returns `true` when a compact bottom bar tab should render its abbreviated
+ * [NavDestination.compactShortLabelRes] instead of full [NavDestination.labelRes]:
+ * non-scrollable compact bars on narrow widths (`< 400.dp`), never wide rails or scrollable bars.
+ */
+internal fun shouldUseCompactShortTabLabel(
+    windowWidthDp: Dp,
+    isScrollable: Boolean,
+    useRailLabel: Boolean = false,
+): Boolean = !useRailLabel && !isScrollable && windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+
+/**
+ * Resolves the localized string resource for a [NavDestination] tab label.
+ */
+internal fun resolveTabLabelRes(
+    destination: NavDestination,
+    useRailLabel: Boolean = false,
+    useCompactShortLabel: Boolean = false,
+): Int = when {
+    useRailLabel -> destination.railLabelRes
+    useCompactShortLabel -> destination.compactShortLabelRes
+    else -> destination.labelRes
+}
+
+/**
+ * Preserves the full localized destination name ([NavDestination.labelRes]) in TalkBack semantics
+ * whenever a narrow non-scrollable compact tab displays an abbreviated [NavDestination.compactShortLabelRes].
+ */
+@Composable
+internal fun Modifier.compactTabFullLabelSemantics(
+    destination: NavDestination,
+    isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
+): Modifier {
+    val windowWidthDp = rememberWindowWidthDp()
+    if (destination.compactShortLabelRes == destination.labelRes ||
+        !shouldUseCompactShortTabLabel(windowWidthDp = windowWidthDp, isScrollable = isScrollable)
+    ) {
+        return this
+    }
+    val fullLabel = stringResource(destination.labelRes)
+    return semantics { contentDescription = fullLabel }
+}
+
+/**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
+ *
+ * Non-scrollable narrow compact bars (`< 400.dp`) resolve [NavDestination.compactShortLabelRes]
+ * while preserving full [NavDestination.labelRes] in TalkBack semantics and in scrollable or
+ * wide-rail layouts.
  */
 @Composable
 internal fun localizedTabLabel(
@@ -1034,7 +1133,20 @@ internal fun localizedTabLabel(
     casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
     useRailLabel: Boolean = false,
 ): String {
-    val raw = stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)
+    val windowWidthDp = rememberWindowWidthDp()
+    val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
+    val useCompactShortLabel = shouldUseCompactShortTabLabel(
+        windowWidthDp = windowWidthDp,
+        isScrollable = isScrollable,
+        useRailLabel = useRailLabel,
+    )
+    val raw = stringResource(
+        resolveTabLabelRes(
+            destination = destination,
+            useRailLabel = useRailLabel,
+            useCompactShortLabel = useCompactShortLabel,
+        ),
+    )
     return when (casing) {
         ShellTabLabelCasing.DEFAULT -> raw
         ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
@@ -1235,6 +1347,7 @@ private fun DecoratedChromeSurface(
     glassAlpha: Float,
     modifier: Modifier = Modifier,
     cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1250,6 +1363,12 @@ private fun DecoratedChromeSurface(
         applySurfaceTreatment = applySurfaceTreatment,
         glassEnabled = glassEnabled,
     )
+    val effectiveBottomCornerRadius = when {
+        isRectangularEdgeChrome -> 0.dp
+        bottomCornerRadius != null -> bottomCornerRadius
+        resolveSheetShaderBottomCornerRadius(pack = pack, shape = shape) == 0.dp -> 0.dp
+        else -> null
+    }
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -1260,7 +1379,7 @@ private fun DecoratedChromeSurface(
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
                     cornerRadius = resolvedCornerRadius,
-                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
@@ -1281,6 +1400,16 @@ private fun DecoratedChromeSurface(
 }
 
 /**
+ * Resolves the outer [BorderStroke] for [ShellBottomBarContainer], omitting [chromeBorder] when
+ * [topDividerStyle] is [ThemedDividerStyle.DOUBLE_EDITORIAL] so the double editorial hairline rule
+ * owns the top separation without stacking a third outer border line.
+ */
+internal fun resolveShellBottomBarBorder(
+    chromeBorder: BorderStroke?,
+    topDividerStyle: ThemedDividerStyle? = null,
+): BorderStroke? = if (topDividerStyle == ThemedDividerStyle.DOUBLE_EDITORIAL) null else chromeBorder
+
+/**
  * Shared edge-to-edge bottom-bar container for Linkpoint layout shells.
  *
  * Draws the outer chrome background, shape, border, and elevation continuously behind the system
@@ -1295,6 +1424,7 @@ internal fun ShellBottomBarContainer(
     containerModifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
+    topDividerStyle: ThemedDividerStyle? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     applySystemBarPadding: Boolean = true,
@@ -1309,7 +1439,7 @@ internal fun ShellBottomBarContainer(
         color = color,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = shape,
-        border = border,
+        border = resolveShellBottomBarBorder(border, topDividerStyle),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
@@ -1475,7 +1605,7 @@ internal fun ShellTopBarFrame(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = true,
         glassAlpha = glassAlpha,
-        cornerRadius = cornerRadius,
+        cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
@@ -1552,7 +1682,6 @@ internal fun ShellTabSurface(
         }
     }
 }
-
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**
@@ -1733,4 +1862,56 @@ internal fun MetroCompactAppBarRow(
             triggerTestTag = "metro_appbar_more_button",
         )
     }
+}
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
