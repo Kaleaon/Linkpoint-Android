@@ -324,6 +324,7 @@ class OutfitLinkPlannerTest {
         assertEquals(20, plan.desiredLinksByTarget[unlinkedActiveGestureId]?.invType)
         assertEquals("Victory cheer", plan.desiredLinksByTarget[unlinkedActiveGestureId]?.description)
         assertEquals(0, plan.skippedBrokenLinkCount)
+        assertEquals(1, plan.skippedLibraryItemCount)
     }
 
     @Test
@@ -409,5 +410,178 @@ class OutfitLinkPlannerTest {
             plan.desiredLinksByTarget.keys.toList(),
         )
         assertEquals(1, plan.skippedBrokenLinkCount)
+        assertEquals(0, plan.skippedLibraryItemCount)
+    }
+
+    @Test
+    fun planExcludesLibraryWearablesAndAttachmentsInWornItemsAndWornWearablesAndCountsUniqueSkippedItems() {
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libraryClothingId = UUID.fromString("00000000-0000-4000-8000-000000000097")
+        val libraryObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000096")
+
+        val personalShirtId = UUID.randomUUID()
+        val libraryCofWearableId = UUID.randomUUID()
+        val libraryCofAttachmentId = UUID.randomUUID()
+        val libraryFallbackWearableId = UUID.randomUUID()
+        val personalFallbackPantsId = UUID.randomUUID()
+
+        val personalShirt = testItem(
+            id = personalShirtId,
+            parentId = clothingId,
+            name = "Personal Shirt",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+        )
+        val personalFallbackPants = testItem(
+            id = personalFallbackPantsId,
+            parentId = clothingId,
+            name = "Personal Pants",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.PANTS.code,
+        )
+        val libraryCofWearable = testItem(
+            id = libraryCofWearableId,
+            parentId = libraryClothingId,
+            name = "Starter Shape",
+            assetType = 13,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+        )
+        val libraryCofAttachment = testItem(
+            id = libraryCofAttachmentId,
+            parentId = libraryObjectsId,
+            name = "Starter Hair Attachment",
+            assetType = 6,
+            invType = 6,
+        )
+        val libraryFallbackWearable = testItem(
+            id = libraryFallbackWearableId,
+            parentId = libraryClothingId,
+            name = "Starter Skin",
+            assetType = 13,
+            invType = 18,
+            flags = WearableType.SKIN.code,
+        )
+
+        val cofItems = listOf(
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Personal Shirt", assetType = 24, invType = 18, assetId = personalShirtId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Shape", assetType = 24, invType = 18, assetId = libraryCofWearableId),
+            // Duplicate COF link to the same Library wearable must not double-count.
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Shape Dup", assetType = 24, invType = 18, assetId = libraryCofWearableId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Hair Attachment", assetType = 24, invType = 6, assetId = libraryCofAttachmentId),
+        )
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = baseFolders() + mapOf(
+                libraryRootId to InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                libraryClothingId to InventoryFolder(libraryClothingId, libraryRootId, "Clothing", 5, 1),
+                libraryObjectsId to InventoryFolder(libraryObjectsId, libraryRootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(personalShirt, personalFallbackPants),
+                libraryClothingId to listOf(libraryCofWearable, libraryFallbackWearable),
+                libraryObjectsId to listOf(libraryCofAttachment),
+                cofId to cofItems,
+            ),
+        )
+
+        val wornWearables = mapOf(
+            WearableType.SHAPE to listOf(
+                // Also present in COF; must be deduplicated in skippedLibraryItemCount.
+                WornWearable(wearableType = WearableType.SHAPE, itemId = libraryCofWearableId, assetId = UUID.randomUUID(), name = "Starter Shape"),
+            ),
+            WearableType.SKIN to listOf(
+                // Present only in wornWearables fallback.
+                WornWearable(wearableType = WearableType.SKIN, itemId = libraryFallbackWearableId, assetId = UUID.randomUUID(), name = "Starter Skin"),
+            ),
+            WearableType.PANTS to listOf(
+                WornWearable(wearableType = WearableType.PANTS, itemId = personalFallbackPantsId, assetId = UUID.randomUUID(), name = "Personal Pants"),
+            ),
+        )
+
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = wornWearables,
+            confirmedMissingItemIds = emptySet(),
+            resolveWearableSlot = { item, state ->
+                val resolved = state.resolveItem(item)
+                WearableType.fromCode(resolved.flags and 0xFF)
+            },
+        )
+
+        assertEquals(
+            listOf(personalShirtId, personalFallbackPantsId),
+            plan.desiredLinksByTarget.keys.toList(),
+        )
+        assertEquals(0, plan.skippedBrokenLinkCount)
+        assertEquals(3, plan.skippedLibraryItemCount)
+    }
+
+    @Test
+    fun planReturnsEmptyLinksAndSkippedLibraryCountWhenEveryWornItemIsFromLibrary() {
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libraryClothingId = UUID.fromString("00000000-0000-4000-8000-000000000097")
+        val libraryShapeId = UUID.randomUUID()
+        val libraryShirtId = UUID.randomUUID()
+
+        val libraryShape = testItem(
+            id = libraryShapeId,
+            parentId = libraryClothingId,
+            name = "Starter Shape",
+            assetType = 13,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+        )
+        val libraryShirt = testItem(
+            id = libraryShirtId,
+            parentId = libraryClothingId,
+            name = "Starter Shirt",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+        )
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = baseFolders() + mapOf(
+                libraryRootId to InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                libraryClothingId to InventoryFolder(libraryClothingId, libraryRootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(
+                libraryClothingId to listOf(libraryShape, libraryShirt),
+                cofId to listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Shirt", assetType = 24, invType = 18, assetId = libraryShirtId),
+                ),
+            ),
+        )
+
+        val wornWearables = mapOf(
+            WearableType.SHAPE to listOf(
+                WornWearable(wearableType = WearableType.SHAPE, itemId = libraryShapeId, assetId = UUID.randomUUID(), name = "Starter Shape"),
+            ),
+        )
+
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = wornWearables,
+            confirmedMissingItemIds = emptySet(),
+            resolveWearableSlot = { item, state ->
+                val resolved = state.resolveItem(item)
+                WearableType.fromCode(resolved.flags and 0xFF)
+            },
+        )
+
+        assertTrue(plan.desiredLinksByTarget.isEmpty())
+        assertTrue(plan.linkRequests.isEmpty())
+        assertTrue(plan.desiredWearableDescriptions.isEmpty())
+        assertEquals(0, plan.skippedBrokenLinkCount)
+        assertEquals(2, plan.skippedLibraryItemCount)
     }
 }

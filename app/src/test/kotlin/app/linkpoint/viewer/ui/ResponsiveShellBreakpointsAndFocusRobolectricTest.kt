@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -23,12 +27,17 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -39,12 +48,14 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.layout.LpViewportClass
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,17 +78,24 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
+        isCompactHeight: Boolean = false,
+        subtitle: String = "Welcome Island · 128,128",
+        onOpenBalance: () -> Unit = {},
+        onOpenMyProfile: () -> Unit = {},
+        onOpenAppearance: () -> Unit = {},
+        onLogout: () -> Unit = {},
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
-        subtitle = "Welcome Island · 128,128",
+        subtitle = subtitle,
         balance = "L$1,250",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
         snack = SnackbarHostState(),
         host = testHost(),
-        onOpenBalance = {},
-        onOpenMyProfile = {},
-        onOpenAppearance = {},
-        onLogout = {},
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
         selectedDestination = selected,
         onSelectDestination = onSelect,
         layout = LocalLinkpointLayout.current,
@@ -261,15 +279,122 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
-        // Wide (840dp): 12-item wide rail without duplicate tags
+        // Wide (840dp): bottom Start taskbar stays visible with Start button + 11 primary tabs; no left rail
         composeRule.runOnUiThread {
             isWide = true
             selected = NavDestination.CHAT
         }
         composeRule.waitForIdle()
-        for (dest in NavDestination.ALL_ITEMS) {
+        composeRule.onNodeWithTag("shell_win95_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_win95_taskbar").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+        val expectedWideTabs = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }
+        assertEquals(11, expectedWideTabs.size)
+        for (dest in expectedWideTabs) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
+    }
+
+    @Test
+    fun win95ClassicShell_interactiveMenuBarOpensDropdownsAndInvokesBoundActions() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        var balanceOpened = 0
+        var profileOpened = 0
+        var appearanceOpened = 0
+        var logoutClicked = 0
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            onOpenBalance = { balanceOpened++ },
+                            onOpenMyProfile = { profileOpened++ },
+                            onOpenAppearance = { appearanceOpened++ },
+                            onLogout = { logoutClicked++ },
+                        ),
+                    ) {
+                        Text("Win95 menu body")
+                    }
+                }
+            }
+        }
+
+        // Verify all 4 triggers meet >= 48dp touch target on compact screen.
+        for (key in listOf("file", "view", "world", "help")) {
+            val bounds = composeRule.onNodeWithTag("win95_menu_$key").getUnclippedBoundsInRoot()
+            assertTrue("win95_menu_$key width ${bounds.width} >= 48.dp", bounds.width >= 47.5.dp)
+            assertTrue("win95_menu_$key height ${bounds.height} >= 48.dp", bounds.height >= 47.5.dp)
+        }
+
+        // File menu: Balance, My Profile, Log Out
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_file_dropdown").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_balance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, profileOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_logout").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, logoutClicked)
+
+        // Switch to wide screen and verify View, World, and Help menus
+        composeRule.runOnUiThread { isWide = true }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, selected)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        for ((itemTag, dest) in listOf(
+            "win95_menu_item_world" to NavDestination.WORLD,
+            "win95_menu_item_map" to NavDestination.MAP,
+            "win95_menu_item_radar" to NavDestination.RADAR,
+            "win95_menu_item_friends" to NavDestination.FRIENDS,
+        )) {
+            val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(itemTag).performClick()
+            composeRule.waitForIdle()
+            assertEquals(dest, selected)
+        }
+
+        val _ = composeRule.onNodeWithTag("win95_menu_help").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selected)
     }
 
     @Test
@@ -317,18 +442,21 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 }
 
-                // Wide layout always exposes all 12 ALL_ITEMS destinations (FRUTIGER_AERO routes MORE through the top Start orb)
-                if (wide) {
-                    if (chrome == NavChrome.FRUTIGER_AERO) {
-                        for (dest in NavDestination.ALL_ITEMS.filter { it != NavDestination.MORE }) {
-                            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
-                        }
-                        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
-                        composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
-                    } else {
-                        for (dest in NavDestination.ALL_ITEMS) {
-                            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
-                        }
+                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button and Frutiger Aero uses aero_start_orb_button for MORE)
+                if (wide && chrome == NavChrome.WIN95_CLASSIC) {
+                    for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                    }
+                    val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+                } else if (wide && chrome == NavChrome.FRUTIGER_AERO) {
+                    for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                    }
+                    val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+                    composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+                } else if (wide) {
+                    for (dest in NavDestination.ALL_ITEMS) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                 } else if (chrome == NavChrome.TOP_PIVOT) {
                     // Metro compact pivot exposes the 5 canonical compactPivotSections + app bar overflow menu
@@ -530,12 +658,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 NavChrome.LIQUID_GLASS to "shell_liquid_glass_rail",
                 NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
                 NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
-                NavChrome.WIN95_CLASSIC to "shell_win95_rail",
                 NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_rail",
                 NavChrome.PSP_XMB to "shell_psp_xmb_rail",
                 NavChrome.MAC_AQUA to "shell_mac_aqua_rail",
             )
-        assertEquals("Expected rail tags for all 21 NavChrome shells", 21, railTags.size)
+        assertEquals("Expected rail tags for 20 wide-rail NavChrome shells", 20, railTags.size)
 
         for (chrome in NavChrome.entries) {
             composeRule.runOnUiThread {
@@ -558,27 +685,45 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 chatBounds.height >= 47.5.dp,
             )
 
-            // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
-            val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
-            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-            val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
-                SHELL_TEXT_RAIL_MIN_WIDTH
+            if (chrome == NavChrome.WIN95_CLASSIC) {
+                composeRule.onNodeWithTag("shell_win95_rail").assertDoesNotExist()
+                val taskbarBounds = composeRule.onNodeWithTag("shell_win95_taskbar").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "WIN95_CLASSIC wide taskbar height ${taskbarBounds.height} must be >= 48.dp",
+                    taskbarBounds.height >= 47.5.dp,
+                )
+                val startBounds = composeRule.onNodeWithTag("win95_start_button").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "WIN95_CLASSIC wide Start button width ${startBounds.width} must be >= 48.dp",
+                    startBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "WIN95_CLASSIC wide Start button height ${startBounds.height} must be >= 48.dp",
+                    startBounds.height >= 47.5.dp,
+                )
             } else {
-                SHELL_PACK_RAIL_MIN_WIDTH
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
+                val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
+                val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+                val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                    SHELL_TEXT_RAIL_MIN_WIDTH
+                } else {
+                    SHELL_PACK_RAIL_MIN_WIDTH
+                }
+                val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                    SHELL_TEXT_RAIL_MAX_WIDTH
+                } else {
+                    SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+                }
+                assertTrue(
+                    "$chrome rail ($railTag) width ${railBounds.width} must be >= $minRailWidth",
+                    railBounds.width >= minRailWidth - 0.5.dp,
+                )
+                assertTrue(
+                    "$chrome rail ($railTag) width ${railBounds.width} must be <= $maxRailWidth",
+                    railBounds.width <= maxRailWidth + 0.5.dp,
+                )
             }
-            val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
-                SHELL_TEXT_RAIL_MAX_WIDTH
-            } else {
-                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
-            }
-            assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be >= $minRailWidth",
-                railBounds.width >= minRailWidth - 0.5.dp,
-            )
-            assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be <= $maxRailWidth",
-                railBounds.width <= maxRailWidth + 0.5.dp,
-            )
         }
     }
 
@@ -630,6 +775,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
                 val _ = composeRule.onNodeWithTag(compactTag).assertExists()
                 composeRule.onNodeWithTag(wideTag).assertDoesNotExist()
+                if (chrome == NavChrome.ORBITAL_HUD) {
+                    val dockBounds = composeRule.onNodeWithTag(compactTag).getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Orbital compact dock left ${dockBounds.left} must be >= 0.dp (glass=$effectsEnabled)",
+                        dockBounds.left >= -0.5.dp,
+                    )
+                    assertTrue(
+                        "Orbital compact dock right ${dockBounds.right} must fit within 360.dp (glass=$effectsEnabled)",
+                        dockBounds.right <= 360.5.dp,
+                    )
+                    for (dest in NavDestination.COMPACT_ITEMS) {
+                        val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                        val _ = tabNode.assertExists()
+                        val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.height >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.width >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} top ${tabBounds.top} must not clip above dock ${dockBounds.top} (glass=$effectsEnabled)",
+                            tabBounds.top >= dockBounds.top - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} bottom ${tabBounds.bottom} must not clip below dock ${dockBounds.bottom} (glass=$effectsEnabled)",
+                            tabBounds.bottom <= dockBounds.bottom + 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} left ${tabBounds.left} must not clip left of dock ${dockBounds.left} (glass=$effectsEnabled)",
+                            tabBounds.left >= dockBounds.left - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} right ${tabBounds.right} must not clip right of dock ${dockBounds.right} (glass=$effectsEnabled)",
+                            tabBounds.right <= dockBounds.right + 0.5.dp,
+                        )
+                    }
+                }
                 val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
                 composeRule.waitForIdle()
                 assertEquals("$chrome compact tab click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)
@@ -735,6 +920,263 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertEquals(NavDestination.MORE, selected)
             val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
         }
+    }
+
+    @Test
+    fun orbitalHudShell_floatsCompactChromeOverFullBleedWorldAndKeepsNonWorldScaffoldInsets() {
+        runTest {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        val orbitalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
+        var isWide by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var glassEnabled by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(844.dp)
+        var viewportHeight by mutableStateOf(390.dp)
+        var observedInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            observedInsets = LocalShellOverlayInsets.current
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .testTag("orbital_body_surface"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Wide landscape 844x390dp on WORLD: full-bleed viewport + <= 16% chrome area + floating insets.
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                isWide = true
+                selected = NavDestination.WORLD
+                viewportWidth = 844.dp
+                viewportHeight = 390.dp
+            }
+            composeRule.waitForIdle()
+
+            val bodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+            assertTrue("WORLD body width ${bodyBounds.width} should fill 844dp", bodyBounds.width >= 843.5.dp)
+            assertTrue("WORLD body height ${bodyBounds.height} should fill 390dp", bodyBounds.height >= 389.5.dp)
+
+            val railBounds = composeRule.onNodeWithTag("shell_orbital_rail").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Orbital wide rail width ${railBounds.width} should match 68dp contract",
+                railBounds.width >= 67.5.dp && railBounds.width <= 68.5.dp,
+            )
+
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Orbital wide canopy width ${canopyBounds.width} must be <= 360dp",
+                canopyBounds.width <= ORBITAL_WIDE_CANOPY_MAX_WIDTH + 0.5.dp,
+            )
+            assertTrue(
+                "Orbital wide canopy height ${canopyBounds.height} must be <= 48.5dp",
+                canopyBounds.height <= 48.5.dp,
+            )
+
+            val railArea = railBounds.width.value * railBounds.height.value
+            val canopyArea = canopyBounds.width.value * canopyBounds.height.value
+            val chromeRatio = (railArea + canopyArea) / (844f * 390f)
+            assertTrue(
+                "Orbital 844x390 landscape chrome footprint (${chromeRatio * 100f}%) must be <= 16% (glass=$effectsEnabled)",
+                chromeRatio <= 0.16f,
+            )
+
+            val startInset = observedInsets.calculateStartPadding(LayoutDirection.Ltr)
+            val topInset = observedInsets.calculateTopPadding()
+            val bottomInset = observedInsets.calculateBottomPadding()
+            assertTrue("Expected wide start inset >= 68dp, got $startInset", startInset >= 67.5.dp)
+            assertTrue("Expected wide top inset >= 48dp, got $topInset", topInset >= 48.dp)
+            assertEquals("Expected zero bottom inset on wide landscape", 0.dp, bottomInset)
+
+            val chatTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Wide rail tab height ${chatTabBounds.height} must be >= 48dp", chatTabBounds.height >= 47.5.dp)
+        }
+
+        // 2. Compact portrait 390x720dp (fits inside test h768dp window) on WORLD: full-bleed viewport + floating canopy & dock + top/bottom insets.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            isWide = false
+            selected = NavDestination.WORLD
+            viewportWidth = 390.dp
+            viewportHeight = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val portraitBodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+        assertTrue("Portrait WORLD body width ${portraitBodyBounds.width} should fill 390dp", portraitBodyBounds.width >= 389.5.dp)
+        assertTrue("Portrait WORLD body height ${portraitBodyBounds.height} should fill 720dp", portraitBodyBounds.height >= 719.5.dp)
+        val _ = composeRule.onNodeWithTag("shell_orbital_canopy").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_orbital_dock").assertExists()
+        composeRule.onNodeWithTag("shell_orbital_rail").assertDoesNotExist()
+        assertEquals(0.dp, observedInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertTrue("Expected portrait top inset >= 48dp", observedInsets.calculateTopPadding() >= 48.dp)
+        assertTrue("Expected portrait bottom inset >= 48dp", observedInsets.calculateBottomPadding() >= 48.dp)
+
+        // 3. Non-world screen (CHAT): keeps ShellScaffoldFrame insets and zero floating overlay insets.
+        composeRule.runOnUiThread {
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val chatBodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Non-world CHAT body height ${chatBodyBounds.height} must be inset inside ShellScaffoldFrame",
+            chatBodyBounds.height < 720.dp - 96.dp,
+        )
+        assertEquals(0.dp, observedInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, observedInsets.calculateTopPadding())
+        assertEquals(0.dp, observedInsets.calculateBottomPadding())
+    }
+
+    @Test
+    fun pipBoyConsoleShell_docksTelemetryInLeftRailOnShortWideScreensAndPreservesBottomBarOnPortraitAndTablet() {
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        var viewportWidth by mutableStateOf(844.dp)
+        var viewportHeight by mutableStateOf(390.dp)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var subtitle by mutableStateOf("")
+        var topOsInset = 0.dp
+        var bottomOsInset = 0.dp
+
+        composeRule.setContent {
+            val layout = LayoutPacks.byKey("pipboy")
+            val isWide = viewportWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+            val isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+            val density = LocalDensity.current
+            val chromeInsets = safeAreaChromeInsets()
+            topOsInset = with(density) { chromeInsets.getTop(this).toDp() }
+            bottomOsInset = with(density) { chromeInsets.getBottom(this).toDp() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                CompositionLocalProvider(LocalCrtEffectsEnabled provides true) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                isWide = isWide,
+                                isCompactHeight = isCompactHeight,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                subtitle = subtitle,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("pipboy_body_marker")) {
+                                Text("World viewport")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Landscape phone (844x390dp): bottom bar hidden, telemetry docked in left rail, vertical chrome <= 61dp (<16%)
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val compactTopChrome = (bodyBounds.top - rootBounds.top) - topOsInset
+        val compactBottomChrome = (rootBounds.bottom - bodyBounds.bottom) - bottomOsInset
+        val totalVerticalChrome = compactTopChrome + compactBottomChrome
+        assertTrue(
+            "Landscape phone Pip-Boy bottom chrome $compactBottomChrome must be 0.dp",
+            compactBottomChrome <= 0.5.dp,
+        )
+        assertTrue(
+            "Landscape phone Pip-Boy vertical chrome before OS insets $totalVerticalChrome must be <= 61.0.dp (<16% of 390dp)",
+            totalVerticalChrome <= 61.0.dp,
+        )
+
+        val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("LINK")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("L$")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("1,250")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("CRT")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("ON")).assertIsDisplayed()
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertExists()
+            val tabBounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Pip-Boy rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
+
+        // 2. Portrait phone (360x800dp): full bottom telemetry bar with MOD, LINK, L$, CRT; no side rail
+        composeRule.runOnUiThread {
+            viewportWidth = 360.dp
+            viewportHeight = 800.dp
+            selected = NavDestination.WORLD
+            subtitle = "Welcome Island · 128,128"
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+        val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+
+        // 3. Landscape tablet (1024x768dp): wide rail shown without docked telemetry; full bottom telemetry bar preserved
+        composeRule.runOnUiThread {
+            viewportWidth = 1024.dp
+            viewportHeight = 768.dp
+            subtitle = ""
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+        val tabletRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val tabletBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val tabletTopChrome = (tabletBodyBounds.top - tabletRootBounds.top) - topOsInset
+        val tabletBottomChrome = (tabletRootBounds.bottom - tabletBodyBounds.bottom) - bottomOsInset
+        assertTrue(
+            "Landscape phone top chrome ($compactTopChrome) should trim 6.dp vertical header padding vs tablet ($tabletTopChrome)",
+            tabletTopChrome - compactTopChrome >= 5.5.dp,
+        )
+        assertTrue(
+            "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
+            tabletBottomChrome >= 51.5.dp,
+        )
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
     }
 
     @Test
@@ -897,6 +1339,69 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
         }
+    }
+
+    @Test
+    fun pressEditorialShell_rendersCompactBottomBarAt360dpAndWideRailAt840dp() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("press")) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Press body")
+                    }
+                }
+            }
+        }
+
+        // Compact (360dp): renders shell_press_bar without shell_press_rail, 48dp touch targets, and tab selection.
+        val _ = composeRule.onNodeWithTag("shell_press_bar").assertExists()
+        composeRule.onNodeWithTag("shell_press_rail").assertDoesNotExist()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Press compact tab activation should select MAP", NavDestination.MAP, selected)
+
+        // Wide (840dp): renders shell_press_rail without shell_press_bar and exposes all 12 destinations.
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_press_rail").assertExists()
+        composeRule.onNodeWithTag("shell_press_bar").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Press wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
     }
 
     @Test

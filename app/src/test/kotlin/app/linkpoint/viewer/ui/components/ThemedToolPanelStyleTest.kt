@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -150,6 +153,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -303,6 +307,7 @@ class ThemedToolPanelStyleTest {
                 SurfaceTreatment.FROSTED -> {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
+                    assertNull("${pack.key} FROSTED panel must suppress outer Surface border so frosted rim owns border", style.border)
                     assertFalse(
                         "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
@@ -311,6 +316,38 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED with override must keep opaque override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
+                    )
+                    val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
+                    val defaultHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                    )
+                    assertNull("${pack.key} frosted HUD surface must not draw outer Surface border", defaultHudBorder.surfaceBorder)
+                    assertNull("${pack.key} frosted HUD surface default rim delegates to WCAG clamped rim", defaultHudBorder.rimBorderColor)
+                    assertEquals(1.dp, defaultHudBorder.rimBorderWidth)
+
+                    val accentOverride = BorderStroke(1.5.dp, cs.error)
+                    val accentHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        borderOverride = accentOverride,
+                    )
+                    assertNull("${pack.key} frosted HUD surface with borderOverride must suppress outer Surface border", accentHudBorder.surfaceBorder)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
+
+                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        hasContainerColorOverride = true,
+                    )
+                    assertEquals(
+                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        fallbackBorder,
+                        opaqueOverrideHudBorder.surfaceBorder,
                     )
                 }
 
@@ -356,6 +393,36 @@ class ThemedToolPanelStyleTest {
             }
         }
 
+        // Inactive LIQUID_GLASS HUD chip routes border (including disabled dimming) to frosted rim and skips Modifier.border
+        val glassCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val enabledChipBorder = BorderStroke(1.dp, glassCs.outlineVariant)
+        val inactiveGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = enabledChipBorder,
+        )
+        assertNull("Inactive LIQUID_GLASS chip must skip Modifier.border", inactiveGlassChipPolicy.modifierBorder)
+        assertEquals(glassCs.outlineVariant, inactiveGlassChipPolicy.rimBorderColor)
+        assertEquals(1.dp, inactiveGlassChipPolicy.rimBorderWidth)
+
+        val disabledChipColor = glassCs.outlineVariant.copy(alpha = glassCs.outlineVariant.alpha * 0.38f)
+        val disabledGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = BorderStroke(1.25.dp, disabledChipColor),
+        )
+        assertNull("Disabled inactive LIQUID_GLASS chip must skip Modifier.border", disabledGlassChipPolicy.modifierBorder)
+        assertEquals(disabledChipColor, disabledGlassChipPolicy.rimBorderColor)
+        assertEquals(1.25.dp, disabledGlassChipPolicy.rimBorderWidth)
+
+        val activeGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = true,
+            effectiveBorder = BorderStroke(2.dp, glassCs.primary),
+        )
+        assertNotNull("Active LIQUID_GLASS chip keeps Modifier.border", activeGlassChipPolicy.modifierBorder)
+        assertNull("Active LIQUID_GLASS chip does not use frosted rim border", activeGlassChipPolicy.rimBorderColor)
+
         // Transparent shader-backed panels zero shadowElevation
         assertEquals(
             0.dp,
@@ -400,8 +467,8 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Active FRUTIGER_AERO chip still paints active background and dims when disabled
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        // Active FRUTIGER_AERO chip also delegates fill to frutigerAeroGloss (tinted wet glass)
+        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
             navChrome = NavChrome.FRUTIGER_AERO,
             isActive = true,
@@ -418,8 +485,8 @@ class ThemedToolPanelStyleTest {
             resolvedLook = aeroLook,
             colorScheme = aeroCs,
         )
-        assertEquals(aeroCs.primary, activeEnabledBg)
-        assertEquals(aeroCs.primary.alpha * 0.38f, activeDisabledBg.alpha, 0.001f)
+        assertEquals(Color.Transparent, activeEnabledBg)
+        assertEquals(Color.Transparent, activeDisabledBg)
 
         // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
         assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
@@ -546,12 +613,12 @@ class ThemedToolPanelStyleTest {
         val frostedExtra = buildLinkpointExtraColors(firstPalette, frostedPack)
         val frostedLook = LookResolver.resolve(frostedPack, frostedCs, frostedExtra)
         assertNotNull(
-            "CardStyle.FROSTED panel must preserve its border",
-            panelChromeStyle(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook).border,
+            "CardStyle.FROSTED panel must preserve its fallback border when glass is disabled",
+            panelChromeStyle(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
         )
         assertNotNull(
-            "CardStyle.FROSTED modal must preserve its border",
-            modalChromeTokens(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook).border,
+            "CardStyle.FROSTED modal must preserve its fallback border when glass is disabled",
+            modalChromeTokens(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
         )
 
         val bevelCs = buildLinkpointColorScheme(firstPalette, bevelPack)
@@ -565,6 +632,88 @@ class ThemedToolPanelStyleTest {
             "CardStyle.BEVEL (Skeuomorph) modal must preserve its border",
             modalChromeTokens(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
         )
+    }
+
+    @Test
+    fun panelChromeStyleAppliesSwissGridSemiBoldTrackingWithoutAffectingOtherStackPacks() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissStyle = panelChromeStyle(
+            pack = LayoutPacks.SWISS,
+            accentColor = swissCs.primary,
+            colorScheme = swissCs,
+            typography = typo,
+            extra = swissExtra,
+        )
+        assertEquals(FontWeight.SemiBold, swissStyle.titleStyle.fontWeight)
+        assertEquals(0.2.sp, swissStyle.titleStyle.letterSpacing)
+        assertEquals(typo.titleMedium.fontSize, swissStyle.titleStyle.fontSize)
+        assertEquals("Inventory", swissStyle.formatTitle("Inventory"))
+
+        // Non-Swiss HeadStyle.STACK packs retain their existing titleStyle behavior.
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedCs.primary,
+            colorScheme = polishedCs,
+            typography = typo,
+            extra = polishedExtra,
+        )
+        assertEquals(typo.titleMedium, polishedStyle.titleStyle)
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+        )
+        assertEquals(typo.titleSmall.copy(fontWeight = FontWeight.SemiBold), compactStyle.titleStyle)
+    }
+
+    @Test
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
     }
 
     @Test
