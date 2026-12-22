@@ -140,6 +140,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -2189,7 +2190,7 @@ fun WorldChatBar(
                                 .focusRequester(focusRequester)
                                 .worldTextInputFocus(host.worldInput)
                                 .onPreviewKeyEvent { keyEvent ->
-                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                                         focusManager.clearFocus()
                                         onDismissed()
                                         true

@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1264,10 +1263,9 @@ private fun SnapshotPreviewDestinationRow(
     enabled: Boolean,
     onSelectDestination: (SnapshotDestination) -> Unit,
 ) {
-    Row(
+    FocusableHorizontalStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .selectableGroup()
             .testTag("snapshot_preview_destination_row"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1283,7 +1281,9 @@ private fun SnapshotPreviewDestinationRow(
             ThemedChip(
                 onClick = { onSelectDestination(dest) },
                 label = { Text(stringResource(labelRes)) },
-                modifier = Modifier.testTag("snapshot_preview_dest_${dest.name.lowercase()}"),
+                modifier = Modifier
+                    .stripFocusableItem()
+                    .testTag("snapshot_preview_dest_${dest.name.lowercase()}"),
                 selected = selectedDestination == dest,
                 enabled = enabled,
             )

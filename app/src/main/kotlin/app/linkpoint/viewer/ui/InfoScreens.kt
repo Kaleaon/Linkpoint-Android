@@ -4,7 +4,6 @@ import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -1778,13 +1777,13 @@ private fun InventoryHeaderAndBreadcrumbs(
                 if (libraryMissing) "" else inv.folderBreadcrumb(current)
             }
             val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
-            Row(
+            FocusableHorizontalStrip(
+                scrollState = breadcrumbScroll,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(breadcrumbScroll)
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
                     .semantics { contentDescription = breadcrumbCd }
                     .testTag("inventory_breadcrumb_row"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -1818,6 +1817,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .stripFocusableItem()
                             .themedEnabledState(!mutationBusy)
                             .audioClickable(enabled = !mutationBusy, role = Role.Button) {
                                 clearActiveSelection()

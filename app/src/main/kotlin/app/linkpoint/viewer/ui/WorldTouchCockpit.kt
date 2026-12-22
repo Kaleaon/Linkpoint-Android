@@ -68,7 +68,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -108,7 +107,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
 
@@ -656,44 +655,47 @@ private fun CameraTrackpadPane(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(look.panelShape)
-                    .linkpointFocusable(shape = look.panelShape)
-                    .onKeyEvent { event ->
-                        if (worldKeyboardFocusActive) return@onKeyEvent false
-                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                        when (event.key) {
-                            Key.DirectionLeft -> {
-                                orbitLeft()
-                                true
-                            }
+                    .linkpointDpadCapture(
+                        shape = look.panelShape,
+                        captureEnabled = !worldKeyboardFocusActive,
+                        onCapturedKeyEvent = { event ->
+                            if (worldKeyboardFocusActive) return@linkpointDpadCapture false
+                            if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            when (event.key) {
+                                Key.DirectionLeft -> {
+                                    orbitLeft()
+                                    true
+                                }
 
-                            Key.DirectionRight -> {
-                                orbitRight()
-                                true
-                            }
+                                Key.DirectionRight -> {
+                                    orbitRight()
+                                    true
+                                }
 
-                            Key.DirectionUp -> {
-                                orbitUp()
-                                true
-                            }
+                                Key.DirectionUp -> {
+                                    orbitUp()
+                                    true
+                                }
 
-                            Key.DirectionDown -> {
-                                orbitDown()
-                                true
-                            }
+                                Key.DirectionDown -> {
+                                    orbitDown()
+                                    true
+                                }
 
-                            Key.Plus, Key.Equals -> {
-                                zoomIn()
-                                true
-                            }
+                                Key.Plus, Key.Equals -> {
+                                    zoomIn()
+                                    true
+                                }
 
-                            Key.Minus -> {
-                                zoomOut()
-                                true
-                            }
+                                Key.Minus -> {
+                                    zoomOut()
+                                    true
+                                }
 
-                            else -> false
-                        }
-                    }
+                                else -> false
+                            }
+                        },
+                    )
                     .pointerInput(cameraRig) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {

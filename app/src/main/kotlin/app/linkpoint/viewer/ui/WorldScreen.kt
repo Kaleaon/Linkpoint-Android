@@ -33,7 +33,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -8021,10 +8019,8 @@ internal fun WorldToolsMenuSheetContent(
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.semantics { heading() },
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                        FocusableHorizontalStrip(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             WorldToolSafetyPill(
@@ -8038,7 +8034,9 @@ internal fun WorldToolsMenuSheetContent(
                                 icon = Icons.Filled.Shield,
                                 isDestructive = true,
                                 onClick = onToggleGriefPanicShield,
-                                modifier = Modifier.testTag("world_grief_panic_shield_chip"),
+                                modifier = Modifier
+                                    .stripFocusableItem()
+                                    .testTag("world_grief_panic_shield_chip"),
                             )
                             if (griefPanicShieldActive || griefGuardIncidentCount > 0) {
                                 WorldToolSafetyPill(
@@ -8053,7 +8051,9 @@ internal fun WorldToolsMenuSheetContent(
                                     icon = Icons.Filled.Shield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.GRIEF_GUARD_TRAY) },
-                                    modifier = Modifier.testTag("world_grief_guard_tray_chip"),
+                                    modifier = Modifier
+                                        .stripFocusableItem()
+                                        .testTag("world_grief_guard_tray_chip"),
                                 )
                             }
                             if (rlvaEnabled) {
@@ -8066,7 +8066,9 @@ internal fun WorldToolsMenuSheetContent(
                                     icon = Icons.Filled.Shield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.RLVA_AUDIT) },
-                                    modifier = Modifier.testTag("world_rlva_badge"),
+                                    modifier = Modifier
+                                        .stripFocusableItem()
+                                        .testTag("world_rlva_badge"),
                                 )
                             }
                             if (lovenseEnabled) {
@@ -8081,14 +8083,18 @@ internal fun WorldToolsMenuSheetContent(
                                     icon = Icons.Filled.Vibration,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.LOVENSE_CONTROL) },
-                                    modifier = Modifier.testTag("world_lovense_badge"),
+                                    modifier = Modifier
+                                        .stripFocusableItem()
+                                        .testTag("world_lovense_badge"),
                                 )
                                 WorldToolSafetyPill(
                                     label = stringResource(R.string.world_tools_panic_stop),
                                     icon = Icons.Filled.StopCircle,
                                     isDestructive = true,
                                     onClick = onPanicStopLovense,
-                                    modifier = Modifier.testTag("world_lovense_panic_stop_chip"),
+                                    modifier = Modifier
+                                        .stripFocusableItem()
+                                        .testTag("world_lovense_panic_stop_chip"),
                                 )
                             }
                             if (mcpActiveOrKilled) {
@@ -8097,7 +8103,9 @@ internal fun WorldToolsMenuSheetContent(
                                     icon = Icons.Filled.PowerSettingsNew,
                                     isDestructive = true,
                                     onClick = onTriggerMcpKillSwitch,
-                                    modifier = Modifier.testTag("world_mcp_kill_switch_chip"),
+                                    modifier = Modifier
+                                        .stripFocusableItem()
+                                        .testTag("world_mcp_kill_switch_chip"),
                                 )
                             }
                         }
@@ -8113,31 +8121,37 @@ internal fun WorldToolsMenuSheetContent(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                    FocusableHorizontalStrip(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_area_search),
                             onClick = onOpenAreaSearch,
-                            modifier = Modifier.testTag("world_area_search_chip"),
+                            modifier = Modifier
+                                .stripFocusableItem()
+                                .testTag("world_area_search_chip"),
                         )
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_asset_blacklist),
                             onClick = { onOpenMoreDestination("ASSET_BLACKLIST") },
-                            modifier = Modifier.testTag("world_asset_blacklist_chip"),
+                            modifier = Modifier
+                                .stripFocusableItem()
+                                .testTag("world_asset_blacklist_chip"),
                         )
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_mcp_agent),
                             onClick = { onOpenMoreDestination("MCP_AGENT") },
-                            modifier = Modifier.testTag("world_mcp_agent_chip"),
+                            modifier = Modifier
+                                .stripFocusableItem()
+                                .testTag("world_mcp_agent_chip"),
                         )
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_diagnostics),
                             onClick = onOpenDiagnosticsMore,
-                            modifier = Modifier.testTag("world_diagnostics_more_chip"),
+                            modifier = Modifier
+                                .stripFocusableItem()
+                                .testTag("world_diagnostics_more_chip"),
                         )
                     }
                 }
