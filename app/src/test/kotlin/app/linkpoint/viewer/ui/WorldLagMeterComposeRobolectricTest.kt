@@ -1,12 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +28,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.SimTelemetry
@@ -411,6 +420,156 @@ class WorldLagMeterComposeRobolectricTest {
             "Hiding lag meter must unsubscribe from simTelemetryFlow",
             0,
             simTelemetryFlow.subscriptionCount.value,
+        )
+    }
+
+    @Test
+    fun expandedLagMeterAndPerfMonitorStayBoundedOn360dpTallViewportWithTouchTargets() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val combinedMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        assertEquals(162.dp, combinedMaxHeight)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("perf_lag_stack"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = 288.dp,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = 1.0f,
+                            maxOverlayHeight = combinedMaxHeight,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand lag meter while performance monitor is also active.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
+        composeRule.waitForIdle()
+
+        val perfBounds = composeRule.onNodeWithTag("world_performance_monitor_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val lagBounds = composeRule.onNodeWithTag("world_lag_meter_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val stackBounds = composeRule.onNodeWithTag("perf_lag_stack").getUnclippedBoundsInRoot()
+
+        val perOverlayCap = ((combinedMaxHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        assertTrue(
+            "Performance monitor height (${perfBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
+            perfBounds.height <= perOverlayCap + 8.dp,
+        )
+        assertTrue(
+            "Expanded lag meter height (${lagBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
+            lagBounds.height <= perOverlayCap + 16.dp,
+        )
+        assertTrue(
+            "Combined stack height (${stackBounds.height}) must leave room for banners and bottom HUD on 360dp-tall viewport",
+            stackBounds.height <= 200.dp,
+        )
+
+        // All interactive buttons preserve >= 48dp touch targets even when height-capped.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun perfLagOffsetsBelowTopEndRestoreControlsWithoutOverlapOn360dpPhone() {
+        val nowMs = 50_000L
+        val topEndWidth = 220.dp
+        val topEndHeight = 64.dp
+        val topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = topEndWidth)
+        val offsetBelowTopEnd = shouldOffsetPerfLagBelowTopEnd(
+            showTopEssentialsBar = false,
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = topStartEndPadding,
+        )
+        assertTrue("360dp phone with 220dp Top-End restore controls must offset PERF_LAG", offsetBelowTopEnd)
+
+        val perfLagTopOffset = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = false,
+            measuredTopEssentialsHeightDp = 0.dp,
+            measuredTopEndHeightDp = topEndHeight,
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = topStartEndPadding,
+        )
+        val droppedEndPadding = 8.dp
+        val rowTwoWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = droppedEndPadding,
+            perfOverlayScale = 1.0f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .width(topEndWidth)
+                            .defaultMinSize(minHeight = topEndHeight)
+                            .testTag("simulated_top_end_restore_controls"),
+                    ) {}
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 8.dp, top = perfLagTopOffset, end = droppedEndPadding),
+                    ) {
+                        WorldLagMeterOverlay(
+                            worldStats = sampleWorldStats(),
+                            simTelemetry = sampleServerLagTelemetry(nowMs),
+                            regionName = "Sandbox",
+                            vramBudgetMb = 512,
+                            onDisableOverlay = {},
+                            maxWidth = rowTwoWidth,
+                            initialExpanded = false,
+                            nowMsOverride = nowMs,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val topEndBounds = composeRule.onNodeWithTag("simulated_top_end_restore_controls").getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag("world_lag_meter_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "PERF_LAG top (${overlayBounds.top}) must sit strictly below Top-End restore controls bottom (${topEndBounds.bottom})",
+            overlayBounds.top >= topEndBounds.bottom,
+        )
+        assertTrue(
+            "Dropping topStartEndPadding on row two lets overlay exceed narrow 148dp floor (${overlayBounds.width})",
+            overlayBounds.width <= rowTwoWidth + 0.5.dp,
         )
     }
 }
