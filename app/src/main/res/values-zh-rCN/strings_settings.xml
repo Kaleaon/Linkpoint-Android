@@ -1830,6 +1830,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">群组 · 图元：%1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">图元：%1$d</string>
     <string name="settings_parcel_admin_owner_uuid">拥有者: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">地块 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel 媒体 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 音乐流 URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>

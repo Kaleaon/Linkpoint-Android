@@ -1959,6 +1959,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Владелец: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Участок #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
