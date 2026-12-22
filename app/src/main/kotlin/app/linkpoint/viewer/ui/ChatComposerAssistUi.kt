@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -538,5 +539,55 @@ private fun MentionSuggestionChip(
                 contentDescription = chipDescription
             }
             .testTag("chat_mention_chip_${candidate.id}"),
+    )
+}
+
+@Composable
+internal fun WorldChatBarBanners(
+    commandError: String?,
+    autoReplace: ChatAutoReplaceController,
+    composerAssist: ChatComposerAssistController,
+    replyTranslateEnabled: Boolean,
+    effectiveReplyLanguage: String,
+    outgoingPreview: OutgoingTranslationPreviewState,
+    onPickLanguage: () -> Unit,
+    onCloseReplyTranslate: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    commandError?.let { err ->
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = MaterialTheme.shapes.small,
+            containerColor = cs.errorContainer,
+            contentColor = cs.onErrorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("world_chat_error")
+                .linkpointAssertiveAlert(),
+        ) {
+            Text(
+                text = err,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+
+    ChatAutoReplaceUndoBanner(
+        edit = autoReplace.pendingUndo,
+        onUndo = autoReplace.onUndo,
+    )
+
+    if (replyTranslateEnabled) {
+        OutgoingTranslationPreviewStrip(
+            replyLanguageCode = effectiveReplyLanguage,
+            previewState = outgoingPreview,
+            onPickLanguage = onPickLanguage,
+            onClose = onCloseReplyTranslate,
+        )
+    }
+
+    ChatComposerAssistStrip(
+        controller = composerAssist,
     )
 }
