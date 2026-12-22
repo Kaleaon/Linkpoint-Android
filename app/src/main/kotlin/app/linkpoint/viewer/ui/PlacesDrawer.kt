@@ -137,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -146,6 +147,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -2302,13 +2304,10 @@ private fun ColumnScope.PlacesHistoryTabContent(
                         HistoryDateBucket.YESTERDAY -> stringResource(R.string.world_places_history_section_yesterday)
                         HistoryDateBucket.EARLIER -> stringResource(R.string.world_places_history_section_earlier)
                     }
-                    Text(
-                        text = headerLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
+                    ThemedSectionTitle(
+                        title = headerLabel,
+                        fillMaxWidth = true,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
                             .testTag("places_history_section_${section.bucket.name.lowercase()}"),
                     )
@@ -2404,6 +2403,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),

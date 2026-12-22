@@ -326,8 +326,6 @@ import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchNamespaces
-import app.linkpoint.viewer.search.FriendIndexEntry
-import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -773,121 +771,486 @@ class ScreenSubViewRegistry(
         /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
         val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
             SCREEN_WORLD to listOf(
-                SubViewEntry(id = "cam", label = "Camera", shortLabel = "CAM", code = "01"),
-                SubViewEntry(id = "gfx", label = "Graphics", shortLabel = "GFX", code = "02"),
+                SubViewEntry(
+                    id = "cam",
+                    labelRes = R.string.enum_action_category_camera,
+                    shortLabelRes = R.string.shell_subview_world_camera_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "gfx",
+                    labelRes = R.string.automation_step_graphics,
+                    shortLabelRes = R.string.shell_subview_world_graphics_short,
+                    code = "02",
+                ),
             ),
             SCREEN_CHAT to listOf(
-                SubViewEntry(id = "local", label = "Local", shortLabel = "LOC", code = "01"),
-                SubViewEntry(id = "im", label = "Messages", shortLabel = "IM", code = "02"),
-                SubViewEntry(id = "group", label = "Groups", shortLabel = "GRP", code = "03"),
+                SubViewEntry(
+                    id = "local",
+                    labelRes = R.string.social_chat_local,
+                    shortLabelRes = R.string.shell_subview_chat_local_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "im",
+                    labelRes = R.string.social_chat_messages,
+                    shortLabelRes = R.string.social_profile_action_im,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "group",
+                    labelRes = R.string.social_chat_groups,
+                    shortLabelRes = R.string.shell_subview_groups_short,
+                    code = "03",
+                ),
             ),
             SCREEN_PEOPLE to listOf(
-                SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL", code = "01"),
-                SubViewEntry(id = "online", label = "Online", shortLabel = "ONL", code = "02"),
-                SubViewEntry(id = "offline", label = "Offline", shortLabel = "OFF", code = "03"),
+                SubViewEntry(
+                    id = "all",
+                    labelRes = R.string.shell_subview_people_all_friends,
+                    shortLabelRes = R.string.blacklist_filter_all,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "online",
+                    labelRes = R.string.presence_status_online,
+                    shortLabelRes = R.string.shell_subview_people_online_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "offline",
+                    labelRes = R.string.shell_login_mode_offline,
+                    shortLabelRes = R.string.shell_subview_people_offline_short,
+                    code = "03",
+                ),
             ),
             SCREEN_RADAR to listOf(
-                SubViewEntry(id = "avatar", label = "Avatar", shortLabel = "AVATAR", code = "01"),
-                SubViewEntry(id = "object", label = "Object", shortLabel = "OBJECT", code = "02"),
+                SubViewEntry(
+                    id = "avatar",
+                    labelRes = R.string.enum_asset_blacklist_type_avatar,
+                    shortLabelRes = R.string.enum_asset_blacklist_type_avatar,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "object",
+                    labelRes = R.string.enum_mute_type_object,
+                    shortLabelRes = R.string.enum_mute_type_object,
+                    code = "02",
+                ),
             ),
             SCREEN_MAP to listOf(
-                SubViewEntry(id = "world", label = "World", shortLabel = "WORLD", code = "01"),
-                SubViewEntry(id = "mini", label = "Mini", shortLabel = "MINI", code = "02"),
+                SubViewEntry(
+                    id = "world",
+                    labelRes = R.string.tab_world,
+                    shortLabelRes = R.string.tab_world,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "mini",
+                    labelRes = R.string.shell_subview_map_mini,
+                    shortLabelRes = R.string.shell_subview_map_mini,
+                    code = "02",
+                ),
             ),
             SCREEN_INVENTORY to listOf(
-                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
-                SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
-                SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
-                SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
+                SubViewEntry(
+                    id = "all",
+                    labelRes = R.string.inventory_tab_all,
+                    shortLabelRes = R.string.inventory_tab_all,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "recent",
+                    labelRes = R.string.inventory_tab_recent,
+                    shortLabelRes = R.string.inventory_tab_recent,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "worn",
+                    labelRes = R.string.inventory_tab_worn,
+                    shortLabelRes = R.string.inventory_tab_worn,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "inbox",
+                    labelRes = R.string.inventory_tab_inbox,
+                    shortLabelRes = R.string.inventory_tab_inbox,
+                    code = "04",
+                ),
+                SubViewEntry(
+                    id = "marketplace",
+                    labelRes = R.string.inventory_tab_marketplace,
+                    shortLabelRes = R.string.shell_subview_inventory_marketplace_short,
+                    code = "05",
+                ),
+                SubViewEntry(
+                    id = "library",
+                    labelRes = R.string.inventory_tab_library,
+                    shortLabelRes = R.string.shell_subview_inventory_library_short,
+                    code = "06",
+                ),
             ),
             SCREEN_PROFILE to listOf(
-                SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
-                SubViewEntry(id = "picks", label = "Picks", shortLabel = "PICKS", code = "02"),
+                SubViewEntry(
+                    id = "2nd_life",
+                    labelRes = R.string.social_profile_card_second_life,
+                    shortLabelRes = R.string.social_profile_card_second_life,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "picks",
+                    labelRes = R.string.social_profile_tab_picks,
+                    shortLabelRes = R.string.social_profile_tab_picks,
+                    code = "02",
+                ),
             ),
             SCREEN_GROUPS to listOf(
-                SubViewEntry(id = "groups", label = "Groups", shortLabel = "GROUPS", code = "01"),
-                SubViewEntry(id = "roles", label = "Roles", shortLabel = "ROLES", code = "02"),
+                SubViewEntry(
+                    id = "groups",
+                    labelRes = R.string.social_chat_groups,
+                    shortLabelRes = R.string.social_chat_groups,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "roles",
+                    labelRes = R.string.social_group_tab_roles,
+                    shortLabelRes = R.string.social_group_tab_roles,
+                    code = "02",
+                ),
             ),
             SCREEN_NOTICES to listOf(
-                SubViewEntry(id = "im", label = "IM", shortLabel = "IM", code = "01"),
-                SubViewEntry(id = "system", label = "System", shortLabel = "SYSTEM", code = "02"),
+                SubViewEntry(
+                    id = "im",
+                    labelRes = R.string.social_profile_action_im,
+                    shortLabelRes = R.string.social_profile_action_im,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "system",
+                    labelRes = R.string.shell_subview_notices_system,
+                    shortLabelRes = R.string.shell_subview_notices_system,
+                    code = "02",
+                ),
             ),
             SCREEN_TELEPORT to listOf(
-                SubViewEntry(id = "landmark", label = "Landmark", shortLabel = "LANDMARK", code = "01"),
-                SubViewEntry(id = "history", label = "History", shortLabel = "HISTORY", code = "02"),
+                SubViewEntry(
+                    id = "landmark",
+                    labelRes = R.string.parcel_action_landmark,
+                    shortLabelRes = R.string.parcel_action_landmark,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "history",
+                    labelRes = R.string.world_places_tab_history,
+                    shortLabelRes = R.string.world_places_tab_history,
+                    code = "02",
+                ),
             ),
             SCREEN_SETTINGS to listOf(
-                SubViewEntry(id = "prefs", label = "Prefs", shortLabel = "PREFS", code = "01"),
-                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "02"),
+                SubViewEntry(
+                    id = "prefs",
+                    labelRes = R.string.shell_subview_settings_prefs,
+                    shortLabelRes = R.string.shell_subview_settings_prefs,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "cache",
+                    labelRes = R.string.shell_subview_cache,
+                    shortLabelRes = R.string.shell_subview_cache,
+                    code = "02",
+                ),
             ),
             SCREEN_CACHE to listOf(
-                SubViewEntry(id = "prefs", label = "Prefs", shortLabel = "PREFS", code = "01"),
-                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "02"),
+                SubViewEntry(
+                    id = "prefs",
+                    labelRes = R.string.shell_subview_settings_prefs,
+                    shortLabelRes = R.string.shell_subview_settings_prefs,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "cache",
+                    labelRes = R.string.shell_subview_cache,
+                    shortLabelRes = R.string.shell_subview_cache,
+                    code = "02",
+                ),
             ),
             SCREEN_DIAGNOSTICS to listOf(
-                SubViewEntry(id = "agni", label = "Agni", shortLabel = "AGNI", code = "01"),
-                SubViewEntry(id = "aditi", label = "Aditi", shortLabel = "ADITI", code = "02"),
+                SubViewEntry(
+                    id = "agni",
+                    labelRes = R.string.shell_subview_diagnostics_agni,
+                    shortLabelRes = R.string.shell_subview_diagnostics_agni,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "aditi",
+                    labelRes = R.string.shell_subview_diagnostics_aditi,
+                    shortLabelRes = R.string.shell_subview_diagnostics_aditi,
+                    code = "02",
+                ),
             ),
             SCREEN_OUTFITS to listOf(
-                SubViewEntry(id = "outfits", label = "Worn", shortLabel = "WORN", code = "01"),
-                SubViewEntry(id = "saved", label = "Saved", shortLabel = "SAVED", code = "02"),
-                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
+                SubViewEntry(
+                    id = "outfits",
+                    labelRes = R.string.settings_outfits_appearance_worn,
+                    shortLabelRes = R.string.settings_outfits_appearance_worn,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "saved",
+                    labelRes = R.string.settings_outfits_appearance_saved,
+                    shortLabelRes = R.string.settings_outfits_appearance_saved,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "appearance",
+                    labelRes = R.string.settings_outfits_appearance_body_shape,
+                    shortLabelRes = R.string.shell_subview_outfits_appearance_short,
+                    code = "03",
+                ),
             ),
             SCREEN_OBJECTS to listOf(
-                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
-                SubViewEntry(id = "inspect", label = "Inspect", shortLabel = "INSPECT", code = "02"),
+                SubViewEntry(
+                    id = "nearby",
+                    labelRes = R.string.social_people_hub_tab_nearby,
+                    shortLabelRes = R.string.social_people_hub_tab_nearby,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "inspect",
+                    labelRes = R.string.world_area_search_action_inspect_short,
+                    shortLabelRes = R.string.world_area_search_action_inspect_short,
+                    code = "02",
+                ),
             ),
             SCREEN_PARCEL to listOf(
-                SubViewEntry(id = "general", label = "General", shortLabel = "GEN", code = "01"),
-                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
-                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "03"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "04"),
-                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
-                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
-                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
-                SubViewEntry(id = "experiences", label = "Experiences", shortLabel = "EXP", code = "08"),
+                SubViewEntry(
+                    id = "general",
+                    labelRes = R.string.enum_parcel_admin_tab_general,
+                    shortLabelRes = R.string.shell_subview_parcel_general_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "media",
+                    labelRes = R.string.enum_parcel_admin_tab_media,
+                    shortLabelRes = R.string.enum_parcel_admin_tab_media,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "permissions",
+                    labelRes = R.string.world_area_search_filter_permissions_header,
+                    shortLabelRes = R.string.shell_subview_parcel_permissions_short,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "objects",
+                    labelRes = R.string.enum_parcel_admin_tab_objects,
+                    shortLabelRes = R.string.shell_subview_objects_short,
+                    code = "04",
+                ),
+                SubViewEntry(
+                    id = "access",
+                    labelRes = R.string.settings_estate_admin_tab_access,
+                    shortLabelRes = R.string.shell_subview_parcel_access_short,
+                    code = "05",
+                ),
+                SubViewEntry(
+                    id = "terraform",
+                    labelRes = R.string.enum_parcel_admin_tab_terraform,
+                    shortLabelRes = R.string.shell_subview_land_short,
+                    code = "06",
+                ),
+                SubViewEntry(
+                    id = "estate",
+                    labelRes = R.string.settings_estate_admin_tab_estate,
+                    shortLabelRes = R.string.shell_subview_parcel_estate_short,
+                    code = "07",
+                ),
+                SubViewEntry(
+                    id = "experiences",
+                    labelRes = R.string.enum_parcel_admin_tab_experiences,
+                    shortLabelRes = R.string.shell_subview_parcel_experiences_short,
+                    code = "08",
+                ),
             ),
             SCREEN_TRANSACTIONS to listOf(
-                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
-                SubViewEntry(id = "payments", label = "Payments", shortLabel = "PAYMENTS", code = "02"),
-                SubViewEntry(id = "receipts", label = "Receipts", shortLabel = "RECEIPTS", code = "03"),
+                SubViewEntry(
+                    id = "all",
+                    labelRes = R.string.blacklist_filter_all,
+                    shortLabelRes = R.string.blacklist_filter_all,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "payments",
+                    labelRes = R.string.shell_subview_transactions_payments,
+                    shortLabelRes = R.string.shell_subview_transactions_payments,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "receipts",
+                    labelRes = R.string.shell_subview_transactions_receipts,
+                    shortLabelRes = R.string.shell_subview_transactions_receipts,
+                    code = "03",
+                ),
             ),
             SCREEN_MUTE_LIST to listOf(
-                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
-                SubViewEntry(id = "residents", label = "Residents", shortLabel = "RES", code = "02"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
-                SubViewEntry(id = "sounds", label = "Sounds", shortLabel = "SND", code = "04"),
+                SubViewEntry(
+                    id = "all",
+                    labelRes = R.string.blacklist_filter_all,
+                    shortLabelRes = R.string.blacklist_filter_all,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "residents",
+                    labelRes = R.string.world_map_item_type_residents,
+                    shortLabelRes = R.string.shell_subview_mute_residents_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "objects",
+                    labelRes = R.string.tab_objects,
+                    shortLabelRes = R.string.shell_subview_objects_short,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "sounds",
+                    labelRes = R.string.shell_more_mute_flag_sounds,
+                    shortLabelRes = R.string.shell_subview_mute_sounds_short,
+                    code = "04",
+                ),
             ),
             SCREEN_OFFLINE_GRID to listOf(
-                SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
-                SubViewEntry(id = "account", label = "Account", shortLabel = "ACCOUNT", code = "02"),
-                SubViewEntry(id = "oar", label = "OAR", shortLabel = "OAR", code = "03"),
-                SubViewEntry(id = "assets", label = "Assets", shortLabel = "ASSETS", code = "04"),
-                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "05"),
+                SubViewEntry(
+                    id = "status",
+                    labelRes = R.string.shell_subview_offline_grid_status,
+                    shortLabelRes = R.string.shell_subview_offline_grid_status,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "account",
+                    labelRes = R.string.offline_hub_accounts_label,
+                    shortLabelRes = R.string.offline_hub_accounts_label,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "oar",
+                    labelRes = R.string.shell_subview_offline_grid_oar,
+                    shortLabelRes = R.string.shell_subview_offline_grid_oar,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "assets",
+                    labelRes = R.string.shell_subview_offline_grid_assets,
+                    shortLabelRes = R.string.shell_subview_offline_grid_assets,
+                    code = "04",
+                ),
+                SubViewEntry(
+                    id = "cache",
+                    labelRes = R.string.shell_subview_cache,
+                    shortLabelRes = R.string.shell_subview_cache,
+                    code = "05",
+                ),
             ),
             SCREEN_GRID_CONSOLE to listOf(
-                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
-                SubViewEntry(id = "errors", label = "Errors", shortLabel = "ERRORS", code = "02"),
+                SubViewEntry(
+                    id = "all",
+                    labelRes = R.string.blacklist_filter_all,
+                    shortLabelRes = R.string.blacklist_filter_all,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "errors",
+                    labelRes = R.string.shell_subview_grid_console_errors,
+                    shortLabelRes = R.string.shell_subview_grid_console_errors,
+                    code = "02",
+                ),
             ),
             SCREEN_SEARCH to listOf(
-                SubViewEntry(id = "places", label = "Places", shortLabel = "PLC", code = "01"),
-                SubViewEntry(id = "land_sales", label = "Land Sales", shortLabel = "LAND", code = "02"),
-                SubViewEntry(id = "events", label = "Events", shortLabel = "EVT", code = "03"),
-                SubViewEntry(id = "groups", label = "Groups", shortLabel = "GRP", code = "04"),
-                SubViewEntry(id = "people", label = "People", shortLabel = "PPL", code = "05"),
-                SubViewEntry(id = "classifieds", label = "Classifieds", shortLabel = "ADS", code = "06"),
+                SubViewEntry(
+                    id = "places",
+                    labelRes = R.string.enum_grid_search_tab_places,
+                    shortLabelRes = R.string.shell_subview_search_places_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "land_sales",
+                    labelRes = R.string.enum_grid_search_tab_land_sales,
+                    shortLabelRes = R.string.shell_subview_land_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "events",
+                    labelRes = R.string.enum_grid_search_tab_events,
+                    shortLabelRes = R.string.shell_subview_search_events_short,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "groups",
+                    labelRes = R.string.social_chat_groups,
+                    shortLabelRes = R.string.shell_subview_groups_short,
+                    code = "04",
+                ),
+                SubViewEntry(
+                    id = "people",
+                    labelRes = R.string.enum_grid_search_tab_people,
+                    shortLabelRes = R.string.shell_subview_search_people_short,
+                    code = "05",
+                ),
+                SubViewEntry(
+                    id = "classifieds",
+                    labelRes = R.string.enum_grid_search_tab_classifieds,
+                    shortLabelRes = R.string.shell_subview_search_classifieds_short,
+                    code = "06",
+                ),
             ),
             SCREEN_BUILD to listOf(
-                SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
-                SubViewEntry(id = "object", label = "Object", shortLabel = "OBJ", code = "02"),
-                SubViewEntry(id = "permissions", label = "Perms", shortLabel = "PRM", code = "03"),
-                SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHP", code = "04"),
-                SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
-                SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
-                SubViewEntry(id = "features", label = "Features", shortLabel = "FTR", code = "07"),
-                SubViewEntry(id = "align", label = "Align", shortLabel = "ALN", code = "08"),
+                SubViewEntry(
+                    id = "create",
+                    labelRes = R.string.enum_build_studio_tab_create,
+                    shortLabelRes = R.string.shell_subview_build_create_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "object",
+                    labelRes = R.string.enum_mute_type_object,
+                    shortLabelRes = R.string.shell_subview_objects_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "permissions",
+                    labelRes = R.string.enum_build_studio_tab_permissions,
+                    shortLabelRes = R.string.shell_subview_build_perms_short,
+                    code = "03",
+                ),
+                SubViewEntry(
+                    id = "shape",
+                    labelRes = R.string.enum_build_studio_tab_shape,
+                    shortLabelRes = R.string.shell_subview_build_shape_short,
+                    code = "04",
+                ),
+                SubViewEntry(
+                    id = "texture",
+                    labelRes = R.string.enum_build_studio_tab_texture,
+                    shortLabelRes = R.string.shell_subview_build_texture_short,
+                    code = "05",
+                ),
+                SubViewEntry(
+                    id = "contents",
+                    labelRes = R.string.enum_build_studio_tab_contents,
+                    shortLabelRes = R.string.shell_subview_build_contents_short,
+                    code = "06",
+                ),
+                SubViewEntry(
+                    id = "features",
+                    labelRes = R.string.enum_build_studio_tab_features,
+                    shortLabelRes = R.string.shell_subview_build_features_short,
+                    code = "07",
+                ),
+                SubViewEntry(
+                    id = "align",
+                    labelRes = R.string.enum_build_studio_tab_align,
+                    shortLabelRes = R.string.shell_subview_build_align_short,
+                    code = "08",
+                ),
             ),
         )
 
@@ -937,6 +1300,12 @@ class ViewerHost(
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
 
+        /** Debounce window coalescing rapid landmark/teleport emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_LANDMARKS_SYNC_DEBOUNCE_MS: Long = 300L
+
+        /** Debounce window coalescing rapid outfit/inventory emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_OUTFITS_SYNC_DEBOUNCE_MS: Long = 300L
+
         internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD: Int = 32
         internal const val ASSET_HTTP_MAX_REQUESTS_STANDARD: Int = 64
         internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED: Int = 16
@@ -957,6 +1326,7 @@ class ViewerHost(
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
+    private val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
@@ -2484,15 +2854,21 @@ class ViewerHost(
         initialMaxFriends = prefs.deviceTierDefaults.appSearchMaxFriends,
     )
         internal set
-    private val appSearchFriendsSyncLock = Any()
-    private var appSearchFriendsSyncJob: Job? = null
-    private var appSearchFriendsSyncScope: String? = null
-    private var appSearchLandmarksSyncJob: Job? = null
-    private var appSearchLandmarksSyncScope: String? = null
-    private var appSearchOutfitsSyncJob: Job? = null
-    private var appSearchOutfitsSyncScope: String? = null
-    private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
-    internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
+    internal var appSearchFriendsSyncDebounceMs: Long
+        get() = appSearchSyncController.friendsSyncDebounceMs
+        set(value) {
+            appSearchSyncController.friendsSyncDebounceMs = value
+        }
+    internal var appSearchLandmarksSyncDebounceMs: Long
+        get() = appSearchSyncController.landmarksSyncDebounceMs
+        set(value) {
+            appSearchSyncController.landmarksSyncDebounceMs = value
+        }
+    internal var appSearchOutfitsSyncDebounceMs: Long
+        get() = appSearchSyncController.outfitsSyncDebounceMs
+        set(value) {
+            appSearchSyncController.outfitsSyncDebounceMs = value
+        }
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
@@ -11763,9 +12139,7 @@ class ViewerHost(
         if (!nextDefaults.chatAiNativeMlKitEnabled) {
             chatIntelligenceController.onNativeMlKitDisabled()
         }
-        synchronized(appSearchFriendsSyncLock) {
-            lastSyncedAppSearchFriends = null
-        }
+        appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
@@ -13157,7 +13531,7 @@ class ViewerHost(
         null
     }
 
-    private fun activeGridAndResident(): Pair<String, String> {
+    internal fun activeGridAndResident(): Pair<String, String> {
         val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
         val grid = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
             activeSessionGridKey.trim()
@@ -13317,247 +13691,30 @@ class ViewerHost(
         scheduleAppSearchOutfitsSync(accountScope)
     }
 
-    private fun scheduleAppSearchFullAccountSync() {
-        val (gridKey, residentName) = activeGridAndResident()
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
-        scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
-        scheduleAppSearchOutfitsSync(accountScope)
-        if (session.state.value == ConnectionState.CONNECTED) {
-            scheduleAppSearchFriendsSync(accountScope, session.friends.value)
-        }
-    }
+    private fun scheduleAppSearchFullAccountSync() = appSearchSyncController.scheduleFullAccountSync()
 
-    private fun scheduleAppSearchLandmarksSync(
+    internal fun scheduleAppSearchLandmarksSync(
         accountScope: String = activeAccountKey(),
         gridKey: String = activeGridAndResident().first,
         residentName: String = activeGridAndResident().second,
-    ) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
-        val favoriteItems = session.favoriteLandmarks.value
-        val maxLandmarks = appSearchIndexManager.maxLandmarks
-        val generation = appSearchIndexManager.currentCloseGeneration
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchLandmarksSyncJob?.cancel()
-            appSearchLandmarksSyncScope = accountScope
-            appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
-                val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
-                val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
-                val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
-                    favoriteItems = favoriteItems,
-                    cachedFavorites = cachedFavorites,
-                    recentTeleports = recentTeleports,
-                    maxEntries = maxLandmarks,
-                )
-                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
-            }
-        }
-    }
+    ) = appSearchSyncController.scheduleLandmarksSync(accountScope, gridKey, residentName)
 
-    private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank()) return
-        val generation = appSearchIndexManager.currentCloseGeneration
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchOutfitsSyncJob?.cancel()
-            appSearchOutfitsSyncScope = accountScope
-            appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
-                val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
-                val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
-                val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
-                    OutfitIndexEntry(
-                        folderId = meta.folderId,
-                        name = meta.name,
-                        itemCount = meta.itemCount,
-                        pinned = meta.folderId in pinned,
-                        tags = meta.tags.map { it.value },
-                    )
-                }
-                val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
-            }
-        }
-    }
+    internal fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) = appSearchSyncController.scheduleOutfitsSync(accountScope)
 
-    private fun cancelAppSearchFriendsSync(resetCache: Boolean) {
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.cancel()
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            appSearchLandmarksSyncJob?.cancel()
-            appSearchLandmarksSyncJob = null
-            appSearchLandmarksSyncScope = null
-            appSearchOutfitsSyncJob?.cancel()
-            appSearchOutfitsSyncJob = null
-            appSearchOutfitsSyncScope = null
-            if (resetCache) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-    }
+    private fun cancelAppSearchFriendsSync(resetCache: Boolean) = appSearchSyncController.cancelAll(resetCache)
 
-    private suspend fun cancelAllPendingAppSearchSyncsAndJoin() {
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            appSearchLandmarksSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchLandmarksSyncJob = null
-            appSearchLandmarksSyncScope = null
-            appSearchOutfitsSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchOutfitsSyncJob = null
-            appSearchOutfitsSyncScope = null
-            lastSyncedAppSearchFriends = null
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelAllPendingAppSearchSyncsAndJoin() = appSearchSyncController.cancelAllAndJoin()
 
-    private suspend fun cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) {
-        if (gridCacheKey.isBlank()) return
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchFriendsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchFriendsSyncJob = null
-                appSearchFriendsSyncScope = null
-            }
-            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchLandmarksSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchLandmarksSyncJob = null
-                appSearchLandmarksSyncScope = null
-            }
-            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchOutfitsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchOutfitsSyncJob = null
-                appSearchOutfitsSyncScope = null
-            }
-            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) = appSearchSyncController.cancelForGrid(gridCacheKey)
 
-    private suspend fun cancelPendingAppSearchSyncsForAccount(accountScope: String) {
-        if (accountScope.isBlank()) return
-        val targetScope = AppSearchNamespaces.sanitizeScope(accountScope)
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchFriendsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchFriendsSyncJob = null
-                appSearchFriendsSyncScope = null
-            }
-            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchLandmarksSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchLandmarksSyncJob = null
-                appSearchLandmarksSyncScope = null
-            }
-            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchOutfitsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchOutfitsSyncJob = null
-                appSearchOutfitsSyncScope = null
-            }
-            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelPendingAppSearchSyncsForAccount(accountScope: String) = appSearchSyncController.cancelForAccount(accountScope)
 
     internal fun scheduleAppSearchFriendsSync(
         accountScope: String = activeAccountKey(),
         friends: List<app.linkpoint.core.model.Friend> = session.friends.value,
-    ) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank()) return
-        val activeContactSets = contactSetState.value
-        val entries = friends.mapNotNull { friend ->
-            val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-            val displayName = alias
-                ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
-                ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            FriendIndexEntry(
-                agentId = friend.id,
-                displayName = displayName,
-                online = friend.online == true,
-                hasAlias = alias != null,
-            )
-        }
-        val projected = AppSearchIndexManager.selectFriendEntries(
-            entries = entries,
-            maxDocuments = appSearchIndexManager.maxFriends,
-        )
-        val snapshotKey = accountScope to projected
-        val generation = appSearchIndexManager.currentCloseGeneration
-        val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.cancel()
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            if (lastSyncedAppSearchFriends == snapshotKey) return
-            appSearchFriendsSyncScope = accountScope
-            appSearchFriendsSyncJob = scope.launch(Dispatchers.IO) {
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                if (!systemSearchIndexingEnabled.value) return@launch
-                val alreadySynced = synchronized(appSearchFriendsSyncLock) {
-                    lastSyncedAppSearchFriends == snapshotKey
-                }
-                if (alreadySynced) return@launch
-                val synced = appSearchIndexManager.syncFriends(accountScope, projected, generation)
-                if (synced) {
-                    synchronized(appSearchFriendsSyncLock) {
-                        lastSyncedAppSearchFriends = snapshotKey
-                    }
-                }
-            }
-        }
-    }
+    ) = appSearchSyncController.scheduleFriendsSync(accountScope, friends)
 
-    private fun scheduleAppSearchClearAccount(accountScope: String) {
-        if (accountScope.isBlank()) return
-        cancelAppSearchFriendsSync(resetCache = true)
-        val generation = appSearchIndexManager.currentCloseGeneration
-        scope.launch(Dispatchers.IO) {
-            val _ = appSearchIndexManager.clearAccount(accountScope, generation)
-        }
-    }
+    private fun scheduleAppSearchClearAccount(accountScope: String) = appSearchSyncController.scheduleClearAccount(accountScope)
 
     fun reloadContactSets() {
         contactSetState.value = prefs.loadContactSets(activeAccountKey())

@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Build
@@ -445,6 +446,7 @@ fun WorldActionSheet(
     val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val isOutfitMutationBusy by session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -567,6 +569,7 @@ fun WorldActionSheet(
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
+    var showDropHudConfirm by remember(hit) { mutableStateOf(false) }
     var pendingDerenderPermTarget by remember(hit) { mutableStateOf<Pair<UUID, AssetBlacklistType>?>(null) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
@@ -1119,6 +1122,9 @@ fun WorldActionSheet(
 
                 val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
                 val isWornAttachment = isLocalWornAttachment(attachRoot, selfAvatarLocalId)
+                val isTempAttachment = attachRoot?.isTemporaryOnRez == true || obj.isTemporaryOnRez
+                val isHudAttachment = attachRoot != null && app.linkpoint.core.scene.BeaconClassifier.isHudAttachment(session.scene, attachRoot)
+                val canShowDrop = isWornAttachment && !isTempAttachment
                 val canAttach = !isWornAttachment && canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)
                 val unpackTargetProps = if (worldActionRoot.localId != obj.localId) {
                     (worldActionRoot.fullId?.let { propsMap[it] })
@@ -1139,6 +1145,7 @@ fun WorldActionSheet(
                 val buildInventoryCount =
                     3 +
                         (if (isWornAttachment || canAttach) 1 else 0) +
+                        (if (canShowDrop) 1 else 0) +
                         (if (canUnpack) 1 else 0) +
                         (if (showWorldInventoryActions) 2 else 0)
 
@@ -1198,6 +1205,24 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
                             )
+                            if (canShowDrop) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_hud_action_drop),
+                                    icon = Icons.Filled.ArrowDownward,
+                                    enabled = isConnected && !isOutfitMutationBusy,
+                                    onClick = {
+                                        if (isHudAttachment) {
+                                            showDropHudConfirm = true
+                                        } else {
+                                            val result = session.dropWornObjectResult(attachRoot!!.localId)
+                                            statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                                                context.getString(R.string.world_hud_status_drop_requested, displayName)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_drop"),
+                                )
+                            }
                         } else if (canAttach) {
                             ThemedHudChip(
                                 label = stringResource(R.string.notecard_attach_picker_attach),
@@ -1687,6 +1712,22 @@ fun WorldActionSheet(
             },
             onDismiss = { showReturnConfirmDialog = false },
             confirmTestTag = "world_action_return_confirm",
+        )
+    }
+
+    if (showDropHudConfirm && attachRoot != null) {
+        DropHudConfirmDialog(
+            hudName = displayName,
+            confirmTestTag = "world_action_drop_hud_confirm",
+            cancelTestTag = "world_action_drop_hud_cancel",
+            onConfirm = {
+                showDropHudConfirm = false
+                val result = session.dropWornObjectResult(attachRoot.localId)
+                statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                    context.getString(R.string.world_hud_status_drop_requested, displayName)
+                }
+            },
+            onDismiss = { showDropHudConfirm = false },
         )
     }
 
