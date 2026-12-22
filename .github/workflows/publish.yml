@@ -190,26 +190,14 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Set up ccache
-        run: |
-          set -euo pipefail
-          ./tools/ci/install_ccache.sh
-          mkdir -p "${HOME}/.cache/ccache"
-          {
-            echo "CCACHE_DIR=${HOME}/.cache/ccache"
-            echo "CCACHE_MAXSIZE=2G"
-            echo "CCACHE_COMPRESS=1"
-          } >> "$GITHUB_ENV"
-
-      - name: Restore ccache (publish-release)
+      - name: Set up and restore ccache (publish-release)
         id: restore-ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-ccache
         with:
-          path: ~/.cache/ccache
-          key: ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore-keys: |
-            ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-
-            ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-
+          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -284,7 +272,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk

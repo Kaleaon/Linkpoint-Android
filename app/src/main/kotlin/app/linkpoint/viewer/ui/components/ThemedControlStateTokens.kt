@@ -446,6 +446,7 @@ internal data class ThemedSurfaceBackdropPolicy(
     val tonalElevation: Dp,
     val shadowElevation: Dp,
     val frostedRimBorderColor: Color,
+    val frostedRimBorderWidth: Dp = 1.dp,
 )
 
 internal typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
@@ -457,10 +458,13 @@ internal typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
  * When a `FROSTED` or `GLOSS` shader owns the container fill:
  * - sets [ThemedSurfaceBackdropPolicy.surfaceColor] to [Color.Transparent]
  * - zeroes [ThemedSurfaceBackdropPolicy.tonalElevation] and [ThemedSurfaceBackdropPolicy.shadowElevation]
- * - omits the default container border while preserving any explicit [callerBorder]
+ * - on `FROSTED`, makes the Liquid Glass shader rim the sole border owner (`surfaceBorder = null`)
+ *   and routes any solid [callerBorder] color and stroke width into [ThemedSurfaceBackdropPolicy.frostedRimBorderColor]
+ *   and [ThemedSurfaceBackdropPolicy.frostedRimBorderWidth]
+ * - on `GLOSS`, omits the default container border while preserving any explicit [callerBorder]
  *
  * When glass effects are disabled on a `FROSTED` surface, forces an opaque fallback surface color.
- * Always computes a WCAG 2.2 AA (`>= 3.0:1`) [ThemedSurfaceBackdropPolicy.frostedRimBorderColor].
+ * Computes a WCAG 2.2 AA (`>= 3.0:1`) default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor].
  */
 internal fun resolveThemedSurfaceBackdropPolicy(
     surfaceTreatment: SurfaceTreatment,
@@ -488,17 +492,35 @@ internal fun resolveThemedSurfaceBackdropPolicy(
 
         else -> resolvedContainerColor
     }
-    val surfaceBorder = if (useShaderBackdrop) callerBorder else resolvedBorder
     val contrastRef = if (resolvedContainerColor == Color.Transparent) {
         colorScheme.surface
     } else {
         resolvedContainerColor.copy(alpha = 1f)
     }
-    val frostedRimBorderColor = ColorContrast.ensureMinContrast(
+    val defaultFrostedRimBorderColor = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = contrastRef,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
+    val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
+    val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
+    val surfaceBorder = when {
+        isFrostedShader && callerBorder == null -> null
+        routeCallerBorderToFrostedRim -> null
+        useShaderBackdrop -> callerBorder
+        else -> resolvedBorder
+    }
+    val frostedRimBorderColor = if (routeCallerBorderToFrostedRim) {
+        callerSolidColor
+    } else {
+        defaultFrostedRimBorderColor
+    }
+    val frostedRimBorderWidth = if (routeCallerBorderToFrostedRim) {
+        callerBorder.width
+    } else {
+        1.dp
+    }
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,
@@ -506,6 +528,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         tonalElevation = if (useShaderBackdrop) 0.dp else tonalElevation,
         shadowElevation = if (useShaderBackdrop) 0.dp else shadowElevation,
         frostedRimBorderColor = frostedRimBorderColor,
+        frostedRimBorderWidth = frostedRimBorderWidth,
     )
 }
 
