@@ -914,6 +914,32 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
                 .find(terminalBody) != null,
         )
+
+        // 13. BrutalistShell omits four-sided borders on ShellBottomBarContainer and compact ShellTabSurface,
+        //     renders a single top ThemedHorizontalDivider, uses spacingUnit header padding, and uses dockBarHeight.
+        val brutalistBody = sliceFunction(canonicalPackSrc, "internal fun BrutalistShell(")
+        val brutalistBottomBar = brutalistBody.substringAfter("bottomBar = {")
+        assertNull(
+            "BrutalistShell ShellBottomBarContainer must omit four-sided border =",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(brutalistBottomBar),
+        )
+        assertNull(
+            "BrutalistShell compact ShellTabSurface must omit four-sided border =",
+            Regex("""ShellTabSurface\s*\([^)]*\bborder\s*=""").find(brutalistBottomBar),
+        )
+        assertTrue(
+            "BrutalistShell bottom bar must draw a single top ThemedHorizontalDivider",
+            "ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)" in brutalistBottomBar,
+        )
+        assertTrue(
+            "BrutalistShell header must use spacingUnit padding",
+            "Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit)" in brutalistBody,
+        )
+        assertTrue(
+            "BrutalistShell tabs must use dockBarHeight instead of hardcoded 52.dp",
+            "defaultMinSize(minHeight = dockBarHeight)" in brutalistBody &&
+                "defaultMinSize(minHeight = 52.dp)" !in brutalistBody,
+        )
         assertTrue(
             "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
             "state.layout.uppercaseHeaders" in terminalBody &&
