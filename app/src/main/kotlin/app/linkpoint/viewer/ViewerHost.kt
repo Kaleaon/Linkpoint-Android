@@ -203,6 +203,10 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.PoseStandController
+import app.linkpoint.core.tools.PoseStandStance
+import app.linkpoint.core.tools.PoseStandState
+import app.linkpoint.core.tools.PoseStandTransition
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -2926,6 +2930,13 @@ class ViewerHost(
     private val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
+    private val poseStandLock = Any()
+    private val poseStandController = PoseStandController(
+        initialStance = PoseStandStance.fromId(prefs.poseStandSelectedStance),
+        initialAutoStand = prefs.poseStandAutoStand,
+    )
+    private val _poseStandState = MutableStateFlow(poseStandController.state)
+    val poseStandState: StateFlow<PoseStandState> = _poseStandState.asStateFlow()
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
         gateway = object : BoxUnpackGateway {
@@ -5860,6 +5871,7 @@ class ViewerHost(
         scope.launch {
             var lastRegionHandle: Long? = null
             var lastAnimationEpoch: Long? = null
+            var wasConnected = false
             val connectionAndSimulatorFlow = combine(
                 session.state,
                 session.region,
@@ -5891,13 +5903,19 @@ class ViewerHost(
                         }
                         if (regionChanged) {
                             clearSessionLocalTextureBindings()
+                            handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
                         }
                         lastAnimationEpoch = animationEpoch
+                        wasConnected = true
                         evaluateAoNow()
                     } else {
+                        if (wasConnected) {
+                            handlePoseStandDisconnected()
+                        }
+                        wasConnected = false
                         lastRegionHandle = null
                         lastAnimationEpoch = null
                         synchronized(aoLock) {
@@ -14499,7 +14517,122 @@ class ViewerHost(
         }
     }
 
-    fun setAoEnabled(enabled: Boolean) = updateAoProfile { it.copy(enabled = enabled) }
+    fun setAoEnabled(enabled: Boolean) {
+        synchronized(poseStandLock) {
+            val transition = poseStandController.onManualAoChanged(enabled)
+            _poseStandState.value = transition.state
+        }
+        updateAoProfile { it.copy(enabled = enabled) }
+    }
+
+    // ---- Built-in Client-Side Pose Stand -------------------------------------------------------
+
+    private fun activeSelfAvatarAnimations(): List<UUID> {
+        val selfId = session.selfId ?: return emptyList()
+        return session.scene.avatarAppearance(selfId)?.animations.orEmpty()
+    }
+
+    private fun applyPoseStandTransition(transition: PoseStandTransition) {
+        _poseStandState.value = transition.state
+        transition.aoEnabledChange?.let { targetAoEnabled ->
+            updateAoProfile { it.copy(enabled = targetAoEnabled) }
+        }
+        if (transition.animationUpdates.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
+            session.sendAnimations(transition.animationUpdates)
+        }
+        val selfId = session.selfId
+        if (selfId != null) {
+            val previewId = transition.localPreviewAnimationId
+            when {
+                previewId != null -> {
+                    session.scene.setLocalPreviewAnimation(selfId, previewId)
+                }
+
+                transition.clearLocalPreview -> {
+                    session.scene.clearLocalPreviewAnimation(selfId)
+                }
+            }
+        }
+    }
+
+    /** Enable or disable the built-in client-side Pose Stand (requires zero parcel rez permissions). */
+    fun setPoseStandEnabled(enabled: Boolean) {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            if (enabled) {
+                poseStandController.activate(
+                    stance = poseStandController.state.selectedStance,
+                    currentAoEnabled = aoProfile.value.enabled,
+                    activeAvatarAnimations = activeSelfAvatarAnimations(),
+                    connected = connected,
+                )
+            } else {
+                poseStandController.deactivate(connected = connected)
+            }
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Toggle the built-in client-side Pose Stand on or off. */
+    fun togglePoseStand() {
+        setPoseStandEnabled(!poseStandState.value.active)
+    }
+
+    /** Select a neutral Pose Stand stance, switching live if the Pose Stand is active. */
+    fun selectPoseStandStance(stance: PoseStandStance) {
+        prefs.poseStandSelectedStance = stance.id
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.selectStance(stance = stance, connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Persist and update the Auto-Stand on Body Shape Studio open preference. */
+    fun setPoseStandAutoStand(enabled: Boolean) {
+        prefs.poseStandAutoStand = enabled
+        val transition = synchronized(poseStandLock) {
+            poseStandController.setAutoStand(enabled)
+        }
+        _poseStandState.value = transition.state
+    }
+
+    /** Activate Pose Stand automatically when Body Shape Studio opens if Auto-Stand is enabled. */
+    fun onBodyShapeStudioOpened() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onBodyShapeStudioOpened(
+                currentAoEnabled = aoProfile.value.enabled,
+                activeAvatarAnimations = activeSelfAvatarAnimations(),
+                connected = connected,
+            )
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Release an Auto-Stand Pose Stand when Body Shape Studio closes. */
+    fun onBodyShapeStudioClosed() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onBodyShapeStudioClosed(connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    private fun handlePoseStandRegionChanged() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onRegionChanged(connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    private fun handlePoseStandDisconnected() {
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onDisconnected()
+        }
+        applyPoseStandTransition(transition)
+    }
 
     // ---- Avatar Health Recovery ----------------------------------------------------------------
 
