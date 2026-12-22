@@ -73,17 +73,20 @@ class SkinControlProfileComposeRobolectricTest {
         }
 
         val expectedTags = listOf(
+            "skin_switch_aero",
             "skin_switch_artdeco",
             "skin_switch_editorial",
             "skin_switch_orbital",
             "skin_switch_compact",
             "skin_switch_m3_expressive",
             "skin_switch_polished",
+            "skin_checkbox_aero",
             "skin_checkbox_editorial",
             "skin_checkbox_orbital",
             "skin_checkbox_compact",
             "skin_checkbox_m3_expressive",
             "skin_checkbox_polished",
+            "skin_radio_aero",
             "skin_radio_editorial",
             "skin_radio_orbital",
             "skin_radio_compact",
@@ -113,6 +116,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.ORBITAL.key to "login_header_orbital",
             LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )

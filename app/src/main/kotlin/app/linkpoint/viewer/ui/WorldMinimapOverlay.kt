@@ -2451,7 +2451,6 @@ private fun MinimapResidentCalloutPill(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
-        accentColor = cs.primary,
     ) {
         Column(
             modifier = Modifier

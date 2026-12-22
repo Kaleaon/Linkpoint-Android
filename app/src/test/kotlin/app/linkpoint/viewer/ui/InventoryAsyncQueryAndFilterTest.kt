@@ -319,11 +319,13 @@ class InventoryAsyncQueryAndFilterTest {
         val cofId = UUID(0, 46)
         val inboxId = UUID(0, 50)
         val extraFolderId = UUID(0, 51)
+        val marketplaceId = UUID(0, 53)
         val folders = mapOf(
             rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
             extraFolderId to InventoryFolder(extraFolderId, rootId, "Library", 0, 1),
             cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
             inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+            marketplaceId to InventoryFolder(marketplaceId, rootId, "Marketplace Listings", 53, 1),
         )
 
         fun makeItem(
@@ -367,6 +369,13 @@ class InventoryAsyncQueryAndFilterTest {
             makeItem(UUID(30, 4), inboxId, "Inbox Controller", InventoryActionLogic.ASSET_SCRIPT, 1_700_000_420),
             makeItem(UUID(30, 5), inboxId, "Inbox Chime", InventoryActionLogic.ASSET_SOUND, 1_700_000_520),
         )
+        val marketplaceItems = listOf(
+            makeItem(UUID(40, 1), marketplaceId, "Marketplace Shirt", InventoryActionLogic.ASSET_CLOTHING, 1_700_000_130),
+            makeItem(UUID(40, 2), marketplaceId, "Marketplace Box", InventoryActionLogic.ASSET_OBJECT, 1_700_000_230),
+            makeItem(UUID(40, 3), marketplaceId, "Marketplace Wave", InventoryActionLogic.ASSET_GESTURE, 1_700_000_330),
+            makeItem(UUID(40, 4), marketplaceId, "Marketplace Controller", InventoryActionLogic.ASSET_SCRIPT, 1_700_000_430),
+            makeItem(UUID(40, 5), marketplaceId, "Marketplace Chime", InventoryActionLogic.ASSET_SOUND, 1_700_000_530),
+        )
 
         val state = InventoryState(
             rootId = rootId,
@@ -375,6 +384,7 @@ class InventoryAsyncQueryAndFilterTest {
                 extraFolderId to allItems,
                 cofId to wornItems,
                 inboxId to inboxItems,
+                marketplaceId to marketplaceItems,
             ),
             loaded = folders.keys,
             libraryRootId = extraFolderId,
