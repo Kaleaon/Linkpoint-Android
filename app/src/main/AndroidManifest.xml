@@ -187,7 +187,6 @@
         <service
             android:name="app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
