@@ -7672,37 +7672,6 @@ internal fun resolveGlesSunShadowPrograms(
 }
 
 /**
- * Pure-Kotlin helper deferring projector shadow shader lookups until
- * [shouldRenderGlesProjectorShadowMap] returns `true` so disabled projector shadow passes never
- * consume per-frame compile budget.
- */
-internal fun resolveGlesProjectorShadowPrograms(
-    lib: GlesShaderLibrary,
-    isEs3: Boolean,
-    hasActiveProjector: Boolean,
-    shadowDetail: Int,
-    batterySaverEnabled: Boolean,
-    gpuOverloaded: Boolean = false,
-): GlesSunShadowPrograms {
-    if (!shouldRenderGlesProjectorShadowMap(
-            isEs3 = isEs3,
-            hasActiveProjector = hasActiveProjector,
-            shadowDetail = shadowDetail,
-            batterySaverEnabled = batterySaverEnabled,
-            gpuOverloaded = gpuOverloaded,
-        )
-    ) {
-        return GlesSunShadowPrograms()
-    }
-    return GlesSunShadowPrograms(
-        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
-        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
-        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
-        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
-    )
-}
-
-/**
  * Pure-Kotlin helper gating `POST_BLOOM` shader lookup behind ES 3.0 availability, FBO health,
  * and active optional post-processing so ES 2.0 and constrained devices never compile it.
  */
