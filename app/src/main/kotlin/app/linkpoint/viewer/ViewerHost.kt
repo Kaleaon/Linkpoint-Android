@@ -1631,8 +1631,8 @@ class ViewerHost(
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
-        setSessionDirtySlots = session::setDirtyAppearanceSlots,
-        getSessionDirtySlots = { session.dirtyAppearanceSlots.value },
+        setSessionDirtyLayers = session::setDirtyAppearanceLayers,
+        getSessionDirtyLayers = { session.dirtyAppearanceLayers.value },
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
@@ -1758,6 +1758,7 @@ class ViewerHost(
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
         maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+        localMaterialResolver = session.localTextures::resolvePbrMaterial,
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
@@ -3046,6 +3047,31 @@ class ViewerHost(
 
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
+
+    /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
+    internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
+        scope = scope,
+        alarmBackend = AndroidBackgroundKeepaliveAlarmBackend(app),
+        connectionStateProvider = { session.state.value },
+        isAgentPausedProvider = { session.isAgentPaused.value },
+        isOnlineProvider = { networkMonitor.isOnline.value },
+        withWakeLock = { reason, timeoutMs, block ->
+            powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
+                block()
+            }
+        },
+        onHeartbeat = { session.onBackgroundHeartbeat() },
+        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        elapsedRealtimeMs = SystemClock::elapsedRealtime,
+    )
+
+    internal fun onBackgroundKeepaliveAlarmTriggered(onComplete: () -> Unit = {}) {
+        backgroundKeepaliveScheduler.onAlarmTriggered(onComplete)
+    }
+
+    internal fun cancelBackgroundKeepalive() {
+        backgroundKeepaliveScheduler.cancel()
+    }
 
     /** Shared host-managed monitor for display refresh rate, OS Battery Saver, and thermal throttling. */
     val displayPowerMonitor: DevicePowerDisplayMonitor = DevicePowerDisplayMonitor(app).apply {
@@ -4528,6 +4554,7 @@ class ViewerHost(
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
@@ -4763,6 +4790,21 @@ class ViewerHost(
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.isAgentPaused,
+                networkMonitor.isOnline,
+            ) { state, paused, online ->
+                Triple(state, paused, online)
+            }.distinctUntilChanged().collect { (state, paused, online) ->
+                backgroundKeepaliveScheduler.sync(
+                    state = state,
+                    agentPaused = paused,
+                    online = online,
+                )
+            }
+        }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -7773,6 +7815,7 @@ class ViewerHost(
 
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
+        backgroundKeepaliveScheduler.cancel()
         connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
         ViewerService.markStopPending()
@@ -8720,6 +8763,44 @@ class ViewerHost(
         val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
         evictLocalTextureIds(listOf(localTextureId))
         return updatedCount
+    }
+
+    /**
+     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
+     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
+     */
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
+        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
+            localMaterialId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
+     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
+     * previously bound prim faces.
+     */
+    fun completeLocalPbrMaterialPromotion(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
+        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
+            localMaterialId = localMaterialId,
+            serverMaterialAssetId = serverMaterialAssetId,
+        )
+        evictLocalTextureIds(removedTexIds)
+        return promotions
+    }
+
+    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
+    fun removeLocalPbrMaterial(localMaterialId: UUID) {
+        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
+        evictLocalTextureIds(removedTexIds)
     }
 
     /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
@@ -14964,73 +15045,6 @@ class ViewerHost(
 }
 
 /**
- * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
- * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
- */
-internal fun bindForegroundLifecycle(
-    scope: CoroutineScope,
-    appInForeground: StateFlow<Boolean>,
-    session: ViewerSession,
-): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-    appInForeground.collect { inForeground ->
-        session.setForeground(inForeground)
-    }
-}
-
-/**
- * Returns true when [ViewerHost.login] may eagerly sync [ViewerService] at login start:
- * either the app is in the foreground (safe to call `startForegroundService` on Android 12+)
- * or [ViewerService] is already running (safe to update in place during background auto-reconnect).
- */
-internal fun shouldSyncForegroundServiceAtLoginStart(
-    appInForeground: Boolean,
-    serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
-
-/**
- * Pure teardown decision for [ViewerHost.onForegroundServiceTimeout], extracted so JVM unit tests
- * can verify partial microphone/media timeouts and full-service stop handling deterministically.
- */
-internal data class ForegroundServiceTimeoutActions(
-    val stopVoice: Boolean,
-    val stopMedia: Boolean,
-    val markServiceTimedOut: Boolean,
-)
-
-@SuppressLint("InlinedApi")
-internal fun resolveForegroundServiceTimeoutActions(
-    timedOutFgsTypes: Int,
-    serviceStopped: Boolean,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): ForegroundServiceTimeoutActions {
-    if (serviceStopped) {
-        return ForegroundServiceTimeoutActions(
-            stopVoice = true,
-            stopMedia = true,
-            markServiceTimedOut = true,
-        )
-    }
-    val micTimedOut = sdkInt >= Build.VERSION_CODES.R &&
-        (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
-    val mediaTimedOut = (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
-    return ForegroundServiceTimeoutActions(
-        stopVoice = micTimedOut,
-        stopMedia = mediaTimedOut,
-        markServiceTimedOut = false,
-    )
-}
-
-/**
- * Returns true when [ViewerHost.syncForegroundService] may invoke `app.startForegroundService`:
- * only when [ViewerService] is not already running and the app is [foregroundEligible].
- * Prevents background `ForegroundServiceStartNotAllowedException` restart loops after an OS timeout.
- */
-internal fun shouldStartForegroundServiceInSync(
-    serviceRunning: Boolean,
-    foregroundEligible: Boolean,
-): Boolean = !serviceRunning && foregroundEligible
-
-/**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
  * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
  * either the app is in the foreground or [LocalGridService] is already running (safe to update in
@@ -15629,52 +15643,3 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
-
-/**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
- */
-data class PendingInventoryRevealRequest(
-    val requestId: Long,
-    val itemId: UUID,
-    val fallbackName: String? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
- * [wearableType], and select layer [itemId] when present.
- */
-data class PendingWearableEditRequest(
-    val requestId: Long,
-    val wearableType: WearableType,
-    val itemId: UUID? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the World tab, select the live scene object with
- * [localId] in `BuildStudioSheet`, and open it on [initialTab].
- */
-data class PendingBuildStudioEditRequest(
-    val requestId: Long,
-    val localId: Long,
-    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
-)
-
-internal fun buildAutomationContextSnapshot(
-    regionName: String? = null,
-    regionHandle: Long? = null,
-    parcelLocalId: Int? = null,
-    parcelName: String? = null,
-    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
-    appInForeground: Boolean = true,
-    gridScope: String? = null,
-): AutomationContextSnapshot = AutomationContextSnapshot(
-    regionName = regionName,
-    regionHandle = regionHandle,
-    parcelLocalId = parcelLocalId,
-    parcelName = parcelName,
-    batterySaverActive = powerState.effectiveBatterySaver,
-    thermalThrottlingActive = powerState.isThermalProtectionActive,
-    appInForeground = appInForeground,
-    gridScope = gridScope,
-)
