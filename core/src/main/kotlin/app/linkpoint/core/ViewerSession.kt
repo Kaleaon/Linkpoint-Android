@@ -15237,6 +15237,10 @@ class ViewerSession(
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
 
+    private fun resolveSitTargetWorldPosition(targetId: UUID, sitPosition: Vec3): Vec3? = scene.findByFullId(targetId)
+        ?.let { scene.worldTransform(it) }
+        ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(sitPosition) }
+
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
@@ -15249,9 +15253,7 @@ class ViewerSession(
             return
         }
         if (m.autoPilot) {
-            val targetPos = scene.findByFullId(m.targetId)
-                ?.let { scene.worldTransform(it) }
-                ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
+            val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorRequest = pendingSitRequest
@@ -35088,9 +35090,23 @@ class ViewerSession(
             val tz: Float?
             when (ap) {
                 is AutoPilotState.WalkingTo -> {
-                    tx = ap.targetX
-                    ty = ap.targetY
-                    tz = ap.targetZ
+                    val sitResp = activeSitWalk?.response
+                    if (sitResp != null) {
+                        val liveTargetPos = resolveSitTargetWorldPosition(activeSitWalk.targetId, sitResp.sitPosition)
+                        if (liveTargetPos == null) {
+                            if (initialState != null) _autoPilot.value = initialState
+                            stopAutoPilot()
+                            systemMessage = "${ap.label} is no longer nearby"
+                            return@synchronized
+                        }
+                        tx = liveTargetPos.x.coerceIn(0f, 256f)
+                        ty = liveTargetPos.y.coerceIn(0f, 256f)
+                        tz = liveTargetPos.z.coerceIn(0f, 4096f)
+                    } else {
+                        tx = ap.targetX
+                        ty = ap.targetY
+                        tz = ap.targetZ
+                    }
                 }
 
                 is AutoPilotState.Following -> {
@@ -35139,7 +35155,12 @@ class ViewerSession(
                             }
                             return@synchronized
                         }
-                        ap.copy(distanceMeters = totalDist)
+                        ap.copy(
+                            targetX = tx,
+                            targetY = ty,
+                            targetZ = tz,
+                            distanceMeters = totalDist,
+                        )
                     }
 
                     is AutoPilotState.Following -> {
