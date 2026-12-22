@@ -45,11 +45,3 @@ internal fun SyncUnsetInventoryLayoutMode(
         }
     }
 }
-
-internal fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {
-    "recent" -> InventoryTab.RECENT
-    "worn" -> InventoryTab.WORN
-    "inbox" -> InventoryTab.INBOX
-    "library" -> InventoryTab.LIBRARY
-    else -> InventoryTab.ALL
-}

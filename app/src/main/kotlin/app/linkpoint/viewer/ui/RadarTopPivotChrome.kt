@@ -15,6 +15,7 @@ internal fun radarHeadingConeAlpha(
 ): Float = when (navChrome) {
     NavChrome.PIP_BOY -> if (crtEnabled) 0.30f else 0.22f
     NavChrome.STARGATE_COMMAND -> 0.26f
+    NavChrome.CYBERPUNK -> 0.28f
     NavChrome.LIQUID_GLASS -> 0.18f
     NavChrome.M3_EXPRESSIVE -> 0.26f
     NavChrome.TOP_PIVOT -> 0.28f
