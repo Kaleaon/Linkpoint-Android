@@ -1220,6 +1220,13 @@ class ThemeAndLayoutTest {
                 LookResolver.densityTokensFor(pack),
                 tokens,
             )
+            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
+                assertEquals(
+                    "${pack.key} densityTokens match profile defaults",
+                    LookResolver.densityTokensFor(pack.densityProfile),
+                    tokens,
+                )
+            }
             assertTrue(
                 "${pack.key} must preserve >= 48.dp minimum touch target",
                 tokens.minTouchTarget >= 48.dp,
@@ -1648,18 +1655,18 @@ class ThemeAndLayoutTest {
             )
         }
         assertEquals(12.sp, terminalDefault.labelSmall.fontSize)
-        val expectedRatio = baseline.labelSmall.lineHeight.value / baseline.labelSmall.fontSize.value
+        val expectedRatio = 14f / baseline.labelSmall.fontSize.value
         val actualRatio = terminalDefault.labelSmall.lineHeight.value / terminalDefault.labelSmall.fontSize.value
         assertEquals(expectedRatio, actualRatio, 0.0001f)
         assertTrue(
-            "Clamped labelSmall lineHeight must scale above baseline 16.sp",
-            terminalDefault.labelSmall.lineHeight.value > baseline.labelSmall.lineHeight.value,
+            "Clamped labelSmall lineHeight must scale proportionally above Terminal's tight 14.sp pre-clamp lineHeight",
+            terminalDefault.labelSmall.lineHeight.value > 14f,
         )
-        // Styles already >= 12.sp keep their exact baseline sizes and line heights.
+        // Styles already >= 12.sp keep their exact font sizes and Terminal's tight line heights.
         assertEquals(baseline.labelMedium.fontSize, terminalDefault.labelMedium.fontSize)
-        assertEquals(baseline.labelMedium.lineHeight, terminalDefault.labelMedium.lineHeight)
+        assertEquals(15.sp, terminalDefault.labelMedium.lineHeight)
         assertEquals(baseline.bodySmall.fontSize, terminalDefault.bodySmall.fontSize)
-        assertEquals(baseline.bodySmall.lineHeight, terminalDefault.bodySmall.lineHeight)
+        assertEquals(15.sp, terminalDefault.bodySmall.lineHeight)
 
         // Large Type on Terminal keeps its 14.sp floor and 22.sp lineHeight without lowering or altering styles.
         val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)

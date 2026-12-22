@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.em
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -266,6 +267,7 @@ internal fun WorldModalToolSheet(
             playHeaderCloseSound = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
             content = content,
         )
     } else {
@@ -278,6 +280,7 @@ internal fun WorldModalToolSheet(
             delegateHeaderFocus = true,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
             content = content,
         )
     }
