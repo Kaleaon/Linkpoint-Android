@@ -139,6 +139,12 @@ class LookTokenAndControlContractTest {
             "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
+        val skinContractsRoot = loadSkinContractsRoot()
+        assertEquals(
+            "canonical-tokens.json and skin-contracts.v1.json must record matching sourceCommit SHAs",
+            skinContractsRoot.getValue("sourceCommit").jsonPrimitive.content,
+            root.getValue("sourceCommit").jsonPrimitive.content,
+        )
         val layouts = root.getValue("layouts").jsonArray
         assertEquals(21, layouts.size)
         val validFontTokens = PackFontToken.entries.map { it.name }.toSet()
@@ -161,6 +167,13 @@ class LookTokenAndControlContractTest {
                 "$id shadowPolicy '$shadowPolicy' must be a valid ShadowPolicy",
                 shadowPolicy in validShadowPolicies,
             )
+            if (id == "stargate") {
+                assertEquals(
+                    "stargate navChrome must be STARGATE_COMMAND directly in canonical-tokens.json",
+                    "STARGATE_COMMAND",
+                    entry.getValue("navChrome").jsonPrimitive.content,
+                )
+            }
             if (id == "winamp") {
                 assertEquals(
                     "winamp navChrome must be WINAMP_CLASSIC in canonical-tokens.json",
