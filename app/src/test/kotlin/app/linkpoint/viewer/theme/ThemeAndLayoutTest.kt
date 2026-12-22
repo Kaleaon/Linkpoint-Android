@@ -310,11 +310,11 @@ class ThemeAndLayoutTest {
             "compact" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "m3_expressive" to (PackFontRegistry.ROBOTO to PackFontRegistry.ROBOTO),
             "swiss" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
         )
         val expectedSystemBindings = mapOf(
             "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
-            "m3_expressive" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
             "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
@@ -368,7 +368,7 @@ class ThemeAndLayoutTest {
                 ),
             )
         }
-        for (lightFamily in listOf(PackFontRegistry.INTER, PackFontRegistry.OPEN_SANS)) {
+        for (lightFamily in listOf(PackFontRegistry.INTER, PackFontRegistry.OPEN_SANS, PackFontRegistry.ROBOTO)) {
             assertTrue(
                 weightsOf(lightFamily).containsAll(
                     setOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
@@ -1019,7 +1019,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
-            ExpectedLayout(LayoutPacks.M3_EXPRESSIVE, 12, 16, 24, NavIndicatorRadius(999.dp), 14, 1.0, 0.1f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.M3_EXPRESSIVE, 12, 16, 24, NavIndicatorRadius(999.dp), 14, 0.0, 0.0f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.CYBERPUNK, 0, 0, 0, NavIndicatorRadius(0.dp), 10, 1.0, 1.2f, 4, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.POLISHED, 10, 16, 22, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.ORBITAL, 14, 20, 26, NavIndicatorRadius(999.dp), 12, 1.0, 0.8f, 10, true, null, CornerProfile.PILLED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
@@ -1286,12 +1286,48 @@ class ThemeAndLayoutTest {
             }
         }
 
-        assertEquals(5, expressiveKeys.size)
-        assertEquals(16, standardKeys.size)
+        assertEquals(6, expressiveKeys.size)
+        assertEquals(15, standardKeys.size)
         assertEquals(
-            setOf("liquid_glass", "cyberpunk", "orbital", "stargate", "psp_xmb"),
+            setOf("liquid_glass", "m3_expressive", "cyberpunk", "orbital", "stargate", "psp_xmb"),
             expressiveKeys,
         )
+    }
+
+    @Test
+    fun m3ExpressiveMatchesCanonicalTrackingBorderMotionFontTonalOutlineAndDefaultPack() {
+        val m3 = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(m3, LayoutPacks.DEFAULT)
+        assertEquals(0.dp, m3.borderWidth)
+        assertEquals(0.0f, m3.headerLetterSpacing, 0.0001f)
+        assertEquals(MotionProfile.EXPRESSIVE, m3.motionProfile)
+        assertEquals(PackFontRegistry.ROBOTO, m3.displayFontFamily)
+        assertEquals(PackFontRegistry.ROBOTO, m3.bodyFontFamily)
+
+        val typo = LayoutPacks.typographyFor(m3)
+        assertEquals(0.sp, typo.headlineLarge.letterSpacing)
+        assertEquals(0.sp, typo.headlineMedium.letterSpacing)
+        assertEquals(0.sp, typo.headlineSmall.letterSpacing)
+        assertEquals(0.sp, typo.titleLarge.letterSpacing)
+        assertEquals(0.sp, typo.titleMedium.letterSpacing)
+        assertEquals(0.sp, typo.titleSmall.letterSpacing)
+        assertEquals(PackFontRegistry.ROBOTO, typo.headlineMedium.fontFamily)
+        assertEquals(PackFontRegistry.ROBOTO, typo.bodyMedium.fontFamily)
+
+        val motion = MotionResolver.resolve(m3)
+        assertTrue(motion.isExpressiveActive)
+        assertTrue(motion.isSpringSettle)
+        assertFalse(motion.isMotionCollapsed)
+
+        val palette = Palettes.byKey("material_design_dark")
+        val scheme = buildLinkpointColorScheme(palette, m3)
+        val extra = buildLinkpointExtraColors(palette, m3)
+        val look = LookResolver.resolve(m3, scheme, extra)
+        assertNull("M3_EXPRESSIVE tonal cards must be borderless", look.cardBorder)
+        assertNull("M3_EXPRESSIVE tonal panels must be borderless when borderWidth is 0.dp", look.panelBorder)
+        assertEquals(0.dp, look.cardAccentBarWidth)
+        assertEquals(2.dp, look.cardAccentOutlineWidth)
+        assertNotEquals(Color.Transparent, look.cardAccentOutlineColor)
     }
 
     @Test
@@ -1631,6 +1667,51 @@ class ThemeAndLayoutTest {
     }
 
     @Test
+    fun pressEditorialMastheadUsesSerifNegativeTrackingAnd15xBodyLeading() {
+        val press = LayoutPacks.PRESS
+        val defaultTypo = LayoutPacks.typographyFor(press, largeTypeEnabled = false)
+        val largeTypo = LayoutPacks.typographyFor(press, largeTypeEnabled = true)
+
+        // Display and UI control tokens remain Jost sans-serif per canonical layout spec.
+        assertEquals(PackFontRegistry.JOST, defaultTypo.displayLarge.fontFamily)
+        assertEquals(PackFontRegistry.JOST, defaultTypo.headlineMedium.fontFamily)
+        assertEquals(PackFontRegistry.JOST, defaultTypo.labelLarge.fontFamily)
+
+        // Default Press body styles use Source Serif 4 with 1.5x line height.
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultTypo.bodyLarge.fontFamily)
+        assertEquals(16.sp, defaultTypo.bodyLarge.fontSize)
+        assertEquals(24.sp, defaultTypo.bodyLarge.lineHeight)
+        assertEquals(14.sp, defaultTypo.bodyMedium.fontSize)
+        assertEquals(21.sp, defaultTypo.bodyMedium.lineHeight)
+        assertEquals(12.sp, defaultTypo.bodySmall.fontSize)
+        assertEquals(18.sp, defaultTypo.bodySmall.lineHeight)
+
+        // Shared editorial masthead title & subtitle resolvers apply Source Serif 4, SemiBold,
+        // negative tracking (-0.25.sp), 1.12x title line height, and >= 1.5x subtitle leading.
+        for (typo in listOf(defaultTypo, largeTypo)) {
+            val masthead = LayoutPacks.editorialMastheadTitleStyle(press, typo)
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, masthead.fontFamily)
+            assertEquals(FontWeight.SemiBold, masthead.fontWeight)
+            assertEquals((-0.25f).sp, masthead.letterSpacing)
+            assertTrue("Editorial masthead tracking must be negative", masthead.letterSpacing.value < 0f)
+            assertEquals(typo.titleLarge.fontSize, masthead.fontSize)
+            assertEquals(
+                typo.titleLarge.fontSize.value * 1.12f,
+                masthead.lineHeight.value,
+                0.01f,
+            )
+
+            val subtitle = LayoutPacks.editorialMastheadSubtitleStyle(press, typo)
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, subtitle.fontFamily)
+            assertEquals(typo.labelSmall.fontSize, subtitle.fontSize)
+            assertTrue(
+                "Editorial subtitle lineHeight must be >= 1.5x fontSize",
+                subtitle.lineHeight.value / subtitle.fontSize.value >= 1.5f,
+            )
+        }
+    }
+
+    @Test
     fun terminalEnforcesMinMetadataDpFloorWhilePreservingOtherPacksAndLargeType() {
         val baseline = Typography()
         val terminalDefault = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = false)
@@ -1679,7 +1760,8 @@ class ThemeAndLayoutTest {
         assertEquals(15.sp, terminalLarge.labelMedium.fontSize)
         assertEquals(22.sp, terminalLarge.labelMedium.lineHeight)
 
-        // All 20 packs with minMetadataDp = 0 keep exact Material 3 defaults (11.sp / 16.sp labelSmall).
+        // All 20 packs with minMetadataDp = 0 keep exact Material 3 defaults (11.sp / 16.sp labelSmall),
+        // while Press editorial keeps its 1.5x (18.sp) bodySmall leading.
         val zeroFloorPacks = LayoutPacks.ALL.filter { LpLayoutModel.geometryFor(it.key).minMetadataDp == 0 }
         assertEquals(20, zeroFloorPacks.size)
         for (pack in zeroFloorPacks) {
@@ -1687,7 +1769,12 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} labelSmall fontSize", baseline.labelSmall.fontSize, typo.labelSmall.fontSize)
             assertEquals("${pack.key} labelSmall lineHeight", baseline.labelSmall.lineHeight, typo.labelSmall.lineHeight)
             assertEquals("${pack.key} bodySmall fontSize", baseline.bodySmall.fontSize, typo.bodySmall.fontSize)
-            assertEquals("${pack.key} bodySmall lineHeight", baseline.bodySmall.lineHeight, typo.bodySmall.lineHeight)
+            val expectedBodySmallLineHeight = if (pack.navChrome == NavChrome.BOTTOM_EDITORIAL) {
+                18.sp
+            } else {
+                baseline.bodySmall.lineHeight
+            }
+            assertEquals("${pack.key} bodySmall lineHeight", expectedBodySmallLineHeight, typo.bodySmall.lineHeight)
         }
     }
 
