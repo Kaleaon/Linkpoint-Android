@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
@@ -1124,6 +1125,7 @@ class AccessibleControlsTest {
         val infoSource =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
             ).joinToString("\n") { resolveAppFile(it).readText() }

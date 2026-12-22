@@ -77,8 +77,9 @@ class ProfileIntegrationTest {
         assertFalse("Must not use raw Material Checkbox", Regex("""\bCheckbox\s*\(""").containsMatchIn(src))
 
         // Core 5 tabs (About, Groups, Picks, Classifieds, Notes)
-        assertTrue("Must expose About tab", src.contains("profile_tab_about"))
-        assertTrue("Must expose Groups tab", src.contains("profile_tab_groups"))
+        listOf("About" to "profile_tab_about", "Groups" to "profile_tab_groups").forEach { (tab, marker) ->
+            assertTrue("Must expose $tab tab", src.contains(marker))
+        }
         assertTrue("Must expose Picks tab", src.contains("profile_tab_picks"))
         assertTrue("Must expose Classifieds tab", src.contains("profile_tab_classifieds"))
         assertTrue("Must expose Notes tab", src.contains("profile_tab_notes"))

@@ -17,6 +17,7 @@ class GroupAdminUiContractTest {
         val infoSource =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
             ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoSource.contains("ROLES"))
