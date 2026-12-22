@@ -66,8 +66,9 @@
 #  18. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
-#  19. Validates tools/ci/benchmark_baseline.json schema and threshold invariants via
-#      tools/ci/report_benchmarks.py --validate-baseline.
+#  19. Validates tools/ci/benchmark_baseline.json schema, sample-floor invariants, and
+#      default-threshold alignment with .github/workflows/benchmark-baseline-refresh.yml
+#      via tools/ci/report_benchmarks.py --validate-baseline --check-refresh-workflow.
 
 set -euo pipefail
 
@@ -633,7 +634,9 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/benchmark_baseline.json \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
 python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
 
