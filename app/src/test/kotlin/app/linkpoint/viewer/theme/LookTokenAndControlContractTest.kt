@@ -1144,7 +1144,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
-        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.ART_DECO_STEPPED, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
         val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
         assertEquals(RoundedCornerShape(2.dp), press.radioShape)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, press.previewCardChrome)

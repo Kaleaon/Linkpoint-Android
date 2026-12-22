@@ -1043,6 +1043,7 @@ fun BuildStudioSheet(
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
+    var showRezStudioPlanWizard by remember { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -1720,6 +1721,7 @@ fun BuildStudioSheet(
                         onClearMultiSelect = onClearMultiSelect,
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
+                        onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -2030,6 +2032,15 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showRezStudioPlanWizard) {
+        RezStudioPlanWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showRezStudioPlanWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
     BuildStudioGroupDeedDialogs(
         session = session,
         selectedObject = selectedObject,
@@ -2316,6 +2327,7 @@ internal fun BuildStudioCreateTab(
     onClearMultiSelect: () -> Unit,
     onLinkSelected: () -> Unit,
     onRequestDelete: () -> Unit,
+    onOpenRezStudioPlan: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2359,6 +2371,17 @@ internal fun BuildStudioCreateTab(
                     ).testTag("build_rez_${preset.name.lowercase()}"),
             )
         }
+    }
+    if (isConnected) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_build_rez_studio_plan_here),
+            icon = Icons.Filled.AddBox,
+            enabled = rlvaAllowsRez,
+            onClick = onOpenRezStudioPlan,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_rez_studio_plan_here"),
+        )
     }
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))

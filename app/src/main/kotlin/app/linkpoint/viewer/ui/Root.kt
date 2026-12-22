@@ -148,6 +148,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -4661,11 +4662,11 @@ private fun RuleAndRailShell(
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
-                    // Signature double hairline architectural rule
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = cs.primary,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    // Signature double hairline architectural stepped rule with metallic gold highlights
+                    ArtDecoRuleHeaderDivider(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
                     )
                 }
             },
@@ -5297,6 +5298,30 @@ internal fun SubViewBarHost(
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
     val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
     val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    val gridProfile = if (isInventory) {
+        host.session.gridCapabilityProfile.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val hideMarketplaceTab = isInventory &&
+        (
+            gridProfile?.platform == app.linkpoint.core.net.GridPlatform.LOCAL ||
+                gridProfile?.platform == app.linkpoint.core.net.GridPlatform.OPENSIM
+            )
+    val visibleSubEntries = remember(subEntries, hideMarketplaceTab) {
+        if (hideMarketplaceTab) subEntries.filterNot { it.id == "marketplace" } else subEntries
+    }
+    if (visibleSubEntries.isEmpty()) return
+    LaunchedEffect(hideMarketplaceTab, activeSubId) {
+        if (hideMarketplaceTab && activeSubId == "marketplace") {
+            host.subViews.select(screenKey, "all")
+        }
+    }
+    val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
+        visibleSubEntries.first().id
+    } else {
+        activeSubId
+    }
     val unreadLocal: Int
     val unreadImTotal: Int
     val unreadGroupTotal: Int
@@ -5319,8 +5344,8 @@ internal fun SubViewBarHost(
     }
 
     ThemedSegmentedSubViewBar(
-        entries = subEntries,
-        selectedId = activeSubId,
+        entries = visibleSubEntries,
+        selectedId = effectiveActiveSubId,
         onSelect = { selected ->
             host.subViews.select(screenKey, selected)
             if (isChat && selected == "local") {
@@ -5342,6 +5367,7 @@ internal fun SubViewBarHost(
                     "recent" -> stringResource(R.string.inventory_tab_recent)
                     "worn" -> stringResource(R.string.inventory_tab_worn)
                     "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
                     "library" -> stringResource(R.string.inventory_tab_library)
                     else -> entry.label
                 }
