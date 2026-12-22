@@ -1260,6 +1260,7 @@
     <string name="world_build_studio_glow">Lueur</string>
     <string name="world_build_studio_green">Vert</string>
     <string name="world_build_studio_grid_decimal_precision_label">Précision décimale</string>
+    <string name="world_build_studio_grid_frame_cd">Repère de coordonnées</string>
     <string name="world_build_studio_grid_frame_local">Locale</string>
     <string name="world_build_studio_grid_frame_reference">Référence</string>
     <string name="world_build_studio_grid_frame_title">Grille et repère</string>

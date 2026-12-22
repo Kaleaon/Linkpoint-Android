@@ -1260,6 +1260,7 @@
     <string name="world_build_studio_glow">Bagliore</string>
     <string name="world_build_studio_green">Verde</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisione decimale</string>
+    <string name="world_build_studio_grid_frame_cd">Sistema di riferimento</string>
     <string name="world_build_studio_grid_frame_local">Locale</string>
     <string name="world_build_studio_grid_frame_reference">Riferimento</string>
     <string name="world_build_studio_grid_frame_title">Griglia e riferimento</string>

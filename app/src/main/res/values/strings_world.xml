@@ -1210,6 +1210,7 @@
     <string name="world_build_studio_glow">Glow</string>
     <string name="world_build_studio_green">Green</string>
     <string name="world_build_studio_grid_decimal_precision_label">Decimal precision</string>
+    <string name="world_build_studio_grid_frame_cd">Coordinate frame</string>
     <string name="world_build_studio_grid_frame_local">Local</string>
     <string name="world_build_studio_grid_frame_reference">Reference</string>
     <string name="world_build_studio_grid_frame_title">Grid &amp; Frame</string>

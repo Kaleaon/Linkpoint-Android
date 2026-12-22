@@ -1260,6 +1260,7 @@
     <string name="world_build_studio_glow">Brilho</string>
     <string name="world_build_studio_green">Verde</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisão decimal</string>
+    <string name="world_build_studio_grid_frame_cd">Quadro de coordenadas</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referência</string>
     <string name="world_build_studio_grid_frame_title">Grade e quadro</string>
