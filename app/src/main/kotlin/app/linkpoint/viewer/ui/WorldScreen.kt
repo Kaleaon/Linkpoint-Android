@@ -140,7 +140,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -165,11 +164,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
@@ -244,7 +241,6 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
@@ -2654,7 +2650,10 @@ private fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
     onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
 ) {
-    val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val hudInsetModifier = Modifier
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(shellOverlayInsets)
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
@@ -4212,6 +4211,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     rlvaCanUnsit = rlvaCanUnsit,
                     scriptControls = scriptControls,
                     inputEnabled = !anyOverlayOpen,
+                    touchFirePressed = touchFirePressed,
+                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
                 ),
                 driveCallbacks = TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
@@ -4280,6 +4281,9 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             host.setJoystickHorizontalMode(nextMode)
                         }
                     },
+                    onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
+                    onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
+                    onToggleMouselook = ::toggleMouselookWithHaptic,
                 ),
                 driveInteractions = cockpitInteractions,
                 phototoolsContent = {
@@ -5707,192 +5711,6 @@ private fun DirectionalPadButton(
 }
 
 @Composable
-internal fun BoxScope.WorldMinimapHud(
-    host: ViewerHost,
-    miniMapState: MiniMapState,
-    cameraYawFlow: StateFlow<Float>,
-    rlvaEnabled: Boolean,
-    showMinimap: Boolean,
-    topClearance: Dp,
-    endPadding: Dp = 10.dp,
-    useExternalPlacement: Boolean = false,
-    compact: Boolean = false,
-    widthOverride: Dp? = null,
-    canvasSizeOverride: Dp? = null,
-    collapsedToPill: Boolean = false,
-    minimapRestoreFocusRequester: FocusRequester? = null,
-    onOpenAboutLand: () -> Unit = {},
-    onOpenWorldMap: () -> Unit = {},
-) {
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || host.session.rlva.canShowMinimap()
-    }
-    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
-        !privacyShield.effectiveHideLocation(rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation())
-    }
-    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
-        (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
-    }
-    if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
-    val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
-    val selfPosState = remember(agentPosState) {
-        derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
-    }
-    val cameraYawRadState = cameraYawFlow.collectAsStateWithLifecycle()
-    val region by host.session.region.collectAsStateWithLifecycle()
-    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
-    val friends by host.session.friends.collectAsStateWithLifecycle()
-    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
-    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
-    val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
-    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
-    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
-    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
-    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
-    val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
-    val chatRanges = remember(capabilityProfile.serverLimits) {
-        MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
-    }
-    val sceneObjects = remember(sceneStructuralRevision, miniMapState.showObjects) {
-        if (miniMapState.showObjects) {
-            MiniMapNavigation.extractSceneObjectDots(host.session.scene.snapshot())
-        } else {
-            emptyList()
-        }
-    }
-    LaunchedEffect(region?.handle) {
-        host.recenterMiniMap()
-    }
-    val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
-    val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
-    val trackedAvatarId = miniMapState.trackedAvatarId
-    val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
-        trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
-    }
-    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames) {
-        val av = trackedAvatar ?: return@LaunchedEffect
-        val label = if (!rlvaCanShowNames) {
-            MinimapAccessibility.MASKED_RESIDENT_NAME
-        } else {
-            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
-        }
-        host.syncTrackedMiniMapAvatarBeacon(
-            avatarId = av.id,
-            displayLabel = label,
-            position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat()),
-        )
-    }
-    WorldMinimapOverlay(
-        state = miniMapState,
-        selfPosState = selfPosState,
-        selfId = host.session.selfId,
-        cameraYawRadState = cameraYawRadState,
-        nearbyAvatars = nearbyAvatars,
-        rlvaCanShowMinimap = rlvaCanShowMinimap,
-        rlvaCanShowLocation = rlvaCanShowLocation,
-        rlvaCanShowNames = rlvaCanShowNames,
-        region = region,
-        mapServerUrl = mapServerUrl,
-        mapTileLoader = host.mapTileLoader,
-        terrainTileBitmapFlow = host.terrainTileBitmap,
-        parcelOverlaySnapshot = parcelOverlaySnapshot,
-        showPropertyLines = showPropertyLines,
-        showLandOwners = showLandOwners,
-        friendIds = friendIds,
-        mutedIds = mutedIds,
-        contactSetState = contactSetState,
-        avatarMarkColors = avatarMarkColors,
-        onSetAvatarMarkColor = host::setAvatarMarkColor,
-        onClearAvatarMarkColor = host::clearAvatarMarkColor,
-        onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
-        chatRanges = chatRanges,
-        parcelOverlay = parcelOverlay,
-        sceneObjects = sceneObjects,
-        onTapWalk = { x, y ->
-            if (host.session.state.value == ConnectionState.CONNECTED) {
-                host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)
-            }
-        },
-        onLongPressTeleport = { x, y ->
-            if (host.session.state.value == ConnectionState.CONNECTED) {
-                val liveZ = (agentPosState.value ?: Vec3(128f, 128f, 25f)).z
-                host.session.teleportLocal(x, y, liveZ)
-            }
-        },
-        onTeleportToAvatar = { pip ->
-            if (host.session.state.value == ConnectionState.CONNECTED) {
-                val _ = host.session.teleportToAvatar(pip.id)
-            }
-        },
-        onFocusAvatar = { pip ->
-            val sceneObj = host.session.scene.findByFullId(pip.id)
-            val fallbackPos = sceneObj?.let { host.session.scene.interpolatedWorldTransform(it)?.first }
-                ?: Vec3(pip.x, pip.y, pip.z)
-            host.focusCameraTarget.value = CameraFocusTarget(
-                fallbackPosition = fallbackPos,
-                localId = sceneObj?.localId,
-                fullId = pip.id,
-                displayName = pip.name.takeIf { it.isNotBlank() },
-            )
-        },
-        onOpenProfile = { pip ->
-            host.openProfile(pip.id, pip.name)
-        },
-        onStartIm = { pip ->
-            host.imTarget.value = pip.id to pip.name.ifBlank { "—" }
-        },
-        onPan = host::panMiniMap,
-        onRecenter = host::recenterMiniMap,
-        onToggleAutoCenter = host::setMiniMapAutoCenter,
-        onToggleChatRings = host::setMiniMapShowChatRings,
-        onToggleWhisperRing = host::setMiniMapShowWhisperRing,
-        onToggleChatRing = host::setMiniMapShowChatRing,
-        onToggleShoutRing = host::setMiniMapShowShoutRing,
-        onToggleShowObjects = host::setMiniMapShowObjects,
-        onToggleShowPropertyLines = host::setMiniMapShowPropertyLines,
-        onToggleShowParcelsForSale = host::setMiniMapShowParcelsForSale,
-        onStartTracking = { pip ->
-            val label = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
-            host.startTrackingMiniMapAvatar(
-                avatarId = pip.id,
-                displayLabel = label,
-                position = Vec3(pip.x, pip.y, pip.z),
-            )
-        },
-        onStopTracking = host::stopTrackingMiniMapAvatar,
-        onOpenAboutLand = onOpenAboutLand,
-        onOpenWorldMap = {
-            val regionName = region?.name?.trim().orEmpty()
-            if (regionName.isNotEmpty()) {
-                host.previewRegionOnMap(regionName)
-            } else {
-                onOpenWorldMap()
-            }
-        },
-        onCycleZoom = host::cycleMiniMapZoom,
-        onToggleRotate = host::toggleMiniMapRotation,
-        onClose = { host.setMiniMapVisible(false) },
-        compact = compact,
-        widthOverride = widthOverride,
-        canvasSizeOverride = canvasSizeOverride,
-        collapsedToPill = collapsedToPill,
-        restoreFocusRequester = minimapRestoreFocusRequester,
-        modifier = if (useExternalPlacement) {
-            Modifier
-        } else {
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = topClearance, end = endPadding)
-        },
-    )
-}
-
-@Composable
 internal fun WorldAutopilotTopBanner(
     host: ViewerHost,
     waypoint: WaypointTarget?,
@@ -6084,148 +5902,6 @@ private val customSnapshotSizeSaver = listSaver<CustomSnapshotSize, Any>(
         )
     },
 )
-
-@Composable
-internal fun PhototoolsCompositionOverlay(
-    visible: Boolean,
-    guideMode: CompositionGuideMode,
-    showAspectFrameMask: Boolean,
-    resolution: SnapshotResolution,
-    customSnapshotSize: CustomSnapshotSize,
-    deviceTier: app.linkpoint.core.DeviceTier,
-    modifier: Modifier = Modifier,
-) {
-    if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
-    val cs = MaterialTheme.colorScheme
-    val scrimColor = cs.surface.copy(alpha = 0.60f)
-    val haloColor = cs.scrim.copy(alpha = 0.58f)
-    val lineColor = cs.onSurface.copy(alpha = 0.78f)
-    val borderColor = cs.onSurface
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("world_phototools_composition_overlay"),
-    ) {
-        val canvasW = size.width.roundToInt()
-        val canvasH = size.height.roundToInt()
-        if (canvasW <= 0 || canvasH <= 0) return@Canvas
-
-        val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            resolution = resolution,
-            deviceTier = deviceTier,
-            customSize = customSnapshotSize,
-        )
-        val crop = SnapshotCapture.computeCenterCropRect(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            targetWidth = targetW,
-            targetHeight = targetH,
-        )
-        val frameLeft = crop.left.toFloat()
-        val frameTop = crop.top.toFloat()
-        val frameW = crop.width.toFloat()
-        val frameH = crop.height.toFloat()
-        val frameRight = frameLeft + frameW
-        val frameBottom = frameTop + frameH
-
-        if (showAspectFrameMask) {
-            if (frameTop > 0f) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, frameTop),
-                )
-            }
-            if (frameBottom < size.height) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(0f, frameBottom),
-                    size = Size(size.width, size.height - frameBottom),
-                )
-            }
-            if (frameLeft > 0f) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(0f, frameTop),
-                    size = Size(frameLeft, frameH),
-                )
-            }
-            if (frameRight < size.width) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(frameRight, frameTop),
-                    size = Size(size.width - frameRight, frameH),
-                )
-            }
-            drawRect(
-                color = haloColor,
-                topLeft = Offset(frameLeft, frameTop),
-                size = Size(frameW, frameH),
-                style = Stroke(width = 3.dp.toPx()),
-            )
-            drawRect(
-                color = borderColor,
-                topLeft = Offset(frameLeft, frameTop),
-                size = Size(frameW, frameH),
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
-        }
-
-        val haloWidth = 2.5.dp.toPx()
-        val lineWidth = 1.dp.toPx()
-
-        fun drawDualLine(start: Offset, end: Offset) {
-            drawLine(color = haloColor, start = start, end = end, strokeWidth = haloWidth)
-            drawLine(color = lineColor, start = start, end = end, strokeWidth = lineWidth)
-        }
-
-        when (guideMode) {
-            CompositionGuideMode.OFF -> Unit
-
-            CompositionGuideMode.RULE_OF_THIRDS -> {
-                val fractions = floatArrayOf(1f / 3f, 2f / 3f)
-                for (f in fractions) {
-                    val x = frameLeft + frameW * f
-                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
-                    val y = frameTop + frameH * f
-                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
-                }
-            }
-
-            CompositionGuideMode.GOLDEN_RATIO -> {
-                val fractions = floatArrayOf(0.381966f, 0.618034f)
-                for (f in fractions) {
-                    val x = frameLeft + frameW * f
-                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
-                    val y = frameTop + frameH * f
-                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
-                }
-            }
-
-            CompositionGuideMode.CENTER_CROSSHAIR -> {
-                val cx = frameLeft + frameW * 0.5f
-                val cy = frameTop + frameH * 0.5f
-                drawDualLine(Offset(cx, frameTop), Offset(cx, frameBottom))
-                drawDualLine(Offset(frameLeft, cy), Offset(frameRight, cy))
-                val radius = 10.dp.toPx()
-                drawCircle(
-                    color = haloColor,
-                    radius = radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = haloWidth),
-                )
-                drawCircle(
-                    color = lineColor,
-                    radius = radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = lineWidth),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun BoxScope.WorldCenterReticle(
