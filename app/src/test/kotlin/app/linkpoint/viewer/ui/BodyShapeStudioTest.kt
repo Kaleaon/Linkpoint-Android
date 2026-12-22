@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -3111,6 +3112,196 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsNotEnabled()
         } finally {
             composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun appearanceEditor_defaultAndNullTextureSlots_displayAsUnsetAndOpenEmptyPicker() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val skinItemId = UUID.fromString("ffffffff-2222-4222-8222-222222222211")
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Test Skin")),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Test Skin")
+            val editedSkin = baseSkin
+                .withTexture(AvatarTextureSlots.HEAD_BODYPAINT, AvatarTextureSlots.IMG_DEFAULT_AVATAR)
+                .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, FaceAppearance.NULL_ID)
+            host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                editedSkin,
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_skin").performClick()
+            composeRule.waitForIdle()
+
+            val headPickTag = "appearance_pick_texture_${AvatarTextureSlots.HEAD_BODYPAINT}"
+            val upperPickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_BODYPAINT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(headPickTag))
+            composeRule.waitForIdle()
+
+            // Neither IMG_DEFAULT_AVATAR nor NULL_ID should render as a short UUID; both display as "—".
+            val _ = composeRule.onAllNodesWithText(AvatarTextureSlots.IMG_DEFAULT_AVATAR.toString().take(8))
+                .assertCountEquals(0)
+            val _ = composeRule.onAllNodesWithText(FaceAppearance.NULL_ID.toString().take(8))
+                .assertCountEquals(0)
+            assertTrue(
+                "Expected unset texture placeholder '—' to be displayed",
+                composeRule.onAllNodesWithText("—").fetchSemanticsNodes().size >= 2,
+            )
+
+            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+
+            // Opening Pick for IMG_DEFAULT_AVATAR slot must leave the UUID field empty.
+            val _ = composeRule.onNodeWithTag(headPickTag).performClick()
+            composeRule.waitForIdle()
+            val headFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text
+            assertEquals("", headFieldText)
+            val _ = composeRule.onNodeWithText(cancelLabel).performClick()
+            composeRule.waitForIdle()
+
+            // Opening Pick for FaceAppearance.NULL_ID slot must also leave the UUID field empty.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(upperPickTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(upperPickTag).performClick()
+            composeRule.waitForIdle()
+            val upperFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text
+            assertEquals("", upperFieldText)
+            val _ = composeRule.onNodeWithText(cancelLabel).performClick()
+            composeRule.waitForIdle()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun appearanceEditor_clearTexture_writesImgDefaultAvatarAndDisplaysUnset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shirtItemId = UUID.fromString("ffffffff-2222-4222-8222-222222222221")
+        val customTexId = UUID.fromString("12345678-2222-4222-8222-222222222222")
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt")),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, customTexId),
+                host.appearanceDraft.state.value.params,
+                shirtItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            val pickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_SHIRT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
+            composeRule.waitForIdle()
+
+            // Assigned custom texture displays its short UUID and pre-fills the picker UUID input.
+            val _ = composeRule.onNodeWithText(customTexId.toString().take(8)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag(pickTag).performClick()
+            composeRule.waitForIdle()
+            val prefilledText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text
+            assertEquals(customTexId.toString(), prefilledText)
+
+            // Tapping Clear Texture writes IMG_DEFAULT_AVATAR into the wearable draft and displays "—".
+            val clearLabel = app.getString(R.string.settings_outfits_appearance_clear_texture)
+            val _ = composeRule.onNodeWithText(clearLabel).performClick()
+            composeRule.waitForIdle()
+
+            val updatedWearable = host.appearanceDraft.state.value.activeWearableFor(WearableType.SHIRT, shirtItemId)
+            assertEquals(
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                updatedWearable?.textures?.get(AvatarTextureSlots.UPPER_SHIRT),
+            )
+            val _ = composeRule.onAllNodesWithText(customTexId.toString().take(8)).assertCountEquals(0)
+            val _ = composeRule.onAllNodesWithText(AvatarTextureSlots.IMG_DEFAULT_AVATAR.toString().take(8))
+                .assertCountEquals(0)
+            val _ = composeRule.onNodeWithText("—").assertIsDisplayed()
+
+            // Re-opening Pick after clearing leaves the UUID field empty.
+            val _ = composeRule.onNodeWithTag(pickTag).performClick()
+            composeRule.waitForIdle()
+            val clearedFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text
+            assertEquals("", clearedFieldText)
+            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+            val _ = composeRule.onNodeWithText(cancelLabel).performClick()
+            composeRule.waitForIdle()
+        } finally {
             setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)

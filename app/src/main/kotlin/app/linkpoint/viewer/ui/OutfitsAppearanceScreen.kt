@@ -105,7 +105,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.ShapeSliderSpec
@@ -4940,7 +4940,7 @@ internal fun AppearanceEditorTab(
                                     ThemedHorizontalDivider()
                                 }
                                 val currentTexId = activeWearable?.textures?.get(slotSpec.teIndex)
-                                val hasTex = currentTexId != null && currentTexId != FaceAppearance.NULL_ID
+                                val hasTex = currentTexId != null && !AvatarTextureSlots.isUnsetTexture(currentTexId)
                                 val currentTexLabel =
                                     if (hasTex) {
                                         textureNameByAssetId[currentTexId] ?: currentTexId.toString().take(8)
@@ -5147,7 +5147,7 @@ internal fun AppearanceTexturePickerDialog(
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
                     enabled = canEditTextures,
-                    onClick = { onApplyTexture(FaceAppearance.NULL_ID) },
+                    onClick = { onApplyTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
