@@ -1572,7 +1572,7 @@ private fun LinkManagerResultBanner(
         containerColor = if (isError) {
             cs.subtleContainerTint(ContainerTone.ERROR)
         } else {
-            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
         border = BorderStroke(
             LocalLinkpointLook.current.controlBorderWidth,
@@ -1761,7 +1761,7 @@ private fun LinkManagerItemCard(
                         .background(
                             when {
                                 isBroken -> cs.subtleContainerTint(ContainerTone.ERROR)
-                                accentIcon -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+                                accentIcon -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
                                 else -> cs.surfaceContainerHighest
                             },
                         ),
