@@ -64,7 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
@@ -1175,5 +1178,62 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             }
             content()
         }
+    }
+}
+
+@Composable
+internal fun SettingsHudOverlayLayoutPanel(
+    host: ViewerHost,
+    accentColor: androidx.compose.ui.graphics.Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+    onEdit2dHudLayout: (() -> Unit)?,
+) {
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    ThemedToolPanel(
+        title = stringResource(R.string.hud_layout_section_title),
+        subtitle = stringResource(
+            R.string.hud_layout_panel_subtitle,
+            hudOverlayLayout.globalScalePercent,
+            hudOverlayLayout.horizontalPaddingPercent,
+            hudOverlayLayout.topPaddingPercent,
+            hudOverlayLayout.bottomPaddingPercent,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+    ) {
+        HudOverlayLayoutControls(
+            settings = hudOverlayLayout,
+            onGlobalScaleChange = host::setGlobalHudScale,
+            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+            onMovementPadScaleChange = host::setHudMovementPadScale,
+            onActionClusterScaleChange = host::setHudActionClusterScale,
+            onChatBarScaleChange = host::setHudChatBarScale,
+            onMinimapScaleChange = host::setHudMinimapScale,
+            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
+            onHorizontalPaddingChange = host::setHudHorizontalPadding,
+            onTopPaddingChange = host::setHudTopPadding,
+            onBottomPaddingChange = host::setHudBottomPadding,
+            onSelectPreset = host::applyHudPaddingPreset,
+            onReset = host::resetHudOverlayLayoutSettings,
+            onEdit2dLayout = onEdit2dHudLayout,
+            tagPrefix = "settings_hud_layout",
+            showSummary = true,
+            visibility = hudClusterVisibility,
+            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+            onMovementPadVisibleChange = host::setHudMovementPadVisible,
+            onActionClusterVisibleChange = host::setHudActionClusterVisible,
+            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+            onMiniMapVisibleChange = host::setMiniMapVisible,
+            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onShowAllClusters = host::showAllHudClusters,
+        )
     }
 }
