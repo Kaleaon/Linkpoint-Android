@@ -106,6 +106,15 @@ class WorldScreenOverlayScopingTest {
         return file.readText()
     }
 
+    private fun readWorldMinimapHudSource(): String {
+        val file =
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapHud.kt"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapHud.kt"),
+            ).first { it.exists() }
+        return file.readText()
+    }
+
     @Test
     fun hiddenOverlaysDoNotRecomposeRootScopeOnNearbyOrTelemetryEmissions() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -303,9 +312,10 @@ class WorldScreenOverlayScopingTest {
     fun worldScreenRootDoesNotCollectOverlayFlowsAndGatesStatsPolling() {
         val src = readWorldScreenSource()
         val statsSrc = readWorldStatsOverlaySource()
+        val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("fun BoxScope.WorldMinimapHud("))
+        val rootBody = src.substring(0, src.indexOf("fun WorldAutopilotTopBanner("))
 
         val forbiddenRootSnippets =
             listOf(
@@ -329,10 +339,9 @@ class WorldScreenOverlayScopingTest {
             assertTrue("WorldScreen root must contain $snippet", rootBody.contains(snippet))
         }
 
-        val hudStart = src.indexOf("fun BoxScope.WorldMinimapHud(")
-        val hudEnd = src.indexOf("fun WorldAutopilotTopBanner(")
-        assertTrue("WorldMinimapHud must precede WorldAutopilotTopBanner", hudStart in 0 until hudEnd)
-        val hudBody = src.substring(hudStart, hudEnd)
+        val hudStart = minimapSrc.indexOf("fun BoxScope.WorldMinimapHud(")
+        assertTrue("WorldMinimapHud must exist in WorldMinimapHud.kt", hudStart >= 0)
+        val hudBody = minimapSrc.substring(hudStart)
         val guardIdx = hudBody.indexOf("if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return")
         val nearbyIdx = hudBody.indexOf("val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()")
         assertTrue("WorldMinimapHud must keep visibility guard", guardIdx >= 0)

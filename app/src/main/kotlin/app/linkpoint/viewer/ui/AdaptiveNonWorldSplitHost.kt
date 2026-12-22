@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,6 +52,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
+internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -77,6 +83,58 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
 
 /** Returns `true` when [this] destination renders a contextual detail pane in the 56/44 split. */
 internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
+
+/**
+ * Returns `true` when [PersistentRadarMapPane] in [PersistentSidePaneMode.BOTH] has enough
+ * horizontal room (`availableWidthDp > availableHeightDp` and `availableWidthDp >= 520.dp`) to
+ * place Radar and Map side by side in a `Row` rather than stacked vertically in a `Column`.
+ */
+internal fun shouldStackPersistentBothHorizontally(
+    availableWidthDp: Float,
+    availableHeightDp: Float,
+): Boolean = availableWidthDp > availableHeightDp &&
+    availableWidthDp >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
+
+/**
+ * Returns the complementary default [PersistentSidePaneMode] when the primary destination is
+ * [NavDestination.RADAR] or [NavDestination.MAP], or `null` for all other destinations.
+ */
+internal fun complementaryDefaultSidePaneModeFor(
+    destination: NavDestination,
+): PersistentSidePaneMode? = when (destination) {
+    NavDestination.RADAR -> PersistentSidePaneMode.MAP
+    NavDestination.MAP -> PersistentSidePaneMode.RADAR
+    else -> null
+}
+
+/**
+ * Resolves the effective [PersistentSidePaneMode] for [destination], applying the complementary
+ * default on [NavDestination.RADAR] and [NavDestination.MAP] until the user explicitly selects
+ * or cycles a mode on that destination.
+ */
+internal fun resolveEffectiveSidePaneMode(
+    destination: NavDestination,
+    paneMode: PersistentSidePaneMode,
+    hasExplicitModeForDestination: Boolean,
+): PersistentSidePaneMode = if (hasExplicitModeForDestination) {
+    paneMode
+} else {
+    complementaryDefaultSidePaneModeFor(destination) ?: paneMode
+}
+
+/**
+ * Returns `true` when the switchable Radar/Map secondary pane is visible for [destination] in a
+ * non-world split layout (all 11 non-world destinations whenever split mode is active and the
+ * side pane is expanded).
+ */
+internal fun isSwitchableSecondaryPaneVisible(
+    destination: NavDestination,
+    availWidthDp: Float,
+    posture: WindowPostureState,
+    sidePaneVisible: Boolean,
+): Boolean = destination != NavDestination.WORLD &&
+    sidePaneVisible &&
+    resolveNonWorldSplitMode(availWidthDp, posture) != SplitCockpitMode.NONE
 
 /**
  * Resolves the active split mode for non-world destinations.
@@ -139,6 +197,7 @@ internal fun NonWorldSplitHost(
     sidePaneVisible: Boolean = true,
     onToggleSidePaneVisible: () -> Unit = {},
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
+    hasExplicitPaneMode: Boolean? = null,
     primaryContent: @Composable () -> Unit,
 ) {
     val isSplitDetailActive = splitMode != SplitCockpitMode.NONE && sidePaneVisible
@@ -151,6 +210,39 @@ internal fun NonWorldSplitHost(
             primaryContent()
         }
     }
+    var localExplicitMode by remember(destination) { mutableStateOf(false) }
+    var lastObservedPaneMode by remember(destination) { mutableStateOf(paneMode) }
+    if (hasExplicitPaneMode == null && paneMode != lastObservedPaneMode) {
+        lastObservedPaneMode = paneMode
+        localExplicitMode = true
+    }
+    val effectiveHasExplicitMode = hasExplicitPaneMode ?: localExplicitMode
+    val effectivePaneMode = resolveEffectiveSidePaneMode(
+        destination = destination,
+        paneMode = paneMode,
+        hasExplicitModeForDestination = effectiveHasExplicitMode,
+    )
+    val handleCyclePaneMode: () -> Unit = {
+        if (hasExplicitPaneMode != null) {
+            onCyclePaneMode()
+        } else {
+            val nextMode = effectivePaneMode.next()
+            localExplicitMode = true
+            lastObservedPaneMode = nextMode
+            if (paneMode == effectivePaneMode) {
+                onCyclePaneMode()
+            } else {
+                onSelectPaneMode(nextMode)
+            }
+        }
+    }
+    val handleSelectPaneMode: (PersistentSidePaneMode) -> Unit = { selected ->
+        if (hasExplicitPaneMode == null) {
+            localExplicitMode = true
+            lastObservedPaneMode = selected
+        }
+        onSelectPaneMode(selected)
+    }
     val secondaryContent: @Composable (Modifier) -> Unit = { paneModifier ->
         CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
             Box(
@@ -160,15 +252,18 @@ internal fun NonWorldSplitHost(
                     NonWorldDetailSidePane(
                         host = host,
                         destination = destination,
+                        paneMode = effectivePaneMode,
+                        onCyclePaneMode = handleCyclePaneMode,
+                        onSelectPaneMode = handleSelectPaneMode,
                         selectionState = selectionState,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     PersistentRadarMapPane(
                         host = host,
-                        paneMode = paneMode,
-                        onCyclePaneMode = onCyclePaneMode,
-                        onSelectPaneMode = onSelectPaneMode,
+                        paneMode = effectivePaneMode,
+                        onCyclePaneMode = handleCyclePaneMode,
+                        onSelectPaneMode = handleSelectPaneMode,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -204,7 +299,35 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    if (!sidePaneVisible) {
+    val sidePaneToggleBar: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (sidePaneVisible) {
+                    Icons.Filled.KeyboardArrowDown
+                } else {
+                    Icons.Filled.KeyboardArrowUp
+                },
+                contentDescription = stringResource(
+                    if (sidePaneVisible) {
+                        R.string.shell_side_pane_hide
+                    } else {
+                        R.string.shell_side_pane_show
+                    },
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (!sidePaneVisible && splitMode != SplitCockpitMode.TABLETOP) {
         Row(
             modifier = modifier
                 .fillMaxSize()
@@ -247,14 +370,21 @@ internal fun NonWorldSplitHost(
                     .fillMaxSize()
                     .testTag("non_world_split_host"),
             ) {
-                val topModifier = if (geometry != null) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height(with(density) { geometry.leadingSizePx.toDp() })
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(NON_WORLD_SPLIT_PRIMARY_WEIGHT)
+                val topModifier = when {
+                    geometry != null ->
+                        Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { geometry.leadingSizePx.toDp() })
+
+                    sidePaneVisible ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(NON_WORLD_SPLIT_PRIMARY_WEIGHT)
+
+                    else ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
                 }
                 Box(
                     modifier = topModifier.testTag("non_world_split_primary_pane"),
@@ -277,7 +407,11 @@ internal fun NonWorldSplitHost(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
-                secondaryContent(Modifier.weight(1f).fillMaxWidth())
+                if (sidePaneVisible) {
+                    secondaryContent(Modifier.weight(1f).fillMaxWidth())
+                    ThemedHorizontalDivider()
+                }
+                sidePaneToggleBar()
             }
         }
 
@@ -369,6 +503,10 @@ internal fun NonWorldSplitHost(
 internal fun NonWorldDetailSidePane(
     host: ViewerHost,
     destination: NavDestination,
+    paneMode: PersistentSidePaneMode =
+        complementaryDefaultSidePaneModeFor(destination) ?: PersistentSidePaneMode.BOTH,
+    onCyclePaneMode: () -> Unit = {},
+    onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
     modifier: Modifier = Modifier,
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
 ) {
@@ -484,7 +622,13 @@ internal fun NonWorldDetailSidePane(
                                 .fillMaxSize()
                                 .testTag("detail_inspector_radar"),
                         ) {
-                            MapScreen(host = host)
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
 
                         NavDestination.MAP -> Box(
@@ -492,7 +636,13 @@ internal fun NonWorldDetailSidePane(
                                 .fillMaxSize()
                                 .testTag("detail_inspector_map"),
                         ) {
-                            RadarScreen(host = host)
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
 
                         NavDestination.OUTFITS -> OutfitsDetailInspector(
@@ -525,7 +675,13 @@ internal fun NonWorldDetailSidePane(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        else -> RadarScreen(host = host)
+                        else -> PersistentRadarMapPane(
+                            host = host,
+                            paneMode = paneMode,
+                            onCyclePaneMode = onCyclePaneMode,
+                            onSelectPaneMode = onSelectPaneMode,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
@@ -603,23 +759,55 @@ internal fun PersistentRadarMapPane(
         ThemedHorizontalDivider()
         when (paneMode) {
             PersistentSidePaneMode.BOTH -> {
-                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_radar_section"),
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    if (shouldStackPersistentBothHorizontally(
+                            availableWidthDp = maxWidth.value,
+                            availableHeightDp = maxHeight.value,
+                        )
                     ) {
-                        RadarScreen(host = host)
-                    }
-                    ThemedHorizontalDivider()
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_map_section"),
-                    ) {
-                        MapScreen(host = host)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("persistent_pane_radar_section"),
+                            ) {
+                                RadarScreen(host = host)
+                            }
+                            ThemedVerticalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("persistent_pane_map_section"),
+                            ) {
+                                MapScreen(host = host)
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("persistent_pane_radar_section"),
+                            ) {
+                                RadarScreen(host = host)
+                            }
+                            ThemedHorizontalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("persistent_pane_map_section"),
+                            ) {
+                                MapScreen(host = host)
+                            }
+                        }
                     }
                 }
             }

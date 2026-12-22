@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.LindenLedgerStore
@@ -30,18 +32,21 @@ class LindenLedgerController(
     private val saveGuardrails: (String, LindenSpendGuardrailConfig) -> Unit,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
 ) {
     constructor(
         store: LindenLedgerStore,
         prefs: Prefs,
         scope: CoroutineScope,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
     ) : this(
         store = store,
         loadGuardrails = prefs::loadLindenSpendGuardrails,
         saveGuardrails = prefs::saveLindenSpendGuardrails,
         scope = scope,
         ioDispatcher = ioDispatcher,
+        onConfirmedOutgoingObjectPayment = onConfirmedOutgoingObjectPayment,
     )
 
     private val lock = Any()
@@ -49,6 +54,7 @@ class LindenLedgerController(
     private var sessionRunId: String = UUID.randomUUID().toString()
     private val sessionNoticeToRecordKey = HashMap<Long, String>()
     private val lastPersistedByRecordKey = HashMap<String, LindenLedgerRecord>()
+    private val notifiedConfirmedObjectPaymentKeys = HashSet<String>()
     private val hydratedRecords = LinkedHashMap<String, LindenLedgerRecord>()
     private val historicalDisplayIds = HashMap<String, Long>()
     private var nextHistoricalDisplayId = -1L
@@ -142,6 +148,7 @@ class LindenLedgerController(
     ) {
         val normalizedKey = accountKey.trim()
         val toPersist: List<LindenLedgerRecord>
+        val newlyConfirmedObjectPayments: List<PaymentNotice>
         synchronized(lock) {
             if (sessionNotices.isEmpty() && activeAccountKey.isEmpty()) {
                 return
@@ -158,6 +165,7 @@ class LindenLedgerController(
                 if (currentSessionNotices.isNotEmpty()) {
                     sessionRunId = UUID.randomUUID().toString()
                     sessionNoticeToRecordKey.clear()
+                    notifiedConfirmedObjectPaymentKeys.clear()
                     currentSessionNotices = emptyList()
                     _currentSessionNoticeIds.value = emptySet()
                     rebuildMergedStateLocked()
@@ -169,6 +177,7 @@ class LindenLedgerController(
             _currentSessionNoticeIds.value = sessionNotices.mapTo(HashSet(sessionNotices.size)) { it.id }
 
             val changed = ArrayList<LindenLedgerRecord>()
+            val confirmedObjects = ArrayList<PaymentNotice>()
             for (notice in sessionNotices) {
                 val recordKey = sessionNoticeToRecordKey.getOrPut(notice.id) {
                     "${sessionRunId}_${notice.id}"
@@ -177,10 +186,18 @@ class LindenLedgerController(
                 hydratedRecords[recordKey] = record
                 if (lastPersistedByRecordKey[recordKey] != record) {
                     lastPersistedByRecordKey[recordKey] = record
-                    changed.add(record)
+                    val _ = changed.add(record)
+                }
+                if (notice.direction == PaymentDirection.OUTGOING &&
+                    notice.status == PaymentStatus.CONFIRMED &&
+                    !notice.isResident &&
+                    notifiedConfirmedObjectPaymentKeys.add(recordKey)
+                ) {
+                    val _ = confirmedObjects.add(notice)
                 }
             }
             toPersist = changed
+            newlyConfirmedObjectPayments = confirmedObjects
             rebuildMergedStateLocked()
         }
 
@@ -188,6 +205,9 @@ class LindenLedgerController(
             val _ = scope.launch(ioDispatcher) {
                 val _ = store.upsertAll(normalizedKey, toPersist)
             }
+        }
+        for (payment in newlyConfirmedObjectPayments) {
+            onConfirmedOutgoingObjectPayment(normalizedKey, payment)
         }
     }
 
@@ -251,6 +271,7 @@ class LindenLedgerController(
         sessionRunId = UUID.randomUUID().toString()
         sessionNoticeToRecordKey.clear()
         lastPersistedByRecordKey.clear()
+        notifiedConfirmedObjectPaymentKeys.clear()
         hydratedRecords.clear()
         historicalDisplayIds.clear()
         nextHistoricalDisplayId = -1L

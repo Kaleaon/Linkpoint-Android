@@ -22,6 +22,8 @@
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
             material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
+            material.specularFactor = 1.0;
+            material.specularColorFactor = vec3(1.0);
             material.ambientOcclusion = 1.0;
         } else {
             float packedOcc = 1.0;
@@ -44,6 +46,27 @@
             } else {
                 material.ambientOcclusion = 1.0;
             }
+            // KHR_materials_ior -> Filament dielectric reflectance (`0.16 * reflectance^2 = ((ior - 1)/(ior + 1))^2`,
+            // so reflectance = 2.5 * (ior - 1) / (ior + 1); ior = 1.5 maps to Filament's default 0.5 without
+            // conflicting with material.reflectance in legacy specular, local box probe, or underwater fog).
+            float clampedIor = max(materialParams.uIor, 1.0);
+            float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
+            material.reflectance = 2.5 * iorRatio;
+            // KHR_materials_specular: packed RGBA uSpecularMap (RGB = sRGB specular color,
+            // A = linear specular factor) multiplies uSpecularColorFactor and uSpecularFactor.
+            float specFactor = clamp(materialParams.uSpecularFactor, 0.0, 1.0);
+            vec3 specColorFactor = max(materialParams.uSpecularColorFactor, vec3(0.0));
+            if (materialParams.uUseSpecularMap > 0.5) {
+                vec2 specUv = khrUv(uv, materialParams.uKhrSpecularXform, materialParams.uKhrSpecularRotation);
+                vec4 specTex = texture(materialParams_uSpecularMap, specUv);
+                if (materialParams.uUseSpecularMap > 1.5) {
+                    specTex.rgb = srgbToLinear(specTex.rgb);
+                }
+                specFactor *= specTex.a;
+                specColorFactor *= specTex.rgb;
+            }
+            material.specularFactor = specFactor;
+            material.specularColorFactor = specColorFactor;
         }
         // Emissive (design §6, step 5): the resolved emissive factor times the
         // sRGB emissive texture sample (hardware-decoded via SRGB8_A8 when
