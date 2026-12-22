@@ -222,33 +222,31 @@ class McpRelayProtocolTest {
 
         McpLocalServer(policy = policy, bridge = bridge, bearerToken = token, port = 0).use { server ->
             val relayPeerFrame = """{"type":"relay_peer","peer":"app","online":true}"""
+            val relayAckFrame = """{"type":"relay_ack","seq":1}"""
+            val pongFrame = """{"type":"pong"}"""
             val relayStatusFrame = """{"type":"relay_status","connected":true}"""
 
-            // Both authenticated-socket modes (unenveloped allowed or disallowed) must ignore relay_peer with NoReply.
-            assertEquals(
-                McpRelayFrameOutcome.NoReply,
-                McpRelayProtocol.handleIncomingRelayFrame(
-                    rawText = relayPeerFrame,
-                    server = server,
-                    allowUnenvelopedOnAuthenticatedSocket = true,
-                ),
-            )
-            assertEquals(
-                McpRelayFrameOutcome.NoReply,
-                McpRelayProtocol.handleIncomingRelayFrame(
-                    rawText = relayPeerFrame,
-                    server = server,
-                    allowUnenvelopedOnAuthenticatedSocket = false,
-                ),
-            )
-            assertEquals(
-                McpRelayFrameOutcome.NoReply,
-                McpRelayProtocol.handleIncomingRelayFrame(
-                    rawText = relayStatusFrame,
-                    server = server,
-                    allowUnenvelopedOnAuthenticatedSocket = true,
-                ),
-            )
+            // Both authenticated-socket modes (unenveloped allowed or disallowed) must ignore plain control frames with NoReply.
+            for (controlFrame in listOf(pongFrame, relayAckFrame, relayPeerFrame, relayStatusFrame)) {
+                assertEquals(
+                    "Expected NoReply (unenveloped allowed) for $controlFrame",
+                    McpRelayFrameOutcome.NoReply,
+                    McpRelayProtocol.handleIncomingRelayFrame(
+                        rawText = controlFrame,
+                        server = server,
+                        allowUnenvelopedOnAuthenticatedSocket = true,
+                    ),
+                )
+                assertEquals(
+                    "Expected NoReply (unenveloped disallowed) for $controlFrame",
+                    McpRelayFrameOutcome.NoReply,
+                    McpRelayProtocol.handleIncomingRelayFrame(
+                        rawText = controlFrame,
+                        server = server,
+                        allowUnenvelopedOnAuthenticatedSocket = false,
+                    ),
+                )
+            }
 
             // Feeding relay_peer directly to McpLocalServer.processJsonRpc also returns null (no -32600 error).
             assertNull(server.processJsonRpc(relayPeerFrame, "Internet WSS Relay"))
@@ -280,16 +278,42 @@ class McpRelayProtocolTest {
                 )
             }
 
-            // Frames carrying a bearerToken must still be authenticated/rejected, not silently ignored.
-            val badTokenOutcome = McpRelayProtocol.handleIncomingRelayFrame(
-                rawText = """{"type":"relay_peer","bearerToken":"invalid-token"}""",
-                server = server,
-                allowUnenvelopedOnAuthenticatedSocket = true,
-            )
-            assertTrue(
-                "Expected Rejected for control-like frame with invalid bearerToken",
-                badTokenOutcome is McpRelayFrameOutcome.Rejected,
-            )
+            // Control-typed frames carrying an invalid bearerToken must be rejected, not silently ignored.
+            for (controlType in listOf("pong", "relay_ack", "relay_peer")) {
+                val badTokenFrame = """{"type":"$controlType","bearerToken":"invalid-token"}"""
+                val badTokenOutcome = McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = badTokenFrame,
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = true,
+                )
+                assertTrue(
+                    "Expected Rejected for control-like frame with invalid bearerToken: $badTokenFrame",
+                    badTokenOutcome is McpRelayFrameOutcome.Rejected,
+                )
+
+                val badPayloadFrame =
+                    """{"type":"$controlType","bearerToken":"invalid-token","payload":{"jsonrpc":"2.0","id":1,"method":"tools/list"}}"""
+                val badPayloadOutcome = McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = badPayloadFrame,
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = false,
+                )
+                assertTrue(
+                    "Expected Rejected for control-like frame with payload and invalid bearerToken: $badPayloadFrame",
+                    badPayloadOutcome is McpRelayFrameOutcome.Rejected,
+                )
+
+                val validTokenOutcome = McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = """{"type":"$controlType","bearerToken":"$token"}""",
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = true,
+                )
+                assertEquals(
+                    "Expected NoReply for control-like frame with valid bearerToken when unenveloped is allowed: $controlType",
+                    McpRelayFrameOutcome.NoReply,
+                    validTokenOutcome,
+                )
+            }
 
             assertEquals(0, bridge.executedTools.size)
         }

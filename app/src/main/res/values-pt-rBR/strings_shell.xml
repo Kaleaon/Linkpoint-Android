@@ -27,6 +27,14 @@
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Fechar %1$s</string>
+    <string name="desktop_floater_minimise_cd">Minimizar %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Fechar caixa de diálogo</string>
+    <string name="desktop_floater_resize_cd">Redimensionar %1$s</string>
+    <string name="desktop_floater_restore_cd">Restaurar %1$s</string>
+    <string name="desktop_floater_shade_cd">Recolher %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Barra de título de %1$s; arraste ou use as setas para mover, Shift e setas para redimensionar</string>
+    <string name="desktop_floater_unshade_cd">Expandir %1$s</string>
     <string name="dest_grid_console_all_count">TODOS: %1$d</string>
     <string name="dest_grid_console_clear">LIVRE</string>
     <string name="dest_grid_console_clear_filter">LIMPAR FILTRO</string>

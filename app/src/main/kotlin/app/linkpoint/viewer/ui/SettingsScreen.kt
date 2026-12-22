@@ -753,6 +753,7 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
@@ -1302,6 +1303,20 @@ internal fun SettingsScreen(
                                         checked = largeTypeEnabled,
                                         onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_large_type_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_desktop_floaters_title),
+                                        summary =
+                                        stringResource(
+                                            if (desktopFloatersEnabled) {
+                                                R.string.settings_desktop_floaters_summary_on
+                                            } else {
+                                                R.string.settings_desktop_floaters_summary_off
+                                            },
+                                        ),
+                                        checked = desktopFloatersEnabled,
+                                        onCheckedChange = { enabled -> host.setDesktopFloatersEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_desktop_floaters_toggle"),
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_reduce_motion),

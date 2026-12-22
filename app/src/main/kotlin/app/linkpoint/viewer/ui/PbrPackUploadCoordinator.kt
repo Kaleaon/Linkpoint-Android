@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,11 +60,61 @@ import java.util.UUID
 /** Individual texture maps included in an on-device synthesized PBR material pack. */
 enum class PbrPackMapSlot(
     val suffix: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    BASE_COLOR(suffix = "BaseColor", label = "Base Color"),
-    NORMAL(suffix = "Normal", label = "Normal"),
-    ORM(suffix = "ORM", label = "ORM (Occlusion / Roughness / Metallic)"),
+    BASE_COLOR(suffix = "BaseColor", labelRes = R.string.upload_pbr_channel_base_color),
+    NORMAL(suffix = "Normal", labelRes = R.string.upload_pbr_channel_normal),
+    ORM(suffix = "ORM", labelRes = R.string.upload_pbr_channel_occlusion),
+}
+
+/** Upload stage within a multi-asset PBR material pack upload. */
+enum class PbrPackUploadStage(
+    @param:StringRes val labelRes: Int,
+) {
+    BASE_COLOR(labelRes = R.string.upload_pbr_channel_base_color),
+    NORMAL(labelRes = R.string.upload_pbr_channel_normal),
+    ORM(labelRes = R.string.upload_pbr_channel_occlusion),
+    MATERIAL(labelRes = R.string.upload_pbr_stage_material),
+    ;
+
+    companion object {
+        fun fromSlot(slot: PbrPackMapSlot): PbrPackUploadStage = when (slot) {
+            PbrPackMapSlot.BASE_COLOR -> BASE_COLOR
+            PbrPackMapSlot.NORMAL -> NORMAL
+            PbrPackMapSlot.ORM -> ORM
+        }
+    }
+}
+
+/**
+ * Typed failure reason for a PBR material pack upload stage.
+ * Keeps underlying [Throwable] instances for logging only and out of user-facing strings.
+ */
+sealed interface PbrPackUploadFailureReason {
+    @get:StringRes
+    val messageRes: Int
+
+    data object MissingTextureQuote : PbrPackUploadFailureReason {
+        override val messageRes: Int = R.string.upload_pbr_error_missing_texture_quote
+    }
+
+    data object MissingTexturePayload : PbrPackUploadFailureReason {
+        override val messageRes: Int = R.string.upload_pbr_error_missing_texture_payload
+    }
+
+    data object IncompleteTextureSet : PbrPackUploadFailureReason {
+        override val messageRes: Int = R.string.upload_pbr_error_incomplete_texture_set
+    }
+
+    data object MissingMaterialQuote : PbrPackUploadFailureReason {
+        override val messageRes: Int = R.string.upload_pbr_error_missing_material_quote
+    }
+
+    data class TransportError(
+        val cause: Throwable,
+    ) : PbrPackUploadFailureReason {
+        override val messageRes: Int = R.string.upload_pbr_error_transport_failed
+    }
 }
 
 /** Optional live prim face target to update via [ViewerSession.commitFaceMaterialEdit] after pack upload. */
@@ -322,8 +374,9 @@ sealed class PbrPackUploadResult {
 
     data class Failed(
         val session: PbrPackUploadSession,
-        val failedStage: String,
-        val error: Throwable,
+        val failedStage: PbrPackUploadStage,
+        val reason: PbrPackUploadFailureReason,
+        val cause: Throwable? = (reason as? PbrPackUploadFailureReason.TransportError)?.cause,
     ) : PbrPackUploadResult()
 }
 
@@ -444,17 +497,18 @@ object PbrPackUploadCoordinator {
 
         for (slot in PbrPackMapSlot.entries) {
             if (slot in confirmed) continue
+            val stage = PbrPackUploadStage.fromSlot(slot)
             val quote = remainingQuotedMaps[slot]
                 ?: return PbrPackUploadResult.Failed(
                     session = session.copy(confirmedTextureIds = confirmed, quotedMaps = remainingQuotedMaps),
-                    failedStage = slot.label,
-                    error = IllegalStateException("Missing server fee quote for ${slot.label}"),
+                    failedStage = stage,
+                    reason = PbrPackUploadFailureReason.MissingTextureQuote,
                 )
             val payload = session.encodedMapsJ2c[slot]
                 ?: return PbrPackUploadResult.Failed(
                     session = session.copy(confirmedTextureIds = confirmed, quotedMaps = remainingQuotedMaps),
-                    failedStage = slot.label,
-                    error = IllegalStateException("Missing encoded J2C payload for ${slot.label}"),
+                    failedStage = stage,
+                    reason = PbrPackUploadFailureReason.MissingTexturePayload,
                 )
             try {
                 val uploaded = transport.confirmTextureUpload(quote = quote, j2cBytes = payload)
@@ -468,8 +522,8 @@ object PbrPackUploadCoordinator {
                         confirmedTextureIds = confirmed,
                         quotedMaps = remainingQuotedMaps,
                     ).invalidateQuotes(),
-                    failedStage = slot.label,
-                    error = err,
+                    failedStage = stage,
+                    reason = PbrPackUploadFailureReason.TransportError(err),
                 )
             }
         }
@@ -481,14 +535,14 @@ object PbrPackUploadCoordinator {
         val finalMaterial = sessionWithTextures.buildFinalGltfMaterial()
             ?: return PbrPackUploadResult.Failed(
                 session = sessionWithTextures.invalidateQuotes(),
-                failedStage = "Material",
-                error = IllegalStateException("Incomplete confirmed PBR texture set"),
+                failedStage = PbrPackUploadStage.MATERIAL,
+                reason = PbrPackUploadFailureReason.IncompleteTextureSet,
             )
         val materialQuote = sessionWithTextures.quotedMaterial
             ?: return PbrPackUploadResult.Failed(
                 session = sessionWithTextures.invalidateQuotes(),
-                failedStage = "Material",
-                error = IllegalStateException("Missing server fee quote for Material"),
+                failedStage = PbrPackUploadStage.MATERIAL,
+                reason = PbrPackUploadFailureReason.MissingMaterialQuote,
             )
 
         val gltfBytes = finalMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
@@ -506,8 +560,8 @@ object PbrPackUploadCoordinator {
         } catch (err: Exception) {
             return PbrPackUploadResult.Failed(
                 session = sessionWithTextures.invalidateQuotes(),
-                failedStage = "Material",
-                error = err,
+                failedStage = PbrPackUploadStage.MATERIAL,
+                reason = PbrPackUploadFailureReason.TransportError(err),
             )
         }
 
@@ -686,15 +740,32 @@ object PbrPackUploadCoordinator {
             ),
         )
 
-        is PbrPackUploadResult.Failed -> PbrPackUploadUiOutcome(
-            nextSession = outcome.session,
-            uploadError = ctx.getString(
-                R.string.upload_pbr_pack_partial_retry,
-                outcome.failedStage,
-                outcome.error.message ?: ctx.getString(R.string.commerce_upload_error_write_failed),
-            ),
-        )
+        is PbrPackUploadResult.Failed -> {
+            outcome.cause?.let { err ->
+                Log.w(TAG, "PBR pack upload failed at stage=${outcome.failedStage.name}", err)
+            }
+            PbrPackUploadUiOutcome(
+                nextSession = outcome.session,
+                uploadError = formatUploadFailureForUi(
+                    ctx = ctx,
+                    stage = outcome.failedStage,
+                    reason = outcome.reason,
+                ),
+            )
+        }
     }
+
+    internal fun formatUploadFailureForUi(
+        ctx: Context,
+        stage: PbrPackUploadStage,
+        reason: PbrPackUploadFailureReason,
+    ): String = ctx.getString(
+        R.string.upload_pbr_pack_partial_retry,
+        ctx.getString(stage.labelRes),
+        ctx.getString(reason.messageRes),
+    )
+
+    private const val TAG: String = "PbrPackUploadCoordinator"
 
     internal fun launchConfirmedPackUpload(
         scope: CoroutineScope,
@@ -842,11 +913,7 @@ internal fun PbrPackUploadSummaryCard(
             for (slot in PbrPackMapSlot.entries) {
                 val confirmedId = pack.confirmedTextureIds[slot]
                 val bytesSize = pack.encodedMapsJ2c[slot]?.size ?: 0
-                val mapLabel = when (slot) {
-                    PbrPackMapSlot.BASE_COLOR -> stringResource(R.string.upload_pbr_channel_base_color)
-                    PbrPackMapSlot.NORMAL -> stringResource(R.string.upload_pbr_channel_normal)
-                    PbrPackMapSlot.ORM -> stringResource(R.string.upload_pbr_channel_occlusion)
-                }
+                val mapLabel = stringResource(slot.labelRes)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
