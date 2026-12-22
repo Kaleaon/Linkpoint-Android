@@ -38,6 +38,7 @@ enum class SwitchControlStyle {
     WINAMP_LED,
     WIN95_BEVEL,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     XMB_LINE,
     SWISS_HAIRLINE,
@@ -63,6 +64,7 @@ enum class CheckboxControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_GLOW,
@@ -88,6 +90,7 @@ enum class RadioControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_RING,
@@ -113,6 +116,7 @@ enum class SliderThumbStyle {
     WINAMP_FADER,
     WIN95_BEVEL,
     AQUA_ORB,
+    FROSTED_GLASS,
     XMB_ORB,
     ART_DECO_DIAMOND,
     EDITORIAL_MARKER,
@@ -1222,11 +1226,19 @@ object LookResolver {
                 sliderTrackStyle = trackStyle,
             )
 
-            NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
+            NavChrome.MAC_AQUA -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.AQUA_GEL,
                 checkboxStyle = CheckboxControlStyle.AQUA_GEL,
                 radioStyle = RadioControlStyle.AQUA_GEL,
                 sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.LIQUID_GLASS -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.FROSTED_GLASS,
+                checkboxStyle = CheckboxControlStyle.FROSTED_GLASS,
+                radioStyle = RadioControlStyle.FROSTED_GLASS,
+                sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
                 sliderTrackStyle = trackStyle,
             )
 
@@ -1454,7 +1466,7 @@ object LookResolver {
         }
         val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
         val tileSurface = when (look.card) {
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
+            CardStyle.BOX -> if (layout.cornerSmall == 0.dp || !layout.uppercaseHeaders) colorScheme.surfaceContainer else colorScheme.background
             CardStyle.CRT -> colorScheme.background
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
             CardStyle.SOFT -> colorScheme.surfaceContainerLow
@@ -1467,22 +1479,43 @@ object LookResolver {
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
         }
         val sectionSurface = when (look.card) {
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
+            CardStyle.BOX -> when {
+                layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer
+                !layout.uppercaseHeaders -> colorScheme.surfaceContainerLow
+                else -> colorScheme.background
+            }
+
             CardStyle.CRT -> colorScheme.background
+
             CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED -> colorScheme.surfaceContainerLow
+
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
             CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer.copy(alpha = 0.97f) else colorScheme.background.copy(alpha = 0.95f)
+
+            CardStyle.BOX -> when {
+                layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
+                !layout.uppercaseHeaders -> colorScheme.surfaceContainer.copy(alpha = 0.95f)
+                else -> colorScheme.background.copy(alpha = 0.95f)
+            }
+
             CardStyle.CRT -> colorScheme.background.copy(alpha = 0.95f)
+
             CardStyle.FLAT -> colorScheme.surface.copy(alpha = 0.97f)
+
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+
             CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+
             CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+
             CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
@@ -1625,6 +1658,7 @@ object LookResolver {
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
                 CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
+                CardStyle.BOX -> if (shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
                 else -> 0.dp
             }
         }
@@ -1800,7 +1834,8 @@ object LookResolver {
         val chipActiveFg = ColorContrast.bestOnColor(chipActiveBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
         val chipInactiveBg = when (look.card) {
             CardStyle.CAP -> colorScheme.surfaceContainerHigh
-            CardStyle.BOX, CardStyle.CRT -> colorScheme.background
+            CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
+            CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
         val chipInactiveFg = ColorContrast.ensureMinContrast(
@@ -1840,7 +1875,8 @@ object LookResolver {
         // Input field tokens
         val inputContainer = when (look.card) {
             CardStyle.CAP -> colorScheme.surfaceContainerLow
-            CardStyle.BOX, CardStyle.CRT -> colorScheme.background
+            CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerLow else colorScheme.background
+            CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerLowest
         }
         val inputFocusedBorder = ColorContrast.ensureMinContrast(
