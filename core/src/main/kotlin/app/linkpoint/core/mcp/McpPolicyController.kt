@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -442,6 +443,12 @@ class McpPolicyController(
         )
     }
 
+    private sealed interface AuthorizationOutcome {
+        data class Permitted(val decision: McpAuditDecision) : AuthorizationOutcome
+
+        data class Rejected(val result: McpExecutionResult) : AuthorizationOutcome
+    }
+
     /** Authorize and execute an MCP `tools/call` invocation with synchronous confirmation if required. */
     suspend fun authorizeAndExecuteTool(
         clientName: String,
@@ -457,20 +464,124 @@ class McpPolicyController(
                 recordAudit(clientName, toolName, summary, McpAuditDecision.ERROR, "Unknown tool")
             }
 
-        if (_killSwitchEngaged.value) {
-            recordAudit(clientName, toolName, summary, McpAuditDecision.KILLED, "Kill Switch active")
-            return McpExecutionResult(
+        val outcome = authorizeToolAccess(
+            clientName = clientName,
+            def = def,
+            auditAction = toolName,
+            summary = summary,
+            pendingTitle = def.title,
+            offDenialText = "Permission denied: tool '$toolName' is disabled (OFF) by the user.",
+            requestEpoch = requestEpoch,
+            userInitiated = userInitiated,
+        )
+        val decisionForAudit = when (outcome) {
+            is AuthorizationOutcome.Rejected -> return outcome.result
+            is AuthorizationOutcome.Permitted -> outcome.decision
+        }
+
+        val result = try {
+            bridge.executeTool(toolName, arguments)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            McpExecutionResult(isError = true, text = "Tool execution failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+        if (sessionEpochCounter.get() == requestEpoch) {
+            recordAudit(
+                clientName = clientName,
+                action = toolName,
+                summary = summary,
+                decision = if (result.isError) McpAuditDecision.ERROR else decisionForAudit,
+                note = result.text.take(120),
+            )
+        }
+        return result
+    }
+
+    /** Authorize and execute an MCP `resources/read` request with full governing-tool policy parity. */
+    suspend fun authorizeAndReadResource(
+        clientName: String,
+        uri: String,
+        bridge: McpSessionBridge,
+    ): McpExecutionResult {
+        val requestEpoch = sessionEpochCounter.get()
+        val auditAction = "read:$uri"
+        val resource = McpCatalog.RESOURCES_BY_URI[uri]
+            ?: return McpExecutionResult(isError = true, text = "Unknown resource URI: $uri").also {
+                recordAudit(clientName, auditAction, uri, McpAuditDecision.ERROR, "Unknown resource URI")
+            }
+        val governingTool = McpCatalog.TOOLS_BY_NAME[resource.governingToolName]
+            ?: return McpExecutionResult(
                 isError = true,
-                text = "Blocked: Linkpoint Emergency Kill Switch is engaged. Ask the user to re-arm MCP in the Agent Control Center.",
+                text = "Permission denied: unknown governing tool '${resource.governingToolName}' for resource '$uri'.",
+            ).also {
+                recordAudit(clientName, auditAction, uri, McpAuditDecision.DENIED_BY_POLICY, "Unknown governing tool")
+            }
+
+        val outcome = authorizeToolAccess(
+            clientName = clientName,
+            def = governingTool,
+            auditAction = auditAction,
+            summary = uri,
+            pendingTitle = resource.name,
+            offDenialText = "Permission denied: resource '$uri' requires tool '${governingTool.name}', which is disabled (OFF) by the user.",
+            requestEpoch = requestEpoch,
+            userInitiated = false,
+        )
+        val decisionForAudit = when (outcome) {
+            is AuthorizationOutcome.Rejected -> return outcome.result
+            is AuthorizationOutcome.Permitted -> outcome.decision
+        }
+
+        val result = try {
+            bridge.readResource(uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            McpExecutionResult(isError = true, text = "Resource read failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+        if (sessionEpochCounter.get() == requestEpoch) {
+            recordAudit(
+                clientName = clientName,
+                action = auditAction,
+                summary = uri,
+                decision = if (result.isError) McpAuditDecision.ERROR else decisionForAudit,
+                note = result.text.take(120),
+            )
+        }
+        return result
+    }
+
+    private suspend fun authorizeToolAccess(
+        clientName: String,
+        def: McpToolDefinition,
+        auditAction: String,
+        summary: String,
+        pendingTitle: String,
+        offDenialText: String,
+        requestEpoch: Long,
+        userInitiated: Boolean,
+    ): AuthorizationOutcome {
+        val toolName = def.name
+
+        if (_killSwitchEngaged.value) {
+            recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Kill Switch active")
+            return AuthorizationOutcome.Rejected(
+                McpExecutionResult(
+                    isError = true,
+                    text = "Blocked: Linkpoint Emergency Kill Switch is engaged. Ask the user to re-arm MCP in the Agent Control Center.",
+                ),
             )
         }
 
         val perm = permissionFor(toolName)
         if (perm == McpToolPermission.OFF) {
-            recordAudit(clientName, toolName, summary, McpAuditDecision.DENIED_BY_POLICY, "Tool set to OFF")
-            return McpExecutionResult(
-                isError = true,
-                text = "Permission denied: tool '$toolName' is disabled (OFF) by the user.",
+            recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_POLICY, "Tool set to OFF")
+            return AuthorizationOutcome.Rejected(
+                McpExecutionResult(
+                    isError = true,
+                    text = offDenialText,
+                ),
             )
         }
 
@@ -498,7 +609,7 @@ class McpPolicyController(
                 id = reqId,
                 clientName = clientName,
                 toolName = toolName,
-                toolTitle = def.title,
+                toolTitle = pendingTitle,
                 category = def.category,
                 argumentsSummary = summary,
                 createdAtMs = now,
@@ -520,9 +631,11 @@ class McpPolicyController(
             if (sessionEpochCounter.get() != requestEpoch) {
                 val _ = pendingEntries.remove(reqId, entry)
                 _pendingApprovals.update { list -> list.filterNot { it.id == reqId } }
-                return McpExecutionResult(
-                    isError = true,
-                    text = "Cancelled: session changed; action was not executed.",
+                return AuthorizationOutcome.Rejected(
+                    McpExecutionResult(
+                        isError = true,
+                        text = "Cancelled: session changed; action was not executed.",
+                    ),
                 )
             }
 
@@ -579,39 +692,49 @@ class McpPolicyController(
             val cancelReason = entry.cancelledReason
             if (cancelReason != null || sessionEpochCounter.get() != requestEpoch) {
                 val reasonDetail = cancelReason?.takeIf { it.isNotBlank() } ?: "session reset"
-                return McpExecutionResult(
-                    isError = true,
-                    text = "Cancelled: session changed ($reasonDetail); action was not executed.",
+                return AuthorizationOutcome.Rejected(
+                    McpExecutionResult(
+                        isError = true,
+                        text = "Cancelled: session changed ($reasonDetail); action was not executed.",
+                    ),
                 )
             }
 
             if (_killSwitchEngaged.value) {
-                recordAudit(clientName, toolName, summary, McpAuditDecision.KILLED, "Cancelled by Kill Switch")
-                return McpExecutionResult(isError = true, text = "Cancelled: Emergency Kill Switch was triggered.")
+                recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Cancelled by Kill Switch")
+                return AuthorizationOutcome.Rejected(
+                    McpExecutionResult(isError = true, text = "Cancelled: Emergency Kill Switch was triggered."),
+                )
             }
 
             when (choice) {
                 null -> {
                     val elapsedSec = ((clock() - now).coerceAtLeast(initialTimeoutMs) / 1000L)
-                    recordAudit(clientName, toolName, summary, McpAuditDecision.TIMED_OUT, "No user response")
-                    return McpExecutionResult(
-                        isError = true,
-                        text = "Approval timed out after ${elapsedSec}s; action safely denied.",
+                    recordAudit(clientName, auditAction, summary, McpAuditDecision.TIMED_OUT, "No user response")
+                    return AuthorizationOutcome.Rejected(
+                        McpExecutionResult(
+                            isError = true,
+                            text = "Approval timed out after ${elapsedSec}s; action safely denied.",
+                        ),
                     )
                 }
 
                 McpApprovalChoice.DENY -> {
-                    recordAudit(clientName, toolName, summary, McpAuditDecision.DENIED_BY_USER, "User denied")
-                    return McpExecutionResult(isError = true, text = "Action denied by user.")
+                    recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_USER, "User denied")
+                    return AuthorizationOutcome.Rejected(
+                        McpExecutionResult(isError = true, text = "Action denied by user."),
+                    )
                 }
 
                 McpApprovalChoice.APPROVE_FOR_SESSION -> {
                     if (!def.requireConfirmationFloor) {
                         synchronized(sessionResetLock) {
                             if (sessionEpochCounter.get() != requestEpoch) {
-                                return McpExecutionResult(
-                                    isError = true,
-                                    text = "Cancelled: session changed; action was not executed.",
+                                return AuthorizationOutcome.Rejected(
+                                    McpExecutionResult(
+                                        isError = true,
+                                        text = "Cancelled: session changed; action was not executed.",
+                                    ),
                                 )
                             }
                             sessionApprovedTools += toolName
@@ -627,9 +750,11 @@ class McpPolicyController(
         }
 
         if (sessionEpochCounter.get() != requestEpoch) {
-            return McpExecutionResult(
-                isError = true,
-                text = "Cancelled: session changed; action was not executed.",
+            return AuthorizationOutcome.Rejected(
+                McpExecutionResult(
+                    isError = true,
+                    text = "Cancelled: session changed; action was not executed.",
+                ),
             )
         }
 
@@ -638,62 +763,28 @@ class McpPolicyController(
         // auto-allowed solely by Full Control must not run if Full Control just ended
         // (an explicitly approved floor tool still runs on its approval).
         if (_killSwitchEngaged.value) {
-            recordAudit(clientName, toolName, summary, McpAuditDecision.KILLED, "Kill Switch active")
-            return McpExecutionResult(
-                isError = true,
-                text = "Blocked: Linkpoint Emergency Kill Switch is engaged. Ask the user to re-arm MCP in the Agent Control Center.",
+            recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Kill Switch active")
+            return AuthorizationOutcome.Rejected(
+                McpExecutionResult(
+                    isError = true,
+                    text = "Blocked: Linkpoint Emergency Kill Switch is engaged. Ask the user to re-arm MCP in the Agent Control Center.",
+                ),
             )
         }
         if (def.requireConfirmationFloor &&
             decisionForAudit == McpAuditDecision.ALLOWED &&
             !_fullControlActive.value
         ) {
-            recordAudit(clientName, toolName, summary, McpAuditDecision.DENIED_BY_POLICY, "Full Control ended")
-            return McpExecutionResult(
-                isError = true,
-                text = "Cancelled: Full Control ended before execution; action was not executed.",
+            recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_POLICY, "Full Control ended")
+            return AuthorizationOutcome.Rejected(
+                McpExecutionResult(
+                    isError = true,
+                    text = "Cancelled: Full Control ended before execution; action was not executed.",
+                ),
             )
         }
 
-        val result = try {
-            bridge.executeTool(toolName, arguments)
-        } catch (e: Exception) {
-            McpExecutionResult(isError = true, text = "Tool execution failed: ${e.message ?: e.javaClass.simpleName}")
-        }
-        if (sessionEpochCounter.get() == requestEpoch) {
-            recordAudit(
-                clientName = clientName,
-                action = toolName,
-                summary = summary,
-                decision = if (result.isError) McpAuditDecision.ERROR else decisionForAudit,
-                note = result.text.take(120),
-            )
-        }
-        return result
-    }
-
-    /** Authorize and execute an MCP `resources/read` request. */
-    suspend fun authorizeAndReadResource(
-        clientName: String,
-        uri: String,
-        bridge: McpSessionBridge,
-    ): McpExecutionResult {
-        if (_killSwitchEngaged.value) {
-            recordAudit(clientName, "read:$uri", uri, McpAuditDecision.KILLED, "Kill Switch active")
-            return McpExecutionResult(isError = true, text = "Blocked: Emergency Kill Switch is engaged.")
-        }
-        val result = try {
-            bridge.readResource(uri)
-        } catch (e: Exception) {
-            McpExecutionResult(isError = true, text = "Resource read failed: ${e.message ?: e.javaClass.simpleName}")
-        }
-        recordAudit(
-            clientName = clientName,
-            action = "read:$uri",
-            summary = uri,
-            decision = if (result.isError) McpAuditDecision.ERROR else McpAuditDecision.ALLOWED,
-        )
-        return result
+        return AuthorizationOutcome.Permitted(decisionForAudit)
     }
 
     private fun summarizeArguments(args: JsonObject): String {

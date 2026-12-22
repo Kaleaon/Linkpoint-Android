@@ -113,11 +113,10 @@ import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -138,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -3010,76 +3010,29 @@ private fun PlacesTabStrip(
     effectiveTab: PlacesTab,
     onSelectTab: (PlacesTab) -> Unit,
 ) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
+    val favoritesLabel = stringResource(R.string.world_places_tab_favorites)
+    val landmarksLabel = stringResource(R.string.world_places_tab_landmarks)
+    val historyLabel = stringResource(R.string.world_places_tab_history)
+    val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
+    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel) {
+        listOf(
+            SubViewEntry(id = "favorites", label = favoritesLabel),
+            SubViewEntry(id = "landmarks", label = landmarksLabel),
+            SubViewEntry(id = "history", label = historyLabel),
+            SubViewEntry(id = "destinations", label = destinationsLabel),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = tabEntries,
+        selectedId = effectiveTab.name.lowercase(),
+        onSelect = { id ->
+            PlacesTab.entries.firstOrNull { it.name.lowercase() == id }?.let(onSelectTab)
+        },
+        compact = true,
+        hideOnLcars = false,
+        rowTestTag = "places_tab_strip",
+        testTagProvider = { entry -> "places_tab_${entry.id}" },
     )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlacesTabChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val borderColor = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
-    ThemedClickableSurface(
-        onClick = onClick,
-        shape = look.chipShape,
-        color = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
-        border = BorderStroke(look.controlBorderWidth, borderColor),
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) cs.primary else cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 @Composable
