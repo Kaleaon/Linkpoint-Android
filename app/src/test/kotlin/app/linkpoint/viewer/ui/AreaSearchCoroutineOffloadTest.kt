@@ -327,7 +327,7 @@ class AreaSearchCoroutineOffloadTest {
         )
         assertFalse(
             "RadarScreen must not collect raw agentPosition at top level",
-            radarSection.contains("host.session.agentPosition.collectAsState()"),
+            radarSection.contains("host.session.agentPosition.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "RadarScreen must run AreaSearchEngine.search inside produceState",
@@ -347,8 +347,8 @@ class AreaSearchCoroutineOffloadTest {
         )
         val radarPlotSection = peopleSrc.substringAfter("private fun RadarPlotPanel(").take(1500)
         assertTrue(
-            "radarPlot must keep local smooth agentPosition.collectAsState()",
-            radarPlotSection.contains("host.session.agentPosition.collectAsState()"),
+            "radarPlot must keep local smooth agentPosition.collectAsStateWithLifecycle()",
+            radarPlotSection.contains("host.session.agentPosition.collectAsStateWithLifecycle()"),
         )
 
         // 2. AreaSearchPanel (AreaSearchPanel.kt)

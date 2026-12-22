@@ -71,30 +71,134 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize: Boolean = false,
             maxDrawnObjects: Int = 0,
             minWorldGeometryShare: Float = 0f,
-        ): Boolean {
-            if (this.sceneVersion != sceneVersion) return false
-            if (this.blacklistVersion != blacklistVersion) return false
-            if (this.meshDecodeVersion != meshDecodeVersion) return false
-            if (this.jellyDollStateVersion != jellyDollStateVersion) return false
-            if (this.cullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false
-            if (this.maxDrawnObjects != maxDrawnObjects) return false
-            if (!(abs(this.minWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
-            if (this.drawDistanceMeters != drawDistanceMeters) return false
-            if (this.isMouselook != isMouselook) return false
-            if (this.filter != filter) return false
-            if (this.selfLocalId != selfLocalId) return false
-            if (!(abs(this.minScreenSizePx - minScreenSizePx) <= MIN_SCREEN_SIZE_PX_TOLERANCE)) return false
-            if (abs(this.viewportHeightPx - viewportHeightPx) > VIEWPORT_HEIGHT_TOLERANCE_PX) return false
-            if (!(abs(this.fovYDegrees - fovYDegrees) <= FOV_TOLERANCE_DEGREES)) return false
-            if (this.exemptLocalIds != exemptLocalIds) return false
-            val normalizedForward = normalizeForward(camForward)
-            if (this.camForward.dot(normalizedForward) < minForwardDot) return false
-            val dx = this.camPos.x - camPos.x
-            val dy = this.camPos.y - camPos.y
-            val dz = this.camPos.z - camPos.z
-            return (dx * dx + dy * dy + dz * dz) <= toleranceMetersSq
-        }
+        ): Boolean = matchesCullingKey(
+            cachedSceneVersion = this.sceneVersion,
+            cachedCamPos = this.camPos,
+            cachedCamForward = this.camForward,
+            cachedDrawDistanceMeters = this.drawDistanceMeters,
+            cachedIsMouselook = this.isMouselook,
+            cachedFilter = this.filter,
+            cachedSelfLocalId = this.selfLocalId,
+            cachedBlacklistVersion = this.blacklistVersion,
+            cachedMinScreenSizePx = this.minScreenSizePx,
+            cachedViewportHeightPx = this.viewportHeightPx,
+            cachedFovYDegrees = this.fovYDegrees,
+            cachedExemptLocalIds = this.exemptLocalIds,
+            cachedMeshDecodeVersion = this.meshDecodeVersion,
+            cachedJellyDollStateVersion = this.jellyDollStateVersion,
+            cachedCullWorldAnimeshByScreenSize = this.cullWorldAnimeshByScreenSize,
+            cachedMaxDrawnObjects = this.maxDrawnObjects,
+            cachedMinWorldGeometryShare = this.minWorldGeometryShare,
+            sceneVersion = sceneVersion,
+            camPos = camPos,
+            drawDistanceMeters = drawDistanceMeters,
+            isMouselook = isMouselook,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            blacklistVersion = blacklistVersion,
+            toleranceMetersSq = toleranceMetersSq,
+            camForward = camForward,
+            minForwardDot = minForwardDot,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = viewportHeightPx,
+            fovYDegrees = fovYDegrees,
+            exemptLocalIds = exemptLocalIds,
+            meshDecodeVersion = meshDecodeVersion,
+            jellyDollStateVersion = jellyDollStateVersion,
+            cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxDrawnObjects,
+            minWorldGeometryShare = minWorldGeometryShare,
+        )
     }
+
+    private class CullingKey(
+        val sceneVersion: Long,
+        val camPos: Vec3,
+        val camForward: Vec3,
+        val drawDistanceMeters: Float,
+        val isMouselook: Boolean,
+        val filter: RenderDebugFilter,
+        val selfLocalId: Long?,
+        val blacklistVersion: Long,
+        val minScreenSizePx: Float,
+        val viewportHeightPx: Int,
+        val fovYDegrees: Float,
+        val exemptLocalIds: Set<Long>,
+        val meshDecodeVersion: Long,
+        val jellyDollStateVersion: Long,
+        val cullWorldAnimeshByScreenSize: Boolean,
+        val maxDrawnObjects: Int,
+        val minWorldGeometryShare: Float,
+    ) {
+        fun matches(
+            sceneVersion: Long,
+            camPos: Vec3,
+            drawDistanceMeters: Float,
+            isMouselook: Boolean,
+            filter: RenderDebugFilter,
+            selfLocalId: Long?,
+            blacklistVersion: Long,
+            camForward: Vec3,
+            minScreenSizePx: Float,
+            viewportHeightPx: Int,
+            fovYDegrees: Float,
+            exemptLocalIds: Set<Long>,
+            meshDecodeVersion: Long,
+            jellyDollStateVersion: Long,
+            cullWorldAnimeshByScreenSize: Boolean,
+            maxDrawnObjects: Int,
+            minWorldGeometryShare: Float,
+        ): Boolean = matchesCullingKey(
+            cachedSceneVersion = this.sceneVersion,
+            cachedCamPos = this.camPos,
+            cachedCamForward = this.camForward,
+            cachedDrawDistanceMeters = this.drawDistanceMeters,
+            cachedIsMouselook = this.isMouselook,
+            cachedFilter = this.filter,
+            cachedSelfLocalId = this.selfLocalId,
+            cachedBlacklistVersion = this.blacklistVersion,
+            cachedMinScreenSizePx = this.minScreenSizePx,
+            cachedViewportHeightPx = this.viewportHeightPx,
+            cachedFovYDegrees = this.fovYDegrees,
+            cachedExemptLocalIds = this.exemptLocalIds,
+            cachedMeshDecodeVersion = this.meshDecodeVersion,
+            cachedJellyDollStateVersion = this.jellyDollStateVersion,
+            cachedCullWorldAnimeshByScreenSize = this.cullWorldAnimeshByScreenSize,
+            cachedMaxDrawnObjects = this.maxDrawnObjects,
+            cachedMinWorldGeometryShare = this.minWorldGeometryShare,
+            sceneVersion = sceneVersion,
+            camPos = camPos,
+            drawDistanceMeters = drawDistanceMeters,
+            isMouselook = isMouselook,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            blacklistVersion = blacklistVersion,
+            toleranceMetersSq = DEFAULT_TOLERANCE_METERS_SQ,
+            camForward = camForward,
+            minForwardDot = DEFAULT_FORWARD_DOT_THRESHOLD,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = viewportHeightPx,
+            fovYDegrees = fovYDegrees,
+            exemptLocalIds = exemptLocalIds,
+            meshDecodeVersion = meshDecodeVersion,
+            jellyDollStateVersion = jellyDollStateVersion,
+            cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxDrawnObjects,
+            minWorldGeometryShare = minWorldGeometryShare,
+        )
+    }
+
+    private class PendingCullRequest(
+        val key: CullingKey,
+        val scene: SceneStore,
+        val culler: FrustumCuller?,
+        val waterHiddenLocalIds: Set<Long>,
+        val isJellyDolledSnapshot: Set<Long>,
+        val derenderedIds: Set<UUID>,
+        val selfAvatarId: UUID?,
+        val priorVisibleLocalIds: Set<Long>,
+        val isHeadRiggedMesh: (UUID) -> Boolean,
+    )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
     data class QueuedPreloadRequest(
@@ -126,7 +230,11 @@ class BackgroundFramePrepWorker(
                 threadName,
             ).apply { isDaemon = true }
         }
-    private val busy = AtomicBoolean(false)
+    private val cullLock = Any()
+    private var cullRunning = false
+    private var cullGeneration = 0L
+    private var activeCullKey: CullingKey? = null
+    private var pendingCullRequest: PendingCullRequest? = null
     private val preloadBusy = AtomicBoolean(false)
     private val preloadQueueLock = Any()
     private val queuedPreloads = ArrayDeque<QueuedPreload>()
@@ -135,7 +243,84 @@ class BackgroundFramePrepWorker(
 
     @Volatile private var latest: PreparedScene? = null
 
-    /** Submit an async octree culling job if idle; drops duplicate overlapping work. */
+    /**
+     * Lightweight freshness check that returns `true` when the latest completed snapshot, the
+     * currently executing job, or the single-slot coalesced pending job already matches the
+     * supplied scene/camera/culling parameters. Performs no collection copies so render-thread
+     * callers can skip scheduling work when already up to date.
+     */
+    fun hasFreshOrInFlight(
+        sceneVersion: Long,
+        camPos: Vec3,
+        drawDistanceMeters: Float,
+        isMouselook: Boolean,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        blacklistVersion: Long = 0L,
+        camForward: Vec3 = DEFAULT_CAM_FORWARD,
+        minScreenSizePx: Float = 0f,
+        viewportHeightPx: Int = 0,
+        fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        exemptLocalIds: Set<Long> = emptySet(),
+        meshDecodeVersion: Long = 0L,
+        jellyDollStateVersion: Long = 0L,
+        cullWorldAnimeshByScreenSize: Boolean = false,
+        maxDrawnObjects: Int = 0,
+        minWorldGeometryShare: Float = 0f,
+    ): Boolean {
+        if (closed) return false
+        val targetKey: CullingKey? =
+            synchronized(cullLock) {
+                pendingCullRequest?.key ?: activeCullKey
+            }
+        if (targetKey != null) {
+            return targetKey.matches(
+                sceneVersion = sceneVersion,
+                camPos = camPos,
+                drawDistanceMeters = drawDistanceMeters,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blacklistVersion,
+                camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = viewportHeightPx,
+                fovYDegrees = fovYDegrees,
+                exemptLocalIds = exemptLocalIds,
+                meshDecodeVersion = meshDecodeVersion,
+                jellyDollStateVersion = jellyDollStateVersion,
+                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxDrawnObjects,
+                minWorldGeometryShare = minWorldGeometryShare,
+            )
+        }
+        val snap = latest ?: return false
+        return snap.matches(
+            sceneVersion = sceneVersion,
+            camPos = camPos,
+            drawDistanceMeters = drawDistanceMeters,
+            isMouselook = isMouselook,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            blacklistVersion = blacklistVersion,
+            camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = viewportHeightPx,
+            fovYDegrees = fovYDegrees,
+            exemptLocalIds = exemptLocalIds,
+            meshDecodeVersion = meshDecodeVersion,
+            jellyDollStateVersion = jellyDollStateVersion,
+            cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxDrawnObjects,
+            minWorldGeometryShare = minWorldGeometryShare,
+        )
+    }
+
+    /**
+     * Submit an async octree culling job. When a job is already running, stores the newest request
+     * in a single pending slot and executes it after the active job completes so at most one
+     * culling task is queued on the shared executor at a time.
+     */
     fun schedule(
         scene: SceneStore,
         camPos: Vec3,
@@ -162,69 +347,148 @@ class BackgroundFramePrepWorker(
         maxDrawnObjects: Int = 0,
         minWorldGeometryShare: Float = 0f,
     ) {
-        if (closed || !busy.compareAndSet(false, true)) return
-        val versionAtStart = scene.structuralVersion
+        if (closed) return
+        val versionAtSchedule = scene.structuralVersion
         val normalizedForward = normalizeForward(camForward)
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
-        runCatching {
-            executor.execute {
-                try {
-                    if (closed) return@execute
-                    val result =
-                        SharedSceneCuller.collectCandidates(
-                            scene = scene,
-                            camX = camPos.x,
-                            camY = camPos.y,
-                            camZ = camPos.z,
-                            drawDistanceMeters = drawDistanceMeters,
-                            culler = culler,
-                            filter = filter,
-                            selfLocalId = selfLocalId,
-                            isMouselook = isMouselook,
-                            waterHiddenLocalIds = hiddenCopy,
-                            isJellyDolled = { id -> id in isJellyDolledSnapshot },
-                            derenderedIds = derenderedCopy,
-                            selfAvatarId = selfAvatarId,
-                            minScreenSizePx = minScreenSizePx,
-                            viewportHeightPx = viewportHeightPx,
-                            fovYDegrees = fovYDegrees,
-                            exemptLocalIds = exemptCopy,
-                            priorVisibleLocalIds = priorVisibleCopy,
-                            isHeadRiggedMesh = isHeadRiggedMesh,
-                            cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
-                        )
-                    if (!closed) {
-                        latest =
-                            PreparedScene(
-                                sceneVersion = versionAtStart,
-                                camPos = camPos,
-                                camForward = normalizedForward,
-                                drawDistanceMeters = drawDistanceMeters,
-                                isMouselook = isMouselook,
-                                filter = filter,
-                                selfLocalId = selfLocalId,
-                                blacklistVersion = blacklistVersion,
-                                culling = result,
-                                minScreenSizePx = minScreenSizePx,
-                                viewportHeightPx = viewportHeightPx,
-                                fovYDegrees = fovYDegrees,
-                                exemptLocalIds = exemptCopy,
-                                meshDecodeVersion = meshDecodeVersion,
-                                jellyDollStateVersion = jellyDollStateVersion,
-                                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
-                                maxDrawnObjects = maxDrawnObjects,
-                                minWorldGeometryShare = minWorldGeometryShare,
-                            )
-                    }
-                } finally {
-                    busy.set(false)
+        val request =
+            PendingCullRequest(
+                key =
+                CullingKey(
+                    sceneVersion = versionAtSchedule,
+                    camPos = camPos,
+                    camForward = normalizedForward,
+                    drawDistanceMeters = drawDistanceMeters,
+                    isMouselook = isMouselook,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = blacklistVersion,
+                    minScreenSizePx = minScreenSizePx,
+                    viewportHeightPx = viewportHeightPx,
+                    fovYDegrees = fovYDegrees,
+                    exemptLocalIds = exemptCopy,
+                    meshDecodeVersion = meshDecodeVersion,
+                    jellyDollStateVersion = jellyDollStateVersion,
+                    cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = maxDrawnObjects,
+                    minWorldGeometryShare = minWorldGeometryShare,
+                ),
+                scene = scene,
+                culler = culler,
+                waterHiddenLocalIds = hiddenCopy,
+                isJellyDolledSnapshot = isJellyDolledSnapshot,
+                derenderedIds = derenderedCopy,
+                selfAvatarId = selfAvatarId,
+                priorVisibleLocalIds = priorVisibleCopy,
+                isHeadRiggedMesh = isHeadRiggedMesh,
+            )
+        val taskToSubmit: Pair<PendingCullRequest, Long>? =
+            synchronized(cullLock) {
+                if (closed) return
+                if (cullRunning) {
+                    pendingCullRequest = request
+                    null
+                } else {
+                    cullRunning = true
+                    activeCullKey = request.key
+                    request to cullGeneration
                 }
             }
+        if (taskToSubmit != null) {
+            submitCullTask(taskToSubmit.first, taskToSubmit.second)
+        }
+    }
+
+    private fun submitCullTask(request: PendingCullRequest, generation: Long) {
+        runCatching {
+            executor.execute {
+                executeCull(request, generation)
+            }
         }.onFailure {
-            busy.set(false)
+            synchronized(cullLock) {
+                cullRunning = false
+                activeCullKey = null
+                pendingCullRequest = null
+            }
+        }
+    }
+
+    private fun executeCull(request: PendingCullRequest, generation: Long) {
+        try {
+            if (closed) return
+            val staleBeforeStart = synchronized(cullLock) { generation != cullGeneration }
+            if (staleBeforeStart) return
+            val versionAtStart = request.scene.structuralVersion
+            val key = request.key
+            val result =
+                SharedSceneCuller.collectCandidates(
+                    scene = request.scene,
+                    camX = key.camPos.x,
+                    camY = key.camPos.y,
+                    camZ = key.camPos.z,
+                    drawDistanceMeters = key.drawDistanceMeters,
+                    culler = request.culler,
+                    filter = key.filter,
+                    selfLocalId = key.selfLocalId,
+                    isMouselook = key.isMouselook,
+                    waterHiddenLocalIds = request.waterHiddenLocalIds,
+                    isJellyDolled = { id -> id in request.isJellyDolledSnapshot },
+                    derenderedIds = request.derenderedIds,
+                    selfAvatarId = request.selfAvatarId,
+                    minScreenSizePx = key.minScreenSizePx,
+                    viewportHeightPx = key.viewportHeightPx,
+                    fovYDegrees = key.fovYDegrees,
+                    exemptLocalIds = key.exemptLocalIds,
+                    priorVisibleLocalIds = request.priorVisibleLocalIds,
+                    isHeadRiggedMesh = request.isHeadRiggedMesh,
+                    cullWorldAnimeshByScreenSize = key.cullWorldAnimeshByScreenSize,
+                )
+            val prepared =
+                PreparedScene(
+                    sceneVersion = versionAtStart,
+                    camPos = key.camPos,
+                    camForward = key.camForward,
+                    drawDistanceMeters = key.drawDistanceMeters,
+                    isMouselook = key.isMouselook,
+                    filter = key.filter,
+                    selfLocalId = key.selfLocalId,
+                    blacklistVersion = key.blacklistVersion,
+                    culling = result,
+                    minScreenSizePx = key.minScreenSizePx,
+                    viewportHeightPx = key.viewportHeightPx,
+                    fovYDegrees = key.fovYDegrees,
+                    exemptLocalIds = key.exemptLocalIds,
+                    meshDecodeVersion = key.meshDecodeVersion,
+                    jellyDollStateVersion = key.jellyDollStateVersion,
+                    cullWorldAnimeshByScreenSize = key.cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = key.maxDrawnObjects,
+                    minWorldGeometryShare = key.minWorldGeometryShare,
+                )
+            synchronized(cullLock) {
+                if (!closed && generation == cullGeneration) {
+                    latest = prepared
+                }
+            }
+        } finally {
+            val nextTask: Pair<PendingCullRequest, Long>? =
+                synchronized(cullLock) {
+                    val next = pendingCullRequest
+                    pendingCullRequest = null
+                    if (next != null && !closed) {
+                        activeCullKey = next.key
+                        next to cullGeneration
+                    } else {
+                        cullRunning = false
+                        activeCullKey = null
+                        null
+                    }
+                }
+            if (nextTask != null) {
+                submitCullTask(nextTask.first, nextTask.second)
+            }
         }
     }
 
@@ -408,21 +672,45 @@ class BackgroundFramePrepWorker(
     }
 
     fun invalidate() {
-        latest = null
+        synchronized(cullLock) {
+            cullGeneration++
+            pendingCullRequest = null
+            activeCullKey = null
+            latest = null
+        }
         clearQueuedPreloadIds()
     }
 
     fun shutdown() {
         closed = true
-        latest = null
+        synchronized(cullLock) {
+            cullGeneration++
+            pendingCullRequest = null
+            activeCullKey = null
+            latest = null
+        }
         clearQueuedPreloadIds()
         executor.shutdownNow()
     }
 
-    internal fun awaitIdleForTest(timeoutMs: Long): Boolean = runCatching {
-        executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
-        true
-    }.getOrDefault(false)
+    internal fun awaitIdleForTest(timeoutMs: Long): Boolean {
+        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
+        while (true) {
+            val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
+            val barrierOk =
+                runCatching {
+                    executor.submit {}.get(remainingMs, TimeUnit.MILLISECONDS)
+                    true
+                }.getOrDefault(false)
+            if (!barrierOk) return false
+            val idle =
+                synchronized(cullLock) {
+                    closed || (!cullRunning && pendingCullRequest == null)
+                }
+            if (idle) return true
+            if (System.nanoTime() >= deadlineNanos) return false
+        }
+    }
 
     internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean = awaitIdleForTest(timeoutMs)
 
@@ -430,6 +718,9 @@ class BackgroundFramePrepWorker(
 
     companion object {
         const val MAX_QUEUED_PRELOAD_IDS: Int = 128
+
+        /** Default squared camera position tolerance (1.5m)^2 before cache invalidation. */
+        const val DEFAULT_TOLERANCE_METERS_SQ: Float = 2.25f
 
         /** Minimum cosine similarity between cached and current camera forward (~4.05°). */
         const val DEFAULT_FORWARD_DOT_THRESHOLD: Float = 0.9975f
@@ -447,6 +738,67 @@ class BackgroundFramePrepWorker(
         const val MIN_WORLD_GEOMETRY_SHARE_TOLERANCE: Float = 1e-4f
 
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
+
+        private fun matchesCullingKey(
+            cachedSceneVersion: Long,
+            cachedCamPos: Vec3,
+            cachedCamForward: Vec3,
+            cachedDrawDistanceMeters: Float,
+            cachedIsMouselook: Boolean,
+            cachedFilter: RenderDebugFilter,
+            cachedSelfLocalId: Long?,
+            cachedBlacklistVersion: Long,
+            cachedMinScreenSizePx: Float,
+            cachedViewportHeightPx: Int,
+            cachedFovYDegrees: Float,
+            cachedExemptLocalIds: Set<Long>,
+            cachedMeshDecodeVersion: Long,
+            cachedJellyDollStateVersion: Long,
+            cachedCullWorldAnimeshByScreenSize: Boolean,
+            cachedMaxDrawnObjects: Int,
+            cachedMinWorldGeometryShare: Float,
+            sceneVersion: Long,
+            camPos: Vec3,
+            drawDistanceMeters: Float,
+            isMouselook: Boolean,
+            filter: RenderDebugFilter,
+            selfLocalId: Long?,
+            blacklistVersion: Long,
+            toleranceMetersSq: Float,
+            camForward: Vec3,
+            minForwardDot: Float,
+            minScreenSizePx: Float,
+            viewportHeightPx: Int,
+            fovYDegrees: Float,
+            exemptLocalIds: Set<Long>,
+            meshDecodeVersion: Long,
+            jellyDollStateVersion: Long,
+            cullWorldAnimeshByScreenSize: Boolean,
+            maxDrawnObjects: Int,
+            minWorldGeometryShare: Float,
+        ): Boolean {
+            if (cachedSceneVersion != sceneVersion) return false
+            if (cachedBlacklistVersion != blacklistVersion) return false
+            if (cachedMeshDecodeVersion != meshDecodeVersion) return false
+            if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
+            if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false
+            if (cachedMaxDrawnObjects != maxDrawnObjects) return false
+            if (!(abs(cachedMinWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
+            if (cachedDrawDistanceMeters != drawDistanceMeters) return false
+            if (cachedIsMouselook != isMouselook) return false
+            if (cachedFilter != filter) return false
+            if (cachedSelfLocalId != selfLocalId) return false
+            if (!(abs(cachedMinScreenSizePx - minScreenSizePx) <= MIN_SCREEN_SIZE_PX_TOLERANCE)) return false
+            if (abs(cachedViewportHeightPx - viewportHeightPx) > VIEWPORT_HEIGHT_TOLERANCE_PX) return false
+            if (!(abs(cachedFovYDegrees - fovYDegrees) <= FOV_TOLERANCE_DEGREES)) return false
+            if (cachedExemptLocalIds != exemptLocalIds) return false
+            val normalizedForward = normalizeForward(camForward)
+            if (cachedCamForward.dot(normalizedForward) < minForwardDot) return false
+            val dx = cachedCamPos.x - camPos.x
+            val dy = cachedCamPos.y - camPos.y
+            val dz = cachedCamPos.z - camPos.z
+            return (dx * dx + dy * dy + dz * dz) <= toleranceMetersSq
+        }
 
         /** Safely normalize a forward direction vector, falling back to [DEFAULT_CAM_FORWARD] when degenerate. */
         fun normalizeForward(forward: Vec3): Vec3 {

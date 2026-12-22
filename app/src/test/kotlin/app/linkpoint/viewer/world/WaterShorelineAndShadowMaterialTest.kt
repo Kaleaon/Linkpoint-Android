@@ -76,6 +76,23 @@ class WaterShorelineAndShadowMaterialTest {
         assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.STANDARD))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.HIGH_END))
+        assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.CONSTRAINED, deferOptionalMaterials = true))
+        assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.STANDARD, deferOptionalMaterials = true))
+        assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.HIGH_END, deferOptionalMaterials = true))
+
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.OPTIONAL_MATERIAL_NAMES)
+        assertFalse(
+            RenderTierPolicy.MATERIAL_WATER_LIT in RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+                .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES),
+        )
+        assertTrue(
+            RenderTierPolicy.MATERIAL_WATER_LIT in RenderTierPolicy.forTier(DeviceTier.STANDARD)
+                .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES),
+        )
+        assertTrue(
+            RenderTierPolicy.MATERIAL_WATER_LIT in RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+                .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES),
+        )
 
         assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES)
         assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.TIER_STAGEABLE_MATERIAL_NAMES)
