@@ -1590,6 +1590,12 @@
     <string name="social_voice_chat_bar_mode_muted">Muet</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT prêt</string>
     <string name="social_voice_chat_bar_mode_speaking">En parole</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Bouton du casque</string>
+    <string name="social_voice_hardware_ptt_hint">Actif pendant la voix spatiale lorsque Pousser pour parler est activé. L\'autre bouton de volume conserve le volume normal du système.</string>
+    <string name="social_voice_hardware_ptt_off">Désactivé</string>
+    <string name="social_voice_hardware_ptt_title">Bouton PTT matériel</string>
+    <string name="social_voice_hardware_ptt_volume_down">Volume bas</string>
+    <string name="social_voice_hardware_ptt_volume_up">Volume haut</string>
     <string name="social_voice_head_tracking_active">Actif sur écouteurs spatiaux</string>
     <string name="social_voice_head_tracking_disabled">Désactivé dans les réglages audio</string>
     <string name="social_voice_head_tracking_no_sensor">Connectez des écouteurs à suivi</string>

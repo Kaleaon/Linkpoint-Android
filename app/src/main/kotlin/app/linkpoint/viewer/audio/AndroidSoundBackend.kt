@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
+import app.linkpoint.core.audio.AcousticEnvironmentState
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.ChannelSpatialState
 import app.linkpoint.core.audio.Listener
@@ -421,6 +422,13 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor.setUserPreferenceEnabled(enabled)
     }
 
+    /** Enable or disable underwater/indoor/weather post-mix DSP in the binaural HRTF mixer. */
+    fun setEnvironmentAcousticsEnabled(enabled: Boolean) {
+        if (binauralEnabled) {
+            mixer?.setEnvironmentAcousticsEnabled(enabled)
+        }
+    }
+
     /** Called (on any thread) when a one-shot has finished, so the scene can free the channel. */
     @Volatile var onFinished: (Int) -> Unit = {}
 
@@ -679,6 +687,12 @@ class AndroidSoundBackend private constructor(
         lastListener = listener
         if (binauralEnabled) {
             mixer?.setListenerPose(listener)
+        }
+    }
+
+    override fun setAcousticEnvironment(environment: AcousticEnvironmentState) {
+        if (binauralEnabled) {
+            mixer?.setAcousticEnvironment(environment)
         }
     }
 

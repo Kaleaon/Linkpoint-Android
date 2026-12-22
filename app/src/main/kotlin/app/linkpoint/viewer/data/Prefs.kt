@@ -380,6 +380,9 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var environmentAcousticsEnabled: Boolean
+        get() = sp.getBoolean("environment_acoustics_enabled", true)
+        set(v) = sp.edit { putBoolean("environment_acoustics_enabled", v) }
     var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
         get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
             sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
@@ -418,6 +421,11 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceHardwarePttBinding: app.linkpoint.viewer.voice.HardwarePttBinding
+        get() = app.linkpoint.viewer.voice.HardwarePttBinding.fromKey(
+            sp.getString(KEY_VOICE_HARDWARE_PTT_BINDING, null),
+        )
+        set(v) = sp.edit { putString(KEY_VOICE_HARDWARE_PTT_BINDING, v.key) }
     var voiceLiveCaptionsEnabled: Boolean
         get() = sp.getBoolean("voice_live_captions_enabled", false)
         set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
@@ -790,6 +798,7 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_VOICE_HARDWARE_PTT_BINDING = "voice_hardware_ptt_binding"
         const val KEY_PLAY_TYPING_ANIMATION = "play_typing_animation"
         const val KEY_SEND_LOCAL_TYPING_INDICATORS = "send_local_typing_indicators"
         const val KEY_SEND_IM_TYPING_INDICATORS = "send_im_typing_indicators"

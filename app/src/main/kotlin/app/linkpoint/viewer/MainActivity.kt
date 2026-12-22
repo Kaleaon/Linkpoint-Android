@@ -34,17 +34,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import app.linkpoint.viewer.world.WorldPresentationController
@@ -71,6 +77,7 @@ class MainActivity :
     private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
+    private val hardwarePttKeyRouter = HardwarePttKeyRouter()
     private var fullyDrawnReported = false
 
     override fun attachBaseContext(newBase: Context) {
@@ -123,6 +130,7 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
+        observeHardwarePttDisconnect()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
         setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
@@ -188,6 +196,43 @@ class MainActivity :
         }
     }
 
+    private fun observeHardwarePttDisconnect() {
+        lifecycleScope.launch {
+            combine(
+                host.session.voice.state,
+                host.session.voice.isSpatialChannel,
+                host.session.voice.pttEnabled,
+                host.voiceHardwarePttBinding,
+            ) { voiceState, isSpatial, pttEnabled, binding ->
+                voiceState == VoiceSessionState.CONNECTED &&
+                    isSpatial &&
+                    pttEnabled &&
+                    binding != HardwarePttBinding.OFF
+            }.collect { active ->
+                if (!active) {
+                    releaseHardwarePttHold()
+                }
+            }
+        }
+    }
+
+    private fun releaseHardwarePttHold() {
+        if (!::host.isInitialized) return
+        val voice = host.session.voice
+        val isHoldModeActive = voice.pttEnabled.value &&
+            !voice.pttToggleMode.value &&
+            voice.pttActive.value
+        val _ = hardwarePttKeyRouter.releaseHold(
+            isHoldModePttActive = isHoldModeActive,
+            onSetUserPttState = voice::setUserPttState,
+        )
+    }
+
+    private fun isImeVisible(): Boolean {
+        val decor = window?.decorView ?: return false
+        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    }
+
     override fun onStart() {
         super.onStart()
         screenCaptureProtectionBridge?.register()
@@ -209,7 +254,13 @@ class MainActivity :
 
     override fun onPause() {
         McpUiAutomation.unregister(this)
-        if (::host.isInitialized) handleActivityPaused(host.worldInput, host.worldHaptics)
+        if (::host.isInitialized) {
+            handleActivityPaused(
+                worldInput = host.worldInput,
+                worldHaptics = host.worldHaptics,
+                releaseHardwarePttHold = ::releaseHardwarePttHold,
+            )
+        }
         super.onPause()
     }
 
@@ -453,6 +504,7 @@ class MainActivity :
                 worldHaptics = host.worldHaptics,
                 releasePointerCapture = ::releaseWindowPointerCapture,
                 haltMovement = host.session::haltMovement,
+                releaseHardwarePttHold = ::releaseHardwarePttHold,
             )
         }
     }
@@ -479,6 +531,25 @@ class MainActivity :
             },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
+                host.pendingWebLinkModal.value != null ||
+                host.worldInput.textInputFocused ||
+                host.worldInput.captureListener != null ||
+                currentFocus?.onCheckIsTextEditor() == true ||
+                isImeVisible()
+            if (
+                dispatchHardwarePttKeyEvent(
+                    event = event,
+                    router = hardwarePttKeyRouter,
+                    binding = host.voiceHardwarePttBinding.value,
+                    voice = host.session.voice,
+                    suppressForUi = suppressHardwarePttForUi,
+                    hapticView = window?.decorView,
+                    hapticsEnabled = host.hapticFeedbackEnabled.value,
+                )
+            ) {
+                return@wrapKeyInterceptingWindowCallback true
+            }
             if (event.action == KeyEvent.ACTION_DOWN &&
                 event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
                 host.worldInput.pointerCaptured.value
@@ -892,7 +963,9 @@ internal fun handleActivityTouchEvent(
 internal fun handleActivityPaused(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+    releaseHardwarePttHold: () -> Unit = {},
 ) {
+    releaseHardwarePttHold()
     worldInput.clearHeld()
     worldHaptics?.cancelAll()
 }
@@ -916,9 +989,11 @@ internal fun handleWindowFocusChanged(
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
     releasePointerCapture: () -> Unit = {},
     haltMovement: () -> Unit = {},
+    releaseHardwarePttHold: () -> Unit = {},
 ) {
     worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
+        releaseHardwarePttHold()
         releasePointerCapture()
         worldInput.clearHeld()
         worldHaptics?.cancelAll()

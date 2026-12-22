@@ -1651,6 +1651,12 @@
     <string name="social_voice_chat_bar_mode_muted">Без звука</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT готов</string>
     <string name="social_voice_chat_bar_mode_speaking">Передача</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Кнопка гарнитуры</string>
+    <string name="social_voice_hardware_ptt_hint">Активно при пространственной голосовой связи, когда включена рация (PTT). Другая кнопка громкости сохраняет обычную громкость системы.</string>
+    <string name="social_voice_hardware_ptt_off">Выкл.</string>
+    <string name="social_voice_hardware_ptt_title">Аппаратная кнопка PTT</string>
+    <string name="social_voice_hardware_ptt_volume_down">Уменьшить громкость</string>
+    <string name="social_voice_hardware_ptt_volume_up">Увеличить громкость</string>
     <string name="social_voice_head_tracking_active">Активно для пространственных наушников</string>
     <string name="social_voice_head_tracking_disabled">Отключено в настройках звука</string>
     <string name="social_voice_head_tracking_no_sensor">Подключите наушники с отслеживанием</string>
