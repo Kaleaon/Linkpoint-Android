@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.env.Sky
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -231,6 +232,9 @@ object CinematicLook {
             else -> ToneMapperCurve.NEUTRAL
         }
     }
+
+    /** Resolve [settings] using the discrete EEP v2 tone mapper from [sky] when Phototools is neutral. */
+    fun resolveForSky(settings: CinematicLookSettings, sky: Sky): ResolvedCinematicGrade = resolve(settings, resolveEepToneMapper(sky.skyVersion, sky.hdrTonemapper, sky.hdrTonemapperAmount))
 
     fun resolve(
         settings: CinematicLookSettings,

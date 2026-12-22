@@ -534,6 +534,12 @@ object FilamentRenderPolicy {
         )
     }
 
+    /** Convenience overload deriving Phototools exposure override state from [look]. */
+    fun resolveEepCameraExposureBounds(
+        sky: Sky?,
+        look: CinematicLookSettings,
+    ): EepCameraExposureBounds = resolveEepCameraExposureBounds(sky, CinematicLook.hasPhototoolsExposureOverride(look))
+
     /**
      * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
      * dynamic adaptive exposure and optional EEP v2 exposure bounds without mutating

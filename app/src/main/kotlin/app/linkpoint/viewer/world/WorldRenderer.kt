@@ -6064,17 +6064,14 @@ class WorldRenderer(
             val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
             if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
                 appliedLightningBoost = targetLightningBoost
-                val lm = engine.lightManager
-                val li = lm.getInstance(sunEntity)
-                if (li != 0) {
-                    val targetSunIntensity = FilamentRenderPolicy.resolveSunLightIntensity(
-                        sky = latestEnvSample.sky,
-                        baseSunIntensity = SUN_INTENSITY,
-                        lightningBoost = appliedLightningBoost,
-                    )
-                    lm.setIntensity(li, targetSunIntensity)
-                    appliedSunIntensity = targetSunIntensity
-                }
+                appliedSunIntensity = applyDirectionalSunLight(
+                    engine.lightManager,
+                    sunEntity,
+                    latestEnvSample.sky,
+                    SUN_INTENSITY,
+                    appliedLightningBoost,
+                    appliedSunIntensity,
+                )
             }
         }
         syncGlow()
@@ -12641,23 +12638,14 @@ class WorldRenderer(
         // dynamic adaptive exposure directly on the Filament Camera so lighting
         // transitions never rebuild the 3D ColorGrading LUT.
         lighting.ambient = tintedAmbient
-        val lookForExposure = cinematicLook.sanitized()
-        val eepExposureBounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(
-            sky = sample.sky,
-            phototoolsExposureOverrideActive = CinematicLook.hasPhototoolsExposureOverride(lookForExposure),
+        adaptiveExposureEv = updateAdaptiveExposureForSky(
+            adaptiveExposure,
+            adaptiveExposureEnabled,
+            lighting,
+            interiorDt,
+            sample.sky,
+            cinematicLook,
         )
-        adaptiveExposureEv = if (adaptiveExposureEnabled) {
-            adaptiveExposure.update(
-                luminanceProxy = exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
-                dtSeconds = interiorDt,
-                minEv = eepExposureBounds.minEv,
-                maxEv = eepExposureBounds.maxEv,
-                evOffset = eepExposureBounds.offsetEv,
-            )
-        } else {
-            adaptiveExposure.reset()
-            0f
-        }
         syncCameraExposure()
         materials.relight(lighting)
         materials.refog(lighting)
@@ -12685,23 +12673,16 @@ class WorldRenderer(
         // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
         syncGlow()
         syncQualityPostOptions()
-        // The sun follows the same Lighting the environment just updated: Filament
-        // takes the direction the light travels, which is the negative of
-        // Lighting.lightDir ("direction towards the light").
-        val sunInst = lm.getInstance(sunEntity)
-        if (sunInst != 0) {
-            lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
-            lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
-            val targetSunIntensity = FilamentRenderPolicy.resolveSunLightIntensity(
-                sky = sample.sky,
-                baseSunIntensity = SUN_INTENSITY,
-                lightningBoost = appliedLightningBoost,
-            )
-            if (abs(targetSunIntensity - appliedSunIntensity) > 1e-4f) {
-                lm.setIntensity(sunInst, targetSunIntensity)
-                appliedSunIntensity = targetSunIntensity
-            }
-        }
+        // Sync directional sun light direction, color, and EEP v2 intensity.
+        appliedSunIntensity = applyDirectionalSunLight(
+            lm,
+            sunEntity,
+            sample.sky,
+            SUN_INTENSITY,
+            appliedLightningBoost,
+            appliedSunIntensity,
+            lighting,
+        )
         if (!reflections.installed) {
             reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
         }
@@ -12965,29 +12946,17 @@ class WorldRenderer(
         }
     }
 
-    /**
-     * Synchronize Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` for dynamic
-     * adaptive exposure, keeping `aperture` fixed to the active DoF f-stop (or `1.0f` default) and
-     * skipping redundant JNI calls when within epsilon.
-     */
+    /** Synchronize Filament camera exposure via [applyCameraExposureForSky]. */
     private fun syncCameraExposure() {
-        val look = cinematicLook.sanitized()
-        val eepExposureBounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(
-            sky = latestEnvSample.sky,
-            phototoolsExposureOverrideActive = CinematicLook.hasPhototoolsExposureOverride(look),
+        appliedCameraExposurePlan = applyCameraExposureForSky(
+            camera,
+            appliedCameraExposurePlan,
+            adaptiveExposureEnabled,
+            adaptiveExposureEv,
+            appliedDofEnabled,
+            cinematicLook,
+            latestEnvSample.sky,
         )
-        val plan = FilamentRenderPolicy.resolveCameraExposure(
-            adaptiveExposureEnabled = adaptiveExposureEnabled,
-            adaptiveExposureEv = adaptiveExposureEv,
-            dofEnabled = appliedDofEnabled,
-            dofApertureFStop = look.dofApertureFStop,
-            eepExposureBounds = eepExposureBounds,
-        )
-        if (!FilamentRenderPolicy.shouldUpdateCameraExposure(appliedCameraExposurePlan, plan)) {
-            return
-        }
-        camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
-        appliedCameraExposurePlan = plan
     }
 
     /**
@@ -13016,12 +12985,7 @@ class WorldRenderer(
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
-        val eepToneMapper = CinematicLook.resolveEepToneMapper(
-            skyVersion = latestEnvSample.sky.skyVersion,
-            hdrTonemapper = latestEnvSample.sky.hdrTonemapper,
-            hdrTonemapperAmount = latestEnvSample.sky.hdrTonemapperAmount,
-        )
-        val grade = CinematicLook.resolve(cinematicLook, eepToneMapper = eepToneMapper)
+        val grade = CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky)
         val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
             val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                 pose = lastCameraPose,
@@ -14594,14 +14558,7 @@ class WorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val me = session.selfId
         val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
-        val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolve(
-            cinematicLook,
-            eepToneMapper = CinematicLook.resolveEepToneMapper(
-                skyVersion = latestEnvSample.sky.skyVersion,
-                hdrTonemapper = latestEnvSample.sky.hdrTonemapper,
-                hdrTonemapperAmount = latestEnvSample.sky.hdrTonemapperAmount,
-            ),
-        ).toneMapper
+        val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky).toneMapper
         val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
             auroraSettings = auroraSettings,
