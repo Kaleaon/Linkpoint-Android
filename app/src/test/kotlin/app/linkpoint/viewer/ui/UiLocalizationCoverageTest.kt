@@ -547,6 +547,7 @@ class UiLocalizationCoverageTest {
 
         val worldSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldTopCenterBannerSlot.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue("WorldScreen must define RenderFallbackReason.formatLocalized", worldSrc.contains("fun RenderFallbackReason.formatLocalized()"))
