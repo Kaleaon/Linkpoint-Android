@@ -220,6 +220,48 @@ class GlesGpuTimerTest {
     }
 
     @Test
+    fun `GlesGpuTimerRing pollCompleted consumes each completed sample at most once and eviction clears cached state`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 2, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 7.5ms -> returned once, then UNMEASURED on second poll with empty ring.
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        backend.completedResults[1] = 7_500_000L
+        assertEquals(7_500_000L, ring.pollCompleted())
+        assertEquals(7_500_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+
+        // Queue a new uncompleted query -> polling while still in flight returns UNMEASURED, not stale 7.5ms.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+
+        // Fill remaining slot and trigger eviction in beginFrameQuery() -> cached lastMeasuredGpuNanos is cleared.
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertEquals(2, ring.activePendingCount)
+        assertTrue(ring.beginFrameQuery())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        ring.endFrameQuery()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+    }
+
+    @Test
     fun `GlesGpuTimerRing does not duplicate stale samples in telemetry and expires cached pacing duration`() {
         val backend = FakeGlesGpuTimerBackend()
         val ring = GlesGpuTimerRing(
@@ -235,6 +277,7 @@ class GlesGpuTimerTest {
         ring.endFrameQuery()
         backend.completedResults[1] = 6_500_000L
         assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 10_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
         assertEquals(6_500_000L, ring.consumeFreshTelemetryGpuDurationNanos())
         // Second consume on same frame must return UNMEASURED.
         assertEquals(
@@ -243,16 +286,24 @@ class GlesGpuTimerTest {
         )
 
         // Frame 2 & Frame 3: query ID 1 is queued again but not ready yet.
-        // Cached pacing value stays available within staleness bound, while telemetry gets UNMEASURED.
+        // Cached pacing value stays available within staleness bound, while pollCompleted & telemetry get UNMEASURED.
         backend.completedResults.clear()
         assertTrue(ring.beginFrameQuery()) // ID 1
         ring.endFrameQuery()
-        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 26_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 26_000_000L),
+        )
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.consumeFreshTelemetryGpuDurationNanos(),
         )
-        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 42_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 42_000_000L),
+        )
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.consumeFreshTelemetryGpuDurationNanos(),
@@ -262,6 +313,10 @@ class GlesGpuTimerTest {
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.pollCompleted(nowNanos = 58_000_000L),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.latestGpuExecutionNanos(),
         )
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,

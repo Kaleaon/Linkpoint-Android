@@ -214,6 +214,14 @@ internal class FilamentGpuCompletionTracker(
 
     /**
      * Consumes and returns a newly completed callback-measured GPU execution duration in
+     * nanoseconds at most once, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]
+     * when no unconsumed completion is available or the sample is older than [maxSampleAgeNanos].
+     * Alias for [consumeFreshTelemetryGpuDurationNanos]. Performs zero heap allocations.
+     */
+    fun consumeLatestGpuExecutionNanos(nowNanos: Long): Long = consumeFreshTelemetryGpuDurationNanos(nowNanos)
+
+    /**
+     * Consumes and returns a newly completed callback-measured GPU execution duration in
      * nanoseconds for telemetry, ensuring each completion is recorded at most once. Returns
      * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when no fresh completion has
      * arrived since the last call or the unconsumed sample exceeded [maxSampleAgeNanos]. Performs

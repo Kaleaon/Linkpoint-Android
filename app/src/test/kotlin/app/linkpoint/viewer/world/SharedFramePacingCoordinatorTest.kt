@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.recordGlesSurfaceErrorSkippedFrame
+import app.linkpoint.viewer.world.gles.reportGlesFramePacingAndAdpf
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMotionCadence
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
@@ -2521,5 +2522,164 @@ class SharedFramePacingCoordinatorTest {
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             tracker.consumeFreshTelemetryGpuDurationNanos(29_000_000L),
         )
+    }
+
+    @Test
+    fun `FilamentGpuCompletionTracker consumeLatestGpuExecutionNanos returns each completion at most once`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeLatestGpuExecutionNanos(10_000_000L),
+        )
+
+        assertTrue(tracker.recordSubmission(10_000_000L))
+        assertEquals(6_500_000L, tracker.onFrameCompleted(16_500_000L))
+
+        // First consume returns the measured duration; subsequent calls return UNMEASURED until another callback arrives.
+        assertEquals(6_500_000L, tracker.consumeLatestGpuExecutionNanos(20_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeLatestGpuExecutionNanos(30_000_000L),
+        )
+
+        // A new completion becomes consumable once.
+        assertTrue(tracker.recordSubmission(40_000_000L))
+        assertEquals(4_200_000L, tracker.onFrameCompleted(44_200_000L))
+        assertEquals(4_200_000L, tracker.consumeLatestGpuExecutionNanos(50_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeLatestGpuExecutionNanos(55_000_000L),
+        )
+
+        // Stale unconsumed completion older than maxSampleAgeNanos is discarded as UNMEASURED.
+        assertTrue(tracker.recordSubmission(60_000_000L))
+        assertEquals(5_000_000L, tracker.onFrameCompleted(65_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeLatestGpuExecutionNanos(200_000_000L),
+        )
+    }
+
+    @Test
+    fun `unmeasured and backpressure-only frames preserve ADPF hints while keeping FramePacingTelemetry GPU stats unmeasured`() {
+        val glesCoordinator = createCoordinator()
+        val glesTelemetry = FramePacingTelemetry(windowSize = 16)
+        val displayTelemetry = DisplayPowerTelemetry(refreshRateHz = 60f)
+        val _ = glesCoordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var lastAdpfGpuNanos = -1L
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) {
+                        lastAdpfGpuNanos = gpuDurationNanos
+                    }
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 4321 },
+        )
+
+        // 1. GLES unmeasured frame with swapWait + deadline miss (backpressure) -> ADPF gets positive GPU hint, telemetry stays unmeasured.
+        val glesResult = reportGlesFramePacingAndAdpf(
+            framePacing = glesCoordinator,
+            frameTelemetry = glesTelemetry,
+            performanceHintController = adpfController,
+            frameTimeNanos = 1_000_000_000L,
+            workStartNanos = 980_000_000L,
+            workNanos = 6_000_000L,
+            swapWaitNanos = 16_000_000L,
+            measuredGpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            batterySaverEnabled = false,
+            telemetry = displayTelemetry,
+            capturingCubemap = false,
+            decision = glesCoordinator.currentVSyncDecision,
+            appliedSwapInterval = 1,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            drawCalls = 50,
+            triangleCount = 10_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+        )
+        assertTrue("ADPF GPU duration must remain positive under backpressure", glesResult.adpfGpuDurationNanos > 0L)
+        assertEquals(glesResult.adpfGpuDurationNanos, lastAdpfGpuNanos)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            glesResult.measuredGpuDurationNanos,
+        )
+        val glesSnap = glesTelemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, glesSnap.sampleCount)
+        assertEquals(0, glesSnap.gpuDurationSampleCount)
+        assertNull(glesSnap.gpuDurationMeanMs)
+        assertNull(glesSnap.gpuDurationP50Ms)
+        assertNull(glesSnap.gpuDurationP95Ms)
+        assertNull(glesSnap.gpuDurationSource)
+        assertEquals(0f, glesSnap.gpuFrameMs, 1e-4f)
+
+        // 2. Filament backpressure-only frame with unmeasured GPU -> ADPF gets positive floor, PostFrameGovernorReconciliation keeps telemetry unmeasured.
+        val filamentCoordinator = createCoordinator()
+        val filamentTelemetry = FramePacingTelemetry(windowSize = 16)
+        val filamentResult = filamentCoordinator.recordRenderedFrame(
+            frameTimeNanos = 2_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            swapWaitNanos = 0L,
+        )
+        assertTrue("ADPF GPU duration must stay positive on explicit GPU backpressure", filamentResult.adpfGpuDurationNanos > 0L)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            filamentResult.measuredGpuDurationNanos,
+        )
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = filamentTelemetry,
+            frameResult = filamentResult,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 0L,
+            drawCalls = 40,
+            triangleCount = 8_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+        )
+        val filamentSnap = filamentTelemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(1, filamentSnap.sampleCount)
+        assertEquals(0, filamentSnap.gpuDurationSampleCount)
+        assertNull(filamentSnap.gpuDurationMeanMs)
+        assertNull(filamentSnap.gpuDurationP50Ms)
+        assertNull(filamentSnap.gpuDurationP95Ms)
+        assertNull(filamentSnap.gpuDurationSource)
+        assertEquals(0f, filamentSnap.gpuFrameMs, 1e-4f)
+        adpfController.close()
     }
 }

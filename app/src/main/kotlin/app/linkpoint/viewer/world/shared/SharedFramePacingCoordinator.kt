@@ -490,6 +490,7 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = vsyncTransitioned || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
+            measuredGpuDurationNanos = UNMEASURED_GPU_EXECUTION_NANOS,
         )
     }
 
