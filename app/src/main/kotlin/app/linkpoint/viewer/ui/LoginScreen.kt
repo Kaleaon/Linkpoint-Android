@@ -1039,6 +1039,7 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
