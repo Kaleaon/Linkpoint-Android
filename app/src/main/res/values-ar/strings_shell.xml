@@ -70,6 +70,9 @@
         <item quantity="many">استئناف (&#x2066;+%1$d&#x2069; جديدًا)</item>
         <item quantity="other">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">خطأ</string>
+    <string name="dest_grid_console_severity_info">معلومات</string>
+    <string name="dest_grid_console_severity_warn">تحذير</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="zero">سجل القياس المباشر (%1$d إدخال)</item>
         <item quantity="one">سجل القياس المباشر (إدخال واحد: %1$d)</item>
@@ -762,6 +765,8 @@
     <string name="service_live_update_chip_voice_connecting">صوت…</string>
     <string name="service_live_update_chip_voice_listen_only">استماع</string>
     <string name="service_live_update_chip_voice_muted">مكتوم</string>
+    <string name="service_live_update_rally_content">تجمع · %1$s · وصل %2$d/%3$d</string>
+    <string name="service_live_update_rally_content_short">تجمع · وصل %1$d/%2$d</string>
     <string name="service_region_restart_content">إعادة تشغيل المنطقة</string>
     <string name="service_status_audio_muted">صوت العالم مكتوم</string>
     <string name="service_status_connected">متصل</string>
