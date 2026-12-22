@@ -203,9 +203,13 @@ class FilamentEngineArenaBudgetTest {
         assertEquals(1_000_000L, constrainedWorld.asynchronousFrameBudgetNanos)
         assertTrue(constrainedWorld.jobSystemThreadCount > 0L)
 
-        // PLANET and DRESSING_ROOM always use AMORTIZATION, 1 ms budget, and capped JobSystem threads.
+        // PLANET, DRESSING_ROOM, and BUILD_STUDIO always use AMORTIZATION, 1 ms budget, and capped JobSystem threads.
         for (tier in DeviceTier.entries) {
-            for (workload in listOf(FilamentEngineWorkload.PLANET, FilamentEngineWorkload.DRESSING_ROOM)) {
+            for (workload in listOf(
+                FilamentEngineWorkload.PLANET,
+                FilamentEngineWorkload.DRESSING_ROOM,
+                FilamentEngineWorkload.BUILD_STUDIO,
+            )) {
                 val tuning = FilamentEngineAsyncTuning.resolve(
                     deviceTier = tier,
                     workload = workload,

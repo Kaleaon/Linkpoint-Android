@@ -206,7 +206,7 @@ enum class FilamentAsynchronousMode {
  * Pure-JVM Filament `Engine.Config` async execution and job-system worker tuning.
  *
  * Keeps `CONSTRAINED` devices, constrained-memory profiles, and lightweight workloads
- * (`PLANET`, `DRESSING_ROOM`) in [FilamentAsynchronousMode.AMORTIZATION] with a 1 ms frame
+ * (`PLANET`, `DRESSING_ROOM`, `BUILD_STUDIO`) in [FilamentAsynchronousMode.AMORTIZATION] with a 1 ms frame
  * budget and capped `jobSystemThreadCount` to avoid worker thread contention. Non-constrained
  * `STANDARD` and `HIGH_END` `WORLD` scenes use [FilamentAsynchronousMode.THREAD_PREFERRED]
  * with tier-scaled frame budgets (2 ms / 3 ms) and Filament's default `0` thread heuristic.
@@ -241,7 +241,7 @@ data class FilamentEngineAsyncTuning(
         /** Capped JobSystem worker count for constrained WORLD scenes to avoid CPU contention. */
         const val JOB_SYSTEM_THREADS_CONSTRAINED_WORLD: Long = 2L
 
-        /** Capped JobSystem worker count for lightweight PLANET and DRESSING_ROOM scenes. */
+        /** Capped JobSystem worker count for lightweight PLANET, DRESSING_ROOM, and BUILD_STUDIO scenes. */
         const val JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD: Long = 1L
 
         /** Async tuning for constrained WORLD scenes. */
@@ -251,7 +251,7 @@ data class FilamentEngineAsyncTuning(
             jobSystemThreadCount = JOB_SYSTEM_THREADS_CONSTRAINED_WORLD,
         )
 
-        /** Async tuning for lightweight PLANET and DRESSING_ROOM workloads across all tiers. */
+        /** Async tuning for lightweight PLANET, DRESSING_ROOM, and BUILD_STUDIO workloads across all tiers. */
         val LIGHTWEIGHT_WORKLOAD: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
             asynchronousMode = FilamentAsynchronousMode.AMORTIZATION,
             asynchronousFrameBudgetNanos = BUDGET_CONSTRAINED_OR_PLANET_NS,
@@ -292,6 +292,7 @@ data class FilamentEngineAsyncTuning(
             return when (workload) {
                 FilamentEngineWorkload.PLANET,
                 FilamentEngineWorkload.DRESSING_ROOM,
+                FilamentEngineWorkload.BUILD_STUDIO,
                 -> LIGHTWEIGHT_WORKLOAD
 
                 FilamentEngineWorkload.WORLD -> when {

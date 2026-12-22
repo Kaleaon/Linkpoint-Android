@@ -115,6 +115,7 @@ object FilamentEngineConfigFactory {
         val inferredAsyncTuning = when (budget) {
             FilamentEngineArenaBudget.CONSTRAINED_PLANET,
             FilamentEngineArenaBudget.CONSTRAINED_DRESSING_ROOM,
+            FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO,
             -> FilamentEngineAsyncTuning.LIGHTWEIGHT_WORKLOAD
 
             FilamentEngineArenaBudget.CONSTRAINED_WORLD -> FilamentEngineAsyncTuning.CONSTRAINED_WORLD
