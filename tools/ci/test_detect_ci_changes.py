@@ -914,6 +914,16 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(gmd_flags["filament_matc"])
         self.assertFalse(gmd_flags["jvm_gradle"])
 
+        ccache_flags = detector.classify_changed_files([".github/actions/setup-ccache/action.yml"])
+        self.assertTrue(ccache_flags["ci_helpers"])
+        self.assertTrue(ccache_flags["app_build"])
+        self.assertTrue(ccache_flags["app_instrumentation"])
+        self.assertTrue(ccache_flags["import_build"])
+        self.assertFalse(ccache_flags["app"])
+        self.assertFalse(ccache_flags["wear"])
+        self.assertFalse(ccache_flags["filament_matc"])
+        self.assertFalse(ccache_flags["jvm_gradle"])
+
     def test_wear_paths_trigger_wear_without_app_or_matc(self) -> None:
         for path in (
             "wear/src/main/AndroidManifest.xml",

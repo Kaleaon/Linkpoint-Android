@@ -10,6 +10,7 @@ import android.opengl.GLES30
 internal data class GlesShadowDepthTarget(
     val fbo: Int,
     val depthTex: Int,
+    val depthBytesPerPixel: Int,
 )
 
 /**
@@ -26,7 +27,7 @@ internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget
     val texId = texIds[0]
     if (texId == 0) return null
     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-    val depthAllocated = allocateShadowDepthTextureWithFallback(
+    val depthBits = allocateShadowDepthTextureWithPrecision(
         glNoError = GLES20.GL_NO_ERROR,
         getError = GLES20::glGetError,
         allocate24Bit = {
@@ -56,11 +57,12 @@ internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget
             )
         },
     )
-    if (!depthAllocated) {
+    if (depthBits <= 0) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
         return null
     }
+    val depthBytesPerPixel = if (depthBits >= 24) 3 else 2
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
@@ -92,5 +94,9 @@ internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget
         GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
         return null
     }
-    return GlesShadowDepthTarget(fbo = fboId, depthTex = texId)
+    return GlesShadowDepthTarget(
+        fbo = fboId,
+        depthTex = texId,
+        depthBytesPerPixel = depthBytesPerPixel,
+    )
 }

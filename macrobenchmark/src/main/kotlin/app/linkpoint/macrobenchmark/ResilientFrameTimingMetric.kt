@@ -69,6 +69,9 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         val rtSlices = ArrayList<TraceSlice>()
         val actualSlices = ArrayList<TraceSlice>()
         val expectedSlices = ArrayList<TraceSlice>()
+        val rendererFrameDurationsMs = ArrayList<Double>()
+        val rendererRenderDurationsMs = ArrayList<Double>()
+        val rendererGpuSwapDurationsMs = ArrayList<Double>()
 
         for (slice in rawSlices) {
             when {
@@ -86,6 +89,18 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
                 slice.name.startsWith(PREFIX_EXPECTED) -> {
                     val _ = expectedSlices.add(slice)
+                }
+
+                slice.name == SLICE_LINKPOINT_FRAME -> {
+                    val _ = rendererFrameDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_RENDER -> {
+                    val _ = rendererRenderDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_GPU_SUBMIT_SWAP -> {
+                    val _ = rendererGpuSwapDurationsMs.add(slice.dur / NS_PER_MS)
                 }
             }
         }
@@ -143,7 +158,10 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 "timingSource=${TimingSource.CPU_ONLY_FALLBACK.label}: " +
                     "SurfaceFlinger FrameTimeline slices unavailable for $pkg on API ${captureInfo.apiLevel} " +
                     "(frameTimingGpuBacked=0.0, ui=${uiSlices.size}, rt=${rtSlices.size}, " +
-                    "actual=${actualSlices.size}, expected=${expectedSlices.size}); " +
+                    "actual=${actualSlices.size}, expected=${expectedSlices.size}, " +
+                    "rendererFrame=${rendererFrameDurationsMs.size}, " +
+                    "rendererRender=${rendererRenderDurationsMs.size}, " +
+                    "rendererGpuSwap=${rendererGpuSwapDurationsMs.size}); " +
                     "falling back to Choreographer+RenderThread pairing " +
                     "(GPU and presentation latency excluded).",
             )
@@ -171,6 +189,9 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 "timingSource=${TimingSource.SURFACE_FLINGER_FRAME_TIMELINE.label}: " +
                     "paired ${cpuDurationsMs.size} SurfaceFlinger FrameTimeline frame(s) for $pkg " +
                     "on API ${captureInfo.apiLevel} (frameTimingGpuBacked=1.0, " +
+                    "rendererFrame=${rendererFrameDurationsMs.size}, " +
+                    "rendererRender=${rendererRenderDurationsMs.size}, " +
+                    "rendererGpuSwap=${rendererGpuSwapDurationsMs.size}, " +
                     "GPU and presentation latency included).",
             )
         }
@@ -180,23 +201,40 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 "but could not pair any Choreographer#doFrame and DrawFrame slices."
         }
 
-        return listOf(
-            Measurement("frameDurationCpuMs", cpuDurationsMs),
-            Measurement("frameOverrunMs", overrunsMs),
-            Measurement("frameCount", cpuDurationsMs.size.toDouble()),
-            Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0),
-            Measurement(METRIC_CPU_FALLBACK, if (usedCpuFallback) 1.0 else 0.0),
-        )
+        val measurements = ArrayList<Measurement>(9)
+        val _ = measurements.add(Measurement("frameDurationCpuMs", cpuDurationsMs))
+        val _ = measurements.add(Measurement("frameOverrunMs", overrunsMs))
+        val _ = measurements.add(Measurement("frameCount", cpuDurationsMs.size.toDouble()))
+        val _ = measurements.add(Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0))
+        val _ = measurements.add(Measurement(METRIC_CPU_FALLBACK, if (usedCpuFallback) 1.0 else 0.0))
+        if (rendererFrameDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_FRAME_DURATION_MS, rendererFrameDurationsMs))
+            val _ = measurements.add(Measurement(METRIC_RENDERER_FRAME_COUNT, rendererFrameDurationsMs.size.toDouble()))
+        }
+        if (rendererRenderDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_RENDER_DURATION_MS, rendererRenderDurationsMs))
+        }
+        if (rendererGpuSwapDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS, rendererGpuSwapDurationsMs))
+        }
+        return measurements
     }
 
     companion object {
         internal const val METRIC_CPU_FALLBACK = "frameTimingCpuFallback"
+        internal const val METRIC_RENDERER_FRAME_DURATION_MS = "rendererFrameDurationMs"
+        internal const val METRIC_RENDERER_FRAME_COUNT = "rendererFrameCount"
+        internal const val METRIC_RENDERER_RENDER_DURATION_MS = "rendererRenderDurationMs"
+        internal const val METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS = "rendererGpuSubmitSwapDurationMs"
         private const val TAG = "ResilientFrameTiming"
         const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "
         private const val PREFIX_EXPECTED = "expected "
+        private const val SLICE_LINKPOINT_FRAME = "Linkpoint.Frame"
+        private const val SLICE_LINKPOINT_RENDER = "Linkpoint.Render"
+        private const val SLICE_LINKPOINT_GPU_SUBMIT_SWAP = "Linkpoint.GpuSubmitSwap"
         private const val NS_PER_MS = 1_000_000.0
         private const val DEFAULT_VSYNC_BUDGET_MS = 1_000.0 / 60.0
 
@@ -215,7 +253,10 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                     INNER JOIN process USING(upid)
                 WHERE (
                     ( slice.name LIKE "Choreographer#doFrame%" AND process.pid LIKE thread.tid AND slice.parent_stack_id = 0 ) OR
-                    ( slice.name LIKE "DrawFrame%" AND thread.name LIKE "RenderThread" )
+                    ( slice.name LIKE "DrawFrame%" AND thread.name LIKE "RenderThread" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_FRAME" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_RENDER" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_GPU_SUBMIT_SWAP" )
                 ) AND $pkgPredicate
                 UNION
                 SELECT
