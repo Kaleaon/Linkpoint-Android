@@ -142,4 +142,20 @@ class BenchmarkReporterTest {
         assertEquals(1.0, BenchmarkReporter.computePercentile(fifteen, 0), 1e-6)
         assertEquals(15.0, BenchmarkReporter.computePercentile(fifteen, 100), 1e-6)
     }
+
+    @Test
+    fun benchmarkBlackholeAccumulatesAllConsumedValues() {
+        val blackhole = BenchmarkBlackhole()
+        val initial = blackhole.flush()
+        blackhole.consume(Any())
+        blackhole.consume(null)
+        blackhole.consume(42)
+        blackhole.consume(123456789L)
+        blackhole.consume(3.5f)
+        blackhole.consume(2.718281828)
+        blackhole.consume(true)
+        assertEquals(7L, blackhole.consumedCount)
+        val flushed = blackhole.flush()
+        assertTrue("Expected blackhole accumulator to change after consuming values", flushed != initial)
+    }
 }
