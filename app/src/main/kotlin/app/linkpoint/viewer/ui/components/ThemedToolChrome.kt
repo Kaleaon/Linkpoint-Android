@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -2138,6 +2139,15 @@ fun ThemedHudChip(
         Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
+        if (isActive) {
+            (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
+        } else {
+            resolvedLook.cardElevation
+        }
+    } else {
+        0.dp
+    }
     val chipBorderPolicy = resolveHudChipBorderPolicy(
         pack = pack,
         isActive = isActive,
@@ -2154,6 +2164,26 @@ fun ThemedHudChip(
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
+
+        pack.navChrome == NavChrome.SKEUOMORPH ->
+            Modifier
+                .then(
+                    if (skeuomorphChipElevation > 0.dp) {
+                        Modifier.shadow(
+                            elevation = skeuomorphChipElevation,
+                            shape = shape,
+                            clip = false,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .skeuomorphRoundedBevel(
+                    cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
+                    raised = !isActive,
+                    thickness = 1.5.dp,
+                    enabled = enabled,
+                )
 
         pack.navChrome == NavChrome.FRUTIGER_AERO -> {
             val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
