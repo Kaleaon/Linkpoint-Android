@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:588ce87b162143b006795054bec99d8d60ab20fcb3e7bd1ab0f642448f291734",
+  "contentHash": "sha256:6d55057d0b4a818486f1fd00aaf38b74b84c36abbad80c859029170d31034f97",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -145,7 +145,7 @@
       "constName": "TERMINAL",
       "name": "Terminal",
       "canonicalName": "Terminal",
-      "subtitle": "Sharp 2dp wireframes, monospace telemetry, command bar",
+      "subtitle": "1dp wireframes, 4dp corners, monospace telemetry, command bar",
       "navChrome": "BOTTOM_TERMINAL",
       "cornerSmallDp": 4,
       "cornerMediumDp": 4,

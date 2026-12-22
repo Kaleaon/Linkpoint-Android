@@ -8,11 +8,13 @@
   },
   "defaults": {
     "softThresholdPct": 20.0,
-    "hardThresholdPct": 50.0,
+    "hardThresholdPct": 30.0,
     "minDeltaAbs": {
       "finalEmaFrameTimeMs": 5.0,
       "maxEmaFrameTimeMs": 8.0,
-      "pacingRatio": 0.2
+      "pacingRatio": 0.2,
+      "jankPercent": 5.0,
+      "p95Ms": 10.0
     }
   },
   "backends": {
@@ -21,22 +23,34 @@
         "nominal": {
           "finalEmaFrameTimeMs": 80.0,
           "maxEmaFrameTimeMs": 140.0,
-          "maxPacingRatio": 3.25
+          "pacingRatio": 1.92,
+          "maxPacingRatio": 2.6,
+          "jankPercent": 25.0,
+          "p95Ms": 120.0
         },
         "elevated": {
           "finalEmaFrameTimeMs": 110.0,
           "maxEmaFrameTimeMs": 160.0,
-          "maxPacingRatio": 3.25
+          "pacingRatio": 2.3,
+          "maxPacingRatio": 2.75,
+          "jankPercent": 35.0,
+          "p95Ms": 150.0
         },
         "throttling": {
           "finalEmaFrameTimeMs": 130.0,
           "maxEmaFrameTimeMs": 180.0,
-          "maxPacingRatio": 2.5
+          "pacingRatio": 2.1,
+          "maxPacingRatio": 2.25,
+          "jankPercent": 40.0,
+          "p95Ms": 170.0
         },
         "recovery": {
           "finalEmaFrameTimeMs": 80.0,
           "maxEmaFrameTimeMs": 140.0,
-          "maxPacingRatio": 2.5
+          "pacingRatio": 1.92,
+          "maxPacingRatio": 2.25,
+          "jankPercent": 25.0,
+          "p95Ms": 120.0
         }
       }
     },
@@ -45,22 +59,34 @@
         "nominal": {
           "finalEmaFrameTimeMs": 95.0,
           "maxEmaFrameTimeMs": 160.0,
-          "maxPacingRatio": 3.25
+          "pacingRatio": 2.2,
+          "maxPacingRatio": 2.6,
+          "jankPercent": 30.0,
+          "p95Ms": 145.0
         },
         "elevated": {
           "finalEmaFrameTimeMs": 115.0,
           "maxEmaFrameTimeMs": 170.0,
-          "maxPacingRatio": 3.25
+          "pacingRatio": 2.35,
+          "maxPacingRatio": 2.75,
+          "jankPercent": 35.0,
+          "p95Ms": 160.0
         },
         "throttling": {
           "finalEmaFrameTimeMs": 130.0,
           "maxEmaFrameTimeMs": 180.0,
-          "maxPacingRatio": 2.5
+          "pacingRatio": 2.1,
+          "maxPacingRatio": 2.25,
+          "jankPercent": 40.0,
+          "p95Ms": 170.0
         },
         "recovery": {
           "finalEmaFrameTimeMs": 95.0,
           "maxEmaFrameTimeMs": 160.0,
-          "maxPacingRatio": 2.5
+          "pacingRatio": 2.0,
+          "maxPacingRatio": 2.25,
+          "jankPercent": 30.0,
+          "p95Ms": 145.0
         }
       }
     }

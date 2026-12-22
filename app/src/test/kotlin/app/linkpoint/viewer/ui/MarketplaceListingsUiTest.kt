@@ -1,10 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.inventory.DirectDeliveryError
 import app.linkpoint.core.inventory.DirectDeliveryHttpResponse
 import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.MarketplaceListing
@@ -25,6 +33,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -37,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -329,5 +339,212 @@ class MarketplaceListingsUiTest {
 
         composeRule.onNodeWithTag("inventory_tab_all").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+    }
+
+    @Test
+    fun `MarketplaceListingsLogic uses locale collation for accented items, rows, stock tie-breaking, and localized fallback titles`() {
+        val itemZebra = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = mktRootId,
+            name = "Zebra",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        val itemEclair = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = mktRootId,
+            name = "Éclair",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        val itemAepfel = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = mktRootId,
+            name = "Äpfel",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        val itemBanane = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = mktRootId,
+            name = "Banane",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+            ),
+            items = mapOf(mktRootId to listOf(itemZebra, itemEclair, itemAepfel, itemBanane)),
+            loaded = setOf(rootId, mktRootId),
+        )
+
+        val entries = MarketplaceListingsLogic.visibleMarketplaceEntries(
+            state = state,
+            trimmedQuery = "",
+            unloadedCount = 0,
+            locale = Locale.GERMAN,
+            itemFilter = { true },
+        )
+        assertEquals(listOf("Äpfel", "Banane", "Éclair", "Zebra"), entries.items.map { it.name })
+
+        // Untitled SLM-only listing uses localized fallbackListingTitle callback
+        val untitledSlm = listOf(
+            MarketplaceListing(listingId = 4242, isListed = true, title = null, countOnHand = 5),
+        )
+        val builtRows = MarketplaceListingsLogic.buildMarketplaceListingRows(
+            state = state,
+            slmListings = untitledSlm,
+            locale = Locale.GERMAN,
+            fallbackListingTitle = { id -> "Eintrag #$id" },
+        )
+        assertEquals(listOf("Eintrag #4242"), builtRows.map { it.folderName })
+
+        // Accented sorting + stock tie-breaking + deterministic tie-breaking under Collator.SECONDARY
+        val rows = listOf(
+            MarketplaceListingRow(null, "Zebra", 10, null, 0, null, null, 2, MarketplaceListingStatus.ACTIVE, null),
+            MarketplaceListingRow(null, "Éclair", 20, null, 0, null, null, 2, MarketplaceListingStatus.ACTIVE, null),
+            MarketplaceListingRow(null, "Äpfel", 30, null, 0, null, null, 2, MarketplaceListingStatus.ACTIVE, null),
+            MarketplaceListingRow(null, "Banane", 40, null, 0, null, null, 2, MarketplaceListingStatus.ACTIVE, null),
+            MarketplaceListingRow(null, "alpha", 52, null, 0, null, null, 5, MarketplaceListingStatus.ACTIVE, null),
+            MarketplaceListingRow(null, "Alpha", 51, null, 0, null, null, 5, MarketplaceListingStatus.ACTIVE, null),
+        )
+        val byName = MarketplaceListingsLogic.filterAndSortMarketplaceListings(
+            rows = rows,
+            filter = MarketplaceListingFilter.ALL,
+            sortOrder = MarketplaceSortOrder.NAME_ASC,
+            locale = Locale.GERMAN,
+        )
+        assertEquals(listOf(51, 52, 30, 40, 20, 10), byName.map { it.listingId })
+
+        val byStockAsc = MarketplaceListingsLogic.filterAndSortMarketplaceListings(
+            rows = rows,
+            filter = MarketplaceListingFilter.ALL,
+            sortOrder = MarketplaceSortOrder.STOCK_ASC,
+            locale = Locale.GERMAN,
+        )
+        assertEquals(listOf(30, 40, 20, 10, 51, 52), byStockAsc.map { it.listingId })
+
+        val byStockDesc = MarketplaceListingsLogic.filterAndSortMarketplaceListings(
+            rows = rows,
+            filter = MarketplaceListingFilter.ALL,
+            sortOrder = MarketplaceSortOrder.STOCK_DESC,
+            locale = Locale.GERMAN,
+        )
+        assertEquals(listOf(51, 52, 30, 40, 20, 10), byStockDesc.map { it.listingId })
+    }
+
+    @Test
+    fun `MarketplaceListingsView re-keys on locale switch and displays localized state and action errors`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventoryState()
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = listOf(
+                    MarketplaceListing(
+                        listingId = 4242,
+                        isListed = false,
+                        title = null,
+                        countOnHand = 2,
+                    ),
+                ),
+                error = DirectDeliveryError.MissingCapability,
+            ),
+        )
+        setSessionField(
+            host.session,
+            "directDeliveryTransportOverride",
+            object : DirectDeliveryTransport {
+                override suspend fun execute(
+                    method: String,
+                    url: String,
+                    body: String?,
+                    headers: Map<String, String>,
+                ): DirectDeliveryHttpResponse = throw IllegalStateException("SECRET_RAW_ENGLISH_ERROR")
+            },
+        )
+
+        var activeLocale by mutableStateOf(Locale.ENGLISH)
+        val enCtx = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val deCtx = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        composeRule.setContent {
+            val currentConfig = remember(activeLocale) {
+                Configuration(app.resources.configuration).apply { setLocale(activeLocale) }
+            }
+            val currentCtx = remember(activeLocale) {
+                app.createConfigurationContext(currentConfig)
+            }
+            CompositionLocalProvider(
+                LocalConfiguration provides currentConfig,
+                LocalContext provides currentCtx,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val snack = remember { SnackbarHostState() }
+                    val scope = rememberCoroutineScope()
+                    MarketplaceListingsView(
+                        host = host,
+                        inv = inv,
+                        isConnected = false,
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        uiScope = scope,
+                        snack = snack,
+                    )
+                }
+            }
+        }
+
+        // English initial render: fallback title + MissingCapability error banner
+        composeRule.onNodeWithText(enCtx.getString(R.string.inventory_marketplace_fallback_listing_title, 4242))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(enCtx.getString(R.string.inventory_marketplace_error_missing_capability))
+            .assertIsDisplayed()
+
+        // Switch locale to German without refetching -> fallback title and error banner update immediately
+        composeRule.runOnIdle { activeLocale = Locale.GERMAN }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_fallback_listing_title, 4242))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_missing_capability))
+            .assertIsDisplayed()
+
+        // Trigger failing Sync Stock action -> localized error shown, raw exception message never shown
+        composeRule.onNodeWithTag("marketplace_sync_stock_listing_4242").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_load_failed))
+                    .assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithText("SECRET_RAW_ENGLISH_ERROR", substring = true).assertDoesNotExist()
     }
 }

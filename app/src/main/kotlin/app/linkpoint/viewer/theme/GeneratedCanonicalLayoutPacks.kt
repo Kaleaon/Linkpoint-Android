@@ -66,7 +66,7 @@ object CanonicalLayoutPacks {
     val TERMINAL = LayoutPack(
         key = "terminal",
         name = "Terminal",
-        subtitle = "Sharp 2dp wireframes, monospace telemetry, command bar",
+        subtitle = "1dp wireframes, 4dp corners, monospace telemetry, command bar",
         navChrome = NavChrome.BOTTOM_TERMINAL,
         cornerSmall = 4.dp,
         cornerMedium = 4.dp,

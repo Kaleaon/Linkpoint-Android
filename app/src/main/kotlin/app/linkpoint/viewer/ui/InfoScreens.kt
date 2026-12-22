@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.horizontalScroll
@@ -391,7 +390,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,
@@ -1534,7 +1533,7 @@ private fun InventoryScreenModalsHost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -2069,7 +2068,7 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventorySearchAndStatusSection(
     host: ViewerHost,
@@ -2671,7 +2670,7 @@ private fun InventorySearchAndStatusSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -4627,7 +4626,6 @@ private fun InventoryBulkActionBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderRow(
     folder: InventoryFolder,
@@ -4706,7 +4704,6 @@ internal fun FolderRow(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ItemRow(
     item: InventoryItem,

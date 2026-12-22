@@ -541,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Tu</string>
     <string name="social_chat_auto_replace_banner_summary">Espanso «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Annulla</string>
-    <string name="social_chat_auto_translate_cd">Traduci automaticamente i messaggi in arrivo</string>
     <string name="social_chat_auto_translate_chip">Traduzione automatica</string>
     <string name="social_chat_auto_translate_pair">Traduzione automatica: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traduzione automatica -&gt; %1$s</string>
