@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -567,8 +568,9 @@ fun Modifier.liquidGlassSurface(
         overlayOpacity = overlayOpacity,
         overlayBlendMode = overlayBlendMode,
     )
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -813,8 +815,9 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
 ): Modifier = drawWithCache {
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val insetPx = 1.dp.toPx()
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -1042,8 +1045,9 @@ private class ThemedFrutigerAeroGlossNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val (accent, highlight) = resolveFrutigerAeroGlossColors(cs)
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val insetPx = 1.dp.toPx()
         val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -1965,6 +1969,345 @@ internal class SkeuomorphRoundedBevelNode(
 }
 
 /**
+ * Corner-aware tactile rounded bevel modifier for rounded [SurfaceTreatment.BEVEL] layout packs
+ * (such as Skeuomorph).
+ *
+ * Paints a zero-blur, zero-AGSL tactile finish that renders identically across all API levels:
+ * - Subtle vertical luminance sheen clipped to the resolved rounded rectangle.
+ * - Curved inset top highlight and bottom shadow arcs (flipped when [raised] is `false`) that
+ *   follow [cornerRadius] and [bottomCornerRadius] smoothly without protruding 90-degree corners.
+ * - Optional single 1dp rounded outer rim ([drawRim]) for containers without an outer `Surface`
+ *   border.
+ * - When [omitBottomEdgeWhenFlat] is `true` and [bottomCornerRadius] is `0.dp`, omits the bottom
+ *   inset shadow arc (and bottom rim segment) so bottom-anchored sheets and docks do not render a
+ *   stray bottom bar.
+ */
+fun Modifier.roundedTactileBevel(
+    cornerRadius: Dp = 12.dp,
+    bottomCornerRadius: Dp = cornerRadius,
+    raised: Boolean = true,
+    drawRim: Boolean = true,
+    rimColor: Color? = null,
+    omitBottomEdgeWhenFlat: Boolean = true,
+): Modifier = this then RoundedTactileBevelElement(
+    cornerRadius = cornerRadius,
+    bottomCornerRadius = bottomCornerRadius,
+    raised = raised,
+    drawRim = drawRim,
+    rimColor = rimColor,
+    omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+)
+
+internal data class RoundedTactileBevelElement(
+    val cornerRadius: Dp,
+    val bottomCornerRadius: Dp,
+    val raised: Boolean,
+    val drawRim: Boolean,
+    val rimColor: Color?,
+    val omitBottomEdgeWhenFlat: Boolean,
+) : ModifierNodeElement<RoundedTactileBevelNode>() {
+
+    override fun create(): RoundedTactileBevelNode = RoundedTactileBevelNode(
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+        raised = raised,
+        drawRim = drawRim,
+        rimColor = rimColor,
+        omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+    )
+
+    override fun update(node: RoundedTactileBevelNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            bottomCornerRadius = bottomCornerRadius,
+            raised = raised,
+            drawRim = drawRim,
+            rimColor = rimColor,
+            omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "roundedTactileBevel"
+        properties["cornerRadius"] = cornerRadius
+        properties["bottomCornerRadius"] = bottomCornerRadius
+        properties["raised"] = raised
+        properties["drawRim"] = drawRim
+        if (rimColor != null) {
+            properties["rimColor"] = rimColor
+        }
+        properties["omitBottomEdgeWhenFlat"] = omitBottomEdgeWhenFlat
+    }
+}
+
+internal class RoundedTactileBevelNode(
+    private var cornerRadius: Dp,
+    private var bottomCornerRadius: Dp,
+    private var raised: Boolean,
+    private var drawRim: Boolean,
+    private var rimColor: Color?,
+    private var omitBottomEdgeWhenFlat: Boolean,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedRimPx: Float = Float.NaN
+    private var cachedSkipBottom: Boolean = false
+    private val clipRoundRectPath = Path()
+    private val topArcPath = Path()
+    private val bottomArcPath = Path()
+    private val rimPath = Path()
+
+    fun update(
+        cornerRadius: Dp,
+        bottomCornerRadius: Dp,
+        raised: Boolean,
+        drawRim: Boolean,
+        rimColor: Color?,
+        omitBottomEdgeWhenFlat: Boolean,
+    ) {
+        val changed = this.cornerRadius != cornerRadius ||
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.raised != raised ||
+            this.drawRim != drawRim ||
+            this.rimColor != rimColor ||
+            this.omitBottomEdgeWhenFlat != omitBottomEdgeWhenFlat
+        this.cornerRadius = cornerRadius
+        this.bottomCornerRadius = bottomCornerRadius
+        this.raised = raised
+        this.drawRim = drawRim
+        this.rimColor = rimColor
+        this.omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val highlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val shadow = cs.scrim
+
+        val maxRadius = minOf(w, h) * 0.5f
+        val topR = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val bottomR = bottomCornerRadius.toPx().coerceIn(0f, maxRadius)
+        val rimPx = 1.dp.toPx().coerceAtLeast(1f)
+        val skipBottomEdge = omitBottomEdgeWhenFlat && bottomCornerRadius <= 0.dp
+
+        if (
+            cachedSize != size ||
+            cachedTopRadiusPx != topR ||
+            cachedBottomRadiusPx != bottomR ||
+            cachedRimPx != rimPx ||
+            cachedSkipBottom != skipBottomEdge
+        ) {
+            rebuildPaths(
+                w = w,
+                h = h,
+                topR = topR,
+                bottomR = bottomR,
+                rimPx = rimPx,
+                skipBottomEdge = skipBottomEdge,
+            )
+            cachedSize = size
+            cachedTopRadiusPx = topR
+            cachedBottomRadiusPx = bottomR
+            cachedRimPx = rimPx
+            cachedSkipBottom = skipBottomEdge
+        }
+
+        clipPath(clipRoundRectPath) {
+            // Subtle vertical tactile sheen (zero blur, zero AGSL)
+            val sheenStops = if (raised) {
+                arrayOf(
+                    0.0f to highlight.copy(alpha = if (lp.isLight) 0.14f else 0.08f),
+                    0.5f to Color.Transparent,
+                    1.0f to shadow.copy(alpha = if (lp.isLight) 0.08f else 0.12f),
+                )
+            } else {
+                arrayOf(
+                    0.0f to shadow.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
+                    0.45f to Color.Transparent,
+                    1.0f to highlight.copy(alpha = if (lp.isLight) 0.08f else 0.06f),
+                )
+            }
+            drawRect(brush = Brush.verticalGradient(colorStops = sheenStops))
+
+            // Curved inset top highlight arc (or shadow when recessed)
+            val topArcColor = if (raised) {
+                highlight.copy(alpha = if (lp.isLight) 0.42f else 0.22f)
+            } else {
+                shadow.copy(alpha = if (lp.isLight) 0.28f else 0.40f)
+            }
+            drawPath(
+                path = topArcPath,
+                color = topArcColor,
+                style = Stroke(width = rimPx, cap = StrokeCap.Round),
+            )
+
+            // Curved inset bottom shadow arc (or highlight when recessed), omitted on flat-bottom sheets/docks
+            if (!skipBottomEdge) {
+                val bottomArcColor = if (raised) {
+                    shadow.copy(alpha = if (lp.isLight) 0.24f else 0.34f)
+                } else {
+                    highlight.copy(alpha = if (lp.isLight) 0.24f else 0.14f)
+                }
+                drawPath(
+                    path = bottomArcPath,
+                    color = bottomArcColor,
+                    style = Stroke(width = rimPx, cap = StrokeCap.Round),
+                )
+            }
+        }
+
+        if (drawRim) {
+            val resolvedRimColor = rimColor ?: ColorContrast.ensureMinContrast(
+                fg = cs.outlineVariant,
+                bg = cs.surfaceContainerHigh,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            drawPath(
+                path = rimPath,
+                color = resolvedRimColor,
+                style = Stroke(width = rimPx),
+            )
+        }
+    }
+
+    private fun rebuildPaths(
+        w: Float,
+        h: Float,
+        topR: Float,
+        bottomR: Float,
+        rimPx: Float,
+        skipBottomEdge: Boolean,
+    ) {
+        clipRoundRectPath.rewind()
+        clipRoundRectPath.addRoundRect(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = w,
+                bottom = h,
+                topLeftCornerRadius = CornerRadius(topR, topR),
+                topRightCornerRadius = CornerRadius(topR, topR),
+                bottomRightCornerRadius = CornerRadius(bottomR, bottomR),
+                bottomLeftCornerRadius = CornerRadius(bottomR, bottomR),
+            ),
+        )
+
+        val inset = rimPx * 1.5f
+        val left = inset
+        val top = inset
+        val right = w - inset
+        val bottom = h - inset
+
+        topArcPath.rewind()
+        bottomArcPath.rewind()
+        if (right > left && bottom > top) {
+            val innerMaxR = minOf(right - left, bottom - top) * 0.5f
+            val innerTopR = (topR - inset).coerceIn(0f, innerMaxR)
+            val innerBottomR = (bottomR - inset).coerceIn(0f, innerMaxR)
+
+            topArcPath.moveTo(left, top + innerTopR)
+            if (innerTopR > 0f) {
+                topArcPath.arcTo(
+                    rect = Rect(left, top, left + innerTopR * 2f, top + innerTopR * 2f),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            topArcPath.lineTo(right - innerTopR, top)
+            if (innerTopR > 0f) {
+                topArcPath.arcTo(
+                    rect = Rect(right - innerTopR * 2f, top, right, top + innerTopR * 2f),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+
+            if (!skipBottomEdge) {
+                bottomArcPath.moveTo(right, bottom - innerBottomR)
+                if (innerBottomR > 0f) {
+                    bottomArcPath.arcTo(
+                        rect = Rect(right - innerBottomR * 2f, bottom - innerBottomR * 2f, right, bottom),
+                        startAngleDegrees = 0f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+                bottomArcPath.lineTo(left + innerBottomR, bottom)
+                if (innerBottomR > 0f) {
+                    bottomArcPath.arcTo(
+                        rect = Rect(left, bottom - innerBottomR * 2f, left + innerBottomR * 2f, bottom),
+                        startAngleDegrees = 90f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+            }
+        }
+
+        val halfRim = rimPx * 0.5f
+        val rLeft = halfRim
+        val rTop = halfRim
+        val rRight = (w - halfRim).coerceAtLeast(rLeft)
+        val rBottom = (h - halfRim).coerceAtLeast(rTop)
+        val rimMaxR = minOf(rRight - rLeft, rBottom - rTop) * 0.5f
+        val rimTopR = (topR - halfRim).coerceIn(0f, rimMaxR)
+        val rimBottomR = (bottomR - halfRim).coerceIn(0f, rimMaxR)
+
+        rimPath.rewind()
+        if (skipBottomEdge) {
+            rimPath.moveTo(rLeft, rBottom)
+            rimPath.lineTo(rLeft, rTop + rimTopR)
+            if (rimTopR > 0f) {
+                rimPath.arcTo(
+                    rect = Rect(rLeft, rTop, rLeft + rimTopR * 2f, rTop + rimTopR * 2f),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            rimPath.lineTo(rRight - rimTopR, rTop)
+            if (rimTopR > 0f) {
+                rimPath.arcTo(
+                    rect = Rect(rRight - rimTopR * 2f, rTop, rRight, rTop + rimTopR * 2f),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            rimPath.lineTo(rRight, rBottom)
+        } else {
+            rimPath.addRoundRect(
+                RoundRect(
+                    left = rLeft,
+                    top = rTop,
+                    right = rRight,
+                    bottom = rBottom,
+                    topLeftCornerRadius = CornerRadius(rimTopR, rimTopR),
+                    topRightCornerRadius = CornerRadius(rimTopR, rimTopR),
+                    bottomRightCornerRadius = CornerRadius(rimBottomR, rimBottomR),
+                    bottomLeftCornerRadius = CornerRadius(rimBottomR, rimBottomR),
+                ),
+            )
+        }
+    }
+}
+
+/**
  * Reusable Retro OS sunken input-well bevel modifier.
  * Draws a sharp-cornered sunken 3D bevel (dark top/left edges, bright bottom/right edges)
  * using the canonical bevel [thickness] (2dp by default, matching Retro OS `.input` spec).
@@ -2623,8 +2966,9 @@ private class ThemedLiquidGlassNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
@@ -2773,9 +3117,10 @@ internal fun Modifier.themedSurfaceTreatment(
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
     isSharpBevel: Boolean = false,
+    bottomCornerRadius: Dp = cornerRadius,
+    drawRim: Boolean = false,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
-    val shadowColor = colorScheme.scrim
     return when {
         resolvedContainer == Color.Transparent -> this
 
@@ -2783,21 +3128,12 @@ internal fun Modifier.themedSurfaceTreatment(
             bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
-            drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
-                            0.5f to Color.Transparent,
-                            1.0f to shadowColor.copy(alpha = 0.09f),
-                        ),
-                    ),
-                )
-            }
-                .bevel3DFrame(
-                    raised = true,
-                    thickness = bevelThickness,
-                )
+            roundedTactileBevel(
+                cornerRadius = cornerRadius,
+                bottomCornerRadius = bottomCornerRadius,
+                raised = true,
+                drawRim = drawRim,
+            )
 
         surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
             base = resolvedContainer,

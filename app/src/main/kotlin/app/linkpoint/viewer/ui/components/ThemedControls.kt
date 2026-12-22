@@ -220,14 +220,14 @@ fun ThemedButton(
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
+    val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (applyRetroBevel) {
+    val isPressed = if (isBevelButton) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
-    val shadowColor = cs.scrim
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
@@ -249,29 +249,11 @@ fun ThemedButton(
             SurfaceTreatment.BEVEL ->
                 Modifier
                     .clip(resolvedShape)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to highlightColor.copy(alpha = 0.14f),
-                                    0.5f to Color.Transparent,
-                                    1.0f to shadowColor.copy(alpha = 0.12f),
-                                ),
-                            ),
-                        )
-                        val edgePx = 1.dp.toPx()
-                        drawRect(
-                            color = highlightColor.copy(alpha = if (lp.isLight) 0.42f else 0.24f),
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, edgePx),
-                        )
-                        drawRect(
-                            color = shadowColor.copy(alpha = 0.28f),
-                            topLeft = Offset(0f, size.height - edgePx),
-                            size = Size(size.width, edgePx),
-                        )
-                    }
+                    .roundedTactileBevel(
+                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                        raised = !isPressed,
+                        drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    )
 
             SurfaceTreatment.GLOSS -> {
                 val glossBase = when (variant) {
@@ -1865,6 +1847,7 @@ fun ThemedSurface(
                             overlayOpacity = look.paletteOverlayOpacity,
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
+                            drawRim = surfacePolicy.surfaceBorder == null,
                         )
                     } else {
                         Modifier
@@ -1983,6 +1966,7 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    drawRim = surfacePolicy.surfaceBorder == null,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2475,6 +2459,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
+        drawRim = surfacePolicy.surfaceBorder == null,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2801,6 +2786,7 @@ fun ThemedClickableSurface(
                             overlayOpacity = look.paletteOverlayOpacity,
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
+                            drawRim = resolvedSurfaceColors.border == null,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,

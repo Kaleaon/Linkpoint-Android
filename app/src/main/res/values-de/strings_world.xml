@@ -1129,11 +1129,27 @@
         <item quantity="other">%1$d Prims gerezzt.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
         <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">Der Studio-Plan konnte nicht gerezzt werden.</string>
     <string name="world_build_rez_studio_plan_here">Studio-Plan hier rezzen</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Verbindung nach dem Rezzen von Prim \"%1$s\" getrennt.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Verbindung nach dem Rezzen von %1$d von %2$d Prim getrennt.</item>
+        <item quantity="other">Verbindung nach dem Rezzen von %1$d von %2$d Prims getrennt.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Verbindung getrennt beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Verbindung vor dem Verknüpfen von %1$d gerezztem Prim getrennt.</item>
+        <item quantity="other">Verbindung vor dem Verknüpfen von %1$d gerezzten Prims getrennt.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Verbindung vor Textur-Upload %1$d von %2$d getrennt.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Verbindung während des Rezzens verloren.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Verbindung unterbrochen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
         <item quantity="other">Verbindung unterbrochen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -1144,6 +1160,14 @@
         <item quantity="other">%1$d lokale Texturen referenziert</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parzelle: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">Die Studio-Plan-Datei ist leer.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">Ungültiges JSON im .pfs-Studio-Plan.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Einem lokalen Textureintrag fehlt eine gültige localTextureId-UUID.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prim.</item>
+        <item quantity="other">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Nicht unterstützte .pfs-Schemaversion %1$d (erwartet %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Objekterstellung: Erlaubt</string>
     <string name="world_build_rez_studio_plan_permission_denied">Objekterstellung: Verweigert</string>
     <string name="world_build_rez_studio_plan_phase_linking">Verknüpfe Linkset: %1$s</string>
