@@ -95,7 +95,6 @@ class FramePacingTelemetry(
     // Primary 3D viewport ring buffer populated by SharedFramePacingCoordinator on the render loop.
     private val loopDurationsNs = LongArray(capacity)
     private val loopCpuDurationsNs = LongArray(capacity)
-    private val loopGpuDurationsNs = LongArray(capacity)
     private val loopGpuWaitNs = LongArray(capacity)
     private val loopJankFlags = BooleanArray(capacity)
     private var loopHead: Int = 0
@@ -191,7 +190,6 @@ class FramePacingTelemetry(
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
-        val safeGpu = gpuWaitNanos.coerceAtLeast(0L)
         val safeSync = syncNanos.coerceAtLeast(0L)
         val safeSkin = avatarSkinNanos.coerceAtLeast(0L)
         val safeUi = uiNanos.coerceAtLeast(0L)
@@ -200,14 +198,13 @@ class FramePacingTelemetry(
             if (safeDuration > 0L) {
                 loopDurationsNs[loopHead] = safeDuration
                 loopCpuDurationsNs[loopHead] = safeCpu
-                loopGpuDurationsNs[loopHead] = safeGpu
                 loopJankFlags[loopHead] = deadlineMissed
                 loopHead = (loopHead + 1) % capacity
                 if (loopCount < capacity) {
                     loopCount++
                 }
             }
-            if (gpuWaitNanos >= 0L) {
+            if (gpuWaitNanos > 0L) {
                 loopGpuWaitNs[loopGpuHead] = gpuWaitNanos
                 loopGpuHead = (loopGpuHead + 1) % capacity
                 if (loopGpuCount < capacity) {
@@ -259,7 +256,6 @@ class FramePacingTelemetry(
         synchronized(lock) {
             loopDurationsNs[loopHead] = duration
             loopCpuDurationsNs[loopHead] = safeWork
-            loopGpuDurationsNs[loopHead] = 0L
             loopJankFlags[loopHead] = true
             loopHead = (loopHead + 1) % capacity
             if (loopCount < capacity) {
@@ -315,7 +311,6 @@ class FramePacingTelemetry(
     fun snapshot(nowNanos: Long = System.nanoTime()): Snapshot = synchronized(lock) {
         val count = loopCount
         val cpuFrameMs = meanMs(loopCpuDurationsNs, count)
-        val gpuFrameMs = meanMs(loopGpuDurationsNs, count)
 
         val p50Ms: Float
         val p95Ms: Float
@@ -355,6 +350,7 @@ class FramePacingTelemetry(
             gpuP50Ms = null
             gpuP95Ms = null
         }
+        val gpuFrameMs = gpuMeanMs ?: 0f
 
         val uiSnap: UiFrameSnapshot? = if (fmCount > 0) {
             System.arraycopy(fmDurationsNs, 0, sortScratchNs, 0, fmCount)

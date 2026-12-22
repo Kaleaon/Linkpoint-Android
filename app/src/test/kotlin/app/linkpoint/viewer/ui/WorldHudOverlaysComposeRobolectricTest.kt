@@ -460,6 +460,42 @@ class WorldHudOverlaysComposeRobolectricTest {
     }
 
     @Test
+    fun performanceMonitorOverlayRendersDashForNullGpuDurationOnActiveFrames() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        p50FrameMs = 16.5f,
+                        p95FrameMs = 17.2f,
+                        p99FrameMs = 18.0f,
+                        cpuFrameMs = 5.4f,
+                        gpuFrameMs = 0f,
+                        frameSampleCount = 60,
+                        gpuDurationMeanMs = null,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 220.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("5.4", substring = true)
+            .assertTextContains("—", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("GPU: —", substring = true)
+    }
+
+    @Test
     fun performanceMonitorOverlayCollapsibleAssetAndNetworkSectionsExpandLiveTelemetry() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

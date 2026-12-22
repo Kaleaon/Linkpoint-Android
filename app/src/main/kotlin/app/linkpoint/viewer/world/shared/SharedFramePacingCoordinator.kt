@@ -62,6 +62,7 @@ class SharedFramePacingCoordinator(
         val adpfCpuDurationNanos: Long = 0L,
         val adpfGpuDurationNanos: Long = 0L,
         val adpfTotalDurationNanos: Long = 0L,
+        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         val deadlineMissed: Boolean,
         val vsyncDirty: Boolean,
         val renderScaleDirty: Boolean,
@@ -313,6 +314,7 @@ class SharedFramePacingCoordinator(
         swapInterval: Int = 1,
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
+        telemetryGpuExecutionNanos: Long = gpuExecutionNanos,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
@@ -332,6 +334,11 @@ class SharedFramePacingCoordinator(
         val countedSwapWaitNanos = if (swapInterval <= 1) safeSwapWaitNanos else 0L
         val hasMeasuredGpuExecution = gpuExecutionNanos > 0L
         val safeGpuExecutionNanos = if (hasMeasuredGpuExecution) gpuExecutionNanos else 0L
+        val measuredGpuDurationNanos = if (telemetryGpuExecutionNanos > 0L) {
+            telemetryGpuExecutionNanos
+        } else {
+            UNMEASURED_GPU_EXECUTION_NANOS
+        }
         val blockingWorkNanos = safeWorkNanos + countedSwapWaitNanos
         val effectiveWorkNanos = maxOf(blockingWorkNanos, safeGpuExecutionNanos)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
@@ -416,6 +423,7 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
+            measuredGpuDurationNanos = measuredGpuDurationNanos,
             deadlineMissed = deadlineMissed,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,

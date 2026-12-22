@@ -500,4 +500,82 @@ class FramePacingTelemetryTest {
         assertEquals(10.0f, diagUi.gpuFrameMs, 0.01f)
         assertEquals(25.0f, diagUi.jankPercent, 0.01f)
     }
+
+    @Test
+    fun `unmeasured and zero render loop GPU durations keep GPU stats null and do not dilute gpuFrameMs`() {
+        val telemetry = FramePacingTelemetry(windowSize = 20)
+
+        // Record frames with both UNMEASURED_DURATION_NS (-1L) and 0L GPU wait.
+        repeat(5) { idx ->
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 100,
+                triangleCount = 25_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = if (idx % 2 == 0) FramePacingTelemetry.UNMEASURED_DURATION_NS else 0L,
+            )
+        }
+
+        val unmeasuredSnap = telemetry.snapshot(nowNanos = 5_000_000_000L)
+        assertEquals(5, unmeasuredSnap.sampleCount)
+        assertEquals(6.0f, unmeasuredSnap.cpuFrameMs, 0.01f)
+        assertEquals(0f, unmeasuredSnap.gpuFrameMs, 1e-4f)
+        assertNull(unmeasuredSnap.gpuDurationMeanMs)
+        assertNull(unmeasuredSnap.gpuDurationP50Ms)
+        assertNull(unmeasuredSnap.gpuDurationP95Ms)
+        assertNull(unmeasuredSnap.gpuDurationSource)
+        assertEquals(0, unmeasuredSnap.gpuDurationSampleCount)
+
+        // Now record one real 8ms hardware GPU sample followed by 3 unmeasured frames:
+        // gpuFrameMs and gpuDurationMeanMs must stay 8.0ms without zero-dilution.
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 1_000_000L,
+            uiNanos = 500_000L,
+            swapNanos = 1_000_000L,
+            drawCalls = 100,
+            triangleCount = 25_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            cpuWorkNanos = 6_000_000L,
+            gpuWaitNanos = 8_000_000L,
+        )
+        repeat(3) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 100,
+                triangleCount = 25_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            )
+        }
+
+        val mixedSnap = telemetry.snapshot(nowNanos = 6_000_000_000L)
+        assertEquals(9, mixedSnap.sampleCount)
+        assertEquals(1, mixedSnap.gpuDurationSampleCount)
+        assertEquals(8.0f, mixedSnap.gpuFrameMs, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP, mixedSnap.gpuDurationSource)
+    }
 }

@@ -1840,7 +1840,8 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
-        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
+        val pacingGpuExecutionNanos = gpuTimerRing.pollCompleted(frameTimeNanos)
+        val freshTelemetryGpuExecutionNanos = gpuTimerRing.consumeFreshTelemetryGpuDurationNanos()
         app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SceneSync") {
             updateSceneAndCamera(dt, frameTimeNanos)
         }
@@ -1911,8 +1912,9 @@ class GlesWorldRenderer(
             targetFps = decision.targetFps,
             displayRefreshHz = decision.displayRefreshHz,
             swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
-            gpuExecutionNanos = measuredGpuExecutionNanos,
+            gpuExecutionNanos = pacingGpuExecutionNanos,
             swapWaitNanos = swapWaitNanos,
+            telemetryGpuExecutionNanos = freshTelemetryGpuExecutionNanos,
         )
         val geometryBytes =
             primCache.totalEstimatedBytes +
@@ -1933,7 +1935,7 @@ class GlesWorldRenderer(
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
             cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
+            gpuWaitNanos = frameResult.measuredGpuDurationNanos,
         )
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
