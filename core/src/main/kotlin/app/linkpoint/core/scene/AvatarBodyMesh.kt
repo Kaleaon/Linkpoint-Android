@@ -8,7 +8,8 @@ import kotlin.math.sin
 /**
  * Articulated, anatomically proportioned humanoid system avatar body mesh aligned to
  * [AvatarRig]'s exact bind-pose skeleton and partitioned into Second Life's four classic
- * baked-texture regions (`HEAD`, `UPPER`, `LOWER`, `EYES`).
+ * baked-texture regions (`HEAD`, `UPPER`, `LOWER`, `EYES`), with the head split into lower and
+ * upper `HEAD_BAKED` sub-faces so every face compacts to at most 24 active joints for OpenGL ES 2.0.
  *
  * Every vertex carries normalized 4-slot joint weights into [SKIN] (blending base skeleton
  * bones, fitted-mesh collision volumes, and regional Bento `mFace*` facial bones), so the
@@ -16,13 +17,18 @@ import kotlin.math.sin
  * attachments and responds to body-girth and facial shape sliders.
  */
 object AvatarBodyMesh {
-    const val FACE_HEAD = 0
-    const val FACE_UPPER = 1
-    const val FACE_LOWER = 2
-    const val FACE_EYES = 3
+    const val FACE_HEAD_LOWER = 0
+    const val FACE_HEAD_UPPER = 1
+
+    /** Compatibility alias for the primary (lower) head face. */
+    const val FACE_HEAD = FACE_HEAD_LOWER
+    const val FACE_UPPER = 2
+    const val FACE_LOWER = 3
+    const val FACE_EYES = 4
 
     /** Maps each face index of [FACES] to its Second Life baked texture slot. */
     val FACE_TO_BAKED_SLOT: IntArray = intArrayOf(
+        AvatarTextureSlots.HEAD_BAKED,
         AvatarTextureSlots.HEAD_BAKED,
         AvatarTextureSlots.UPPER_BAKED,
         AvatarTextureSlots.LOWER_BAKED,
@@ -40,10 +46,12 @@ object AvatarBodyMesh {
         LlMesh.MeshSkin(SKIN_JOINT_NAMES, identity, invBind, null, null)
     }
 
-    /** The four bind-pose system avatar faces (`HEAD`, `UPPER`, `LOWER`, `EYES`). */
+    /** The five bind-pose system avatar faces (`HEAD_LOWER`, `HEAD_UPPER`, `UPPER`, `LOWER`, `EYES`). */
     val FACES: List<MeshFace> by lazy {
+        val (headLower, headUpper) = buildHeadFaces()
         listOf(
-            buildHeadFace(),
+            headLower,
+            headUpper,
             buildUpperFace(),
             buildLowerFace(),
             buildEyesFace(),
@@ -63,12 +71,15 @@ object AvatarBodyMesh {
         }
     }
 
+    /** Alias for [COMPACTED_MESH] sharing the single precomputed compacted avatar body palette. */
+    val COMPACTED: MeshSkinner.CompactedRiggedMesh get() = COMPACTED_MESH
+
     /** [JOINT_BOUNDS] remapped into [COMPACTED_MESH]'s compacted bone palette indices. */
     val COMPACTED_JOINT_BOUNDS: MeshSkinner.JointBounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         MeshSkinner.remapJointBounds(JOINT_BOUNDS, COMPACTED_MESH.activeJointIndices)
     }
 
-    /** Skin the four system avatar body faces for [pose]. */
+    /** Skin the system avatar body faces for [pose]. */
     fun skinFor(pose: AvatarPose): List<MeshFace> {
         val pal = MeshSkinner.palette(SKIN, pose)
         return FACES.map { MeshSkinner.skinFace(it, SKIN, pose, pal) }
@@ -146,10 +157,10 @@ object AvatarBodyMesh {
             tri(a, c, d)
         }
 
-        fun build(): MeshFace {
+        fun build(normalsOverride: FloatArray? = null): MeshFace {
             val pArr = pos.toFloatArray()
             val iArr = idx.toIntArray()
-            val nArr = computeSmoothNormals(pArr, iArr, eps = 1e-8f)
+            val nArr = normalsOverride ?: computeSmoothNormals(pArr, iArr, eps = 1e-8f)
             return MeshFace(
                 faceIndex = faceIndex,
                 positions = pArr,
@@ -271,99 +282,300 @@ object AvatarBodyMesh {
         }
     }
 
-    // ---- Face 0: Head & Neck (TEX_HEAD_BAKED) -------------------------------------------------
+    // ---- Faces 0 & 1: Lower Head & Upper Head (TEX_HEAD_BAKED) --------------------------------
 
-    private fun buildHeadFace(): MeshFace {
-        val b = Builder(FACE_HEAD)
+    private fun buildHeadFaces(): Pair<MeshFace, MeshFace> {
         val neck = jIdx("mNeck")
         val head = jIdx("mHead")
         val skull = jIdx("mSkull")
         val neckVol = jIdx("NECK")
         val headVol = jIdx("HEAD")
+
+        // Lower head Bento facial bones (23 total active joints on FACE_HEAD_LOWER <= 24 for ES2).
         val faceJaw = jIdx("mFaceJaw")
+        val faceJawShaper = jIdx("mFaceJawShaper")
         val faceChin = jIdx("mFaceChin")
-        val faceNose = jIdx("mFaceNoseCenter")
-        val faceCheekL = jIdx("mFaceCheekUpperLeft")
-        val faceCheekR = jIdx("mFaceCheekUpperRight")
-        val faceLip = jIdx("mFaceLipUpperCenter")
+        val faceCheekLowerL = jIdx("mFaceCheekLowerLeft")
+        val faceCheekLowerR = jIdx("mFaceCheekLowerRight")
+        val faceLipLowerCenter = jIdx("mFaceLipLowerCenter")
+        val faceLipLowerL = jIdx("mFaceLipLowerLeft")
+        val faceLipLowerR = jIdx("mFaceLipLowerRight")
+        val faceLipCornerL = jIdx("mFaceLipCornerLeft")
+        val faceLipCornerR = jIdx("mFaceLipCornerRight")
+        val faceLipUpperCenter = jIdx("mFaceLipUpperCenter")
+        val faceLipUpperL = jIdx("mFaceLipUpperLeft")
+        val faceLipUpperR = jIdx("mFaceLipUpperRight")
+        val faceNoseBase = jIdx("mFaceNoseBase")
+        val faceNoseL = jIdx("mFaceNoseLeft")
+        val faceNoseR = jIdx("mFaceNoseRight")
+
+        // Shared boundary ring Bento facial bones (present in both FACE_HEAD_LOWER and FACE_HEAD_UPPER).
+        val faceNoseCenter = jIdx("mFaceNoseCenter")
+        val faceCheekUpperL = jIdx("mFaceCheekUpperLeft")
+        val faceCheekUpperR = jIdx("mFaceCheekUpperRight")
+
+        // Upper head Bento facial bones (20 total active joints on FACE_HEAD_UPPER <= 24 for ES2).
+        val faceNoseBridge = jIdx("mFaceNoseBridge")
+        val faceEyeCornerInnerL = jIdx("mFaceEyecornerInnerLeft")
+        val faceEyeCornerInnerR = jIdx("mFaceEyecornerInnerRight")
+        val faceEyeLidLowerL = jIdx("mFaceEyeLidLowerLeft")
+        val faceEyeLidLowerR = jIdx("mFaceEyeLidLowerRight")
+        val faceEyeLidUpperL = jIdx("mFaceEyeLidUpperLeft")
+        val faceEyeLidUpperR = jIdx("mFaceEyeLidUpperRight")
+        val faceEyebrowOuterL = jIdx("mFaceEyebrowOuterLeft")
+        val faceEyebrowOuterR = jIdx("mFaceEyebrowOuterRight")
+        val faceEar1L = jIdx("mFaceEar1Left")
+        val faceEar1R = jIdx("mFaceEar1Right")
+        val faceEar2L = jIdx("mFaceEar2Left")
+        val faceEar2R = jIdx("mFaceEar2Right")
         val faceForehead = jIdx("mFaceForeheadCenter")
 
         val rings = listOf(
-            // Neck base (overlaps collar cleanly) -> neck -> jaw -> chin -> mouth -> nose -> brow -> cranium -> crown
+            // 0..5: Lower head (neck base -> neck -> jaw -> chin/lower lip -> upper lip/corners -> nose base/nostrils)
             Ring(-0.008f, 0f, 0.510f, 0.058f, 0.056f, 0.08f, neck, 0.45f, neckVol, 0.45f, head, 0.10f),
             Ring(-0.006f, 0f, 0.555f, 0.052f, 0.050f, 0.17f, neck, 0.35f, neckVol, 0.40f, head, 0.25f),
             Ring(0.000f, 0f, 0.592f, 0.056f, 0.054f, 0.25f, head, 0.45f, neckVol, 0.25f, neck, 0.15f, headVol, 0.15f),
-            Ring(0.022f, 0f, 0.618f, 0.072f, 0.064f, 0.34f, head, 0.55f, headVol, 0.35f, neck, 0.10f),
-            Ring(0.026f, 0f, 0.652f, 0.088f, 0.074f, 0.46f, head, 0.55f, headVol, 0.40f, skull, 0.05f),
-            Ring(0.022f, 0f, 0.688f, 0.095f, 0.080f, 0.58f, head, 0.45f, headVol, 0.30f, skull, 0.25f),
-            Ring(0.016f, 0f, 0.725f, 0.098f, 0.082f, 0.70f, skull, 0.45f, headVol, 0.35f, head, 0.20f),
-            Ring(0.008f, 0f, 0.764f, 0.092f, 0.078f, 0.81f, skull, 0.55f, headVol, 0.35f, head, 0.10f),
-            Ring(0.002f, 0f, 0.794f, 0.068f, 0.060f, 0.91f, skull, 0.65f, headVol, 0.35f),
+            Ring(0.020f, 0f, 0.614f, 0.070f, 0.062f, 0.33f, head, 0.55f, headVol, 0.35f, neck, 0.10f),
+            Ring(0.025f, 0f, 0.632f, 0.082f, 0.070f, 0.40f, head, 0.60f, headVol, 0.40f),
+            Ring(0.026f, 0f, 0.648f, 0.088f, 0.074f, 0.46f, head, 0.60f, headVol, 0.40f),
+            // 6: Shared boundary ring (nose tip / upper cheeks) — identical geometry, normals, UVs, and weights on both faces
+            Ring(0.024f, 0f, 0.667f, 0.092f, 0.078f, 0.53f, head, 0.60f, headVol, 0.40f),
+            // 7..12: Upper head (lower eyelids/bridge/ears -> upper eyelids/ear tips -> forehead/outer brow -> cranium -> crown)
+            Ring(0.022f, 0f, 0.688f, 0.095f, 0.080f, 0.60f, head, 0.45f, headVol, 0.30f, skull, 0.25f),
+            Ring(0.019f, 0f, 0.706f, 0.097f, 0.081f, 0.66f, head, 0.35f, headVol, 0.30f, skull, 0.35f),
+            Ring(0.015f, 0f, 0.732f, 0.098f, 0.082f, 0.74f, skull, 0.45f, headVol, 0.35f, head, 0.20f),
+            Ring(0.008f, 0f, 0.768f, 0.092f, 0.078f, 0.83f, skull, 0.55f, headVol, 0.35f, head, 0.10f),
+            Ring(0.002f, 0f, 0.796f, 0.068f, 0.060f, 0.92f, skull, 0.65f, headVol, 0.35f),
             Ring(0.000f, 0f, 0.812f, 0.026f, 0.024f, 0.98f, skull, 0.65f, headVol, 0.35f),
         )
-        // SL Head UV template: front face (+X, theta = 0) centered at u = 0.5; sides wrap toward 0 and 1.
-        loftZ(
-            b,
-            rings,
-            segs = 20,
-            capBottom = false,
-            capTop = true,
-            uvMap = { theta, v ->
-                val u = 0.5f + (theta / (2.0 * PI).toFloat())
-                u to v
-            },
-            radialDeform = { rIdx, theta, rx, ry ->
-                // Subtle nose bridge/tip contour on the front (+X) at nose/brow rings.
+        val splitRingIdx = 6
+        val segs = 24
+        val ringStride = segs + 1
+
+        // 1. Build unified head positions, UVs, and indices to compute continuous smooth normals across the split ring.
+        val unifiedPos = FloatArray((rings.size * ringStride + 1) * 3)
+        val unifiedUvs = FloatArray((rings.size * ringStride + 1) * 2)
+        val unifiedIdx = ArrayList<Int>((rings.size - 1) * segs * 6 + segs * 3)
+        val ringThetas = FloatArray(ringStride) { s ->
+            (-PI + (s.toFloat() / segs) * 2.0 * PI).toFloat()
+        }
+
+        for ((rIdx, r) in rings.withIndex()) {
+            for (s in 0..segs) {
+                val theta = ringThetas[s]
                 val front = cos(theta).coerceAtLeast(0f)
-                val nose = if (rIdx == 4 || rIdx == 5) 0.012f * front * front * front else 0f
-                (rx + nose) to ry
-            },
-            weightOverride = { rIdx, theta, ring ->
-                val front = cos(theta)
-                val sideY = sin(theta)
-                val cheek = if (sideY >= 0f) faceCheekL else faceCheekR
-                when (rIdx) {
-                    2 -> if (front > 0.20f) {
-                        SkinWeights(head, 0.35f, headVol, 0.20f, faceJaw, 0.30f, neckVol, 0.15f)
-                    } else {
-                        ring.defaultWeights()
-                    }
+                val nose = if (rIdx in 5..7) 0.012f * front * front * front else 0f
+                val x = r.cx + (r.rx + nose) * cos(theta)
+                val y = r.cy + r.ry * sin(theta)
+                val u = (0.5f + (theta / (2.0 * PI).toFloat())).coerceIn(0f, 1f)
+                val v = r.v.coerceIn(0f, 1f)
+                val vId = rIdx * ringStride + s
+                unifiedPos[vId * 3] = x
+                unifiedPos[vId * 3 + 1] = y
+                unifiedPos[vId * 3 + 2] = r.cz
+                unifiedUvs[vId * 2] = u
+                unifiedUvs[vId * 2 + 1] = v
+            }
+        }
+        val capCenterId = rings.size * ringStride
+        val lastRing = rings.last()
+        unifiedPos[capCenterId * 3] = lastRing.cx
+        unifiedPos[capCenterId * 3 + 1] = lastRing.cy
+        unifiedPos[capCenterId * 3 + 2] = lastRing.cz
+        unifiedUvs[capCenterId * 2] = 0.5f
+        unifiedUvs[capCenterId * 2 + 1] = lastRing.v.coerceIn(0f, 1f)
 
-                    3 -> if (front > 0.50f) {
-                        SkinWeights(head, 0.30f, headVol, 0.20f, faceChin, 0.30f, faceJaw, 0.20f)
-                    } else if (front > 0.10f) {
-                        SkinWeights(head, 0.35f, headVol, 0.25f, faceJaw, 0.30f, neck, 0.10f)
-                    } else {
-                        ring.defaultWeights()
-                    }
+        for (r in 0 until rings.size - 1) {
+            for (s in 0 until segs) {
+                val a = r * ringStride + s
+                val bIdx = r * ringStride + s + 1
+                val c = (r + 1) * ringStride + s + 1
+                val d = (r + 1) * ringStride + s
+                unifiedIdx += a
+                unifiedIdx += bIdx
+                unifiedIdx += c
+                unifiedIdx += a
+                unifiedIdx += c
+                unifiedIdx += d
+            }
+        }
+        val topRow = (rings.size - 1) * ringStride
+        for (s in 0 until segs) {
+            unifiedIdx += capCenterId
+            unifiedIdx += topRow + s
+            unifiedIdx += topRow + s + 1
+        }
+        val unifiedNormals = computeSmoothNormals(unifiedPos, unifiedIdx.toIntArray(), eps = 1e-8f)
 
-                    4 -> if (front > 0.60f) {
-                        SkinWeights(head, 0.30f, headVol, 0.20f, faceLip, 0.35f, faceJaw, 0.15f)
-                    } else if (front > 0.10f) {
-                        SkinWeights(head, 0.35f, headVol, 0.25f, cheek, 0.25f, faceJaw, 0.15f)
-                    } else {
-                        ring.defaultWeights()
-                    }
+        fun weightsFor(rIdx: Int, theta: Float, ring: Ring): SkinWeights {
+            val front = cos(theta)
+            val sideY = sin(theta)
+            val absSide = abs(sideY)
+            val isLeft = sideY >= 0f
+            val cheekLower = if (isLeft) faceCheekLowerL else faceCheekLowerR
+            val cheekUpper = if (isLeft) faceCheekUpperL else faceCheekUpperR
+            val lipLowerSide = if (isLeft) faceLipLowerL else faceLipLowerR
+            val lipUpperSide = if (isLeft) faceLipUpperL else faceLipUpperR
+            val lipCorner = if (isLeft) faceLipCornerL else faceLipCornerR
+            val noseSide = if (isLeft) faceNoseL else faceNoseR
+            val eyeCornerInner = if (isLeft) faceEyeCornerInnerL else faceEyeCornerInnerR
+            val eyeLidLower = if (isLeft) faceEyeLidLowerL else faceEyeLidLowerR
+            val eyeLidUpper = if (isLeft) faceEyeLidUpperL else faceEyeLidUpperR
+            val eyebrowOuter = if (isLeft) faceEyebrowOuterL else faceEyebrowOuterR
+            val ear1 = if (isLeft) faceEar1L else faceEar1R
+            val ear2 = if (isLeft) faceEar2L else faceEar2R
 
-                    5 -> if (front > 0.65f) {
-                        SkinWeights(head, 0.30f, headVol, 0.20f, faceNose, 0.40f, skull, 0.10f)
-                    } else if (front > 0.10f) {
-                        SkinWeights(head, 0.35f, headVol, 0.25f, cheek, 0.30f, skull, 0.10f)
-                    } else {
-                        ring.defaultWeights()
-                    }
-
-                    6 -> if (front > 0.25f) {
-                        SkinWeights(skull, 0.30f, headVol, 0.20f, faceForehead, 0.35f, head, 0.15f)
-                    } else {
-                        ring.defaultWeights()
-                    }
-
+            return when (rIdx) {
+                // Ring 2: Jaw & Chin-Neck
+                2 -> when {
+                    front > 0.20f -> SkinWeights(head, 0.30f, headVol, 0.15f, faceJaw, 0.25f, faceJawShaper, 0.30f)
                     else -> ring.defaultWeights()
                 }
-            },
+
+                // Ring 3: Chin, Lower Lip, and Jaw Angle
+                3 -> when {
+                    front > 0.99f -> SkinWeights(head, 0.25f, headVol, 0.15f, faceChin, 0.35f, faceLipLowerCenter, 0.25f)
+                    front > 0.90f -> SkinWeights(head, 0.25f, headVol, 0.15f, faceChin, 0.25f, lipLowerSide, 0.35f)
+                    front > 0.78f -> SkinWeights(head, 0.25f, headVol, 0.15f, lipLowerSide, 0.30f, faceJawShaper, 0.30f)
+                    front > 0.20f -> SkinWeights(head, 0.30f, headVol, 0.20f, faceJaw, 0.20f, faceJawShaper, 0.30f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 4: Upper Lip, Lip Corners, and Lower Cheeks
+                4 -> when {
+                    front > 0.99f -> SkinWeights(head, 0.25f, headVol, 0.15f, faceLipUpperCenter, 0.45f, faceJaw, 0.15f)
+                    front > 0.90f -> SkinWeights(head, 0.25f, headVol, 0.15f, lipUpperSide, 0.45f, faceLipUpperCenter, 0.15f)
+                    front > 0.78f -> SkinWeights(head, 0.25f, headVol, 0.15f, lipCorner, 0.40f, cheekLower, 0.20f)
+                    front > 0.20f -> SkinWeights(head, 0.30f, headVol, 0.20f, cheekLower, 0.35f, faceJawShaper, 0.15f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 5: Nose Base, Nostrils, and Lower Cheeks
+                5 -> when {
+                    front > 0.99f -> SkinWeights(head, 0.25f, headVol, 0.15f, faceNoseBase, 0.45f, faceNoseCenter, 0.15f)
+                    front > 0.90f -> SkinWeights(head, 0.25f, headVol, 0.15f, noseSide, 0.40f, faceNoseBase, 0.20f)
+                    front > 0.78f -> SkinWeights(head, 0.25f, headVol, 0.15f, cheekLower, 0.35f, noseSide, 0.25f)
+                    front > 0.20f -> SkinWeights(head, 0.30f, headVol, 0.20f, cheekLower, 0.50f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 6 (shared boundary): Nose Tip and Upper Cheeks (only bones shared by both head sub-faces)
+                6 -> when {
+                    front > 0.90f -> SkinWeights(head, 0.30f, headVol, 0.20f, faceNoseCenter, 0.50f)
+                    front > 0.20f -> SkinWeights(head, 0.35f, headVol, 0.25f, cheekUpper, 0.40f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 7: Nose Bridge, Inner Eye Corners, Lower Eyelids, and Ears (base)
+                7 -> when {
+                    front > 0.99f -> SkinWeights(head, 0.25f, headVol, 0.15f, faceNoseBridge, 0.45f, skull, 0.15f)
+                    front > 0.90f -> SkinWeights(head, 0.25f, headVol, 0.15f, eyeCornerInner, 0.35f, faceNoseBridge, 0.25f)
+                    front > 0.78f -> SkinWeights(head, 0.25f, headVol, 0.15f, eyeLidLower, 0.45f, skull, 0.15f)
+                    front > 0.55f -> SkinWeights(head, 0.30f, headVol, 0.20f, eyeLidLower, 0.30f, cheekUpper, 0.20f)
+                    absSide > 0.85f && front > -0.35f -> SkinWeights(head, 0.30f, headVol, 0.20f, ear1, 0.40f, skull, 0.10f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 8: Nose Bridge, Upper Eyelids, Outer Eye Corners, and Ear Tips
+                8 -> when {
+                    front > 0.99f -> SkinWeights(skull, 0.25f, headVol, 0.15f, faceNoseBridge, 0.45f, head, 0.15f)
+                    front > 0.90f -> SkinWeights(skull, 0.25f, headVol, 0.15f, eyeCornerInner, 0.30f, faceNoseBridge, 0.30f)
+                    front > 0.78f -> SkinWeights(skull, 0.25f, headVol, 0.15f, eyeLidUpper, 0.45f, head, 0.15f)
+                    front > 0.55f -> SkinWeights(skull, 0.25f, headVol, 0.15f, eyebrowOuter, 0.35f, eyeLidUpper, 0.25f)
+                    absSide > 0.85f && front > -0.35f -> SkinWeights(skull, 0.25f, headVol, 0.15f, ear2, 0.40f, ear1, 0.20f)
+                    else -> ring.defaultWeights()
+                }
+
+                // Ring 9: Forehead and Outer Brow
+                9 -> when {
+                    front > 0.80f -> SkinWeights(skull, 0.30f, headVol, 0.20f, faceForehead, 0.35f, head, 0.15f)
+                    front > 0.40f -> SkinWeights(skull, 0.30f, headVol, 0.20f, eyebrowOuter, 0.35f, head, 0.15f)
+                    else -> ring.defaultWeights()
+                }
+
+                else -> ring.defaultWeights()
+            }
+        }
+
+        // 2. Emit Lower Head face (rings 0..splitRingIdx) with precomputed unified smooth normals.
+        val lowerBuilder = Builder(FACE_HEAD_LOWER)
+        val lowerNormals = ArrayList<Float>((splitRingIdx + 1) * ringStride * 3)
+        val lowerGrid = Array(splitRingIdx + 1) { IntArray(ringStride) }
+        for (rIdx in 0..splitRingIdx) {
+            val ring = rings[rIdx]
+            for (s in 0..segs) {
+                val vId = rIdx * ringStride + s
+                val sw = weightsFor(rIdx, ringThetas[s], ring)
+                lowerGrid[rIdx][s] = lowerBuilder.vertex(
+                    unifiedPos[vId * 3],
+                    unifiedPos[vId * 3 + 1],
+                    unifiedPos[vId * 3 + 2],
+                    unifiedUvs[vId * 2],
+                    unifiedUvs[vId * 2 + 1],
+                    sw,
+                )
+                lowerNormals += unifiedNormals[vId * 3]
+                lowerNormals += unifiedNormals[vId * 3 + 1]
+                lowerNormals += unifiedNormals[vId * 3 + 2]
+            }
+        }
+        for (r in 0 until splitRingIdx) {
+            for (s in 0 until segs) {
+                lowerBuilder.quad(lowerGrid[r][s], lowerGrid[r][s + 1], lowerGrid[r + 1][s + 1], lowerGrid[r + 1][s])
+            }
+        }
+
+        // 3. Emit Upper Head face (rings splitRingIdx..last + crown cap) with precomputed unified smooth normals.
+        val upperRingCount = rings.size - splitRingIdx
+        val upperBuilder = Builder(FACE_HEAD_UPPER)
+        val upperNormals = ArrayList<Float>((upperRingCount * ringStride + 1) * 3)
+        val upperGrid = Array(upperRingCount) { IntArray(ringStride) }
+        for (localR in 0 until upperRingCount) {
+            val rIdx = splitRingIdx + localR
+            val ring = rings[rIdx]
+            for (s in 0..segs) {
+                val vId = rIdx * ringStride + s
+                val sw = weightsFor(rIdx, ringThetas[s], ring)
+                upperGrid[localR][s] = upperBuilder.vertex(
+                    unifiedPos[vId * 3],
+                    unifiedPos[vId * 3 + 1],
+                    unifiedPos[vId * 3 + 2],
+                    unifiedUvs[vId * 2],
+                    unifiedUvs[vId * 2 + 1],
+                    sw,
+                )
+                upperNormals += unifiedNormals[vId * 3]
+                upperNormals += unifiedNormals[vId * 3 + 1]
+                upperNormals += unifiedNormals[vId * 3 + 2]
+            }
+        }
+        for (localR in 0 until upperRingCount - 1) {
+            for (s in 0 until segs) {
+                upperBuilder.quad(
+                    upperGrid[localR][s],
+                    upperGrid[localR][s + 1],
+                    upperGrid[localR + 1][s + 1],
+                    upperGrid[localR + 1][s],
+                )
+            }
+        }
+        val upperCapCenter = upperBuilder.vertex(
+            unifiedPos[capCenterId * 3],
+            unifiedPos[capCenterId * 3 + 1],
+            unifiedPos[capCenterId * 3 + 2],
+            unifiedUvs[capCenterId * 2],
+            unifiedUvs[capCenterId * 2 + 1],
+            lastRing.defaultWeights(),
         )
-        return b.build()
+        upperNormals += unifiedNormals[capCenterId * 3]
+        upperNormals += unifiedNormals[capCenterId * 3 + 1]
+        upperNormals += unifiedNormals[capCenterId * 3 + 2]
+        val upperTop = upperRingCount - 1
+        for (s in 0 until segs) {
+            upperBuilder.tri(upperCapCenter, upperGrid[upperTop][s], upperGrid[upperTop][s + 1])
+        }
+
+        return lowerBuilder.build(lowerNormals.toFloatArray()) to upperBuilder.build(upperNormals.toFloatArray())
     }
 
     // ---- Face 1: Upper Body & Arms (TEX_UPPER_BAKED) ------------------------------------------
