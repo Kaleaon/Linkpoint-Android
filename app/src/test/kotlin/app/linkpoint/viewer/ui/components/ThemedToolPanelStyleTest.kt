@@ -1564,6 +1564,48 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun compactDockPanelChromeUsesTightHeaderPaddingAndNeutralDividerWhileTerminalAndBrutalistRetainDefaults() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactResolved = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+            resolvedLook = compactResolved,
+        )
+        val compactVerticalHeaderPadding =
+            compactStyle.headerPadding.calculateTopPadding() + compactStyle.headerPadding.calculateBottomPadding()
+        assertTrue(
+            "COMPACT_DOCK tool header vertical padding ($compactVerticalHeaderPadding) must be <= 10.dp",
+            compactVerticalHeaderPadding <= 10.dp,
+        )
+        assertEquals("COMPACT_DOCK top header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateTopPadding())
+        assertEquals("COMPACT_DOCK bottom header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateBottomPadding())
+        assertNotEquals("COMPACT_DOCK dividerColor must not use colorScheme.primary", compactCs.primary, compactStyle.dividerColor)
+        assertEquals("COMPACT_DOCK containerColor must use lifted panelSurface", compactResolved.panelSurface, compactStyle.containerColor)
+
+        for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.BRUTALIST)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals("${pack.key} top header padding must remain 8.dp", 8.dp, style.headerPadding.calculateTopPadding())
+            assertEquals("${pack.key} bottom header padding must remain 6.dp", 6.dp, style.headerPadding.calculateBottomPadding())
+        }
+    }
+
+    @Test
     fun orbitalHudContrastReferencesAndCanopySubtitleMeetWcagAaAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         val typo = Typography()
