@@ -13,7 +13,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 
 /** Typed outcome of an EGL make-current or swap-buffers operation. */
-internal enum class GlesEglStatus {
+enum class GlesEglStatus {
     OK,
     CONTEXT_LOST,
     SURFACE_ERROR,
