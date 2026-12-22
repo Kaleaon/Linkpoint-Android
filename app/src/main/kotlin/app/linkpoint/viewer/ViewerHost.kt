@@ -4412,9 +4412,7 @@ class ViewerHost(
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
 
-    fun updateBuildGridSettings(
-        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
-    ) {
+    fun updateBuildGridSettings(transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings) {
         val next = transform(buildGridSettings.value).sanitized()
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)
