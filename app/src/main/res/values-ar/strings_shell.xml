@@ -1191,6 +1191,11 @@
     <string name="shell_design_pack_link">رابط</string>
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_desktop_cam_hud">كاميرا HUD</string>
+    <string name="shell_desktop_floater_open">فتح</string>
+    <string name="shell_desktop_nearby_chat_placeholder">الدردشة القريبة…</string>
+    <string name="shell_desktop_say_button">قل</string>
+    <string name="shell_desktop_theme_studio">استوديو السمات</string>
     <string name="shell_dest_account_create_failed">تعذر إنشاء الحساب: %1$s</string>
     <string name="shell_dest_account_saved">تم حفظ الحساب المحلي %1$s.</string>
     <string name="shell_dest_invalid_input">إدخال غير صالح</string>
