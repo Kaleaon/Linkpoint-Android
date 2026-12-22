@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">在 App-Privated 外部存储中存储 Caches</string>
     <string name="settings_cache_shared_appsearch_index_label">旧版搜索索引</string>
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
+    <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
@@ -992,7 +993,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">下载 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">已保存 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">正在下载 RAW 地形 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
@@ -1577,6 +1580,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">在第一人称视角下隐藏头部、眼睛和头部区域附着物，同时保留身体与手持附着物可见。</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">在第一人称视角下完整渲染您的化身身体及所有身体附着物。</string>
     <string name="settings_mouselook_self_visibility_title">第一人称自身可见性</string>
+    <string name="settings_music_beat_haptics_intensity_label">节拍触觉强度</string>
+    <string name="settings_music_beat_haptics_intensity_summary">调节手机或蓝牙手柄上低音节拍脉冲的强度</string>
+    <string name="settings_music_beat_haptics_summary_off">关闭 — 地块音乐流不会触发节拍振动</string>
+    <string name="settings_music_beat_haptics_summary_on">已开启 — 前台播放时，地块音乐的低音节拍将在手机或手柄上产生脉冲反馈</string>
+    <string name="settings_music_beat_haptics_title">音乐节拍触觉反馈</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_notifications_allow_button">允许通知</string>
@@ -1746,7 +1754,9 @@
     <string name="settings_outfits_group_clothing_layers">服装与图层</string>
     <string name="settings_outfits_hero_active_badge">当前</string>
     <string name="settings_outfits_hero_custom_look">自定义造型</string>
-    <string name="settings_outfits_hero_hud_count">%1$d 个 HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">%1$d 个 HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">重置骨骼</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">重置化身骨骼与姿态</string>
     <string name="settings_outfits_hero_reset_skeleton_status">已重置化身骨骼与姿态。</string>
@@ -2017,7 +2027,7 @@
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
     <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络</string>
-    <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写 打字 输入 动画 指示器 typing animation indicator</string>
+    <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写 打字 输入 动画 指示器</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿</string>

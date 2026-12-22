@@ -26,12 +26,14 @@ internal class DirectDeliverySessionDelegate(
             throw DirectDeliveryUnavailableException(
                 statusCode = 403,
                 message = "DirectDelivery Marketplace is not supported on ${profile.platform.name} grids",
+                error = DirectDeliveryError.UnsupportedGrid(profile.platform),
             )
         }
         val capUrl = profile.capability(Caps.CAP_DIRECT_DELIVERY)
             ?: throw DirectDeliveryUnavailableException(
                 statusCode = 404,
                 message = "DirectDelivery capability is not available on this region",
+                error = DirectDeliveryError.MissingCapability,
             )
         val transport = transportOverride() ?: HttpDirectDeliveryTransport(
             http = http,
@@ -80,12 +82,12 @@ internal class DirectDeliverySessionDelegate(
         } catch (e: DirectDeliveryHttpException) {
             state.value = state.value.copy(
                 isLoading = false,
-                error = e.message ?: "Marketplace request failed (HTTP ${e.statusCode})",
+                error = e.error,
             )
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             state.value = state.value.copy(
                 isLoading = false,
-                error = e.message ?: "Failed to load Marketplace listings",
+                error = DirectDeliveryError.LoadFailed,
             )
         }
     }

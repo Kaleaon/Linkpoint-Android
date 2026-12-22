@@ -377,6 +377,130 @@ class EstateAdminTabsComposeRobolectricTest {
     }
 
     @Test
+    fun estateTerrainTabDisablesControlsForNonManagersAndEnforcesTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = false,
+                waterHeight = 20f,
+                terrainRaiseLimit = 4f,
+                terrainLowerLimit = -4f,
+            ),
+            accessState = EstateAccessState(estateId = 42L, loaded = true),
+            settingsState = EstateSettingsState(estateId = 42L, estateName = "Aurelia Private Estate", loaded = true),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_terrain")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("estate_terrain_mode_diffuse").performScrollTo().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("estate_terrain_mode_pbr").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("estate_terrain_water_height_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_raise_limit_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_lower_limit_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_apply_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_bake_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_download_raw_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun estateTerrainTabSupportsDiffusePbrGatingAndBakeConfirmationForManagers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = true,
+                waterHeight = 20f,
+                terrainRaiseLimit = 4f,
+                terrainLowerLimit = -4f,
+            ),
+            accessState = EstateAccessState(estateId = 42L, loaded = true),
+            settingsState = EstateSettingsState(estateId = 42L, estateName = "Aurelia Private Estate", loaded = true),
+        )
+        val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+        capsField.isAccessible = true
+        val capsFlow = capsField.get(app.host.session) as MutableStateFlow<Map<String, String>>
+        capsFlow.value = emptyMap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_terrain")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Diffuse mode shows 4 swatches and hides UV transform fields
+        val _ = composeRule.onNodeWithTag("estate_terrain_slot_0").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_terrain_slot_3").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("estate_terrain_uv_scale_u").assertDoesNotExist()
+
+        // Switch to PBR mode without ModifyRegion capability -> notice visible, UV fields disabled
+        val _ = composeRule.onNodeWithTag("estate_terrain_mode_pbr").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_note").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_terrain_uv_scale_u").performScrollTo().assertIsNotEnabled()
+
+        // Grant ModifyRegion capability -> notice disappears and UV fields become enabled
+        capsFlow.value = mapOf("ModifyRegion" to "https://cap.test/modify-region")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_note").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_terrain_uv_scale_u").performScrollTo().assertIsEnabled()
+
+        // Apply, Download RAW, Upload RAW, and Bake buttons are enabled for managers
+        val _ = composeRule.onNodeWithTag("estate_terrain_apply_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_download_raw_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_bake_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        // Bake confirmation dialog opens and can be dismissed
+        val _ = composeRule.onNodeWithTag("estate_terrain_bake_confirm_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_terrain_bake_dismiss_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_terrain_bake_confirm_btn").assertDoesNotExist()
+    }
+
+    @Test
     fun debugTabObjectReturnPicksNearbyResidentAndSendsSimWideDeletesAfterConfirmation() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sock = configureSession(

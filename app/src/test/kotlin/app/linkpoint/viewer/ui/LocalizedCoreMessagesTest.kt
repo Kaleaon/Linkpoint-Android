@@ -6,6 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
+import app.linkpoint.core.inventory.DirectDeliveryClient
+import app.linkpoint.core.inventory.DirectDeliveryError
+import app.linkpoint.core.inventory.DirectDeliveryHttpException
+import app.linkpoint.core.inventory.DirectDeliveryUnavailableException
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
@@ -33,6 +37,7 @@ import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
@@ -787,5 +792,75 @@ class LocalizedCoreMessagesTest {
         val timeoutRendered = timeoutOutcome.formatLocalized(context)
         assertTrue(timeoutRendered.isNotBlank())
         assertFalse(timeoutRendered.contains("RAW_SECRET_DETAIL"))
+    }
+
+    @Test
+    fun allDirectDeliveryErrorsAndActionExceptionsFormatLocalized() {
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+        val longSnippet = "A".repeat(300)
+        val variants = listOf(
+            DirectDeliveryError.UnsupportedGrid(GridPlatform.OPENSIM),
+            DirectDeliveryError.UnsupportedGrid(GridPlatform.LOCAL),
+            DirectDeliveryError.MissingCapability,
+            DirectDeliveryError.HttpFailure(503, null),
+            DirectDeliveryError.HttpFailure(422, "Version folder is empty"),
+            DirectDeliveryError.HttpFailure(500, longSnippet),
+            DirectDeliveryError.InvalidResponse,
+            DirectDeliveryError.LoadFailed,
+        )
+
+        for (error in variants) {
+            val en = error.formatLocalized(context)
+            val de = error.formatLocalized(deContext)
+            assertTrue("Expected non-blank EN text for $error", en.isNotBlank())
+            assertTrue("Expected non-blank DE text for $error", de.isNotBlank())
+            assertFalse("Unformatted placeholder in EN for $error -> $en", en.contains("%1$"))
+            assertFalse("Unformatted placeholder in DE for $error -> $de", de.contains("%1$"))
+            assertNotEquals("Expected DE translation to differ from EN for $error", en, de)
+            assertEquals(en, error.toUiText().asString(context))
+            assertEquals(de, error.toUiText().asString(deContext))
+        }
+
+        val httpWithDetail = DirectDeliveryError.HttpFailure(422, "Version folder is empty").formatLocalized(deContext)
+        assertTrue(httpWithDetail.contains("422"))
+        assertTrue(httpWithDetail.contains("Version folder is empty"))
+
+        val httpLong = DirectDeliveryError.HttpFailure(500, longSnippet).formatLocalized(context)
+        assertTrue(httpLong.contains("A".repeat(DirectDeliveryClient.MAX_ERROR_SNIPPET_CHARS)))
+        assertFalse(httpLong.contains("A".repeat(DirectDeliveryClient.MAX_ERROR_SNIPPET_CHARS + 1)))
+
+        // Action exception mapping: typed DirectDeliveryHttpException preserves typed error, never raw message.
+        val httpEx = DirectDeliveryHttpException(
+            statusCode = 422,
+            message = "RAW ENGLISH HTTP DIAGNOSTIC",
+            error = DirectDeliveryError.HttpFailure(422, "Version folder is empty"),
+        )
+        val httpExDe = httpEx.formatDirectDeliveryError(deContext)
+        assertEquals(httpWithDetail, httpExDe)
+        assertFalse(httpExDe.contains("RAW ENGLISH HTTP DIAGNOSTIC"))
+
+        val unavailableEx = DirectDeliveryUnavailableException(
+            statusCode = 404,
+            message = "RAW ENGLISH DIAGNOSTIC MESSAGE",
+            error = DirectDeliveryError.MissingCapability,
+        )
+        val unavailableDe = unavailableEx.formatDirectDeliveryError(deContext)
+        assertEquals(DirectDeliveryError.MissingCapability.formatLocalized(deContext), unavailableDe)
+        assertFalse(unavailableDe.contains("RAW ENGLISH DIAGNOSTIC MESSAGE"))
+
+        // Network/timeout/generic exceptions map to localized resources and never leak e.message.
+        val timeoutDe = SocketTimeoutException("raw socket timeout text").formatDirectDeliveryError(deContext)
+        assertEquals(deContext.getString(R.string.core_error_timeout), timeoutDe)
+        assertFalse(timeoutDe.contains("raw socket timeout text"))
+
+        val offlineDe = UnknownHostException("raw dns failure").formatDirectDeliveryError(deContext)
+        assertEquals(deContext.getString(R.string.core_error_offline), offlineDe)
+        assertFalse(offlineDe.contains("raw dns failure"))
+
+        val genericDe = IllegalStateException("internal raw english stack text").formatDirectDeliveryError(deContext)
+        assertEquals(DirectDeliveryError.LoadFailed.formatLocalized(deContext), genericDe)
+        assertFalse(genericDe.contains("internal raw english stack text"))
     }
 }

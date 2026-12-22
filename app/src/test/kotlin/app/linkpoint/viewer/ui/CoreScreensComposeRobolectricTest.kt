@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -85,6 +86,14 @@ class CoreScreensComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("login_header_swiss").assertExists()
+
+        composeRule.runOnUiThread {
+            app.host.setLayout("terminal")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_header_terminal").assertExists()
+        val _ = composeRule.onNodeWithText(">").assertExists()
     }
 
     @Test

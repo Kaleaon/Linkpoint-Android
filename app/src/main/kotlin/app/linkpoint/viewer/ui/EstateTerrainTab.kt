@@ -374,8 +374,9 @@ internal fun EstateTerrainTabContent(
                         val (name, bytes) = loaded
                         if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
                             onStatus(
-                                context.getString(
-                                    R.string.settings_estate_admin_terrain_status_invalid_raw_size,
+                                context.resources.getQuantityString(
+                                    R.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
+                                    bytes.size,
                                     bytes.size,
                                     TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
                                 ),

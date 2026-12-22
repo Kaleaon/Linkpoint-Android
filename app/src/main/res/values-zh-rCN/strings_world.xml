@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">显示全部 HUD</string>
     <string name="hud_visibility_top_bar_summary">音频、语音、快捷偏好与工具按钮</string>
     <string name="hud_visibility_top_bar_title">顶部快捷栏</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -758,7 +757,9 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
-    <string name="world_ao_subtitle_off">已关闭 · %1$s（%2$d 个动画）</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="other">已关闭 · %1$s（%2$d 个动画）</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
@@ -868,8 +869,12 @@
     <string name="world_area_search_inspector_subtitle_empty">从附近列表选择一个物体进行检查</string>
     <string name="world_area_search_land_impact_short">负载 %1$d</string>
     <string name="world_area_search_lights">灯光</string>
-    <string name="world_area_search_matches_in_region">区域内有 %1$d 个匹配项</string>
-    <string name="world_area_search_matches_within">%2$d 米内有 %1$d 个匹配项</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="other">区域内有 %1$d 个匹配项</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="other">%2$d 米内有 %1$d 个匹配项</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">附近没有匹配对象或居民.</string>
     <string name="world_area_search_object_inspector_title">物体检查器</string>
     <string name="world_area_search_objects">物体</string>
@@ -1127,7 +1132,6 @@
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
-    <string name="world_build_studio_blue">蓝色</string>
     <string name="world_build_studio_browse">浏览</string>
     <string name="world_build_studio_bumpiness">凹凸感</string>
     <string name="world_build_studio_bumpiness_bark">树皮</string>
@@ -1149,6 +1153,18 @@
     <string name="world_build_studio_bumpiness_suction">吸盘</string>
     <string name="world_build_studio_bumpiness_weave">编织</string>
     <string name="world_build_studio_bumpiness_woodgrain">木纹</string>
+    <string name="world_build_studio_camera_eyedropper_cd">从手机相机取色</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">锁定画面</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">允许相机</string>
+    <string name="world_build_studio_camera_eyedropper_label">相机</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">此设备没有可用的相机硬件。请改用视口吸管或 RGB 滑块。</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">主色调色板</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">相机权限已被拒绝。您仍可从 3D 视口取色或调节 RGB 滑块。</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">实时采集现实颜色需要相机权限。</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">切换相机</string>
+    <string name="world_build_studio_camera_eyedropper_title">相机取色吸管</string>
+    <string name="world_build_studio_camera_eyedropper_torch">手电筒</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">恢复实时</string>
     <string name="world_build_studio_clear_selection">清除</string>
     <string name="world_build_studio_click_action_buy">购买</string>
     <string name="world_build_studio_click_action_ignore">忽略</string>
@@ -1183,6 +1199,9 @@
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
+    <string name="world_build_studio_eyedropper_apply_color">应用颜色</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">已采样颜色 %1$s，红 %2$d，绿 %3$d，蓝 %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">应用色板 %1$s</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_copied_status">已复制面外观参数</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
@@ -1244,8 +1263,8 @@
     <string name="world_build_studio_flag_temporary">临时</string>
     <string name="world_build_studio_fullbright">全亮</string>
     <string name="world_build_studio_glow">发光</string>
-    <string name="world_build_studio_green">绿色</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数位数</string>
+    <string name="world_build_studio_grid_frame_cd">坐标系</string>
     <string name="world_build_studio_grid_frame_local">局部</string>
     <string name="world_build_studio_grid_frame_reference">参考</string>
     <string name="world_build_studio_grid_frame_title">网格与坐标系</string>
@@ -1269,6 +1288,7 @@
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
+    <string name="world_build_studio_legacy_tint_color">着色颜色</string>
     <string name="world_build_studio_link">链接</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
@@ -1460,7 +1480,6 @@
     <string name="world_build_studio_profile_cut_end">轮廓切割终点</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
     <string name="world_build_studio_read">读取</string>
-    <string name="world_build_studio_red">红色</string>
     <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">永久删除此对象的内容中的\"%1$s\"吗 ?</string>
@@ -1612,6 +1631,12 @@
     <string name="world_build_studio_twist_begin">扭曲起点</string>
     <string name="world_build_studio_unlocked_status">对象已解锁</string>
     <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">从 3D 视口取色</string>
+    <string name="world_build_studio_viewport_eyedropper_label">视口</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">当前无法获取视口快照。</string>
+    <string name="world_build_studio_viewport_loupe_hint">在冻结的视口画面上拖动以取色，松手即可应用。</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">冻结的 3D 视口取色画布</string>
+    <string name="world_build_studio_viewport_loupe_title">视口取色吸管</string>
     <string name="world_build_undo_kind_applied">已撤销%1$s编辑</string>
     <string name="world_build_undo_kind_cd">撤销%1$s</string>
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
@@ -1757,8 +1782,19 @@
     <string name="world_eep_error_parcel_denied">地块 EEP 更新被拒绝。</string>
     <string name="world_eep_error_region_estate_manager">区域 EEP 更新需要地产管理员权限。</string>
     <string name="world_eep_error_save_settings">无法保存设置资产。</string>
+    <string name="world_eep_match_analyzing">正在分析…</string>
+    <string name="world_eep_match_camera_capture">采样光照</string>
+    <string name="world_eep_match_camera_dialog_title">从相机匹配天空</string>
+    <string name="world_eep_match_camera_hint">对准天空与地平线，点击“采样光照”即可匹配全部 17 项 EEP 天空参数。</string>
+    <string name="world_eep_match_camera_permission_denied">采样光照需要相机权限。</string>
+    <string name="world_eep_match_error_unreadable">无法解码图像以进行光照匹配。</string>
+    <string name="world_eep_match_finetune_eep_studio">在 EEP 工作室中微调</string>
+    <string name="world_eep_match_from_camera">从相机匹配</string>
+    <string name="world_eep_match_from_photo">从照片匹配</string>
+    <string name="world_eep_match_status_applied">已应用匹配的 EEP 天空光照。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大气、云层与 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">昼夜循环模式与进度条</string>
+    <string name="world_eep_section_match_lighting">从照片或相机匹配光照</string>
     <string name="world_eep_section_save_settings_asset">将环境设置资产保存至库存</string>
     <string name="world_eep_section_sun_moon_geometry">太阳与月亮几何</string>
     <string name="world_eep_section_sunlight_horizon">阳光与地平线颜色</string>
@@ -1788,6 +1824,8 @@
     <string name="world_fire_button_state_firing">开火</string>
     <string name="world_fire_button_state_ready">准备</string>
     <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
+    <string name="world_focus_mode_hint_hud">HUD 模式 · 按菜单键移动</string>
+    <string name="world_focus_mode_hint_move">移动模式 · 按菜单/返回键切到 HUD</string>
     <string name="world_gesture_editor_action_create">创建</string>
     <string name="world_gesture_editor_action_preview">预览</string>
     <string name="world_gesture_editor_action_reload">重新加载</string>
@@ -2027,7 +2065,9 @@
     <string name="world_hud_shown_badge">显示</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d 附着</string>
     <string name="world_hud_stats_jelly_dolls_suffix">（%1$d 简化）</string>
-    <string name="world_hud_stats_particles">%1$d 粒子</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="other">%1$d 粒子</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 阴影</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
@@ -2273,6 +2313,7 @@
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_title">%1$s 微型地图</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
     <string name="world_map_offline_water_unavailable">离线 / 水域 (%1$d, %2$d) — 无法传送</string>
@@ -2308,6 +2349,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">%1$d 位居民</item>
     </plurals>
+    <string name="world_map_reticle_cd">地图选择准星</string>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>
@@ -3195,8 +3237,11 @@
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_world_map">世界地图</string>
+    <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>
+    <string name="world_touch_cockpit_exit_mouselook">退出鼠标视角</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">退出鼠标视角并返回第三人称视角</string>
     <string name="world_touch_cockpit_external_display_fallback">外部显示器</string>
     <string name="world_touch_cockpit_hud_free_badge">无HUD投射</string>
     <string name="world_touch_cockpit_hud_visible_badge">已开启HUD投射</string>
@@ -3208,6 +3253,7 @@
     <string name="world_touch_cockpit_preset_front">前方</string>
     <string name="world_touch_cockpit_preset_overhead">俯视</string>
     <string name="world_touch_cockpit_preset_reset">重置</string>
+    <string name="world_touch_cockpit_release_keys_active_state">控制权已被脚本接管</string>
     <string name="world_touch_cockpit_show_hud">外部HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">在外部显示器上显示穿戴的 Second Life 界面 HUD</string>
     <string name="world_touch_cockpit_tab_chat">聊天</string>

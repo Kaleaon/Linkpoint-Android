@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -624,10 +625,8 @@ fun BuyLandModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.commerce_buy_land_estate_covenant),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.commerce_buy_land_estate_covenant),
                     )
                     val estateName = covenant?.estateName?.takeIf { it.isNotBlank() }
                     if (estateName != null) {
