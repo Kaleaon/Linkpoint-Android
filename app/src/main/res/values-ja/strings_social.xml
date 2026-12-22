@@ -1347,6 +1347,8 @@
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
     <string name="social_voice_captions_cycle_position_cd">ライブ字幕の位置を切り替え</string>
+    <string name="social_voice_captions_display_bilingual">二言語表示</string>
+    <string name="social_voice_captions_display_translated_only">翻訳のみ</string>
     <string name="social_voice_captions_drag_cd">ライブ字幕オーバーレイをドラッグ</string>
     <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
     <string name="social_voice_captions_error_language_unavailable">端末内の音声言語パックが利用できません。</string>
@@ -1354,6 +1356,11 @@
     <string name="social_voice_captions_error_unavailable">ライブ字幕は一時的に利用できません。</string>
     <string name="social_voice_captions_hide_cd">ライブ字幕を非表示</string>
     <string name="social_voice_captions_listening">受信音声を聞き取っています…</string>
+    <string name="social_voice_captions_model_download_confirm">ダウンロード</string>
+    <string name="social_voice_captions_model_download_dismiss">閉じる</string>
+    <string name="social_voice_captions_model_download_low_storage">このオフライン言語パックをダウンロードするための空き容量が不足しています。</string>
+    <string name="social_voice_captions_model_download_metered">従量制ネットワークでWi-Fiのみダウンロードが有効です。</string>
+    <string name="social_voice_captions_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
     <string name="social_voice_captions_move_down">字幕を下へ移動</string>
     <string name="social_voice_captions_move_up">字幕を上へ移動</string>
     <string name="social_voice_captions_position_bottom">下部の位置</string>
@@ -1365,8 +1372,14 @@
     <string name="social_voice_captions_save_cd">音声の文字起こしを保存</string>
     <string name="social_voice_captions_save_failed">文字起こしを保存できませんでした</string>
     <string name="social_voice_captions_saved">文字起こしを保存しました</string>
+    <string name="social_voice_captions_spoken_language_auto">アプリ既定</string>
+    <string name="social_voice_captions_spoken_language_chip">音声: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">音声の言語</string>
     <string name="social_voice_captions_subtitle">受信音声の端末内リアルタイム字幕</string>
     <string name="social_voice_captions_title">ライブ字幕</string>
+    <string name="social_voice_captions_translate_cd">字幕の翻訳を切り替え</string>
+    <string name="social_voice_captions_translate_subtitle">確定した字幕を端末内で翻訳します</string>
+    <string name="social_voice_captions_translate_title">字幕を翻訳</string>
     <string name="social_voice_channel_nearby_spatial">近くの空間</string>
     <string name="social_voice_chat_bar_action_mute">ミュート</string>
     <string name="social_voice_chat_bar_action_unmute">ミュート解除</string>
