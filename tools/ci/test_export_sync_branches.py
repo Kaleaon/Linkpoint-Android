@@ -1130,16 +1130,26 @@ class ExportSyncBranchesTest(unittest.TestCase):
             verify_section,
         )
         self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-build-", verify_section)
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-", verify_section)
         self.assertIn("gradle-build-cache-v2-${{ runner.os }}-core-", verify_section)
         self.assertNotIn("actions/cache@", text)
-        self.assertNotIn("actions/cache/save@", text)
-        self.assertNotIn("import-build-sync", text)
+        self.assertNotIn("gradle-build-cache-v2-${{ runner.os }}-import-build-sync", text)
+        self.assertEqual(
+            verify_section.count("path: ~/.gradle/caches/build-cache-1"),
+            1,
+            msg="verify-import-build must only restore (never save) the shared Gradle build cache",
+        )
+        self.assertEqual(
+            verify_section.count("./gradlew"),
+            1,
+            msg=":app:assembleDebug and :app:assembleRelease must run in a single merged ./gradlew invocation",
+        )
         self.assertEqual(
             verify_section.count(
                 '--init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts"'
             ),
-            2,
-            msg="both :app:assembleDebug and :app:assembleRelease must pass gradle-cache-retention.init.gradle.kts",
+            1,
+            msg="the merged :app:assembleDebug/:app:assembleRelease invocation must pass gradle-cache-retention.init.gradle.kts",
         )
         self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
         self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
@@ -1831,22 +1841,21 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 12)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 10)
 
-        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 12
+        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 10
         # exact baseline/allowlist files export into tests-only, while non-test CI scripts do not.
         repo_out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-ci-tests"
         repo_result = export_sync_branches.export_sync_trees(
             source_dir=REPO_ROOT,
             output_dir=repo_out,
-            max_import_files=999,
         )
         tracked_ci_tests = sorted(
             rel
             for rel in export_sync_branches.list_source_files(REPO_ROOT)
             if rel.startswith("tools/ci/test_") and rel.endswith(".py")
         )
-        self.assertGreaterEqual(len(tracked_ci_tests), 31)
+        self.assertGreaterEqual(len(tracked_ci_tests), 29)
         for rel in tracked_ci_tests:
             self.assertIn(rel, repo_result.tests_only_files)
             self.assertNotIn(rel, repo_result.import_build_files)

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package app.linkpoint.viewer.ui
 
 import android.content.Context
@@ -51,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorldWornHudSheet(
     host: ViewerHost,

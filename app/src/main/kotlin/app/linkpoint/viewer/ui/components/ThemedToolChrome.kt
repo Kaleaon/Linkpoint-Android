@@ -167,6 +167,7 @@ internal enum class PanelLeadingBadge {
     MAC_AQUA_TRAFFIC_LIGHTS,
     M3_PILL,
     PSP_DOT,
+    CYBERPUNK_BRACKET,
 }
 
 internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL }
@@ -282,8 +283,7 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
@@ -316,6 +316,7 @@ internal fun panelChromeStyle(
         NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
         NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
         NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+        NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
@@ -390,6 +391,11 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
 
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
+            pack.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = pack.headerLetterSpacing.sp,
+            )
 
             else -> typography.titleMedium
         }
@@ -756,6 +762,55 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor
 }
 
+internal data class HudSurfaceBorderPolicy(
+    val surfaceBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudSurfaceBorderPolicy(
+    pack: LayoutPack,
+    styleBorder: BorderStroke?,
+    fallbackBorder: BorderStroke?,
+    borderOverride: BorderStroke? = null,
+    hasContainerColorOverride: Boolean = false,
+    glassEnabled: Boolean = true,
+): HudSurfaceBorderPolicy {
+    val usesFrostedShader = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+    if (usesFrostedShader) {
+        val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
+        return if (borderOverride != null && overrideSolidColor != null) {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = null,
+                rimBorderColor = overrideSolidColor,
+                rimBorderWidth = borderOverride.width,
+            )
+        } else {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = borderOverride,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
+        }
+    }
+    val resolvedSurfaceBorder = borderOverride
+        ?: styleBorder
+        ?: if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled)) {
+            fallbackBorder
+        } else {
+            null
+        }
+    return HudSurfaceBorderPolicy(
+        surfaceBorder = resolvedSurfaceBorder,
+        rimBorderColor = null,
+        rimBorderWidth = 1.dp,
+    )
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -763,6 +818,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
+    rimBorderColor: Color? = null,
+    rimBorderWidth: Dp = 1.dp,
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
@@ -775,6 +832,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
                 bottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius,
+                borderColor = rimBorderColor,
+                rimWidth = rimBorderWidth,
                 drawRim = drawRim,
             )
         } else {
@@ -802,10 +861,10 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceTreatment.STANDARD -> this
     }
-    return if (pack.navChrome == NavChrome.PIP_BOY) {
-        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
-    } else {
-        treatmentModifier
+    return when (pack.navChrome) {
+        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.CYBERPUNK -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        else -> treatmentModifier
     }
 }
 
@@ -859,6 +918,24 @@ internal fun PanelLeadingDecoration(
                     .background(accentColor),
             )
             Spacer(Modifier.width(8.dp))
+        }
+
+        PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
+            modifier = Modifier.clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 4.dp, height = 14.dp)
+                    .clip(ChamferedCornerShape(1.5.dp))
+                    .background(accentColor),
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                Modifier
+                    .size(width = 6.dp, height = 2.dp)
+                    .background(accentColor.copy(alpha = 0.85f)),
+            )
         }
     }
 }
@@ -981,13 +1058,22 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
-    val effectiveBorder = borderOverride ?: style.border
+    val borderPolicy = resolveHudSurfaceBorderPolicy(
+        pack = pack,
+        styleBorder = style.border,
+        fallbackBorder = resolvedLook.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        borderOverride = borderOverride,
+        hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
+    )
     val surfaceModifier = modifier.themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
         containerColorOverride = containerColorOverride,
+        rimBorderColor = borderPolicy.rimBorderColor,
+        rimBorderWidth = borderPolicy.rimBorderWidth,
         glassEnabled = glassEnabled,
     )
 
@@ -1003,7 +1089,7 @@ fun ThemedHudSurface(
         shape = style.shape,
         color = effectiveContainerColor,
         contentColor = contentColor,
-        border = effectiveBorder,
+        border = borderPolicy.surfaceBorder,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1452,6 +1538,11 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerLow
         }
 
+        NavChrome.CYBERPUNK -> {
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerLow
+        }
+
         else -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -1495,6 +1586,34 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+internal data class HudChipBorderPolicy(
+    val modifierBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudChipBorderPolicy(
+    navChrome: NavChrome,
+    isActive: Boolean,
+    effectiveBorder: BorderStroke?,
+): HudChipBorderPolicy {
+    val usesFrostedChipRim = navChrome == NavChrome.LIQUID_GLASS && !isActive
+    val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
+    return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
+        HudChipBorderPolicy(
+            modifierBorder = null,
+            rimBorderColor = solidColor,
+            rimBorderWidth = effectiveBorder?.width ?: 1.dp,
+        )
+    } else {
+        HudChipBorderPolicy(
+            modifierBorder = effectiveBorder,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
+}
+
 /**
  * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
  * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
@@ -1533,7 +1652,7 @@ internal fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
 ): Boolean = when {
     navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    navChrome == NavChrome.FRUTIGER_AERO -> true
     navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
@@ -1714,21 +1833,30 @@ fun ThemedHudChip(
         Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val chipBorderPolicy = resolveHudChipBorderPolicy(
+        navChrome = pack.navChrome,
+        isActive = isActive,
+        effectiveBorder = effectiveBorder,
+    )
     val skinSurfaceModifier = when {
         pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
             alpha = 0.74f,
             refractionStrength = 0.8f,
+            borderColor = chipBorderPolicy.rimBorderColor,
+            rimWidth = chipBorderPolicy.rimBorderWidth,
         )
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive ->
+        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
+            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
             Modifier.frutigerAeroGloss(
                 cornerRadius = 24.dp,
-                tint = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainerHigh.copy(alpha = 0.38f),
+                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
             )
+        }
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
             Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
@@ -1755,7 +1883,13 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, shape) else Modifier)
+                .then(
+                    if (chipBorderPolicy.modifierBorder != null) {
+                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(topPivotBarModifier)
                 .padding(
                     horizontal = densityTokens.menuItemHorizontalPadding,
@@ -1914,6 +2048,14 @@ fun ThemedSectionTitle(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(cs.primary),
+                )
+
+                NavChrome.CYBERPUNK -> Box(
+                    Modifier
+                        .size(width = 12.dp, height = 8.dp)
+                        .clip(ChamferedCornerShape(2.dp))
+                        .background(cs.primary)
+                        .clearAndSetSemantics {},
                 )
 
                 else -> Unit

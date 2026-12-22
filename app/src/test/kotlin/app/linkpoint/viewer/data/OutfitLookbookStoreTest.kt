@@ -746,4 +746,34 @@ class OutfitLookbookStoreTest {
             decoded?.recycle()
         }
     }
+
+    @Test
+    fun clearGridIgnoresBlankScopesAndPreservesDefaultGrid() {
+        val defaultDirect = "default"
+        val defaultAccount = prefs.canonicalAccountScope("default", "Default Resident")
+        val agniAccount = prefs.canonicalAccountScope(Grid.AGNI.key, "Agni Resident")
+        val outfit1 = UUID.randomUUID()
+        val outfit2 = UUID.randomUUID()
+        val outfit3 = UUID.randomUUID()
+
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            assertTrue(store.saveThumbnail(defaultDirect, outfit1, bmp))
+            assertTrue(store.saveThumbnail(defaultAccount, outfit2, bmp))
+            assertTrue(store.saveThumbnail(agniAccount, outfit3, bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        assertEquals(0, store.clearGrid(""))
+        assertEquals(0, store.clearGrid("   "))
+        assertTrue(store.hasThumbnail(defaultDirect, outfit1))
+        assertTrue(store.hasThumbnail(defaultAccount, outfit2))
+        assertTrue(store.hasThumbnail(agniAccount, outfit3))
+
+        assertEquals(2, store.clearGrid("default"))
+        assertFalse(store.hasThumbnail(defaultDirect, outfit1))
+        assertFalse(store.hasThumbnail(defaultAccount, outfit2))
+        assertTrue(store.hasThumbnail(agniAccount, outfit3))
+    }
 }
