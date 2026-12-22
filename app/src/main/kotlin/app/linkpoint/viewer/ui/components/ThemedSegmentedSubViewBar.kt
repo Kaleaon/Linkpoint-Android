@@ -14,7 +14,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
@@ -94,6 +94,7 @@ fun ThemedSegmentedSubViewBar(
 ) {
     if (entries.isEmpty()) return
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
     val segStyle = look.look.seg
@@ -146,11 +147,15 @@ fun ThemedSegmentedSubViewBar(
         )
         .testTag("themed_segmented_subview_bar")
 
-    Surface(
+    ThemedSurface(
         modifier = containerModifier,
+        role = ThemedSurfaceRole.BADGE,
         shape = containerShape,
-        color = containerColor,
+        containerColor = containerColor,
         border = containerBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         val innerPadding = if (segStyle == SegStyle.FILL) densityTokens.controlVerticalPadding / 2 else 0.dp
         val itemSpacing = when (segStyle) {
@@ -280,11 +285,23 @@ fun ThemedSegmentedSubViewBar(
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
+                        selected &&
+                        look.navChrome == NavChrome.FRUTIGER_AERO
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .background(segBg)
+                                .then(
+                                    if (useAeroSegmentGloss) {
+                                        Modifier.frutigerAeroGloss(
+                                            cornerRadius = layout.cornerSmall,
+                                            tint = segBg,
+                                        )
+                                    } else {
+                                        Modifier.background(segBg)
+                                    },
+                                )
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,

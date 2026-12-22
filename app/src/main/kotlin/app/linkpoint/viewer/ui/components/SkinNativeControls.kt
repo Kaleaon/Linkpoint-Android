@@ -325,6 +325,45 @@ fun SkinSwitchIndicator(
             }
         }
 
+        SwitchControlStyle.AERO_GLOSS -> {
+            val aeroShape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 12.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.78f),
+                                cornerRadius = 12.dp,
+                            )
+                        },
+                    )
+                    .clip(aeroShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_aero"),
+            ) {
+                val thumbShape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(20.dp)
+                        .clip(thumbShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    lp.specularHighlight,
+                                    cs.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), thumbShape),
+                )
+            }
+        }
+
         SwitchControlStyle.XMB_LINE -> {
             Box(
                 modifier = modifier
@@ -751,6 +790,31 @@ fun SkinCheckboxIndicator(
             }
         }
 
+        CheckboxControlStyle.AERO_GLOSS -> {
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(21.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 6.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                                cornerRadius = 6.dp,
+                            )
+                        },
+                    )
+                    .clip(RoundedCornerShape(6.dp))
+                    .testTag("skin_checkbox_aero"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
         CheckboxControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco geometric rotated diamond checkbox
             Box(
@@ -1117,6 +1181,32 @@ fun SkinRadioIndicator(
             ) {
                 if (selected) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                }
+            }
+        }
+
+        RadioControlStyle.AERO_GLOSS -> {
+            val radioShape = RoundedCornerShape(50)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .then(
+                        if (selected) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 10.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.75f),
+                                cornerRadius = 10.dp,
+                            )
+                        },
+                    )
+                    .clip(radioShape)
+                    .testTag("skin_radio_aero"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(Modifier.size(7.dp).clip(radioShape).background(cs.onPrimary))
                 }
             }
         }
