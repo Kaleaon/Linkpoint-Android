@@ -45,6 +45,7 @@ class TeleportErrorReportingPolicyTest {
             "blocked_teleport",
             "tport_blocked",
             "teleport_blocked",
+            "some_future_tport",
             "noaccess_tport",
             "no_access_tport",
             "estate_banned",
@@ -81,7 +82,7 @@ class TeleportErrorReportingPolicyTest {
     @Test
     fun blockedTportMapsToLocalizedAccessDeniedStringAndSuppressesAutoReport() {
         val classified = TeleportMessages.classifyFailure("blocked_tport")
-        assertEquals(TeleportMessages.CODE_ACCESS_DENIED, classified.reasonCode)
+        assertEquals(TeleportMessages.CODE_BLOCKED, classified.reasonCode)
         assertTrue(classified.expectedUserError)
         assertFalse(classified.message.contains("blocked_tport", ignoreCase = true))
         assertEquals(
@@ -181,6 +182,10 @@ class TeleportErrorReportingPolicyTest {
         assertEquals(
             R.string.teleport_error_sitting,
             teleportFailureReasonResId(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING),
+        )
+        assertEquals(
+            R.string.teleport_error_access_denied,
+            teleportFailureReasonResId(TeleportMessages.CODE_BLOCKED),
         )
         assertNull(teleportFailureReasonResId(null))
         assertNull(teleportFailureReasonResId("unknown_code"))

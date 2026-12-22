@@ -71,6 +71,15 @@ class TeleportFailureClassificationTest {
         assertTrue(proseFull.expectedUserError)
         assertEquals("Destination region is full", proseFull.message)
 
+        val blocked = TeleportMessages.classifyFailure("blocked_tport")
+        assertEquals(TeleportMessages.CODE_BLOCKED, blocked.reasonCode)
+        assertTrue(blocked.expectedUserError)
+        assertFalse("Must not expose raw blocked_tport token", blocked.message.contains("blocked_tport"))
+
+        val unknownTport = TeleportMessages.classifyFailure("some_future_tport")
+        assertTrue(unknownTport.expectedUserError)
+        assertFalse(unknownTport.message.contains("some_future_tport"))
+
         val unknown = TeleportMessages.classifyFailure("Unexpected internal sim failure 0x42")
         assertNull(unknown.reasonCode)
         assertFalse(unknown.expectedUserError)
@@ -543,6 +552,14 @@ class TeleportFailureClassificationTest {
             "blocked_teleport",
             "tport_blocked",
             "teleport_blocked",
+        )) {
+            val classified = TeleportMessages.classifyFailure(token)
+            assertEquals("Token $token should map to CODE_BLOCKED", TeleportMessages.CODE_BLOCKED, classified.reasonCode)
+            assertTrue("Token $token must be marked expectedUserError", classified.expectedUserError)
+            assertFalse("Must not expose raw token $token", classified.message.contains(token, ignoreCase = true))
+        }
+
+        for (token in listOf(
             "banned_tport",
             "tport_banned",
             "teleport_banned",
@@ -648,12 +665,12 @@ class TeleportFailureClassificationTest {
                 assertTrue("Notice must start with Teleport failed:", err.text.startsWith("Teleport failed: "))
                 assertFalse("Notice must not expose raw blocked_tport token: ${err.text}", err.text.contains("blocked_tport"))
                 assertTrue("blocked_tport must be marked as expectedUserError", err.expectedUserError)
-                assertEquals(TeleportMessages.CODE_ACCESS_DENIED, err.reasonCode)
+                assertEquals(TeleportMessages.CODE_BLOCKED, err.reasonCode)
 
                 val tp = session.teleportSession.value
                 assertNotNull(tp)
                 assertEquals(TeleportPhase.FAILED, tp?.phase)
-                assertEquals(TeleportMessages.CODE_ACCESS_DENIED, tp?.reasonCode)
+                assertEquals(TeleportMessages.CODE_BLOCKED, tp?.reasonCode)
                 assertFalse("Status text must not expose raw blocked_tport", tp?.statusText.orEmpty().contains("blocked_tport"))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
             } finally {

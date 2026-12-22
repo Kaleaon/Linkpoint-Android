@@ -375,6 +375,7 @@ fun PresenceSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val syncAndroidDndToBusyState by host.syncAndroidDndToBusy.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
@@ -391,6 +392,12 @@ fun PresenceSettingsDialog(
     }
     var autoAwayOnBackground by remember(presence.autoAwayOnBackground) {
         mutableStateOf(presence.autoAwayOnBackground)
+    }
+    var syncAndroidDndToBusy by remember(syncAndroidDndToBusyState) {
+        mutableStateOf(syncAndroidDndToBusyState)
+    }
+    var vipFriendsSkipAutoReply by remember(presence.vipFriendsSkipAutoReply) {
+        mutableStateOf(presence.vipFriendsSkipAutoReply)
     }
     var autoResponseEnabled by remember(presence.autoResponseEnabled) {
         mutableStateOf(presence.autoResponseEnabled)
@@ -435,6 +442,8 @@ fun PresenceSettingsDialog(
             autoDeclineInventory != presence.busyAutoDeclineInventory ||
             autoAwayTimeoutSeconds != presence.normalizedAutoAwayTimeoutSeconds() ||
             autoAwayOnBackground != presence.autoAwayOnBackground ||
+            syncAndroidDndToBusy != syncAndroidDndToBusyState ||
+            vipFriendsSkipAutoReply != presence.vipFriendsSkipAutoReply ||
             autoResponseEnabled != presence.autoResponseEnabled ||
             autoResponseDraft != presence.autoResponseMessage ||
             autoResponseNonFriendsEnabled != presence.autoResponseNonFriendsEnabled ||
@@ -479,6 +488,8 @@ fun PresenceSettingsDialog(
                         autoResponseMutedMessage = autoResponseMutedDraft,
                         autoAcceptFriendTp = autoAcceptFriendTp,
                         busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline,
+                        syncAndroidDndToBusy = syncAndroidDndToBusy,
+                        vipFriendsSkipAutoReply = vipFriendsSkipAutoReply,
                     )
                     onDismiss()
                 },
@@ -659,6 +670,20 @@ fun PresenceSettingsDialog(
                 checked = autoAwayOnBackground,
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_sync_android_dnd_title),
+                summary = stringResource(R.string.social_presence_sync_android_dnd_summary),
+                checked = syncAndroidDndToBusy,
+                onCheckedChange = { syncAndroidDndToBusy = it },
+                modifier = Modifier.testTag("presence_sync_android_dnd_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_vip_skip_auto_reply_title),
+                summary = stringResource(R.string.social_presence_vip_skip_auto_reply_summary),
+                checked = vipFriendsSkipAutoReply,
+                onCheckedChange = { vipFriendsSkipAutoReply = it },
+                modifier = Modifier.testTag("presence_vip_skip_auto_reply_switch"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.social_presence_granular_auto_response_section))

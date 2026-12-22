@@ -3912,6 +3912,7 @@ object TeleportMessages {
     const val CODE_PARCEL_FULL = "parcel_full"
     const val CODE_REGION_RESTARTING = "region_restarting"
     const val CODE_ACCESS_DENIED = "access_denied"
+    const val CODE_BLOCKED = "blocked_tport"
     const val CODE_MATURITY_RESTRICTED = "maturity_restricted"
     const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
     const val CODE_IN_PROGRESS = "in_progress"
@@ -4048,14 +4049,20 @@ object TeleportMessages {
                 expectedUserError = true,
             )
 
-            "noaccess_tport",
-            "no_access_tport",
-            "noaccess_teleport",
-            "no_access",
             "blocked_tport",
             "blocked_teleport",
             "tport_blocked",
             "teleport_blocked",
+            -> ClassifiedFailure(
+                message = "Teleporting into that region is blocked right now. Try again later or choose another destination.",
+                reasonCode = CODE_BLOCKED,
+                expectedUserError = true,
+            )
+
+            "noaccess_tport",
+            "no_access_tport",
+            "noaccess_teleport",
+            "no_access",
             "banned",
             "banned_tport",
             "tport_banned",
@@ -4195,7 +4202,8 @@ object TeleportMessages {
 
             else -> {
                 val lower = trimmed.lowercase()
-                val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
+                // Any other simulator *_tport / tport_* token is still a known-shape server
+                // refusal: never surface the raw code or auto-file it as a bug.
                 val isRawTportToken =
                     trimmed.all { it.isLetterOrDigit() || it == '_' || it == '-' } &&
                         (
@@ -4209,6 +4217,7 @@ object TeleportMessages {
                         expectedUserError = true,
                     )
                 } else {
+                    val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
                     ClassifiedFailure(
                         message = trimmed,
                         reasonCode = null,

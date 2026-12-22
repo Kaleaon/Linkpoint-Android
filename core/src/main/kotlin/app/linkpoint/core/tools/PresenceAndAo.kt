@@ -42,6 +42,7 @@ data class PresenceConfig(
     val autoResponseNonFriendsMessage: String = DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
     val autoResponseMutedEnabled: Boolean = false,
     val autoResponseMutedMessage: String = DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+    val vipFriendsSkipAutoReply: Boolean = false,
 ) {
     fun normalizedAutoAwayTimeoutSeconds(): Int = autoAwayTimeoutSeconds.coerceIn(0, MAX_AUTO_AWAY_TIMEOUT_SECONDS)
 
@@ -217,6 +218,7 @@ enum class PresenceTransitionReason {
     AUTO_AWAY_INACTIVITY,
     AUTO_AWAY_BACKGROUND,
     AUTO_RESTORE_ONLINE,
+    AUTO_BUSY_OS_DND,
 }
 
 /**
@@ -249,6 +251,9 @@ interface PresenceNoticeFormatter {
 
             PresenceTransitionReason.AUTO_RESTORE_ONLINE ->
                 "Presence automatically restored to Online"
+
+            PresenceTransitionReason.AUTO_BUSY_OS_DND ->
+                "Presence automatically set to Busy while Android Do Not Disturb is active"
         }
 
         override fun formatAutoReplyEcho(decision: PresenceAutoReplyDecision): String = "[Auto-Reply · ${decision.mode.label}] ${decision.message}"
@@ -291,6 +296,7 @@ class PresenceAutoReplyPolicy(
         nowMs: Long,
         isFriend: Boolean = false,
         isMuted: Boolean = false,
+        isVipFriend: Boolean = false,
     ): PresenceAutoReplyDecision? {
         if (!isStandardAgentIm || fromGroup) return null
         if (senderId == UUID(0, 0) || senderId == selfId) return null
@@ -306,10 +312,14 @@ class PresenceAutoReplyPolicy(
                 null
             }
 
-            config.status == PresenceStatus.BUSY -> PresenceAutoReplyDecision(
-                mode = PresenceAutoReplyMode.BUSY,
-                message = config.busyMessage.trim().ifBlank { PresenceConfig.DEFAULT_BUSY_MESSAGE },
-            )
+            config.status == PresenceStatus.BUSY -> if (isVipFriend && config.vipFriendsSkipAutoReply) {
+                null
+            } else {
+                PresenceAutoReplyDecision(
+                    mode = PresenceAutoReplyMode.BUSY,
+                    message = config.busyMessage.trim().ifBlank { PresenceConfig.DEFAULT_BUSY_MESSAGE },
+                )
+            }
 
             config.status == PresenceStatus.AWAY -> PresenceAutoReplyDecision(
                 mode = PresenceAutoReplyMode.AWAY,
