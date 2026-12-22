@@ -579,15 +579,24 @@ class ThemedSurfaceOverlaysContractTest {
     }
 
     @Test
-    fun bevel3DFramePreservesRequestedStrokeWidthAndDoubleBevelThreshold() {
+    fun bevel3DFramePreservesRequestedStrokeWidthAndExplicitDoubleBevel() {
         val raised2dpElements = mutableListOf<Modifier.Element>()
         Modifier.bevel3DFrame(raised = true, thickness = 2.dp).foldIn(Unit) { _, element ->
             raised2dpElements += element
         }
         val raised2dp = raised2dpElements.single() as Bevel3DFrameElement
         assertFalse(raised2dp.sunken)
-        assertTrue(raised2dp.doubleBevel)
+        assertFalse(raised2dp.doubleBevel)
         assertEquals(2.dp, raised2dp.strokeWidth)
+
+        val raised2dpDoubleElements = mutableListOf<Modifier.Element>()
+        Modifier.bevel3DFrame(raised = true, thickness = 2.dp, doubleBevel = true).foldIn(Unit) { _, element ->
+            raised2dpDoubleElements += element
+        }
+        val raised2dpDouble = raised2dpDoubleElements.single() as Bevel3DFrameElement
+        assertFalse(raised2dpDouble.sunken)
+        assertTrue(raised2dpDouble.doubleBevel)
+        assertEquals(2.dp, raised2dpDouble.strokeWidth)
 
         val sunken15dpElements = mutableListOf<Modifier.Element>()
         Modifier.bevel3DFrame(raised = false, thickness = 1.5.dp).foldIn(Unit) { _, element ->

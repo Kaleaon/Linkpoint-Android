@@ -609,7 +609,7 @@ class TextureFetcher(
     private val capability: () -> String?,
     maxDimension: Int = DEFAULT_MAX_DIMENSION,
     maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
-    private val diskCache: DiskByteCache? = null,
+    internal val diskCache: DiskByteCache? = null,
     maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
     maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
     maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
@@ -846,7 +846,7 @@ class TextureFetcher(
         return requestedMaxDimension.coerceAtMost(ceiling).coerceAtLeast(1)
     }
 
-    private data class UsageCacheKey(
+    internal data class UsageCacheKey(
         val id: UUID,
         val usage: TextureUsage,
     )
@@ -968,18 +968,18 @@ class TextureFetcher(
 
     internal val currentStagedRawBytes: Long get() = stagedRawBytes.get()
 
-    private val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
-    private val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
-    private val fullFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
-    private val mipFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
+    internal val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
+    internal val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
+    internal val fullFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
+    internal val mipFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
     private val localPreparedLock = Any()
     private val localPreparedCache = LinkedHashMap<UsageCacheKey, CachedLocalTexture>(16, 0.75f, true)
     private var localPreparedBytes: Long = 0L
     private val localPreparedEpoch = AtomicLong(0L)
     private val localPrepInFlight = ConcurrentHashMap<UsageCacheKey, InFlightLocalPrep>()
     private val requestedTargetsCeiling: Int = maxRequestedTargets.coerceAtLeast(1)
-    private val requestedTargetsLock = Any()
-    private val requestedTargets = object : LinkedHashMap<UsageCacheKey, Int>(64, 0.75f, true) {
+    internal val requestedTargetsLock = Any()
+    internal val requestedTargets = object : LinkedHashMap<UsageCacheKey, Int>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UsageCacheKey, Int>?): Boolean = size > requestedTargetsCeiling
     }
 
@@ -1130,7 +1130,7 @@ class TextureFetcher(
             }
         }
     }
-    private val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
+    internal val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
     private val generation = AtomicLong(0L)
 
     /** Bounded LRU accounting for completed decoded pixels still awaiting GPU upload. */
@@ -1141,10 +1141,11 @@ class TextureFetcher(
     private var mipDecodedBytes = 0L
 
     /** Small bounded in-memory raw J2K ring for preview->full promotion when [diskCache] is null. */
-    private val rawMemLock = Any()
-    private val rawMemLru = object : LinkedHashMap<UUID, ByteArray>(32, 0.75f, true) {
+    internal val rawMemLock = Any()
+    internal val rawMemLru = object : LinkedHashMap<UUID, ByteArray>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, ByteArray>?): Boolean = size > MAX_IN_MEMORY_RAW_PROMOTION
     }
+    internal val compressedDiskKeysByTexture = ConcurrentHashMap<UUID, MutableSet<String>>()
 
     private val _preloadedMipCount = AtomicLong(0L)
     private val _upgradedToFullCount = AtomicLong(0L)
@@ -2256,6 +2257,7 @@ class TextureFetcher(
             clearRequestedTargets()
         }
         synchronized(rawMemLock) { rawMemLru.clear() }
+        compressedDiskKeysByTexture.clear()
         evictAllLocalPrepared()
         val fullSnapshot = ArrayList(fullCache.values)
         val mipSnapshot = ArrayList(mipCache.values)
@@ -2324,19 +2326,19 @@ class TextureFetcher(
         return true
     }
 
-    private fun untrackFullDecoded(key: UsageCacheKey) {
+    internal fun untrackFullDecoded(key: UsageCacheKey) {
         synchronized(decodedLock) {
             fullDecodedLru.remove(key)?.let { fullDecodedBytes = (fullDecodedBytes - it).coerceAtLeast(0L) }
         }
     }
 
-    private fun untrackMipDecoded(key: UsageCacheKey) {
+    internal fun untrackMipDecoded(key: UsageCacheKey) {
         synchronized(decodedLock) {
             mipDecodedLru.remove(key)?.let { mipDecodedBytes = (mipDecodedBytes - it).coerceAtLeast(0L) }
         }
     }
 
-    private fun cacheKeyFor(id: UUID): String = "tex_$id"
+    internal fun cacheKeyFor(id: UUID): String = "tex_$id"
 
     internal fun compressedCacheKeyFor(
         id: UUID,
@@ -2344,10 +2346,7 @@ class TextureFetcher(
         isPreview: Boolean,
         profile: TextureCompressionProfile,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
-    ): String {
-        val kind = if (isPreview) "texcm" else "texc"
-        return "${kind}_${CompressedTextureCacheCodec.CACHE_VERSION_TAG}_${usage.cacheTag}_${id}_${targetMaxDimension}_${profile.cacheKeySuffix}"
-    }
+    ): String = formatAndTrackCompressedCacheKey(id, targetMaxDimension, isPreview, profile, usage)
 
     private fun buildTextureData(
         img: J2kImage,

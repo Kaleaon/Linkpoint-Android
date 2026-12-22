@@ -195,6 +195,17 @@ enum class SurfaceTreatment {
 }
 
 /**
+ * Semantic focus ring stroke treatment driven by [ResolvedLook.focusRingStyle].
+ *
+ * Retro OS (`CardStyle.BEVEL` + `HeadStyle.TITLEBAR`) renders a dotted focus rectangle inset
+ * inside the 3D bevel, while all other layout packs render a solid perimeter focus ring.
+ */
+enum class FocusRingStyle {
+    SOLID,
+    DOTTED,
+}
+
+/**
  * Immutable, monotonically ordered control and spacing density tokens derived from
  * [LayoutPack.densityProfile] (`COMPACT` < `STANDARD` < `COMFORTABLE`), while always
  * preserving the `48.dp` WCAG 2.2 SC 2.5.8 minimum touch-target floor.
@@ -313,9 +324,11 @@ data class ResolvedLook(
     val tileSurface: Color,
     val sectionSurface: Color,
     val panelSurface: Color,
+    val viewportOverlaySurface: Color,
     val cardContentColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
+    val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
@@ -378,6 +391,8 @@ data class ResolvedLook(
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
+    val focusRingStyle: FocusRingStyle,
+    val focusRingExtraInset: Dp,
     // Profile, login, and preview card chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
@@ -452,6 +467,25 @@ object LookResolver {
      * (`cornerMedium == 0.dp || cornerSmall == 0.dp`), matching `docs/shared/look.js` (`isSharpBevel`).
      */
     fun isSharpBevel(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BEVEL && (layout.cornerMedium == 0.dp || layout.cornerSmall == 0.dp)
+
+    /**
+     * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
+     * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
+     */
+    fun focusRingStyleFor(layout: LayoutPack): FocusRingStyle = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
+        FocusRingStyle.DOTTED
+    } else {
+        FocusRingStyle.SOLID
+    }
+
+    /**
+     * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
+     */
+    fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
+        2.dp
+    } else {
+        0.dp
+    }
 
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
@@ -560,12 +594,17 @@ object LookResolver {
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
 
     /**
-     * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]
-     * (linkpoint-design schema v4 `navIndicatorRadiusDp`).
-     * LCARS uses asymmetric outer-end-cap pill rounding (`0 999dp 999dp 0`), Material 3 uses a
-     * symmetric `999.dp` pill, and sharp 0dp packs collapse to [RectangleShape].
+     * Resolves the navigation indicator shape from [LayoutPack.look] and
+     * [LayoutPack.navIndicatorRadius] (linkpoint-design schema v4 `navIndicatorRadiusDp`).
+     * [CardStyle.CHAMFER] packs (Cyberpunk, Stargate) resolve to [CutCornerShape] matching
+     * [buttonShapeFor] and [badgeShapeFor], LCARS uses asymmetric outer-end-cap pill rounding
+     * (`0 999dp 999dp 0`), Material 3 uses a symmetric `999.dp` pill, and sharp 0dp non-chamfer
+     * packs collapse to [RectangleShape].
      */
     fun navIndicatorShapeFor(layout: LayoutPack): Shape {
+        if (layout.look.card == CardStyle.CHAMFER) {
+            return CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        }
         val radius = layout.navIndicatorRadius
         return if (radius.isZero) {
             RectangleShape
@@ -594,8 +633,7 @@ object LookResolver {
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE, CardStyle.QUIET ->
-            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -754,6 +792,7 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -762,7 +801,6 @@ object LookResolver {
 
         NavChrome.PIP_BOY,
         NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
@@ -887,6 +925,7 @@ object LookResolver {
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
         NavChrome.SWISS_GRID,
+        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> SliderTrackStyle.HAIRLINE
 
@@ -895,7 +934,6 @@ object LookResolver {
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
-        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -921,6 +959,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
@@ -930,7 +969,6 @@ object LookResolver {
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
@@ -1178,7 +1216,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1196,7 +1234,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1293,6 +1331,22 @@ object LookResolver {
             CardStyle.TONAL -> BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.65f))
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
+        }
+        val viewportOverlaySurface = if (look.card == CardStyle.FLAT) {
+            colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        } else {
+            panelSurface
+        }
+        val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
+            val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = Color.Black,
+                bg2 = viewportOverlaySurface.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, overlayBorderColor)
+        } else {
+            panelBorder
         }
 
         val cardAccentBarWidth = when (look.card) {
@@ -1465,9 +1519,11 @@ object LookResolver {
             tileSurface = tileSurface,
             sectionSurface = sectionSurface,
             panelSurface = panelSurface,
+            viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
+            viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,
@@ -1522,6 +1578,8 @@ object LookResolver {
             controlProfile = controlProfileFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
+            focusRingStyle = focusRingStyleFor(layout),
+            focusRingExtraInset = focusRingExtraInsetFor(layout),
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),

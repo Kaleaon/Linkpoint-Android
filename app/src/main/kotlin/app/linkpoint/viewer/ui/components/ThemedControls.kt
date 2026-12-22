@@ -859,6 +859,31 @@ fun ThemedChip(
     val cs = MaterialTheme.colorScheme
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
 
+    if (!look.chipsEnabled) {
+        val hairlineTokens = resolveHairlineChipTabTokens(
+            selected = selected,
+            enabled = enabled,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+        ThemedHairlineChipTab(
+            onClick = onClick,
+            label = densityPaddedLabel,
+            modifier = modifier,
+            selected = selected,
+            enabled = enabled,
+            playInteractionSound = playInteractionSound,
+            leadingIcon = leadingIcon,
+            interactionSource = interactionSource,
+            tokens = hairlineTokens,
+            minTouchTarget = densityTokens.minTouchTarget,
+            horizontalPadding = densityTokens.menuItemHorizontalPadding,
+            verticalPadding = densityTokens.controlVerticalPadding,
+        )
+        return
+    }
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
             FilterChip(

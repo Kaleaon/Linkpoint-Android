@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -585,7 +586,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
@@ -629,7 +630,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
@@ -1892,31 +1893,81 @@ private fun LayoutPackTile(
     }
 }
 
+internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
+    NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
+    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
+    NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
+    NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+    NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
+    NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    else -> CornerRadius(2f, 2f)
+}
+
+internal fun macAquaWireframeTrafficLightColors(
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
+
+/** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
+internal fun Path.setChamferedRect(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+) {
+    reset()
+    if (width <= 0f || height <= 0f) return
+    val c = cut.coerceIn(0f, minOf(width, height) / 2f)
+    val right = left + width
+    val bottom = top + height
+    moveTo(left + c, top)
+    lineTo(right - c, top)
+    lineTo(right, top + c)
+    lineTo(right, bottom - c)
+    lineTo(right - c, bottom)
+    lineTo(left + c, bottom)
+    lineTo(left, bottom - c)
+    lineTo(left, top + c)
+    close()
+}
+
+private fun DrawScope.drawChamferedRect(
+    path: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+    fillColor: Color,
+    strokeColor: Color,
+    strokeWidth: Float,
+) {
+    path.setChamferedRect(left = left, top = top, width = width, height = height, cut = cut)
+    drawPath(path = path, color = fillColor)
+    drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
-private fun LayoutWireframePreview(
+internal fun LayoutWireframePreview(
     chrome: NavChrome,
     selected: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
     val surface = cs.surfaceVariant
+    val aquaTrafficLights = macAquaWireframeTrafficLightColors(cs, lp)
+    val reusablePath = remember { Path() }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val r = when (chrome) {
-            NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-            NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-            NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> CornerRadius(9f, 9f)
-            NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
-            NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
-            else -> CornerRadius(2f, 2f)
-        }
+        val r = wireframeOuterCornerRadius(chrome)
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
@@ -2092,10 +2143,22 @@ private fun LayoutWireframePreview(
             NavChrome.MAC_AQUA -> {
                 // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
                 drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
-                drawCircle(color = cs.error, radius = 1.6f, center = Offset(6f, 5f))
-                drawCircle(color = cs.tertiary, radius = 1.6f, center = Offset(10.5f, 5f))
-                drawCircle(color = cs.primary, radius = 1.6f, center = Offset(15f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = aquaTrafficLights[0], radius = 1.6f, center = Offset(6f, 5f))
+                drawCircle(color = aquaTrafficLights[1], radius = 1.6f, center = Offset(10.5f, 5f))
+                drawCircle(color = aquaTrafficLights[2], radius = 1.6f, center = Offset(15f, 5f))
+                val viewportTop = 10f
+                val viewportHeight = h - 17f
+                drawRoundRect(color = surface, topLeft = Offset(3f, viewportTop), size = Size(w - 6f, viewportHeight), cornerRadius = CornerRadius(4f, 4f))
+                val pinstripeColor = muted.copy(alpha = 0.28f)
+                for (fraction in floatArrayOf(0.28f, 0.52f, 0.76f)) {
+                    val y = viewportTop + viewportHeight * fraction
+                    drawLine(
+                        color = pinstripeColor,
+                        start = Offset(4f, y),
+                        end = Offset(w - 4f, y),
+                        strokeWidth = 0.8f,
+                    )
+                }
                 drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
             }
 
@@ -2137,12 +2200,39 @@ private fun LayoutWireframePreview(
 
             NavChrome.CYBERPUNK -> {
                 // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
-                drawRect(color = accent.copy(alpha = 0.25f), topLeft = Offset(2f, 2f), size = Size(8f, h - 4f))
-                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(8f, h - 4f), style = Stroke(width = 1.2f))
-                drawRect(color = cs.secondary.copy(alpha = 0.22f), topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f))
-                drawRect(color = cs.secondary, topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f), style = Stroke(width = 1f))
-                drawRect(color = surface, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f))
-                drawRect(color = muted, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f), style = Stroke(width = 1f))
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 2f,
+                    width = 8f,
+                    height = h - 4f,
+                    cut = 2.5f,
+                    fillColor = accent.copy(alpha = 0.25f),
+                    strokeColor = accent,
+                    strokeWidth = 1.2f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 2f,
+                    width = w - 14f,
+                    height = 5.5f,
+                    cut = 2f,
+                    fillColor = cs.secondary.copy(alpha = 0.22f),
+                    strokeColor = cs.secondary,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 9.5f,
+                    width = w - 14f,
+                    height = h - 11.5f,
+                    cut = 3.5f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
             }
         }
     }

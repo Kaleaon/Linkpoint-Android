@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
@@ -28,6 +30,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
@@ -136,6 +139,12 @@ class LookTokenAndControlContractTest {
             "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
+        val skinContractsRoot = loadSkinContractsRoot()
+        assertEquals(
+            "canonical-tokens.json and skin-contracts.v1.json must record matching sourceCommit SHAs",
+            skinContractsRoot.getValue("sourceCommit").jsonPrimitive.content,
+            root.getValue("sourceCommit").jsonPrimitive.content,
+        )
         val layouts = root.getValue("layouts").jsonArray
         assertEquals(21, layouts.size)
         val validFontTokens = PackFontToken.entries.map { it.name }.toSet()
@@ -158,11 +167,28 @@ class LookTokenAndControlContractTest {
                 "$id shadowPolicy '$shadowPolicy' must be a valid ShadowPolicy",
                 shadowPolicy in validShadowPolicies,
             )
+            if (id == "stargate") {
+                assertEquals(
+                    "stargate navChrome must be STARGATE_COMMAND directly in canonical-tokens.json",
+                    "STARGATE_COMMAND",
+                    entry.getValue("navChrome").jsonPrimitive.content,
+                )
+            }
             if (id == "winamp") {
+                assertEquals(
+                    "winamp navChrome must be WINAMP_CLASSIC in canonical-tokens.json",
+                    "WINAMP_CLASSIC",
+                    entry.getValue("navChrome").jsonPrimitive.content,
+                )
                 assertEquals(
                     "winamp look.card must be BEVEL in canonical-tokens.json",
                     "BEVEL",
                     entry.getValue("look").jsonObject.getValue("card").jsonPrimitive.content,
+                )
+                assertEquals(
+                    "winamp shadowPolicy must be BEVEL in canonical-tokens.json",
+                    "BEVEL",
+                    shadowPolicy,
                 )
             }
         }
@@ -331,7 +357,7 @@ class LookTokenAndControlContractTest {
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
         )
-        val expectedBevelKeys = setOf(LayoutPacks.WIN95.key)
+        val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
 
         assertEquals(21, LayoutPacks.ALL.size)
@@ -549,7 +575,52 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
+                val isRetroOsBevelTitlebar = layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR
+                assertEquals(
+                    "$tag focusRingStyle must be DOTTED iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) FocusRingStyle.DOTTED else FocusRingStyle.SOLID,
+                    resolved.focusRingStyle,
+                )
+                assertEquals(
+                    "$tag focusRingExtraInset must be 2.dp iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) 2.dp else 0.dp,
+                    resolved.focusRingExtraInset,
+                )
             }
+        }
+    }
+
+    @Test
+    fun focusRingStyleAndExtraInsetMatchRetroOsContract() {
+        val palette = Palettes.ALL.first()
+        val win95 = LookResolver.resolve(
+            LayoutPacks.WIN95,
+            buildLinkpointColorScheme(palette, LayoutPacks.WIN95),
+            buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
+        )
+        assertEquals(FocusRingStyle.DOTTED, win95.focusRingStyle)
+        assertEquals(2.dp, win95.focusRingExtraInset)
+
+        for (nonRetroPack in listOf(LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)) {
+            val resolved = LookResolver.resolve(
+                nonRetroPack,
+                buildLinkpointColorScheme(palette, nonRetroPack),
+                buildLinkpointExtraColors(palette, nonRetroPack),
+            )
+            assertEquals("${nonRetroPack.key} must use SOLID focus ring", FocusRingStyle.SOLID, resolved.focusRingStyle)
+            assertEquals("${nonRetroPack.key} must use 0.dp extra inset", 0.dp, resolved.focusRingExtraInset)
+        }
+
+        for (layout in LayoutPacks.ALL) {
+            val resolved = LookResolver.resolve(
+                layout,
+                buildLinkpointColorScheme(palette, layout),
+                buildLinkpointExtraColors(palette, layout),
+            )
+            val expectedStyle = if (layout.key == LayoutPacks.WIN95.key) FocusRingStyle.DOTTED else FocusRingStyle.SOLID
+            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 2.dp else 0.dp
+            assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
+            assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
         }
     }
 
@@ -1106,11 +1177,15 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} progressTrackShape must be RectangleShape", RectangleShape, resolved.progressTrackShape)
         }
 
-        // RULE and QUIET cards must be transparent with no 4-sided border and single hairline rule
+        // RULE and QUIET cards must be transparent, sharp RectangleShape, with no 4-sided border and single hairline rule
         for (pack in LayoutPacks.ALL.filter { it.look.card == CardStyle.RULE || it.look.card == CardStyle.QUIET }) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardShapeFor must be RectangleShape", RectangleShape, LookResolver.cardShapeFor(pack))
+            assertEquals("${pack.key} cardShape must be RectangleShape", RectangleShape, resolved.cardShape)
+            assertEquals("${pack.key} tileShape must be RectangleShape", RectangleShape, resolved.tileShape)
+            assertEquals("${pack.key} feedShape must be RectangleShape", RectangleShape, resolved.feedShape)
             assertEquals("${pack.key} cardSurface must be Transparent", Color.Transparent, resolved.cardSurface)
             assertNull("${pack.key} cardBorder must be null", resolved.cardBorder)
             if (pack.look.card == CardStyle.RULE) {
@@ -1121,6 +1196,36 @@ class LookTokenAndControlContractTest {
                 assertEquals("${pack.key} must have 1.dp bottom rule", 1.dp, resolved.cardBottomRuleWidth)
             }
         }
+
+        // Press keeps rounded buttons, badges, inputs, and floating tool panels while preserving 0.dp tool panel bodySpacing
+        val pressScheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressResolved = LookResolver.resolve(LayoutPacks.PRESS, pressScheme, pressExtra)
+        assertTrue("press buttonShape must remain RoundedCornerShape", pressResolved.buttonShape is RoundedCornerShape)
+        assertTrue("press badgeShape must remain RoundedCornerShape", pressResolved.badgeShape is RoundedCornerShape)
+        assertTrue("press inputShape must remain RoundedCornerShape", pressResolved.inputShape is RoundedCornerShape)
+        assertTrue("press panelShape must remain RoundedCornerShape", pressResolved.panelShape is RoundedCornerShape)
+        val pressPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.PRESS,
+            accentColor = pressScheme.primary,
+            colorScheme = pressScheme,
+            typography = Typography(),
+            extra = pressExtra,
+            resolvedLook = pressResolved,
+        )
+        assertEquals("press panelChromeStyle bodySpacing must be 0.dp", 0.dp, pressPanelStyle.bodySpacing)
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedResolved = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
+        val polishedPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedScheme.primary,
+            colorScheme = polishedScheme,
+            typography = Typography(),
+            extra = polishedExtra,
+            resolvedLook = polishedResolved,
+        )
+        assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
 
         // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
@@ -1766,7 +1871,7 @@ class LookTokenAndControlContractTest {
     @Test
     fun sliderTrackStyleMapsStargateArtDecoAndPressToPackNativeStyles() {
         assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(LayoutPacks.STARGATE))
-        assertEquals(SliderTrackStyle.SHARP, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
         assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.PRESS))
 
         val palette = Palettes.ALL.first()
@@ -1777,6 +1882,44 @@ class LookTokenAndControlContractTest {
             assertEquals(LookResolver.sliderTrackStyleFor(pack), resolved.sliderTrackStyle)
             assertEquals(resolved.sliderTrackStyle, resolved.controlProfile.sliderTrackStyle)
         }
+    }
+
+    @Test
+    fun artDecoLeftRailResolvesSharpZeroDpControlTracksAvatarsSheetsAndHairlineSliders() {
+        val artDeco = LayoutPacks.RULE_RAIL
+        val palette = Palettes.ALL.first()
+        val resolved = LookResolver.resolve(
+            artDeco,
+            buildLinkpointColorScheme(palette, artDeco),
+            buildLinkpointExtraColors(palette, artDeco),
+        )
+
+        assertTrue("Art Deco must report isSharpCorners", artDeco.isSharpCorners)
+        assertEquals(RectangleShape, LookResolver.controlTrackShapeFor(artDeco))
+        assertEquals(RectangleShape, resolved.controlTrackShape)
+        assertEquals(RectangleShape, LookResolver.avatarClipShapeFor(artDeco))
+        assertEquals(RectangleShape, resolved.avatarClipShape)
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(artDeco))
+        assertEquals(SliderTrackStyle.HAIRLINE, resolved.sliderTrackStyle)
+        assertEquals(SliderTrackStyle.HAIRLINE, resolved.controlProfile.sliderTrackStyle)
+        assertEquals(RectangleShape, sheetTopShapeFor(artDeco))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(artDeco))
+
+        // Swiss Grid (CardStyle.RULE, sharp 0.dp corners) also resolves sheets to RectangleShape
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+
+        // Rounded packs remain unaffected
+        assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.PRESS))
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+
+        assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.POLISHED))
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.POLISHED))
+        assertTrue(sheetTopShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
     }
 
     @Test
@@ -1816,7 +1959,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 17 ShadowPolicy.ELEVATED packs", 17, elevatedCount)
+        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
     }
 
     @Test
