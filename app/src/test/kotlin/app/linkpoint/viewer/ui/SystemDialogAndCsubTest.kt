@@ -446,9 +446,14 @@ class SystemDialogAndCsubTest {
         assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE))
         assertEquals("create", registry.activeSubView(ScreenSubViewRegistry.SCREEN_BUILD))
 
-        // Every entry across all registered screens can be selected cleanly.
+        // Every entry across all registered screens can be selected cleanly and resolves string resources.
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         for ((screen, entries) in ScreenSubViewRegistry.CSUB) {
             for (entry in entries) {
+                val labelRes = requireNotNull(entry.labelRes) { "$screen/${entry.id} must define labelRes" }
+                val shortLabelRes = requireNotNull(entry.shortLabelRes) { "$screen/${entry.id} must define shortLabelRes" }
+                assertTrue("$screen/${entry.id} labelRes must resolve", context.getString(labelRes).isNotBlank())
+                assertTrue("$screen/${entry.id} shortLabelRes must resolve", context.getString(shortLabelRes).isNotBlank())
                 registry.select(screen, entry.id)
                 assertEquals(entry.id, registry.activeSubView(screen))
             }
@@ -470,7 +475,9 @@ class SystemDialogAndCsubTest {
         )
         assertEquals(
             listOf("WORN", "SAVED", "APP"),
-            outfitsEntries.map { it.shortLabel },
+            outfitsEntries.map { entry ->
+                context.getString(requireNotNull(entry.shortLabelRes)).uppercase(Locale.US)
+            },
         )
         assertEquals(
             listOf("01", "02", "03"),
