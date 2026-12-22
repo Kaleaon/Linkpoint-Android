@@ -360,7 +360,7 @@ class UiSemanticTokenGuardrailTest {
         "ContactsScreen.kt" to 1,
         "ExperiencesScreen.kt" to 2,
         "GridSplashPanel.kt" to 1,
-        "InfoScreens.kt" to 1,
+        "InventoryScreen.kt" to 1,
         "LoginScreen.kt" to 2,
         "OutfitLookbookSheet.kt" to 1,
         "OutfitsAppearanceScreen.kt" to 2,
