@@ -1,10 +1,11 @@
 package app.linkpoint.viewer.data
 
-import android.content.ContextWrapper
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.colorspace.ColorSpace
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -215,60 +216,72 @@ class MapTileLoaderTest {
         }
         server.start()
 
-        val gridARoot = File(tempRoot, "grid-a").apply { val _ = mkdirs() }
-        val gridBRoot = File(tempRoot, "grid-b").apply { val _ = mkdirs() }
-        val controller = StreamingCacheController(
-            context = ContextWrapper(null),
-            initialRootDir = gridARoot,
-            initialStreamingLimitBytes = 8L * 1024L * 1024L,
-            initialDownloadsLimitBytes = 9L * 1024L * 1024L,
-            initialStreamingEnabled = true,
-            initialDownloadsEnabled = true,
+        val cacheBaseRoot = File(tempRoot, "asset-cache").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 128L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-a",
         )
         try {
             val tileUrl = MapTiles.tileUrl(1000, 1000, "http://127.0.0.1:${server.address.port}/map")!!
             val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val loader = MapTileLoader(
                 http = http,
-                diskCacheProvider = controller::mapTileDiskCache,
+                diskCacheProvider = manager::activeMapTileDiskCache,
                 bitmapDecoder = { bytes, _ ->
                     assertArrayEquals(tileBytes, bytes)
                     DecodedMapTile(FakeImageBitmap(tag = "ok"), byteSize = 1024L)
                 },
             )
 
-            // 1. Cold fetch hits HTTP and populates both memory and disk cache.
+            // 1. Cold fetch hits HTTP and populates both memory and AssetCacheManager.mapTiles disk cache.
             assertNotNull(loader.loadBitmap(tileUrl))
             assertEquals(1, serverHits.get())
-            assertTrue("Map tile disk cache should record stored bytes", controller.mapTileDiskCache()!!.bytesUsed() > 0L)
+            assertTrue("Map tile disk cache should record stored bytes", manager.mapTiles.bytesUsed() > 0L)
+            assertEquals(
+                manager.mapTiles.bytesUsed(),
+                manager.overview().buckets.first { it.bucket == CacheBucket.DOWNLOADS }.bytesUsed,
+            )
 
-            // 2. Clearing memory only still serves from StreamingCacheController's disk cache with zero HTTP calls.
+            // 2. Clearing memory only still serves from AssetCacheManager.mapTiles with zero HTTP calls.
             loader.clearMemoryCache()
             assertNull(loader.peekMemory(tileUrl))
             assertNotNull(loader.loadBitmap(tileUrl))
             assertEquals("Disk cache hit must avoid repeat HTTP fetch", 1, serverHits.get())
 
-            // 3. Clearing downloads cache + memory forces a fresh HTTP fetch.
+            // 3. Clearing DOWNLOADS bucket + memory forces a fresh HTTP fetch.
             loader.clearMemoryCache()
-            controller.clearDownloadsExtraCache()
-            assertEquals(0L, controller.mapTileDiskCache()!!.bytesUsed())
+            manager.clearBucket(CacheBucket.DOWNLOADS)
+            assertEquals(0L, manager.mapTiles.bytesUsed())
             assertNotNull(loader.loadBitmap(tileUrl))
-            assertEquals("Clearing downloads cache must evict persisted map tiles", 2, serverHits.get())
+            assertEquals("Clearing DOWNLOADS bucket must evict persisted map tiles", 2, serverHits.get())
 
-            // 4. Switching grids reconfigures StreamingCacheController to grid-b and clears memory cache.
+            // 4. Switching grids isolates mapTiles to grid-b and re-indexes grid-a when switching back.
             loader.clearMemoryCache()
-            controller.reconfigure(
-                newRootDir = gridBRoot,
-                newStreamingLimitBytes = 8L * 1024L * 1024L,
-                newDownloadsLimitBytes = 9L * 1024L * 1024L,
-                newStreamingEnabled = true,
-                newDownloadsEnabled = true,
-            )
-            assertEquals(0L, controller.mapTileDiskCache()!!.bytesUsed())
+            assertTrue(manager.switchGrid("grid-b"))
+            assertEquals(0L, manager.mapTiles.bytesUsed())
             assertNotNull(loader.loadBitmap(tileUrl))
             assertEquals("Grid switch must isolate map tile disk cache to new grid", 3, serverHits.get())
+
+            loader.clearMemoryCache()
+            assertTrue(manager.switchGrid("grid-a"))
+            assertTrue("Switching back to grid-a must re-index persisted map tiles", manager.mapTiles.bytesUsed() > 0L)
+            assertNotNull(loader.loadBitmap(tileUrl))
+            assertEquals("Re-indexed grid-a map tile must serve from disk without HTTP fetch", 3, serverHits.get())
+
+            // 5. Disabling DOWNLOADS or dropping quarter share below MIN_DOWNLOAD_CACHE_BYTES disables disk caching.
+            loader.clearMemoryCache()
+            manager.setBucketEnabled(CacheBucket.DOWNLOADS, false)
+            assertNotNull(loader.loadBitmap(tileUrl))
+            assertEquals("Disabled DOWNLOADS bucket must bypass disk cache", 4, serverHits.get())
+
+            manager.setBucketEnabled(CacheBucket.DOWNLOADS, true)
+            manager.setTotalLimitBytes(32L * AssetCacheManager.BYTES_PER_MIB)
+            assertTrue(manager.mapTiles.maxBytes() < AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES)
+            loader.clearMemoryCache()
+            assertNotNull(loader.loadBitmap(tileUrl))
+            assertEquals("Quarter share below MIN_DOWNLOAD_CACHE_BYTES must bypass disk cache", 5, serverHits.get())
         } finally {
-            controller.release()
             server.stop(0)
         }
     }

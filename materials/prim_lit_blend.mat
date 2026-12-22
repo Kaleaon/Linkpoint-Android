@@ -35,6 +35,7 @@ fragment {
         // preserving Fresnel specular / IBL reflections on translucent surfaces.
         material.baseColor = vec4(c.rgb * c.a, c.a);
 //!include pbr_lit_channels.glsl
+        emissive *= c.a;
         emissive += c.rgb * c.a * materialParams.uGlow;
         if (materialParams.uEmissiveMask > 0.5) {
             emissive += c.rgb * tex.a;

@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Plan and execute GitHub Actions cache pruning for Linkpoint-Android.
+
+Prunes superseded caches so active repository cache usage stays well below the
+10 GiB GitHub Actions quota and never evicts the Android SDK/NDK cache:
+
+1. ``gradle-build-cache-v2-`` on ``refs/heads/main``: retain only the newest
+   entry per canonical scope (``core``, ``app-debug``, ``app-build``,
+   ``wear-test``) and delete all legacy/non-canonical scopes.
+2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the newest snapshot
+   for the canonical ``setup-gradle`` writer (``app-build``) and delete older
+   canonical snapshots plus all non-canonical/legacy pre-PR #2513 job scopes
+   (such as ``app-test-and-lint``, ``app-lint-debug``, ``app-macrobenchmark``,
+   ``core-and-mockgrid``, ``wear-test-and-lint``, and ``opensim-live-gate``).
+3. ``setup-gradle`` sub-caches on ``refs/heads/main``
+   (``gradle-dependencies-v2-``, ``gradle-transforms-v2-``,
+   ``gradle-kotlin-dsl-v2-``, ``gradle-groovy-dsl-v2-``,
+   ``gradle-instrumented-jars-v2-``): when a canonical ``gradle-home-v2``
+   anchor exists on ``main``, delete entries whose latest activity timestamp
+   (``max(created_at, last_accessed_at)``) is older than the canonical save
+   window.
+4. ``opensim-dist-*`` duplicates on ``refs/pull/*/merge``: delete PR-scoped
+   copies whenever a ``refs/heads/main`` baseline exists for the same key (and
+   keep only the newest ``refs/heads/main`` copy if duplicates exist).
+5. ``app-build`` self-repairing configuration caches on ``refs/heads/main``:
+   retain only the newest ``gradle-config-cache-v3-Linux-app-build-`` entry and
+   delete older ``v3`` entries plus legacy ``gradle-config-cache-v2-Linux-app-build-``
+   entries.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import json
+import re
+import subprocess
+import sys
+from typing import Iterable
+
+MAIN_REF = "refs/heads/main"
+PR_MERGE_REF_RE = re.compile(r"^refs/pull/\d+/merge$")
+BYTES_PER_MIB = 1024 * 1024
+
+CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
+    "gradle-build-cache-v2-Linux-core-": "core",
+    "gradle-build-cache-v2-Linux-app-debug-": "app-debug",
+    "gradle-build-cache-v2-Linux-app-build-": "app-build",
+    "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
+}
+
+CANONICAL_SETUP_GRADLE_JOB = "app-build"
+
+SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
+    "gradle-dependencies-v2-",
+    "gradle-transforms-v2-",
+    "gradle-kotlin-dsl-v2-",
+    "gradle-groovy-dsl-v2-",
+    "gradle-instrumented-jars-v2-",
+)
+
+OPENSIM_DIST_PREFIX = "opensim-dist-"
+APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
+APP_BUILD_CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-app-build-"
+DEFAULT_SAVE_WINDOW_MINUTES = 60
+
+
+@dataclass(frozen=True)
+class CacheEntry:
+    cache_id: int
+    key: str
+    ref: str
+    size_in_bytes: int
+    created_at: datetime
+    last_accessed_at: datetime | None
+
+    @property
+    def last_activity_at(self) -> datetime:
+        if self.last_accessed_at is None:
+            return self.created_at
+        return max(self.created_at, self.last_accessed_at)
+
+
+@dataclass(frozen=True)
+class PruneCandidate:
+    cache_id: int
+    key: str
+    ref: str
+    size_in_bytes: int
+    reason: str
+
+
+def _parse_iso_timestamp(raw: str | None) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    normalized = raw.strip()
+    if not normalized:
+        return None
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    dt = datetime.fromisoformat(normalized)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def parse_cache_entries(raw_caches: Iterable[dict]) -> list[CacheEntry]:
+    entries: list[CacheEntry] = []
+    for item in raw_caches:
+        if not isinstance(item, dict):
+            continue
+        cache_id = item.get("id")
+        key = item.get("key")
+        ref = item.get("ref") or ""
+        created_at = _parse_iso_timestamp(item.get("created_at"))
+        if cache_id is None or not isinstance(key, str) or created_at is None:
+            continue
+        entries.append(
+            CacheEntry(
+                cache_id=int(cache_id),
+                key=key,
+                ref=str(ref),
+                size_in_bytes=int(item.get("size_in_bytes") or 0),
+                created_at=created_at,
+                last_accessed_at=_parse_iso_timestamp(item.get("last_accessed_at")),
+            )
+        )
+    return entries
+
+
+def _classify_build_cache_scope(key: str) -> str:
+    for prefix, scope in CANONICAL_BUILD_CACHE_PREFIXES.items():
+        if key.startswith(prefix):
+            return scope
+    return "legacy"
+
+
+def _is_canonical_gradle_home_key(
+    key: str,
+    canonical_job: str = CANONICAL_SETUP_GRADLE_JOB,
+) -> bool:
+    parts = key.split("|")
+    if len(parts) < 3 or parts[0] != "gradle-home-v2":
+        return False
+    job_segment = parts[2]
+    return (
+        job_segment == canonical_job
+        or job_segment.startswith(f"{canonical_job}-")
+        or job_segment.startswith(f"{canonical_job}[")
+    )
+
+
+def _is_gradle_home_key(key: str) -> bool:
+    return key == "gradle-home-v2" or key.startswith("gradle-home-v2|") or key.startswith("gradle-home-v2-")
+
+
+def _is_setup_gradle_subcache_key(key: str) -> bool:
+    return any(key.startswith(prefix) for prefix in SETUP_GRADLE_SUBCACHE_PREFIXES)
+
+
+def select_caches_to_delete(
+    raw_caches: Iterable[dict],
+    *,
+    main_ref: str = MAIN_REF,
+    canonical_gradle_home_job: str = CANONICAL_SETUP_GRADLE_JOB,
+    save_window_minutes: int = DEFAULT_SAVE_WINDOW_MINUTES,
+) -> list[PruneCandidate]:
+    """Return all cache entries that should be deleted, ordered deterministically."""
+    entries = parse_cache_entries(raw_caches)
+    candidates_by_id: dict[int, PruneCandidate] = {}
+
+    def mark(entry: CacheEntry, reason: str) -> None:
+        if entry.cache_id not in candidates_by_id:
+            candidates_by_id[entry.cache_id] = PruneCandidate(
+                cache_id=entry.cache_id,
+                key=entry.key,
+                ref=entry.ref,
+                size_in_bytes=entry.size_in_bytes,
+                reason=reason,
+            )
+
+    main_entries = [e for e in entries if e.ref == main_ref]
+
+    # 1. gradle-build-cache-v2-* on main: keep newest per canonical scope, delete legacy scopes.
+    build_caches_by_scope: dict[str, list[CacheEntry]] = {}
+    for entry in main_entries:
+        if entry.key.startswith("gradle-build-cache-v2-"):
+            scope = _classify_build_cache_scope(entry.key)
+            build_caches_by_scope.setdefault(scope, []).append(entry)
+
+    for scope, scoped_entries in build_caches_by_scope.items():
+        if scope == "legacy":
+            for entry in scoped_entries:
+                mark(entry, "legacy-gradle-build-cache-scope")
+        else:
+            ordered = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+            for entry in ordered[:-1]:
+                mark(entry, f"superseded-gradle-build-cache:{scope}")
+
+    # 2. gradle-home-v2 on main: keep newest canonical writer snapshot, delete older & zombie scopes.
+    canonical_homes: list[CacheEntry] = []
+    for entry in main_entries:
+        if not _is_gradle_home_key(entry.key):
+            continue
+        if _is_canonical_gradle_home_key(entry.key, canonical_gradle_home_job):
+            canonical_homes.append(entry)
+        else:
+            mark(entry, "non-canonical-gradle-home-v2")
+
+    latest_canonical_home: CacheEntry | None = None
+    if canonical_homes:
+        ordered_homes = sorted(canonical_homes, key=lambda e: (e.created_at, e.cache_id))
+        latest_canonical_home = ordered_homes[-1]
+        for entry in ordered_homes[:-1]:
+            mark(entry, f"superseded-gradle-home-v2:{canonical_gradle_home_job}")
+
+    # 3. setup-gradle sub-caches on main: prune entries older than the latest canonical save window.
+    if latest_canonical_home is not None:
+        cutoff = latest_canonical_home.created_at - timedelta(minutes=save_window_minutes)
+        for entry in main_entries:
+            if not _is_setup_gradle_subcache_key(entry.key):
+                continue
+            if entry.last_activity_at < cutoff:
+                mark(entry, "superseded-setup-gradle-subcache")
+
+    # 4. opensim-dist-* duplicates: if a main baseline exists, delete PR merge copies
+    #    (and keep only the newest main copy if multiple exist for the same key).
+    main_opensim_by_key: dict[str, list[CacheEntry]] = {}
+    for entry in main_entries:
+        if entry.key.startswith(OPENSIM_DIST_PREFIX):
+            main_opensim_by_key.setdefault(entry.key, []).append(entry)
+
+    for key, main_copies in main_opensim_by_key.items():
+        ordered_copies = sorted(main_copies, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_copies[:-1]:
+            mark(entry, "superseded-main-opensim-dist")
+
+    if main_opensim_by_key:
+        for entry in entries:
+            if entry.key in main_opensim_by_key and PR_MERGE_REF_RE.match(entry.ref):
+                mark(entry, "pr-duplicate-opensim-dist")
+
+    # 5. app-build self-repairing configuration cache on main: keep newest v3, prune older v3 & legacy v2.
+    app_build_v3_configs: list[CacheEntry] = []
+    for entry in main_entries:
+        if entry.key.startswith(APP_BUILD_CONFIG_CACHE_V2_PREFIX):
+            mark(entry, "legacy-app-build-config-cache-v2")
+        elif entry.key.startswith(APP_BUILD_CONFIG_CACHE_V3_PREFIX):
+            app_build_v3_configs.append(entry)
+
+    if app_build_v3_configs:
+        ordered_configs = sorted(app_build_v3_configs, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_configs[:-1]:
+            mark(entry, "superseded-app-build-config-cache-v3")
+
+    return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
+
+
+def fetch_repository_caches(repo: str) -> list[dict]:
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/actions/caches?per_page=100",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pages = json.loads(proc.stdout or "[]")
+    caches: list[dict] = []
+    for page in pages:
+        if isinstance(page, dict):
+            page_caches = page.get("actions_caches")
+            if isinstance(page_caches, list):
+                caches.extend(page_caches)
+    return caches
+
+
+def delete_cache_entry(repo: str, cache_id: int) -> bool:
+    proc = subprocess.run(
+        ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Prune superseded GitHub Actions caches for Linkpoint-Android.",
+    )
+    parser.add_argument(
+        "--repo",
+        required=True,
+        help="GitHub repository in owner/name format.",
+    )
+    parser.add_argument(
+        "--main-ref",
+        default=MAIN_REF,
+        help=f"Canonical main git ref (default: {MAIN_REF}).",
+    )
+    parser.add_argument(
+        "--canonical-gradle-home-job",
+        default=CANONICAL_SETUP_GRADLE_JOB,
+        help=f"Canonical setup-gradle writer job ID (default: {CANONICAL_SETUP_GRADLE_JOB}).",
+    )
+    parser.add_argument(
+        "--save-window-minutes",
+        type=int,
+        default=DEFAULT_SAVE_WINDOW_MINUTES,
+        help=(
+            "Minutes before the latest canonical gradle-home-v2 save to retain "
+            f"setup-gradle sub-caches (default: {DEFAULT_SAVE_WINDOW_MINUTES})."
+        ),
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print planned deletions without invoking DELETE requests.",
+    )
+    args = parser.parse_args(argv)
+
+    raw_caches = fetch_repository_caches(args.repo)
+    candidates = select_caches_to_delete(
+        raw_caches,
+        main_ref=args.main_ref,
+        canonical_gradle_home_job=args.canonical_gradle_home_job,
+        save_window_minutes=args.save_window_minutes,
+    )
+    if not candidates:
+        print("No superseded GitHub Actions caches to prune.")
+        return 0
+
+    deleted = 0
+    freed_bytes = 0
+    for candidate in candidates:
+        if args.dry_run:
+            print(
+                f"[dry-run] Would delete cache {candidate.cache_id} ({candidate.reason}): "
+                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+            )
+            deleted += 1
+            freed_bytes += candidate.size_in_bytes
+            continue
+
+        if delete_cache_entry(args.repo, candidate.cache_id):
+            print(
+                f"Deleted cache {candidate.cache_id} ({candidate.reason}): "
+                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+            )
+            deleted += 1
+            freed_bytes += candidate.size_in_bytes
+        else:
+            print(
+                f"Skipping cache {candidate.cache_id} ({candidate.key}): "
+                "already deleted or unavailable"
+            )
+
+    action_word = "Would prune" if args.dry_run else "Pruned"
+    print(
+        f"{action_word} {deleted} superseded cache entry(ies), "
+        f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

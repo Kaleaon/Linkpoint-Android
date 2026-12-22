@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -2408,7 +2407,6 @@ private fun MinimapResidentCalloutPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2449,13 +2447,10 @@ private fun MinimapResidentCalloutPill(
     )
     val markLabel = stringResource(R.string.world_minimap_mark)
 
-    Surface(
+    ThemedHudSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
-        shape = look.tileShape,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
             modifier = Modifier

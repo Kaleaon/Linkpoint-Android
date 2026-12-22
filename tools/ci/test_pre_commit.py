@@ -668,6 +668,76 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         )
         self.assertIn("all 1 string catalog(s) are alphabetically sorted", result.stdout)
 
+    def test_roborazzi_runs_for_ui_theme_layout_res_test_snapshot_build_or_empty_staging(self) -> None:
+        trigger_paths = (
+            None,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/theme/Colors.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/layout/HudLayout.kt",
+            "app/src/main/res/values/colors.xml",
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/ExampleSnapshotTest.kt",
+            "app/src/test/snapshots/example_snapshot.png",
+            "app/build.gradle.kts",
+            "gradle/libs.versions.toml",
+        )
+        for rel_path in trigger_paths:
+            with self.subTest(staged_path=rel_path):
+                repo = self._create_git_fixture()
+                if rel_path is not None:
+                    target = repo / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if rel_path.endswith(".png"):
+                        target.write_bytes(b"\x89PNG\r\n\x1a\n")
+                    else:
+                        existing = target.read_text(encoding="utf-8") if target.exists() else ""
+                        target.write_text(existing + "\n// trigger roborazzi\n", encoding="utf-8")
+                    self._git(repo, "add", rel_path)
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0 for {rel_path}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(gradle_calls), 2)
+                self.assertIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
+                self.assertNotIn(":app:verifyRoborazziDebug", gradle_calls[1].split())
+
+    def test_roborazzi_skipped_for_non_ui_staged_changes(self) -> None:
+        non_ui_paths = (
+            "core/src/main/kotlin/Example.kt",
+            "mockgrid/src/main/kotlin/Example.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+        )
+        for rel_path in non_ui_paths:
+            with self.subTest(staged_path=rel_path):
+                repo = self._create_git_fixture()
+                target = repo / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("// non-UI edit\n", encoding="utf-8")
+                self._git(repo, "add", rel_path)
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0 for {rel_path}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(gradle_calls), 2)
+                self.assertNotIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
+
+    def test_gradle_failure_hint_mentions_record_roborazzi_debug(self) -> None:
+        repo = self._create_git_fixture()
+        gradlew = repo / "gradlew"
+        gradlew.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+        gradlew.chmod(0o755)
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("./gradlew :app:recordRoborazziDebug", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
