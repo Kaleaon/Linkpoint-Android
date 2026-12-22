@@ -6,7 +6,6 @@ import android.os.SystemClock
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.sunShadowsEnabled
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -1680,12 +1679,14 @@ object GlesShaderCatalog {
             uniform float uFogHeightFalloff;
             uniform vec3 uFogInscatterColor;
             uniform ${d.highp} float uWaterHeight;
+            uniform ${d.highp} float uWaterClipZ;
             uniform vec3 uWaterFogColor;
             uniform float uWaterFogDensity;
             uniform float uWaterFogKS;
             uniform ${d.highp} vec3 uCameraPos;
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
             void main() {
+                if (vWorldPos.z < uWaterClipZ) discard;
                 float value = clamp(${d.texFn}(uComposition, vUv).r * 3.0, 0.0, 3.0);
                 float base = min(floor(value), 2.0);
                 float f = value - base;
@@ -1694,7 +1695,6 @@ object GlesShaderCatalog {
                 bool sampleUpper = f > layerWeightEps;
                 f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
                 vec2 tuv = vUv * uTileScale;
-
                 vec3 lower = vec3(0.0);
                 vec3 upper = vec3(0.0);
                 vec3 lowerEmissive = vec3(0.0);
@@ -2253,14 +2253,13 @@ object GlesShaderCatalog {
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
                     vec3 reflCol = analyticSky;
                     if (uWaterPassFlags.z > 0.5) {
-                        vec2 reflUv = clamp(screenUv + n.xy * 0.038, vec2(0.002), vec2(0.998));
+                        vec2 reflUv = clamp(screenUv + (mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
                         vec3 planarRaw = texture(uPlanarReflectionMap, reflUv).rgb;
                         vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
                         float edgeDist = min(min(screenUv.x, 1.0 - screenUv.x), min(screenUv.y, 1.0 - screenUv.y));
                         float edgeFade = smoothstep(0.0, 0.06, edgeDist);
                         reflCol = mix(analyticSky, planarLin, edgeFade);
                     }
-
                     float terrainShoreFade = 1.0;
                     if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
                         float terrainZ = uTerrainHeightRange.x + texture(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
@@ -3831,66 +3830,6 @@ internal class GlesUniformBuffers {
         if (boneUbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(boneUbo), 0)
         frameUbo = 0
         boneUbo = 0
-    }
-}
-
-/**
- * Pure-Kotlin eligibility policy determining which deferred OpenGL ES shader programs should be
- * warmed up for the active ES capability, [RenderTierPolicy], and [shadowDetail] setting.
- *
- * Mirrors [RenderTierPolicy.filterWarmupMaterialNames] and Filament's
- * `Materials.selectCoreWarmupMaterialNames` with zero Android GL dependencies so host JVM unit
- * tests can verify every tier, ES version, and shadow configuration matrix.
- */
-internal data class GlesShaderWarmupPolicy(
-    val preferEs3: Boolean,
-    val tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
-    val shadowDetail: Int = 1,
-) {
-    /** True when directional sun shadow shaders can run on the active GL context, tier, and setting. */
-    val shadowsEligible: Boolean
-        get() = preferEs3 && sunShadowsEnabled(shadowDetail) && tierPolicy.maxSunShadowCascades > 0
-
-    /** True when optional post-FX passes (bloom, god rays, weather precipitation) are permitted on this tier. */
-    val optionalPostFxEligible: Boolean
-        get() = !tierPolicy.capOptionalPostFx && tierPolicy.tier != DeviceTier.CONSTRAINED
-
-    /** True when offscreen bloom/composite can run (requires ES 3.0 and optional post-FX eligibility). */
-    val postBloomEligible: Boolean
-        get() = preferEs3 && optionalPostFxEligible
-
-    /** Returns whether [id] should be warmed up by [GlesShaderLibrary.warmUpNext]. */
-    fun isEligibleForWarmup(id: GlesShaderProgramId): Boolean = when (id) {
-        GlesShaderProgramId.SHADOW_DEPTH,
-        GlesShaderProgramId.SHADOW_RIGGED,
-        GlesShaderProgramId.SHADOW_DEPTH_MASKED,
-        GlesShaderProgramId.SHADOW_RIGGED_MASKED,
-        -> shadowsEligible
-
-        GlesShaderProgramId.POST_BLOOM -> postBloomEligible
-
-        GlesShaderProgramId.GOD_RAYS,
-        GlesShaderProgramId.WEATHER_PRECIP,
-        -> optionalPostFxEligible
-
-        else -> true
-    }
-
-    /** Returns the ordered subset of [programs] eligible for deferred warmup under this policy. */
-    fun selectDeferredWarmupPrograms(
-        programs: List<GlesShaderProgramId> = GlesShaderLibrary.DEFERRED_PROGRAMS,
-    ): List<GlesShaderProgramId> = programs.filter(::isEligibleForWarmup)
-
-    companion object {
-        fun resolve(
-            preferEs3: Boolean,
-            deviceTier: DeviceTier = DeviceTier.STANDARD,
-            shadowDetail: Int = 1,
-        ): GlesShaderWarmupPolicy = GlesShaderWarmupPolicy(
-            preferEs3 = preferEs3,
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            shadowDetail = shadowDetail,
-        )
     }
 }
 
