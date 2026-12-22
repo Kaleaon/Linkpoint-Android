@@ -33,9 +33,12 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PbrMaterialSynthesizer
+import app.linkpoint.core.image.PbrSynthesisParams
+import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -70,11 +76,33 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
+
+/** Capture mode for [CameraTextureCaptureDialog]. */
+internal enum class CameraCaptureMode {
+    /** Single raw diffuse bitmap capture for legacy textures and standard image uploads. */
+    DIFFUSE_TEXTURE,
+
+    /** On-device seamless PBR material scanner synthesizing Base Color, Normal, and packed ORM maps. */
+    PBR_MATERIAL,
+}
+
+/** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
+internal enum class PbrPreviewChannel(
+    val tagSuffix: String,
+    val labelRes: Int,
+) {
+    BASE_COLOR(tagSuffix = "base_color", labelRes = R.string.upload_pbr_channel_base_color),
+    NORMAL(tagSuffix = "normal", labelRes = R.string.upload_pbr_channel_normal),
+    ROUGHNESS(tagSuffix = "roughness", labelRes = R.string.upload_pbr_channel_roughness),
+    OCCLUSION(tagSuffix = "occlusion", labelRes = R.string.upload_pbr_channel_occlusion),
+}
 
 internal fun buildCameraCaptureResolutionSelector(
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
@@ -272,6 +300,8 @@ internal fun CameraTextureCaptureDialog(
     cameraSessionBinder: CameraSessionBinder? = null,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
     initialCapturedBitmap: Bitmap? = null,
+    mode: CameraCaptureMode = CameraCaptureMode.DIFFUSE_TEXTURE,
+    onPbrCaptured: ((maps: SynthesizedPbrMaps, suggestedName: String) -> Unit)? = null,
     cameraBinder: (
         (
             previewView: PreviewView,
@@ -300,6 +330,67 @@ internal fun CameraTextureCaptureDialog(
     var tilePreviewEnabled by remember { mutableStateOf(false) }
     var captureBusy by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
+
+    // On-device PBR scanner synthesis state (runs strictly off the main thread).
+    var pbrParams by remember { mutableStateOf(PbrSynthesisParams()) }
+    var pbrChannel by remember { mutableStateOf(PbrPreviewChannel.BASE_COLOR) }
+    var pbrSourceRgba by remember { mutableStateOf<Pair<Int, ByteArray>?>(null) }
+    var synthesizedPbrMaps by remember { mutableStateOf<SynthesizedPbrMaps?>(null) }
+    var pbrChannelBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var pbrSynthesizing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mode, capturedBitmap, clampedCap) {
+        val bmp = capturedBitmap?.takeUnless { it.isRecycled }
+        if (mode != CameraCaptureMode.PBR_MATERIAL || bmp == null) {
+            pbrSourceRgba = null
+            synthesizedPbrMaps = null
+            pbrSynthesizing = false
+            return@LaunchedEffect
+        }
+        pbrSynthesizing = true
+        pbrSourceRgba = withContext(Dispatchers.Default) {
+            LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = clampedCap)
+        }
+    }
+
+    LaunchedEffect(mode, pbrSourceRgba, pbrParams) {
+        val source = pbrSourceRgba
+        if (mode != CameraCaptureMode.PBR_MATERIAL || source == null) {
+            synthesizedPbrMaps = null
+            pbrSynthesizing = false
+            return@LaunchedEffect
+        }
+        pbrSynthesizing = true
+        val maps = withContext(Dispatchers.Default) {
+            PbrMaterialSynthesizer.synthesize(
+                size = source.first,
+                rgbaBottomUp = source.second,
+                params = pbrParams,
+            )
+        }
+        synthesizedPbrMaps = maps
+        pbrSynthesizing = false
+    }
+
+    LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel) {
+        val maps = synthesizedPbrMaps
+        if (mode != CameraCaptureMode.PBR_MATERIAL || maps == null) {
+            pbrChannelBitmap = null
+            return@LaunchedEffect
+        }
+        pbrChannelBitmap = withContext(Dispatchers.Default) {
+            LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, pbrChannel)
+        }
+    }
+
+    DisposableEffect(pbrChannelBitmap) {
+        val bmp = pbrChannelBitmap
+        onDispose {
+            if (bmp != null && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -424,7 +515,13 @@ internal fun CameraTextureCaptureDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.upload_camera_dialog_title),
+        title = stringResource(
+            if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                R.string.upload_pbr_dialog_title
+            } else {
+                R.string.upload_camera_dialog_title
+            },
+        ),
         onDismissRequest = {
             if (!isConfirmBusy) {
                 onDismiss()
@@ -445,27 +542,49 @@ internal fun CameraTextureCaptureDialog(
         confirmButton = {
             val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
+                val activeMaps = synthesizedPbrMaps
+                val canConfirmPbr = mode != CameraCaptureMode.PBR_MATERIAL || (activeMaps != null && !pbrSynthesizing)
                 ThemedButton(
-                    enabled = !isConfirmBusy,
+                    enabled = !isConfirmBusy && canConfirmPbr,
                     onClick = {
                         val stamp = System.currentTimeMillis() / 1000L
-                        transferredBitmap.set(previewBmp)
-                        onCaptured(previewBmp, "camera_texture_$stamp.png")
+                        if (mode == CameraCaptureMode.PBR_MATERIAL && onPbrCaptured != null && activeMaps != null) {
+                            onPbrCaptured(activeMaps, "pbr_scan_$stamp")
+                        } else {
+                            transferredBitmap.set(previewBmp)
+                            onCaptured(previewBmp, "camera_texture_$stamp.png")
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_use_btn"),
                 ) {
-                    if (isConfirmBusy) {
+                    if (isConfirmBusy || (mode == CameraCaptureMode.PBR_MATERIAL && pbrSynthesizing)) {
                         CrystalLoader(
                             size = 18.dp,
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_use_busy"),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.upload_camera_encoding))
+                        Text(
+                            stringResource(
+                                if (mode == CameraCaptureMode.PBR_MATERIAL && pbrSynthesizing) {
+                                    R.string.upload_pbr_synthesizing
+                                } else {
+                                    R.string.upload_camera_encoding
+                                },
+                            ),
+                        )
                     } else {
                         Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.upload_camera_use_photo))
+                        Text(
+                            stringResource(
+                                if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                                    R.string.upload_pbr_use_material
+                                } else {
+                                    R.string.upload_camera_use_photo
+                                },
+                            ),
+                        )
                     }
                 }
             } else {
@@ -511,12 +630,19 @@ internal fun CameraTextureCaptureDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().testTag("camera_capture_dialog"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("camera_capture_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
-                val imageBitmap = remember(previewBmp) { previewBmp.asImageBitmap() }
+                val activeDisplayBmp = if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                    pbrChannelBitmap?.takeUnless { it.isRecycled } ?: previewBmp
+                } else {
+                    previewBmp
+                }
+                val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
                 ThemedSurface(
                     shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surface,
@@ -554,6 +680,27 @@ internal fun CameraTextureCaptureDialog(
                         )
                     }
                 }
+                if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        for (channel in PbrPreviewChannel.entries) {
+                            ThemedChip(
+                                selected = pbrChannel == channel,
+                                onClick = { pbrChannel = channel },
+                                label = { Text(stringResource(channel.labelRes)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("camera_pbr_channel_${channel.tagSuffix}"),
+                            )
+                        }
+                    }
+                    PbrScannerSliderControls(
+                        params = pbrParams,
+                        onParamsChange = { pbrParams = it },
+                    )
+                }
                 ThemedFlowActionRow(
                     horizontalSpacing = density.listSpacing,
                     verticalSpacing = 6.dp,
@@ -570,6 +717,8 @@ internal fun CameraTextureCaptureDialog(
                         onClick = {
                             capturedBitmap = null
                             tilePreviewEnabled = false
+                            pbrSourceRgba = null
+                            synthesizedPbrMaps = null
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
@@ -676,5 +825,102 @@ internal fun CameraTextureCaptureDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PbrScannerSliderControls(
+    params: PbrSynthesisParams,
+    onParamsChange: (PbrSynthesisParams) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PbrParamSliderRow(
+            label = stringResource(R.string.upload_pbr_seam_blend),
+            valueText = String.format(java.util.Locale.US, "%.0f%%", params.seamBlendWidth * 100f),
+            value = params.seamBlendWidth,
+            valueRange = 0f..0.5f,
+            tag = "camera_pbr_seam_blend",
+            onValueChange = { onParamsChange(params.copy(seamBlendWidth = it)) },
+        )
+        PbrParamSliderRow(
+            label = stringResource(R.string.upload_pbr_normal_strength),
+            valueText = String.format(java.util.Locale.US, "%.1f", params.normalStrength),
+            value = params.normalStrength,
+            valueRange = 0f..6f,
+            tag = "camera_pbr_normal_strength",
+            onValueChange = { onParamsChange(params.copy(normalStrength = it)) },
+        )
+        PbrParamSliderRow(
+            label = stringResource(R.string.upload_pbr_roughness_bias),
+            valueText = String.format(java.util.Locale.US, "%.2f", params.roughnessBias),
+            value = params.roughnessBias,
+            valueRange = 0f..1f,
+            tag = "camera_pbr_roughness",
+            onValueChange = { onParamsChange(params.copy(roughnessBias = it)) },
+        )
+        PbrParamSliderRow(
+            label = stringResource(R.string.upload_pbr_metallic),
+            valueText = String.format(java.util.Locale.US, "%.2f", params.metallicFactor),
+            value = params.metallicFactor,
+            valueRange = 0f..1f,
+            tag = "camera_pbr_metallic",
+            onValueChange = { onParamsChange(params.copy(metallicFactor = it)) },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.upload_pbr_invert_normal_y),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurface,
+            )
+            Switch(
+                checked = params.invertNormalY,
+                onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
+                modifier = Modifier.testTag("camera_pbr_invert_normal_y"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PbrParamSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    tag: String,
+    onValueChange: (Float) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth().testTag(tag),
+        )
     }
 }
