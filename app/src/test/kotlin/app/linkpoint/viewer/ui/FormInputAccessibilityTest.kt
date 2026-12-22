@@ -59,8 +59,10 @@ class FormInputAccessibilityTest {
     fun loginScreenWiresAutofillContentTypesAndCustomGridFieldErrors() {
         val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
             "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt").readText()
-        assertTrue(src.contains(".linkpointAutofill(ContentType.Username)"))
-        assertTrue(src.contains(".linkpointAutofill(ContentType.Password)"))
+        listOf(
+            ".linkpointAutofill(ContentType.Username)",
+            ".linkpointAutofill(ContentType.Password)",
+        ).forEach { marker -> assertTrue(src.contains(marker)) }
         assertTrue(src.contains(".linkpointAutofill(ContentType.SmsOtpCode)"))
         assertTrue(src.contains("LoginCredentialInputDefaults.usernameKeyboardOptions"))
         assertTrue(src.contains("LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField)"))
