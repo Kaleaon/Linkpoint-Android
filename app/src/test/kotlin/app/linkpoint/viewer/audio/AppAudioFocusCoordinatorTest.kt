@@ -2671,6 +2671,243 @@ class AppAudioFocusCoordinatorTest {
     }
 
     @Test
+    fun coHostedDictationDuringRawVoiceGrantsAppLocalLeasePausesAndRestoresMediaToDucked() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val overlayLease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Acquire active raw voice focus -> ducks overlay media.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isVoiceFocusActiveAndUnheld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.voiceRequestCount)
+
+        // Default requestDictationFocus (allowDuringActiveVoice = false) is still denied.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any()) {},
+        )
+        assertEquals(0, bridge.dictationRequestCount)
+
+        // Co-hosted dictation succeeds without any OS dictation focus request and pauses overlay media.
+        val dictationOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner, allowDuringActiveVoice = true) {},
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(0, bridge.dictationRequestCount)
+        assertEquals(0, bridge.dictationAbandonCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Abandoning co-hosted dictation restores overlay media to DUCKED (voice still active) without OS abandon.
+        coordinator.abandonDictationFocus(dictationOwner)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(0, bridge.dictationRequestCount)
+        assertEquals(0, bridge.dictationAbandonCount)
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Release overlay -> parcel media becomes DUCKED under voice, pauses during co-hosted dictation, returns to DUCKED.
+        coordinator.releaseOverlayMediaLease(overlayLease)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        val dictationOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner2, allowDuringActiveVoice = true) {},
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(0, bridge.dictationRequestCount)
+
+        coordinator.abandonDictationFocus(dictationOwner2)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(0, bridge.dictationAbandonCount)
+        coordinator.abandonVoiceFocus(voiceOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun coHostedDictationDuringTelecomVoicePreemptsOnHoldAndDeniesWhileHeld() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        coordinator.setTelecomVoiceActive(active = true)
+        assertTrue(coordinator.isVoiceFocusActiveAndUnheld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        val dictationOwner = Any()
+        val dictationLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner, allowDuringActiveVoice = true) {
+                dictationLosses += it
+            },
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+        assertEquals(0, bridge.dictationRequestCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Putting Telecom voice on hold preempts active co-hosted dictation and denies new requests.
+        coordinator.setTelecomVoiceHeld(true)
+        assertFalse(coordinator.isVoiceFocusActiveAndUnheld)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), dictationLosses)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any(), allowDuringActiveVoice = true) {},
+        )
+        assertEquals(0, bridge.dictationRequestCount)
+
+        // Ending Telecom hold restores media to DUCKED and permits co-hosted dictation again.
+        coordinator.setTelecomVoiceHeld(false)
+        assertTrue(coordinator.isVoiceFocusActiveAndUnheld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        val dictationOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner2, allowDuringActiveVoice = true) {},
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        coordinator.abandonDictationFocus(dictationOwner2)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        coordinator.setTelecomVoiceActive(active = false)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun coHostedDictationPreemptsOnExternalRawVoiceLossAndDeniesWhileTransientlyLost() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val voiceOwner = Any()
+        val voiceChanges = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) { voiceChanges += it },
+        )
+
+        val dictationOwner1 = Any()
+        val dictationChanges1 = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner1, allowDuringActiveVoice = true) {
+                dictationChanges1 += it
+            },
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+
+        // External AUDIOFOCUS_LOSS_TRANSIENT on raw voice preempts co-hosted dictation and blocks new requests.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(coordinator.isVoiceFocusActiveAndUnheld)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), dictationChanges1)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), voiceChanges)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any(), allowDuringActiveVoice = true) {},
+        )
+
+        // Voice regains focus -> co-hosted dictation allowed again.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(coordinator.isVoiceFocusActiveAndUnheld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        val dictationOwner2 = Any()
+        val dictationChanges2 = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner2, allowDuringActiveVoice = true) {
+                dictationChanges2 += it
+            },
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+
+        // External permanent AUDIOFOCUS_LOSS on raw voice preempts co-hosted dictation and forwards AUDIOFOCUS_LOSS.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertFalse(coordinator.isVoiceFocusActiveAndUnheld)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS), dictationChanges2)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(0, bridge.dictationRequestCount)
+        assertEquals(0, bridge.dictationAbandonCount)
+    }
+
+    @Test
+    fun coHostedDictationStaysActiveWhenSpatialVoiceDisconnectsAndRestoresMediaOnDictationEnd() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+        // Raw voice disconnects while co-hosted dictation is active -> dictation keeps parcel media PAUSED until end.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        val dictationOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner, allowDuringActiveVoice = true) {},
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        coordinator.abandonVoiceFocus(voiceOwner)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        coordinator.abandonDictationFocus(dictationOwner)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Telecom voice disconnects while co-hosted dictation is active -> same preservation until dictation finishes.
+        coordinator.setTelecomVoiceActive(active = true)
+        val dictationOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner2, allowDuringActiveVoice = true) {},
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        coordinator.setTelecomVoiceActive(active = false)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        coordinator.abandonDictationFocus(dictationOwner2)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(0, bridge.dictationRequestCount)
+        assertEquals(0, bridge.dictationAbandonCount)
+    }
+
+    @Test
     fun worldAudioCoMixesWithParcelMediaAndOverlayMediaSharingSingleGrant() {
         val bridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(bridge)

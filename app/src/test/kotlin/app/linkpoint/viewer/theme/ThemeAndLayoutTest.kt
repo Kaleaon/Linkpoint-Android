@@ -1799,6 +1799,61 @@ class ThemeAndLayoutTest {
     }
 
     @Test
+    fun materialDesignPalettesExposeFiveDistinctM3SurfaceContainerTiersWithWcagContrast() {
+        val light = Palettes.byKey("material_design")
+        val lightTiers = listOf(
+            light.surfaceContainerLowest,
+            light.surfaceContainerLow,
+            light.surfaceContainer,
+            light.surfaceContainerHigh,
+            light.surfaceContainerHighest,
+        )
+        assertEquals(
+            listOf(0xFFFFFFFFL, 0xFFF7F2FAL, 0xFFF3EDF7L, 0xFFECE6F0L, 0xFFE6E0E9L),
+            lightTiers,
+        )
+        assertEquals("material_design must have 5 distinct surfaceContainer tiers", 5, lightTiers.toSet().size)
+
+        val dark = Palettes.byKey("material_design_dark")
+        val darkTiers = listOf(
+            dark.surfaceContainerLowest,
+            dark.surfaceContainerLow,
+            dark.surfaceContainer,
+            dark.surfaceContainerHigh,
+            dark.surfaceContainerHighest,
+        )
+        assertEquals(
+            listOf(0xFF0F0D13L, 0xFF1D1B20L, 0xFF211F26L, 0xFF2B2930L, 0xFF36343BL),
+            darkTiers,
+        )
+        assertEquals("material_design_dark must have 5 distinct surfaceContainer tiers", 5, darkTiers.toSet().size)
+
+        for (palette in listOf(light, dark)) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+            val schemeTiers = listOf(
+                "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+                "surfaceContainerLow" to scheme.surfaceContainerLow,
+                "surfaceContainer" to scheme.surfaceContainer,
+                "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+            )
+            assertEquals(
+                "${palette.key} ColorScheme must preserve 5 distinct surfaceContainer tiers",
+                5,
+                schemeTiers.map { it.second }.toSet().size,
+            )
+            for ((tierName, tierColor) in schemeTiers) {
+                assertContrast(
+                    "${palette.key} onSurface vs $tierName",
+                    scheme.onSurface,
+                    tierColor,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
     fun featuredComboChipColorsMeetWcagAaAcrossAllPalettesAndLayouts() {
         assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
         assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
