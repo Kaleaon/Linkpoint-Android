@@ -805,9 +805,12 @@ class Prefs(
         const val KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX = "rlva_trusted_owners_v2_"
         internal const val KEY_LOVENSE_TRUSTED_OWNERS_LEGACY = "lovense_trusted_owners"
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
+        internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
+        const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
+        const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
         const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
         const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
@@ -902,6 +905,7 @@ class Prefs(
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
+        internal const val KEY_PROTECTED_FOLDERS_V1_PREFIX = "protected_folders_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
@@ -1106,6 +1110,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
@@ -1655,6 +1660,11 @@ class Prefs(
         set(v) {
             mouselookSelfVisibility = if (v) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL
         }
+
+    /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
+    var showHudsInMouselook: Boolean
+        get() = sp.getBoolean("show_huds_in_mouselook", false)
+        set(v) = sp.edit { putBoolean("show_huds_in_mouselook", v) }
 
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
@@ -2664,17 +2674,52 @@ class Prefs(
         get() = sp.getBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
         set(v) = sp.edit { putBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
-    /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
-    var chatTranslationTargetLanguage: String
-        get() {
-            val stored = sp.getString("chat_translation_target_lang", null)
-            return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(stored)
-                ?: app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(java.util.Locale.getDefault().language)
-                ?: "en"
+    /**
+     * User-pinned target BCP-47 language code for on-device chat translation, or `null` when
+     * following the active per-app language automatically.
+     */
+    val chatTranslationTargetLanguageOverride: String?
+        get() = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(
+            sp.getString(KEY_CHAT_TRANSLATION_TARGET_LANG, null),
+        )
+
+    /** Whether on-device chat translation follows the active per-app language instead of a pinned target. */
+    val isChatTranslationFollowingAppLanguage: Boolean
+        get() = chatTranslationTargetLanguageOverride == null
+
+    /** Clears any pinned chat translation target override so translation follows the active app language. */
+    fun clearChatTranslationTargetLanguageOverride() {
+        sp.edit { remove(KEY_CHAT_TRANSLATION_TARGET_LANG) }
+    }
+
+    /**
+     * Resolves the effective target BCP-47 language code for on-device chat translation:
+     * returns the user-pinned override when present, otherwise resolves from the effective per-app
+     * locale via [app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale] (falling
+     * back to `"en"` when the effective locale language is unsupported).
+     */
+    fun resolveChatTranslationTargetLanguage(contextOverride: Context? = null): String {
+        chatTranslationTargetLanguageOverride?.let { return it }
+        val effectiveLocale = (contextOverride ?: defaultContext)?.let { ctx ->
+            app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale(ctx)
+        } ?: run {
+            val storedAppTag = app.linkpoint.viewer.locale.AppLocaleController.readStoredTag(this)
+            if (storedAppTag.isNotEmpty()) {
+                app.linkpoint.viewer.locale.AppLanguages.toLocale(storedAppTag)
+            } else {
+                Locale.getDefault()
+            }
         }
+        return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(effectiveLocale.language)
+            ?: "en"
+    }
+
+    /** Target BCP-47 language code for on-device chat translation (follows active per-app locale or "en" when unset). */
+    var chatTranslationTargetLanguage: String
+        get() = resolveChatTranslationTargetLanguage()
         set(v) {
             val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
-            sp.edit { putString("chat_translation_target_lang", normalized) }
+            sp.edit { putString(KEY_CHAT_TRANSLATION_TARGET_LANG, normalized) }
         }
 
     /** Automatically translate incoming foreign-language local chat messages inline. */
@@ -3289,6 +3334,42 @@ class Prefs(
         sp.edit { remove("$KEY_OUTFIT_PINNED_PREFIX$safeScope") }
     }
 
+    /** Per-account user-protected inventory folder UUIDs. */
+    fun loadProtectedFolderIds(accountScope: String): Set<UUID> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptySet()
+        val raw = sp.getString("$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .toCollection(LinkedHashSet())
+    }
+
+    fun saveProtectedFolderIds(
+        accountScope: String,
+        ids: Set<UUID>,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope"
+        sp.edit {
+            if (ids.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, ids.joinToString(",") { it.toString() })
+            }
+        }
+    }
+
+    fun clearProtectedFolderIds(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope") }
+    }
+
     private fun contactSetsStorageKey(gridKey: String, residentName: String): String? {
         val cleanGrid = gridKey.trim().lowercase(Locale.US)
         val cleanName = residentName.trim()
@@ -3642,6 +3723,14 @@ class Prefs(
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
 
+    var poseStandAutoStand: Boolean
+        get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)
+        set(v) = sp.edit { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
+
+    var poseStandSelectedStance: String
+        get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
+        set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
+
     var cameraBookmarksJson: String
         get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
@@ -3826,6 +3915,19 @@ class Prefs(
             }
             validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
+        var clearChatTranslationTargetLang = false
+        if (SettingsCategory.SOCIAL_AO in appliedCategories) {
+            val importedTarget = validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] as? TypedPrefValue.StringVal
+            val normalizedTarget = importedTarget?.let {
+                app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(it.value)
+            }
+            if (normalizedTarget != null) {
+                validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] = TypedPrefValue.StringVal(normalizedTarget)
+            } else {
+                val _ = validatedEntries.remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
+                clearChatTranslationTargetLang = true
+            }
+        }
         val appliedEntryCount = validatedEntries.size
         val importedLocaleEntry = if (localeSp !== sp) {
             validatedEntries.remove(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
@@ -3835,7 +3937,7 @@ class Prefs(
         if (importedLocaleEntry != null) {
             localeSp.edit(commit = commit) { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
         }
-        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
             sp.edit(commit = commit) {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
@@ -3845,6 +3947,9 @@ class Prefs(
                 }
                 if (clearLegacyLocaleKey) {
                     remove(KEY_APP_LOCALE_TAGS)
+                }
+                if (clearChatTranslationTargetLang) {
+                    remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
                 }
             }
         }

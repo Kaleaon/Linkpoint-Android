@@ -13,7 +13,9 @@ class VirtualTouchJoystickContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        if (file.name != "WorldScreen.kt") return file.readText()
+        return listOf(file, File(file.parentFile, "WorldMovementPadOverlay.kt"))
+            .joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -58,7 +60,7 @@ class VirtualTouchJoystickContractTest {
     @Test
     fun movementStyleToggleSitsInNonOverlappingTopStartSlotAboveMovementPad() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val padSection = world.substringAfter("Accessible >= 48dp Movement Pad").substringBefore("bottomSlots.camFlyAlignment")
+        val padSection = world.substringAfter("Accessible >= 48dp Movement Pad").substringBefore("internal fun shouldTriggerTapStepPulse(")
 
         assertTrue(
             "Movement pad container must be a Column aligned via WorldHudSlotLayout bottomSlots",
@@ -72,6 +74,6 @@ class VirtualTouchJoystickContractTest {
         val toggleIdx = padSection.indexOf("world_movement_style_toggle")
         val joystickIdx = padSection.indexOf("VirtualTouchJoystick(")
         assertTrue("world_movement_style_toggle must be placed above VirtualTouchJoystick in the Column", toggleIdx >= 0 && joystickIdx > toggleIdx)
-        assertTrue("world_movement_style_toggle must preserve 48dp minimum touch target", padSection.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"))
+        assertTrue("world_movement_style_toggle must preserve 48dp minimum touch target", padSection.contains("defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)"))
     }
 }
