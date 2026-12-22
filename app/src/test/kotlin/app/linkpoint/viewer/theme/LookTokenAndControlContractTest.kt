@@ -35,6 +35,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
+import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -1144,6 +1145,17 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
+        assertEquals(RoundedCornerShape(2.dp), press.radioShape)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, press.previewCardChrome)
+        assertTrue(previewCardUsesEditorialInkRules(press.previewCardChrome, LayoutPacks.PRESS.navChrome))
+        assertFalse(previewCardUsesEditorialInkRules(swiss.previewCardChrome, LayoutPacks.SWISS.navChrome))
+        assertFalse(
+            previewCardUsesEditorialInkRules(
+                resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome,
+                LayoutPacks.RULE_RAIL.navChrome,
+            ),
+        )
 
         // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
