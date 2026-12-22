@@ -1,0 +1,308 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Behavioral Robolectric Compose UI tests for Compact Dock ([NavChrome.COMPACT_DOCK])
+ * across narrow phone bottom-dock, compact-height landscape, large font-scale horizontal
+ * overflow, and wide tablet slim-rail viewports.
+ */
+@RunWith(RobolectricTestRunner::class)
+class CompactDockShellComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Composable
+    private fun CompactDockFixture(
+        isWide: Boolean,
+        selected: NavDestination,
+        onSelect: (NavDestination) -> Unit,
+        destinationBadges: Map<NavDestination, Int> = mapOf(NavDestination.CHAT to 3),
+    ) {
+        LinkpointTheme(
+            palette = Palettes.ALL.first { !it.light },
+            layout = LayoutPacks.COMPACT,
+        ) {
+            val state = ShellChromeState(
+                title = "Local Chat",
+                subtitle = "Ahern · 128, 128",
+                balance = "L$ 1,250",
+                isWide = isWide,
+                snack = remember { SnackbarHostState() },
+                host = testHost(),
+                destinationBadges = destinationBadges,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = onSelect,
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+                packGeometry = LpLayoutModel.geometryFor("compact"),
+            )
+            LinkpointNavChromeShell(
+                navChrome = NavChrome.COMPACT_DOCK,
+                state = state,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Text("Compact Dock body")
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpDisplaysBottomDockWithMinimumTouchTargetsAndTabSelection() {
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            var selected by remember { mutableStateOf(NavDestination.WORLD) }
+            CompactDockFixture(
+                isWide = false,
+                selected = selected,
+                onSelect = { dest ->
+                    selected = dest
+                    lastSelected = dest
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+
+        assertTrue(
+            "Compact bottom dock should exercise 5+ tabs (got ${NavDestination.COMPACT_ITEMS.size})",
+            NavDestination.COMPACT_ITEMS.size >= 5,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertIsDisplayed()
+            val bounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact tab ${dest.testTagKey} width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Compact tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        val _ = composeRule.onNodeWithTag(chatTabTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+
+        val moreTabTag = "nav_tab_${NavDestination.MORE.testTagKey}"
+        val _ = composeRule.onNodeWithTag(moreTabTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, lastSelected)
+        val _ = composeRule.onNodeWithTag(moreTabTag).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhoneOverflowScrollsHorizontallyAndPreservesTouchTargetsUnderLargeFontScale() {
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                CompactDockFixture(
+                    isWide = false,
+                    selected = selected,
+                    onSelect = { dest ->
+                        selected = dest
+                        lastSelected = dest
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val bounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Scrollable compact tab ${dest.testTagKey} width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Scrollable compact tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val moreTabTag = "nav_tab_${NavDestination.MORE.testTagKey}"
+        val _ = composeRule.onNodeWithTag(moreTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, lastSelected)
+        val _ = composeRule.onNodeWithTag(moreTabTag).assertIsSelected()
+    }
+
+    @Test
+    fun compactHeightLandscape360x440DisplaysBottomDockWithinViewport() {
+        RuntimeEnvironment.setQualifiers("w360dp-h440dp")
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            var selected by remember { mutableStateOf(NavDestination.WORLD) }
+            CompactDockFixture(
+                isWide = false,
+                selected = selected,
+                onSelect = { dest ->
+                    selected = dest
+                    lastSelected = dest
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val barNode = composeRule.onNodeWithTag("shell_compact_bar")
+        val _ = barNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+
+        val barBounds = barNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact bottom dock bottom (${barBounds.bottom}) must stay within 440.dp height",
+            barBounds.bottom <= 440.5.dp,
+        )
+        assertTrue(
+            "Compact bottom dock height (${barBounds.height}) must leave room for viewport content",
+            barBounds.height <= 96.dp,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact-height tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val inventoryTabTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
+        val _ = composeRule.onNodeWithTag(inventoryTabTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, lastSelected)
+        val _ = composeRule.onNodeWithTag(inventoryTabTag).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTablet1024dpDisplaysSlimRailWithAllDestinationsAndSelection() {
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            var selected by remember { mutableStateOf(NavDestination.WORLD) }
+            CompactDockFixture(
+                isWide = true,
+                selected = selected,
+                onSelect = { dest ->
+                    selected = dest
+                    lastSelected = dest
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val railNode = composeRule.onNodeWithTag("shell_compact_rail")
+        val _ = railNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+
+        val compactGeometry = LpLayoutModel.geometryFor("compact")
+        val expectedRailWidth = resolvePackRailBaseWidth(compactGeometry)
+        val polishedRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("polished"))
+        val railBounds = railNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact Dock rail width (${railBounds.width}) should match resolved pack contract ($expectedRailWidth)",
+            railBounds.width >= expectedRailWidth - 2.dp && railBounds.width <= expectedRailWidth + 2.dp,
+        )
+        assertTrue(
+            "Compact Dock rail (${railBounds.width}) must stay slimmer than standard polished rail ($polishedRailWidth)",
+            railBounds.width < polishedRailWidth,
+        )
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertExists()
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val bounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        val _ = composeRule.onNodeWithTag(chatTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+
+        val mapTabTag = "nav_tab_${NavDestination.MAP.testTagKey}"
+        val _ = composeRule.onNodeWithTag(mapTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, lastSelected)
+        val _ = composeRule.onNodeWithTag(mapTabTag).assertIsSelected()
+    }
+}
