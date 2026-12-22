@@ -4357,6 +4357,11 @@ private fun MetroPivotShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val compactWorldMode = isMetroCompactWorldMode(state)
+    val compactAppBarMinHeight = resolveMetroCompactAppBarMinHeight(
+        isWide = state.isWide,
+        dockBarHeight = dockBarHeight,
+    )
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
@@ -4435,121 +4440,65 @@ private fun MetroPivotShell(
                         .background(cs.background)
                         .testTag("shell_metro_pivot"),
                 ) {
-                    // Crisp WP7/Zune uppercase app eyebrow row
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp),
-                        titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
-                        subtitleText = state.subtitle.lowercase(),
-                        titleStyle = MaterialTheme.typography.labelMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        titleLetterSpacing = 1.4.sp,
-                    )
+                    if (!compactWorldMode) {
+                        // Crisp WP7/Zune uppercase app eyebrow row
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp),
+                            titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
+                            subtitleText = state.subtitle.lowercase(),
+                            titleStyle = MaterialTheme.typography.labelMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            titleLetterSpacing = 1.4.sp,
+                        )
+                    }
                     if (!state.isWide) {
-                        // Oversized Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
+                        // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_PIVOT_ITEMS,
                             selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
                             forceScroll = true,
-                            contentPadding = PaddingValues(
-                                start = spacingUnit.coerceIn(12.dp, 16.dp),
-                                end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
-                                top = 0.dp,
-                                bottom = (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+                            contentPadding = resolveMetroCompactPivotContentPadding(
+                                spacingUnit = spacingUnit,
+                                compactWorldMode = compactWorldMode,
                             ),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 2f).coerceIn(12.dp, 24.dp)),
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = if (compactWorldMode) Alignment.CenterVertically else Alignment.Bottom,
                         ) { dest, itemModifier, _ ->
-                            val active = state.isDestinationActive(dest)
-                            val badgeCount = state.badgeCount(dest)
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(navShape)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(top = 2.dp, bottom = 4.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                verticalArrangement = Arrangement.Bottom,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Light,
-                                        letterSpacing = (-0.5).sp,
-                                        color = if (active) cs.onBackground else lp.mutedTabOnBackground,
-                                        maxLines = 1,
-                                    )
-                                    LinkpointBadge(
-                                        count = badgeCount,
-                                        tag = "nav_badge_${dest.testTagKey}",
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                                Spacer(Modifier.height(3.dp))
-                                Box(
-                                    modifier =
-                                    Modifier
-                                        .width(if (active) 44.dp else 0.dp)
-                                        .height(3.dp)
-                                        .background(if (active) cs.primary else Color.Transparent),
-                                )
-                            }
+                            MetroCompactPivotTab(
+                                dest = dest,
+                                active = state.isDestinationActive(dest),
+                                badgeCount = state.badgeCount(dest),
+                                compactWorldMode = compactWorldMode,
+                                navShape = navShape,
+                                itemModifier = itemModifier,
+                                onSelect = { state.onSelectDestination(dest) },
+                            )
                         }
                     }
                 }
             },
             bottomBar = {
                 // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
-                val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
-                val secondaryActions =
-                    secondaryDestinations.map { dest ->
-                        OverflowMenuAction(
-                            label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                            icon = dest.icon,
-                            onClick = { state.onSelectDestination(dest) },
-                            testTag = "metro_appbar_dest_${dest.testTagKey}",
-                        )
-                    }
+                val overflowActions = metroOverflowMenuActions(
+                    state = state,
+                    includeHeaderActions = compactWorldMode,
+                )
                 ShellBottomBarContainer(
-                    minHeight = dockBarHeight,
+                    minHeight = compactAppBarMinHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.testTag("shell_metro_appbar"),
                 ) {
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${localizedTabLabel(
-                                state.selectedDestination,
-                                ShellTabLabelCasing.LOWERCASE,
-                            )}  ·  ${state.balance}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        ThemedOverflowActionMenu(
-                            actions = secondaryActions,
-                            contentDescription = stringResource(R.string.tab_more),
-                            triggerTestTag = "metro_appbar_more_button",
-                        )
-                    }
+                    MetroCompactAppBarRow(
+                        statusText = "${localizedTabLabel(
+                            state.selectedDestination,
+                            ShellTabLabelCasing.LOWERCASE,
+                        )}  ·  ${state.balance}",
+                        actions = overflowActions,
+                    )
                 }
             },
             content = content,
