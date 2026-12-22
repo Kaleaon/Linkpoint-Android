@@ -132,6 +132,30 @@ object ColorContrast {
         return ensureMinContrastAgainstBoth(pref, opaqueBase, glossed, minRatio)
     }
 
+    /** Damped dark-mode AGSL upper meniscus specular gain matching `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN = 0.06f
+
+    /** Additional light-mode AGSL upper meniscus specular gain matching `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA = 0.14f
+
+    /** Specular alpha boost factor matching `topSpecular * 0.12` in `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST = 0.12f
+
+    /** Maximum shader output alpha matching `clamp(..., 0.0, 0.98)` in `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX = 0.98f
+
+    /** Canonical Liquid Glass shell & control alpha/refraction presets. */
+    const val LIQUID_GLASS_RAIL_ALPHA = 0.78f
+    const val LIQUID_GLASS_RAIL_REFRACTION = 1.0f
+    const val LIQUID_GLASS_TOPBAR_ALPHA = 0.80f
+    const val LIQUID_GLASS_TOPBAR_REFRACTION = 1.0f
+    const val LIQUID_GLASS_DOCK_ALPHA = 0.82f
+    const val LIQUID_GLASS_DOCK_REFRACTION = 1.1f
+    const val LIQUID_GLASS_CARD_ALPHA = 0.82f
+    const val LIQUID_GLASS_CARD_REFRACTION = 0.85f
+    const val LIQUID_GLASS_OUTLINED_BUTTON_ALPHA = 0.82f
+    const val LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION = 0.65f
+
     /**
      * Converts an sRGB [Color] to [Hsl] (`h` in `[0, 360)`, `s` and `l` in `[0, 1]`),
      * matching `hexToHsl` in `linkpoint-design/tools/layout-validator/color-math.mjs`.
@@ -335,6 +359,108 @@ object ColorContrast {
     fun compositeOver(foreground: Color, background: Color): Color {
         val alpha = foreground.alpha.coerceIn(0f, 1f)
         return lerp(background.copy(alpha = 1f), foreground.copy(alpha = 1f), alpha).copy(alpha = 1f)
+    }
+
+    /**
+     * Derives the default Liquid Glass specular highlight color from [onSurface] and [isLight],
+     * matching `buildLinkpointExtraColors` in `Theme.kt`.
+     */
+    fun defaultLiquidGlassHighlight(onSurface: Color, isLight: Boolean): Color = if (isLight) {
+        blend(Color.White, onSurface, 0.18f)
+    } else {
+        blend(onSurface, Color.White, 0.65f)
+    }
+
+    /**
+     * Computes the worst-case opaque composited background envelope for a translucent Liquid Glass
+     * [tint] over `#FFFFFF` and `#000000` 3D scenes in both plain fallback mode and damped AGSL
+     * peak upper-meniscus mode (`REFRACTIVE_GLASS_AGSL`).
+     */
+    fun liquidGlassCompositeEnvelope(
+        tint: Color,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float = 1.0f,
+    ): List<Color> {
+        val alpha = tint.alpha.coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
+        val clampedTint = tint.copy(alpha = alpha)
+        val plainOverWhite = compositeOver(clampedTint, Color.White)
+        val plainOverBlack = compositeOver(clampedTint, Color.Black)
+
+        val refr = refractionStrength.coerceAtLeast(0f)
+        val topSpecular = (
+            LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN +
+                if (isLight) LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA else 0f
+            ) * refr
+        val agslAlpha = (alpha + topSpecular * LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST)
+            .coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
+        val agslTint = Color(
+            red = (clampedTint.red + highlight.red * topSpecular).coerceIn(0f, 1f),
+            green = (clampedTint.green + highlight.green * topSpecular).coerceIn(0f, 1f),
+            blue = (clampedTint.blue + highlight.blue * topSpecular).coerceIn(0f, 1f),
+            alpha = agslAlpha,
+        )
+        val agslOverWhite = compositeOver(agslTint, Color.White)
+        val agslOverBlack = compositeOver(agslTint, Color.Black)
+
+        return listOf(plainOverWhite, plainOverBlack, agslOverWhite, agslOverBlack)
+    }
+
+    /**
+     * Returns a translucent Liquid Glass tint derived from [baseTint] and [alpha] whose
+     * [liquidGlassCompositeEnvelope] over `#FFFFFF` and `#000000` (plain and damped AGSL) is
+     * guaranteed to support at least [minTextContrast] for legible foreground ink.
+     *
+     * Leaves [baseTint] and [alpha] untouched whenever the requested tint already satisfies the
+     * envelope; otherwise hue-preservingly deepens dark tints (or lightens light tints) and raises
+     * alpha only if required.
+     */
+    fun resolveLiquidGlassTint(
+        baseTint: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float = 1.0f,
+        minTextContrast: Double = WCAG_AA_TEXT,
+    ): Color {
+        val requestedAlpha = alpha.coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
+        val opaqueBase = baseTint.copy(alpha = 1f)
+        val anchorInk = if (isLight) Color.Black else Color.White
+        val anchorTintTarget = if (isLight) Color.White else Color.Black
+
+        fun isFeasible(candidateTint: Color): Boolean = liquidGlassCompositeEnvelope(
+            tint = candidateTint,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        ).all { contrastRatio(anchorInk, it) >= minTextContrast }
+
+        val initial = opaqueBase.copy(alpha = requestedAlpha)
+        if (isFeasible(initial)) return initial
+
+        // First try hue-preserving luminance adjustment at the requested translucent alpha.
+        val extremeAtRequestedAlpha = anchorTintTarget.copy(alpha = requestedAlpha)
+        if (isFeasible(extremeAtRequestedAlpha)) {
+            var lo = 0f
+            var hi = 1f
+            repeat(16) {
+                val mid = (lo + hi) * 0.5f
+                val candidate = lerpSrgb(opaqueBase, anchorTintTarget, mid).copy(alpha = requestedAlpha)
+                if (isFeasible(candidate)) hi = mid else lo = mid
+            }
+            return lerpSrgb(opaqueBase, anchorTintTarget, hi).copy(alpha = requestedAlpha)
+        }
+
+        // Fallback when requestedAlpha is too low for any RGB tint to clear minTextContrast:
+        // raise alpha minimally on the hue-deepened/lightened tint until feasible.
+        var loAlpha = requestedAlpha
+        var hiAlpha = LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
+        repeat(16) {
+            val midAlpha = (loAlpha + hiAlpha) * 0.5f
+            val candidate = anchorTintTarget.copy(alpha = midAlpha)
+            if (isFeasible(candidate)) hiAlpha = midAlpha else loAlpha = midAlpha
+        }
+        return anchorTintTarget.copy(alpha = hiAlpha)
     }
 
     /**
