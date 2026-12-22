@@ -178,7 +178,7 @@ class GroupRosterCoalescingBenchmarkTest {
         // Warmup JIT
         repeat(3) { runSinglePass() }
 
-        val samples = List(9) { runSinglePass() }
+        val samples = List(15) { runSinglePass() }
         val medianMs = samples.map { it.elapsedMs }.sorted()[samples.size / 2]
         val medianAllocMiB = samples.map { it.allocatedBytes }.sorted()[samples.size / 2] / (1024.0 * 1024.0)
         val maxMemberEmissions = samples.maxOf { it.memberEmissions }
