@@ -158,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -4793,6 +4794,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */

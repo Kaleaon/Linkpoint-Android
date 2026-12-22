@@ -1112,6 +1112,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             }
         }
     }
+    RecycleBitmapOnDispose(snapshotPreviewBeforeBitmap)
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED) {
             detachedSessionHuds = emptyList()
@@ -1230,10 +1231,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             diagnosticPickMode = false
             chatMiniFeedExpanded = false
             quickTouchBanner = null
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -1279,10 +1277,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             quickBuyTarget = null
             quickTouchBanner = null
             hudPanExpanded = false
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)
@@ -1984,12 +1979,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 hudEditLayoutMode -> hudEditLayoutMode = false
 
-                showSnapshotPreview -> {
-                    showSnapshotPreview = false
-                    snapshotPreviewBitmap = null
-                    snapshotPreviewIs360 = false
-                    snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-                }
+                showSnapshotPreview -> clearSnapshotPreview()
 
                 hudMenuOpen -> hudMenuOpen = false
 
@@ -3135,6 +3125,8 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             deviceTier = deviceTier,
         )
 
+        WorldViewportLookCompareHost(this@WorldViewportLabelsAndReticle)
+
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
         // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
         WorldCenterReticle(
@@ -3417,17 +3409,13 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 setFreezeFrameEnabled(enabled)
             },
             onRetake = { retakeSnapshotPreview() },
-            onDismiss = {
-                showSnapshotPreview = false
-                snapshotPreviewBitmap = null
-                snapshotPreviewMotionClip = null
-                snapshotPreviewIs360 = false
-                snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-            },
+            onDismiss = { clearSnapshotPreview() },
             is360Panorama = snapshotPreviewIs360,
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
+            beforeBitmap = snapshotPreviewBeforeBitmap,
+            beforeLabel = snapshotPreviewBeforeLabel,
         )
     }
 }
