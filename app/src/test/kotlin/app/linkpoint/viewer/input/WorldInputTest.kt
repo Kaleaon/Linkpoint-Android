@@ -935,7 +935,10 @@ class WorldInputTest {
         )
         val worldScreenFile = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate WorldScreen.kt from ${java.io.File(".").absolutePath}")
-        val src = worldScreenFile.readText()
+        val src = listOf(
+            worldScreenFile,
+            java.io.File(worldScreenFile.parentFile, "WorldMovementPadOverlay.kt"),
+        ).joinToString("\n") { it.readText() }
 
         assertFalse(
             "WorldScreen root must not collect host.worldInput.axes.collectAsState()",

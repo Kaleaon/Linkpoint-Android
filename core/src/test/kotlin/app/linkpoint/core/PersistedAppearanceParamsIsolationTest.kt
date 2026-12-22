@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -94,7 +95,7 @@ class PersistedAppearanceParamsIsolationTest {
         val uploadJob = scope.launch {
             var nextXferId = 9501L
             while (true) {
-                val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                val req = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                 }
                 val idx = handledUploads++
@@ -147,7 +148,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledCreates = 0
         val createJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                 }
                 handledCreates++
@@ -179,7 +180,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledCached = 0
         val cachedJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "AgentCachedTexture #$handledCached") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
                 }
                 handledCached++
@@ -207,7 +208,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledLinks = 0
         val linkJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "LinkInventoryItem #$handledLinks") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.LinkInventoryItem }.getOrNull(handledLinks)
                 }
                 handledLinks++
@@ -539,7 +540,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals(220, stateAfterCopy.visualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -628,7 +629,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals("Legacy rebake must transmit persisted SHAPE height", 105, rebakeSent[shapeIdx].toInt() and 0xFF)
                 assertEquals("Legacy rebake must transmit persisted SKIN byte", 65, rebakeSent[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -805,7 +806,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals(60, afterSaveShapeAs.persistedVisualParams[skinIdx].toInt() and 0xFF)
                 assertEquals(220, afterSaveShapeAs.visualParams[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -939,7 +940,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals("Preview must update clean SHAPE slot", 190, afterBake.visualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals("Preview must preserve dirty SKIN draft", 220, afterBake.visualParams[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -1073,7 +1074,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals("Full preview SHAPE must remain preserved under allSlotsLegacy", 140, afterBake.visualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals("Full preview SKIN must remain preserved under allSlotsLegacy", 220, afterBake.visualParams[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }

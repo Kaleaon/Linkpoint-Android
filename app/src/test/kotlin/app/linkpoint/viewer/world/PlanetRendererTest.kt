@@ -1061,4 +1061,21 @@ class PlanetRendererTest {
             )
         }
     }
+
+    @Test
+    fun `PlanetRendererConfig resolveCameraExposure returns normalized 1_0f baseline`() {
+        val plan = PlanetRendererConfig.resolveCameraExposure()
+        assertEquals(1.0f, plan.aperture, 0f)
+        assertEquals(1.2f, plan.shutterSpeed, 0f)
+        assertEquals(100.0f, plan.sensitivity, 0f)
+        assertEquals(1.0f, plan.exposureMultiplier, 0f)
+        assertEquals(0.0f, plan.adaptiveExposureEv, 0f)
+        assertEquals(
+            FilamentRenderPolicy.resolveCameraExposure(
+                adaptiveExposureEnabled = false,
+                adaptiveExposureEv = 0f,
+            ),
+            plan,
+        )
+    }
 }

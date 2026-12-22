@@ -63,6 +63,8 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
@@ -340,6 +342,7 @@ private class InventoryUiState(
     var uploadTargetFolderId by mutableStateOf<UUID?>(null)
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
+    var showProtectedFoldersSheet by mutableStateOf(false)
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)
@@ -1516,6 +1519,26 @@ private fun InventoryScreenModalsHost(
                 onDismiss = { linkManagerRequest = null },
             )
         }
+        if (showProtectedFoldersSheet) {
+            ProtectedFoldersSheet(
+                inv = inv,
+                onOpenFolder = { folder ->
+                    showProtectedFoldersSheet = false
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = folder.id,
+                            isFolder = true,
+                            isLibrary = false,
+                            navigationPath = inv.navigationPathTo(folder.id),
+                        ),
+                    )
+                },
+                onUnprotectFolder = { folder ->
+                    val _ = host.setFolderProtected(folder.id, false)
+                },
+                onDismiss = { showProtectedFoldersSheet = false },
+            )
+        }
         InventoryOrganizeDialogsHost(
             host = host,
             ctx = ctx,
@@ -1910,6 +1933,19 @@ private fun InventoryHeaderToolbarActions(
     with(uiState) {
         if (!isLibraryTab) {
             ThemedIconButton(
+                onClick = { showProtectedFoldersSheet = true },
+                enabled = !mutationBusy,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_protected_folders_button"),
+            ) {
+                Icon(
+                    Icons.Filled.Shield,
+                    contentDescription = stringResource(R.string.inventory_protected_folders_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            ThemedIconButton(
                 onClick = { selectionState = selectionState.enterMultiSelect() },
                 enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
                 modifier = Modifier
@@ -2069,6 +2105,15 @@ private fun InventoryHeaderToolbarActions(
                             modifier = Modifier.testTag("inventory_upload_asset"),
                         )
                         ThemedHorizontalDivider()
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
+                            leadingIcon = { Icon(Icons.Filled.Shield, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                showProtectedFoldersSheet = true
+                            },
+                            modifier = Modifier.testTag("inventory_menu_protected_folders"),
+                        )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
                             leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
@@ -3404,6 +3449,9 @@ private fun InventoryContextualActionSheetHost(
                     propertiesFeedback = AsyncActionFeedback.Idle
                     propertiesItem = item
                 },
+                onToggleProtection = { folder, protect ->
+                    val _ = host.setFolderProtected(folder.id, protect)
+                },
                 onCreateLink = { item ->
                     activeSheetTarget = null
                     linkingTarget = item
@@ -4703,6 +4751,7 @@ internal fun FolderRow(
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
+    val isUserProtected = inv.isUserProtectedFolder(folder.id)
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     SafeListItem(
         headlineContent = { Text(folder.name) },
@@ -4725,16 +4774,44 @@ internal fun FolderRow(
             }
         },
         trailingContent = if (isMultiSelectMode) {
-            null
+            if (isUserProtected) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("inventory_folder_protected_icon_${folder.id}"),
+                    )
+                }
+            } else {
+                null
+            }
         } else {
             {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    actionLabel = stringResource(R.string.social_info_folder_actions),
-                    entityName = folder.name,
-                    enabled = !busy,
-                    onClick = onOpenActions,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (isUserProtected) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .testTag("inventory_folder_protected_icon_${folder.id}"),
+                        )
+                    }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        actionLabel = stringResource(R.string.social_info_folder_actions),
+                        entityName = folder.name,
+                        enabled = !busy,
+                        onClick = onOpenActions,
+                    )
+                }
             }
         },
         containerColor = when {
@@ -5997,6 +6074,7 @@ internal fun InventoryActionBottomSheet(
     onReplaceLinks: (InventoryItem) -> Unit = {},
     onCleanupBrokenLinks: () -> Unit = {},
     onProperties: (InventoryItem) -> Unit,
+    onToggleProtection: (InventoryFolder, Boolean) -> Unit = { _, _ -> },
     onCreateLink: (InventoryItem) -> Unit,
     onRestoreFromTrash: (InventoryTarget) -> Unit,
     onMoveToTrash: (InventoryTarget) -> Unit,
@@ -6988,6 +7066,38 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
+                if (target is InventoryTarget.Folder && caps.canToggleProtection) {
+                    val protectNext = !caps.isUserProtectedFolder
+                    SafeListItem(
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (caps.isUserProtectedFolder) {
+                                        R.string.inventory_unprotect_folder
+                                    } else {
+                                        R.string.inventory_protect_folder
+                                    },
+                                ),
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = if (caps.isUserProtectedFolder) {
+                                    Icons.Filled.LockOpen
+                                } else {
+                                    Icons.Filled.Lock
+                                },
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier
+                            .audioClickable(role = Role.Button) {
+                                onToggleProtection(target.folder, protectNext)
+                            }
+                            .testTag("inventory_sheet_toggle_protection"),
+                    )
+                }
+
                 if (caps.canRename) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_rename)) },
@@ -7064,6 +7174,8 @@ private fun InventoryActionSheetHeader(
                         "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
                     } else if (caps.isProtectedSystemFolder) {
                         "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isUserProtectedFolder) {
+                        "${stringResource(R.string.inventory_protected_badge)} · ${inv.folderBreadcrumb(target.folder.id)}"
                     } else {
                         "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
                     }
@@ -7091,6 +7203,25 @@ private fun InventoryActionSheetHeader(
             )
             if (wornWearableType != null) {
                 InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
+            }
+            if (caps.isUserProtectedFolder) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.testTag("inventory_sheet_protected_badge"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.inventory_protected_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
         ThemedIconButton(
