@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
@@ -49,7 +50,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -102,6 +103,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -141,6 +143,8 @@ data class TouchCockpitDriveState(
     val rlvaCanUnsit: Boolean = true,
     val scriptControls: ScriptControlState = ScriptControlState(),
     val inputEnabled: Boolean = true,
+    val touchFirePressed: Boolean = false,
+    val isMouselookForced: Boolean = false,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -157,6 +161,9 @@ data class TouchCockpitDriveCallbacks(
     val onStandUp: () -> Unit = {},
     val onToggleMovementStyle: () -> Unit = {},
     val onToggleHorizontalMode: () -> Unit = {},
+    val onTouchFirePressedChange: (Boolean) -> Unit = {},
+    val onReleaseScriptControls: () -> Unit = {},
+    val onToggleMouselook: () -> Unit = {},
 )
 
 /** Shared press interaction sources so sustained holds on cockpit buttons drive continuous movement. */
@@ -214,12 +221,17 @@ fun WorldTouchCockpit(
         }
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxSize()
             .testTag("world_touch_cockpit"),
-        color = cs.background,
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.background,
         contentColor = cs.onBackground,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TouchCockpitHeader(
@@ -238,6 +250,19 @@ fun WorldTouchCockpit(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
+                )
+                ThemedHorizontalDivider()
+            }
+            val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
+            val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
+            if (showExitMouselook || showReleaseKeys) {
+                TouchCockpitContextualActionsBanner(
+                    showExitMouselook = showExitMouselook,
+                    isMouselookForced = driveState.isMouselookForced,
+                    showReleaseKeys = showReleaseKeys,
+                    isConnected = driveState.isConnected,
+                    onToggleMouselook = driveCallbacks.onToggleMouselook,
+                    onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
                 )
                 ThemedHorizontalDivider()
             }
@@ -341,48 +366,129 @@ private fun TouchCockpitSeatedStandBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(look.viewportOverlaySurface)
-            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = look.viewportOverlaySurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        ThemedButton(
-            enabled = isStandUpButtonEnabled(
-                isConnected = isConnected,
-                rlvaCanUnsit = rlvaCanUnsit,
-            ),
-            onClick = onStandUp,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = cs.tertiaryContainer,
-                contentColor = cs.onTertiaryContainer,
-            ),
-            border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
-            shape = look.chipShape,
-            variant = ThemedButtonVariant.TONAL,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
-                .semantics {
-                    if (!rlvaCanUnsit) {
-                        stateDescription = standLockedState
-                    }
-                }
-                .testTag("world_touch_cockpit_stand_button"),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Filled.EventSeat,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
+            ThemedButton(
+                enabled = isStandUpButtonEnabled(
+                    isConnected = isConnected,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                ),
+                onClick = onStandUp,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer,
+                ),
+                border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
+                shape = look.chipShape,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                    .semantics {
+                        if (!rlvaCanUnsit) {
+                            stateDescription = standLockedState
+                        }
+                    }
+                    .testTag("world_touch_cockpit_stand_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EventSeat,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.world_world_action_stand),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchCockpitContextualActionsBanner(
+    showExitMouselook: Boolean,
+    isMouselookForced: Boolean,
+    showReleaseKeys: Boolean,
+    isConnected: Boolean,
+    onToggleMouselook: () -> Unit,
+    onReleaseScriptControls: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
+    val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
+    val exitMouselookState = stringResource(
+        if (isMouselookForced) {
+            R.string.world_rlva_locked_state
+        } else {
+            R.string.camera_mode_mouselook
+        },
+    )
+    val releaseKeysLabel = stringResource(R.string.world_release_keys_chip)
+    val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+    val releaseKeysState = stringResource(
+        if (isConnected) {
+            R.string.world_touch_cockpit_release_keys_active_state
+        } else {
+            R.string.world_touch_cockpit_disconnected_state
+        },
+    )
+
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(look.panelSurface)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("world_touch_cockpit_contextual_banner"),
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        if (showExitMouselook) {
+            ThemedHudChip(
+                label = exitMouselookLabel,
+                icon = if (isMouselookForced) Icons.Filled.Lock else Icons.Filled.Close,
+                active = !isMouselookForced,
+                accent = if (isMouselookForced) cs.tertiary else cs.primary,
+                enabled = !isMouselookForced,
+                contentDescription = exitMouselookCd,
+                stateDescription = exitMouselookState,
+                onClick = onToggleMouselook,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_exit_mouselook_button"),
             )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = stringResource(R.string.world_world_action_stand),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
+        }
+        if (showReleaseKeys) {
+            ThemedHudChip(
+                label = releaseKeysLabel,
+                icon = Icons.Filled.KeyOff,
+                active = isConnected,
+                accent = cs.primary,
+                enabled = isConnected,
+                contentDescription = releaseKeysCd,
+                stateDescription = releaseKeysState,
+                onClick = onReleaseScriptControls,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_release_keys_chip"),
             )
         }
     }
@@ -404,110 +510,119 @@ private fun TouchCockpitHeader(
     val exitCd = stringResource(R.string.world_touch_cockpit_exit_cd)
 
     val density = look.densityTokens
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(look.viewportOverlaySurface)
-            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
-            .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = look.viewportOverlaySurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CastConnected,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.world_touch_cockpit_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = displaySubtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("world_touch_cockpit_display_info"),
-                )
-            }
-            ThemedButton(
-                onClick = onExitTheaterMode,
-                variant = ThemedButtonVariant.OUTLINED,
-                shape = look.chipShape,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = exitCd }
-                    .testTag("world_touch_cockpit_exit_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = stringResource(R.string.world_touch_cockpit_exit),
-                    maxLines = 1,
-                )
-            }
-        }
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            shape = look.chipShape,
-            containerColor = cs.surfaceContainerHigh,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .clip(look.chipShape)
-                .audioToggleable(
-                    value = presentationState.showWornHudsOnExternalDisplay,
-                    role = Role.Switch,
-                    onValueChange = onToggleShowWornHuds,
-                )
-                .semantics { contentDescription = hudToggleCd }
-                .testTag("world_touch_cockpit_hud_toggle"),
+                .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                Icon(
+                    imageVector = Icons.Filled.CastConnected,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.world_touch_cockpit_show_hud),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(R.string.world_touch_cockpit_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        text = stringResource(
-                            if (presentationState.showWornHudsOnExternalDisplay) {
-                                R.string.world_touch_cockpit_hud_visible_badge
-                            } else {
-                                R.string.world_touch_cockpit_hud_free_badge
-                            },
-                        ),
+                        text = displaySubtitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("world_touch_cockpit_display_info"),
                     )
                 }
-                ThemedSwitch(
-                    checked = presentationState.showWornHudsOnExternalDisplay,
-                    onCheckedChange = null,
-                )
+                ThemedButton(
+                    onClick = onExitTheaterMode,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    shape = look.chipShape,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = exitCd }
+                        .testTag("world_touch_cockpit_exit_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(R.string.world_touch_cockpit_exit),
+                        maxLines = 1,
+                    )
+                }
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = look.chipShape,
+                containerColor = cs.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(look.chipShape)
+                    .audioToggleable(
+                        value = presentationState.showWornHudsOnExternalDisplay,
+                        role = Role.Switch,
+                        onValueChange = onToggleShowWornHuds,
+                    )
+                    .semantics { contentDescription = hudToggleCd }
+                    .testTag("world_touch_cockpit_hud_toggle"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.world_touch_cockpit_show_hud),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                if (presentationState.showWornHudsOnExternalDisplay) {
+                                    R.string.world_touch_cockpit_hud_visible_badge
+                                } else {
+                                    R.string.world_touch_cockpit_hud_free_badge
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedSwitch(
+                        checked = presentationState.showWornHudsOnExternalDisplay,
+                        onCheckedChange = null,
+                    )
+                }
             }
         }
     }
@@ -528,13 +643,14 @@ private fun TouchCockpitTabStrip(
         for (tab in TouchCockpitTab.entries) {
             val selected = tab == selectedTab
             val label = stringResource(tab.labelRes)
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.chipShape,
-                color = if (selected) cs.primaryContainer else cs.surfaceContainer,
+                containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
                 contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = BorderStroke(
-                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                border = look.borderStroke(
                     color = if (selected) cs.primary else look.controlBorder,
+                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
                 ),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -603,6 +719,7 @@ private fun CameraTrackpadPane(
         onDispose {
             driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
             driveCallbacks.onCancelVerticalStep()
+            driveCallbacks.onTouchFirePressedChange(false)
         }
     }
 
@@ -1122,6 +1239,14 @@ private fun TouchCockpitPostureRow(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
+        if (shouldShowFireButton(driveState.camMode == CameraMode.MOUSELOOK, driveState.scriptControls)) {
+            ContextualFireButton(
+                pressed = driveState.touchFirePressed,
+                onPressedChanged = driveCallbacks.onTouchFirePressedChange,
+                enabled = driveState.inputEnabled,
+            )
+        }
+
         if (shouldShowVerticalButtons(driveState.isSeated, driveState.scriptControls)) {
             val useFlightLabels = shouldUseFlightVerticalLabels(
                 driveState.isFlying,

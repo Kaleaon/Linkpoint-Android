@@ -58,6 +58,9 @@
         <item quantity="many">REANUDAR (+%1$d nuevos)</item>
         <item quantity="other">REANUDAR (+%1$d nuevos)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVISO</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro de telemetría en vivo (entrada %1$d)</item>
         <item quantity="many">Registro de telemetría en vivo (inscripciones %1$d)</item>
@@ -562,6 +565,9 @@
     <string name="parcel_audio_bar_badge_live">EN VIVO</string>
     <string name="parcel_audio_bar_badge_paused">EN PAUSA</string>
     <string name="parcel_audio_bar_badge_stopped">DETENIDO</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Alternar háptica reactiva al ritmo musical</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Háptica de ritmo desactivada</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Háptica de ritmo activada</string>
     <string name="parcel_audio_bar_collapse_cd">Contraer controles de música de parcela</string>
     <string name="parcel_audio_bar_collapsed_state">Contraído</string>
     <string name="parcel_audio_bar_error_fallback">Error de transmisión. Toca Reintentar para reconectar.</string>
@@ -681,6 +687,8 @@
     <string name="service_live_update_chip_voice_connecting">Voz…</string>
     <string name="service_live_update_chip_voice_listen_only">Escucha</string>
     <string name="service_live_update_chip_voice_muted">Silenc.</string>
+    <string name="service_live_update_rally_content">Reunión · %1$s · %2$d/%3$d llegaron</string>
+    <string name="service_live_update_rally_content_short">Reunión · %1$d/%2$d llegaron</string>
     <string name="service_region_restart_content">Región reiniciando</string>
     <string name="service_status_audio_muted">Audio del mundo silenciado</string>
     <string name="service_status_connected">Conectado</string>
@@ -988,12 +996,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Audio desactivado</string>
     <string name="shell_chrome_audio_on">Audio activado</string>
     <string name="shell_chrome_close_named_cd">Cerrar %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">File View World Ayuda</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUCCIÓN</string>
+    <string name="shell_classic_menu_balance">Saldo</string>
+    <string name="shell_classic_menu_file">Archivo</string>
+    <string name="shell_classic_menu_help">Ayuda</string>
+    <string name="shell_classic_menu_more_hub">Centro Más</string>
+    <string name="shell_classic_menu_view">Ver</string>
+    <string name="shell_classic_menu_world">Mundo</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
+    <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
     <string name="shell_crystal_loader_content_description">Cargando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
@@ -1125,7 +1139,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_add_custom_tile">+ Personalizado</string>
     <string name="shell_login_add_grid">Añadir Grid</string>
     <string name="shell_login_add_grid_failed_error">No se pudo añadir la red personalizada</string>
-    <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso a la plancha</string>
+    <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso al grid</string>
     <string name="shell_login_agree_tos_checkbox">Acepto los Términos de servicio de la red a la que estoy accediendo</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 o secondlife://…</string>
     <string name="shell_login_already_logged_in_handoff_hint">Es posible que el dispositivo anterior aún esté cerrando su sesión. Espera un momento o cierra sesión allí y vuelve a intentarlo.</string>

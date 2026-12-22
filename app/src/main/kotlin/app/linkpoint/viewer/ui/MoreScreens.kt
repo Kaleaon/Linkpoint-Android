@@ -162,7 +162,6 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -189,6 +188,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -655,11 +655,19 @@ fun MoreScreen(
                             }
                         }
 
+                        PreviewCardChrome.ART_DECO_STEPPED -> {
+                            Modifier.artDecoSteppedFrame(
+                                metallic = LocalLinkpoint.current.metallic,
+                                fallbackAccent = cs.primary,
+                            )
+                        }
+
                         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.STARGATE_COMMAND,
                         PreviewCardChrome.LCARS_CAP,
                         PreviewCardChrome.CRT_TERMINAL,
                         PreviewCardChrome.METRO_FLAT,
@@ -668,15 +676,19 @@ fun MoreScreen(
                             Modifier
                         }
                     }
-                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-                    look.cardElevation
-                } else {
-                    0.dp
+                val profileElevation = when (look.previewCardChrome) {
+                    PreviewCardChrome.SKEUOMORPH_TACTILE,
+                    PreviewCardChrome.STARGATE_COMMAND,
+                    -> look.cardElevation
+
+                    else -> 0.dp
                 }
                 val avatarBorder = when (look.previewCardChrome) {
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
+                    PreviewCardChrome.ART_DECO_STEPPED,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    PreviewCardChrome.STARGATE_COMMAND,
                     PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 

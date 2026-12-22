@@ -36,7 +36,7 @@ class SharedHudControlCoordinator(
     private val focusedHudNodeProvider: () -> VirtualWorldNode?,
     private val surfaceSizeProvider: () -> Pair<Int, Int>,
     private val pickAt: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
-    private val pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
+    private val pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int, targetLocalId: Long?) -> HudPickHit?,
     private val onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudTapOutcome,
     private val activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
     private val beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
@@ -63,7 +63,7 @@ class SharedHudControlCoordinator(
         isHapticsEnabled: () -> Boolean,
         surfaceProvider: () -> WorldSurfaceView?,
         pickAt: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
-        pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
+        pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int, targetLocalId: Long?) -> HudPickHit?,
         onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudTapOutcome,
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
@@ -123,19 +123,6 @@ class SharedHudControlCoordinator(
         canTouchHudProvider = session.rlva::canTouchHud,
         onHudStateMutated = onHudStateMutated,
     )
-
-    companion object {
-        /**
-         * Unified HUD visibility gate shared across rendering, picking, touch interception,
-         * and accessibility projection. RLVa `@showhud=n` always takes precedence over
-         * [showHudsInMouselook].
-         */
-        fun canShowHuds(
-            rlvaCanShowHud: Boolean,
-            cameraMode: CameraMode,
-            showHudsInMouselook: Boolean,
-        ): Boolean = rlvaCanShowHud && (cameraMode != CameraMode.MOUSELOOK || showHudsInMouselook)
-    }
 
     @Volatile
     private var lastObservedCanShowHud: Boolean? = null
@@ -690,7 +677,7 @@ class SharedHudControlCoordinator(
             return
         }
         val repick = if (viewWidth > 0 && viewHeight > 0) {
-            pickHud(grab.hudRootId, x, y, viewWidth, viewHeight)
+            pickHud(grab.hudRootId, x, y, viewWidth, viewHeight, grab.pick.localId)
                 ?.takeIf { it.pick.localId == grab.pick.localId }
         } else {
             null
@@ -711,12 +698,22 @@ class SharedHudControlCoordinator(
                 paddingBottom = transform.paddingBottom,
             )
         }
-        val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-        val nextUv = repick?.pick?.uv ?: grab.pick.uv
-        val nextSt = repick?.pick?.st ?: grab.pick.st
-        val nextNormal = repick?.pick?.normal ?: grab.pick.normal
-        val nextBinormal = repick?.pick?.binormal ?: grab.pick.binormal
-        activeHudGrab = repick ?: grab.copy(position = nextPos)
+        val nextFace = repick?.pick?.faceIndex ?: TOUCH_INVALID_FACE
+        val nextUv = repick?.pick?.uv ?: TOUCH_INVALID_TEXCOORD
+        val nextSt = repick?.pick?.st ?: TOUCH_INVALID_TEXCOORD
+        val nextNormal = repick?.pick?.normal ?: Vec3.ZERO
+        val nextBinormal = repick?.pick?.binormal ?: Vec3.ZERO
+        activeHudGrab = repick ?: grab.copy(
+            pick = grab.pick.copy(
+                faceIndex = TOUCH_INVALID_FACE,
+                position = nextPos,
+                uv = TOUCH_INVALID_TEXCOORD,
+                st = TOUCH_INVALID_TEXCOORD,
+                normal = Vec3.ZERO,
+                binormal = Vec3.ZERO,
+            ),
+            position = nextPos,
+        )
         updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt, nextNormal, nextBinormal)
     }
 
@@ -728,7 +725,7 @@ class SharedHudControlCoordinator(
         val grab = activeHudGrab ?: return
         activeHudGrab = null
         val repick = if (viewWidth > 0 && viewHeight > 0) {
-            pickHud(grab.hudRootId, x, y, viewWidth, viewHeight)
+            pickHud(grab.hudRootId, x, y, viewWidth, viewHeight, grab.pick.localId)
                 ?.takeIf { it.pick.localId == grab.pick.localId }
         } else {
             null
@@ -749,15 +746,34 @@ class SharedHudControlCoordinator(
                 paddingBottom = transform.paddingBottom,
             )
         }
-        val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-        val endUv = repick?.pick?.uv ?: grab.pick.uv
-        val endSt = repick?.pick?.st ?: grab.pick.st
-        val endNormal = repick?.pick?.normal ?: grab.pick.normal
-        val endBinormal = repick?.pick?.binormal ?: grab.pick.binormal
+        val endFace = repick?.pick?.faceIndex ?: TOUCH_INVALID_FACE
+        val endUv = repick?.pick?.uv ?: TOUCH_INVALID_TEXCOORD
+        val endSt = repick?.pick?.st ?: TOUCH_INVALID_TEXCOORD
+        val endNormal = repick?.pick?.normal ?: Vec3.ZERO
+        val endBinormal = repick?.pick?.binormal ?: Vec3.ZERO
         endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt, endNormal, endBinormal)
     }
 
     fun onHudGrabCancel() {
         cancelActiveHudGrab()
+    }
+
+    companion object {
+        /** LSL `TOUCH_INVALID_FACE` sentinel emitted when a HUD drag leaves the grabbed prim. */
+        const val TOUCH_INVALID_FACE: Int = -1
+
+        /** LSL `TOUCH_INVALID_TEXCOORD` sentinel emitted for UV/ST when a HUD drag leaves the grabbed prim. */
+        val TOUCH_INVALID_TEXCOORD: Vec3 = Vec3(-1f, -1f, 0f)
+
+        /**
+         * Unified HUD visibility gate shared across rendering, picking, touch interception,
+         * and accessibility projection. RLVa `@showhud=n` always takes precedence over
+         * [showHudsInMouselook].
+         */
+        fun canShowHuds(
+            rlvaCanShowHud: Boolean,
+            cameraMode: CameraMode,
+            showHudsInMouselook: Boolean,
+        ): Boolean = rlvaCanShowHud && (cameraMode != CameraMode.MOUSELOOK || showHudsInMouselook)
     }
 }
