@@ -851,9 +851,78 @@ class AppearanceBakingPipelineTest {
             assertTrue("${layer.name} must include WearableType.UNIVERSAL", WearableType.UNIVERSAL in layer.contributingWearables)
             assertEquals(layer.bakeIndex >= 6, layer.isBomOnly)
         }
-        assertEquals("linkpoint-legacy-bake-v2", LegacyBakeHasher.HASH_VERSION_PREFIX)
+        assertEquals("linkpoint-legacy-bake-v3", LegacyBakeHasher.HASH_VERSION_PREFIX)
         val hashes = LegacyBakeHasher.computeAllHashes(emptyMap(), VisualParams.defaultParams())
         assertEquals((0..10).toList(), hashes.map { it.first })
+    }
+
+    @Test
+    fun legacyBakeHasherScopesVisualParamsToLayerContributingWearables() {
+        val baseParams = VisualParams.defaultParams()
+        val baseHashes = LegacyBakeHasher.computeAllHashes(emptyMap(), baseParams).toMap()
+
+        // Modifying every SHAPE and PHYSICS wire byte must leave all 11 layer hashes unchanged.
+        val shapeAndPhysicsModified = baseParams.copyOf()
+        val shapeIndices = VisualParams.wireIndicesFor(WearableType.SHAPE)
+        val physicsIndices = VisualParams.wireIndicesFor(WearableType.PHYSICS)
+        assertTrue("SHAPE must own wire visualParams indices", shapeIndices.isNotEmpty())
+        for (idx in shapeIndices + physicsIndices) {
+            if (idx in shapeAndPhysicsModified.indices) {
+                shapeAndPhysicsModified[idx] = ((shapeAndPhysicsModified[idx].toInt() xor 0xFF) and 0xFF).toByte()
+            }
+        }
+        val afterShapeAndPhysics = LegacyBakeHasher.computeAllHashes(emptyMap(), shapeAndPhysicsModified).toMap()
+        assertEquals(
+            "Editing SHAPE or PHYSICS visualParams must keep all 11 legacy bake hashes unchanged",
+            baseHashes,
+            afterShapeAndPhysics,
+        )
+
+        // Modifying a SHIRT wire byte must change ONLY layers whose contributingWearables include SHIRT (UPPER).
+        val shirtIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+        val shirtModified = baseParams.copyOf()
+        shirtModified[shirtIdx] = ((shirtModified[shirtIdx].toInt() xor 0x55) and 0xFF).toByte()
+        val afterShirt = LegacyBakeHasher.computeAllHashes(emptyMap(), shirtModified).toMap()
+        for (layer in BakedTextureLayer.entries) {
+            if (WearableType.SHIRT in layer.contributingWearables) {
+                assertNotEquals(
+                    "Editing SHIRT visualParam must change ${layer.name} hash",
+                    baseHashes[layer.bakeIndex],
+                    afterShirt[layer.bakeIndex],
+                )
+            } else {
+                assertEquals(
+                    "Editing SHIRT visualParam must NOT change ${layer.name} hash",
+                    baseHashes[layer.bakeIndex],
+                    afterShirt[layer.bakeIndex],
+                )
+            }
+        }
+
+        // Modifying a SKIN wire byte must change ONLY layers whose contributingWearables include SKIN (HEAD, UPPER, LOWER).
+        val skinIdx = VisualParams.wireIndicesFor(WearableType.SKIN).first()
+        val skinModified = baseParams.copyOf()
+        skinModified[skinIdx] = ((skinModified[skinIdx].toInt() xor 0x55) and 0xFF).toByte()
+        val afterSkin = LegacyBakeHasher.computeAllHashes(emptyMap(), skinModified).toMap()
+        for (layer in BakedTextureLayer.entries) {
+            if (WearableType.SKIN in layer.contributingWearables) {
+                assertNotEquals(
+                    "Editing SKIN visualParam must change ${layer.name} hash",
+                    baseHashes[layer.bakeIndex],
+                    afterSkin[layer.bakeIndex],
+                )
+            } else {
+                assertEquals(
+                    "Editing SKIN visualParam must NOT change ${layer.name} hash",
+                    baseHashes[layer.bakeIndex],
+                    afterSkin[layer.bakeIndex],
+                )
+            }
+        }
+
+        // Empty or truncated visualParams arrays must hash cleanly without out-of-bounds failures.
+        assertEquals(11, LegacyBakeHasher.computeAllHashes(emptyMap(), ByteArray(0)).size)
+        assertEquals(11, LegacyBakeHasher.computeAllHashes(emptyMap(), ByteArray(16) { it.toByte() }).size)
     }
 
     @Test

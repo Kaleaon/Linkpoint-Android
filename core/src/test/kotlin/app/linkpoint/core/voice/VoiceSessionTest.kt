@@ -111,6 +111,11 @@ class VoiceSessionTest {
         /** Optional suspending hook inside createOffer for concurrency/failure testing. */
         var suspendOfferHook: (suspend (Boolean) -> String)? = null
 
+        /** Optional hook fired inside setRemoteDescription to simulate ICE callbacks before resumption. */
+        var duringSetRemoteDescription: (() -> Unit)? = null
+
+        @Volatile var iceConnectedState: Boolean = false
+
         override fun createDataChannel(label: String): VoiceDataChannel {
             calls += "createDataChannel:$label"
             return channel
@@ -141,6 +146,7 @@ class VoiceSessionTest {
         override suspend fun setRemoteDescription(sdp: String) {
             calls += "setRemoteDescription"
             remoteSdp = sdp
+            duringSetRemoteDescription?.invoke()
             signal.signal()
         }
         override fun setMicrophoneEnabled(enabled: Boolean) {
@@ -170,6 +176,7 @@ class VoiceSessionTest {
             restartIceCount++
             signal.signal()
         }
+        override fun isIceConnected(): Boolean = !closed && iceConnectedState
         override fun close() {
             closed = true
             onClose?.invoke()
@@ -2420,6 +2427,122 @@ class VoiceSessionTest {
         assertEquals(VoiceSessionState.CONNECTED, s.state.value)
 
         s.leave()
+        sc.cancel()
+    }
+
+    @Test fun iceConnectedDuringSetRemoteDescriptionCancelsGraceTimer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 150,
+            iceGatheringTimeoutMs = 500,
+        )
+        val seenEvents = s.events.recordIn(sc)
+
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+
+        // Simulate WebRTC delivering onIceConnectionConnected() on an engine thread before
+        // setRemoteDescription() resumes, with isIceConnected() left false to verify timer ordering.
+        peer.duringSetRemoteDescription = { peer.iceConnected() }
+
+        s.onNetworkHandover()
+        peer.signal.awaitCondition(what = "reoffer remoteSdp") {
+            peer.createOfferIceRestartCount == 1 &&
+                peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
+        }
+
+        delay(300)
+        assertEquals(VoiceSessionState.CONNECTED, s.state.value)
+        assertFalse(peer.closed)
+        assertFalse(seenEvents.value.any { it == VoiceEvent.IceConnectionFailed })
+
+        s.leave()
+        sc.cancel()
+    }
+
+    @Test fun iceRemainingConnectedAcrossNetworkHandoverCancelsGraceTimer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 150,
+            iceGatheringTimeoutMs = 500,
+        )
+        val seenEvents = s.events.recordIn(sc)
+
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.iceConnectedState = true
+
+        // Proactive handover while ICE remains CONNECTED: no new onIceConnectionConnected edge fires.
+        s.onNetworkHandover()
+        peer.signal.awaitCondition(what = "reoffer remoteSdp") {
+            peer.createOfferIceRestartCount == 1 &&
+                peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
+        }
+
+        delay(300)
+        assertEquals(VoiceSessionState.CONNECTED, s.state.value)
+        assertFalse(peer.closed)
+        assertFalse(seenEvents.value.any { it == VoiceEvent.IceConnectionFailed })
+
+        s.leave()
+        sc.cancel()
+    }
+
+    @Test fun iceTransitioningToDisconnectedDuringSetRemoteDescriptionStillFailsAfterGraceTimer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 150,
+            iceGatheringTimeoutMs = 500,
+        )
+        val seenEvents = s.events.recordIn(sc)
+
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.iceConnectedState = true
+
+        // Previously connected peer transitions into CHECKING/non-connected during setRemoteDescription
+        // and ICE checks stall without ever reconnecting.
+        peer.duringSetRemoteDescription = { peer.iceConnectedState = false }
+
+        s.onNetworkHandover()
+        peer.signal.awaitCondition(what = "reoffer remoteSdp") {
+            peer.createOfferIceRestartCount == 1 &&
+                peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
+        }
+
+        val _ = s.state.awaitState(what = "FAILED state") { it == VoiceSessionState.FAILED }
+        val _ = seenEvents.awaitState(what = "IceConnectionFailed event") {
+            it.any { e -> e == VoiceEvent.IceConnectionFailed }
+        }
+        peer.signal.awaitCondition(what = "peer closed after grace timeout") { peer.closed }
+        assertTrue(peer.closed)
         sc.cancel()
     }
 

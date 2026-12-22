@@ -543,13 +543,13 @@ class UiSemanticTokenGuardrailTest {
         "MeshUploadDialog.kt" to 4,
         "MoreScreens.kt" to 3,
         "NotecardReaderSheet.kt" to 1,
-        "NotificationCenterUi.kt" to 6,
+        "NotificationCenterUi.kt" to 5,
         "NotificationsAndConnectionSettingsSection.kt" to 2,
         "ObjectBuySheet.kt" to 5,
         "OutfitBomDialogs.kt" to 3,
         "OutfitLookbookSheet.kt" to 1,
         "PhototoolsDrawer.kt" to 6,
-        "PlacesDrawer.kt" to 11,
+        "PlacesDrawer.kt" to 10,
         "PlanetScreen.kt" to 1,
         "PostDisconnectChatSheet.kt" to 3,
         "PresenceAndLogsUi.kt" to 3,
@@ -3245,5 +3245,110 @@ class UiSemanticTokenGuardrailTest {
         val elbowViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, inlineLcarsElbowCanvasRegex)
         assertEquals(1, pillViolations.size)
         assertEquals(1, elbowViolations.size)
+    }
+
+    private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
+    private val numericFontWeightRegex = Regex("""\bFontWeight\s*\(\s*(?:weight\s*=\s*)?(\d+)\s*,?\s*\)""")
+
+    private fun findExcessiveFontWeightViolations(
+        relPath: String,
+        numberedLines: List<Pair<Int, String>>,
+        maxWeight: Int = 700,
+    ): List<String> {
+        if (numberedLines.isEmpty()) return emptyList()
+        val rawLines = numberedLines.map { it.second }
+        val joined = rawLines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(rawLines.size)
+        var offset = 0
+        for (i in rawLines.indices) {
+            lineStartOffsets[i] = offset
+            offset += rawLines[i].length + 1
+        }
+        val violations = mutableListOf<Pair<Int, String>>()
+        val reportedLines = mutableSetOf<Int>()
+
+        fun recordViolation(matchStart: Int) {
+            val idx = lineIndexForOffset(lineStartOffsets, matchStart)
+            val (lineNo, rawLine) = numberedLines[idx]
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return
+            if (reportedLines.add(lineNo)) {
+                violations += lineNo to "$relPath:$lineNo: $trimmed"
+            }
+        }
+
+        generateSequence(namedExcessiveFontWeightRegex.find(code)) { it.next() }.forEach { match ->
+            recordViolation(match.range.first)
+        }
+        generateSequence(numericFontWeightRegex.find(code)) { it.next() }.forEach { match ->
+            val numericWeight = match.groupValues[1].toIntOrNull() ?: return@forEach
+            if (numericWeight > maxWeight) {
+                recordViolation(match.range.first)
+            }
+        }
+        return violations.sortedBy { it.first }.map { it.second }
+    }
+
+    @Test
+    fun lcarsSplitFrameShellAvoidsFontWeightsAbove700() {
+        val uiDir = resolveUiDir()
+        val rootFile = File(uiDir, "Root.kt")
+        val lines = readSourceLines(rootFile)
+        val fnLines = extractFunctionLines(lines, "private fun LcarsSplitFrameShell(")
+        assertTrue("Expected to locate private fun LcarsSplitFrameShell( in Root.kt", fnLines.isNotEmpty())
+
+        val primitivesFile = File(uiDir, "components/LcarsPrimitives.kt")
+        assertTrue("Expected LcarsPrimitives.kt at ${primitivesFile.path}", primitivesFile.isFile)
+        val primitiveLines = readSourceLines(primitivesFile).mapIndexed { idx, line -> (idx + 1) to line }
+
+        val violations =
+            findExcessiveFontWeightViolations("Root.kt", fnLines) +
+                findExcessiveFontWeightViolations("components/LcarsPrimitives.kt", primitiveLines)
+        assertTrue(
+            "Found fontWeight above 700 in LCARS shell chrome " +
+                "(bundled antonio.ttf and nunito_sans.ttf cap their wght axis at 700; use FontWeight.Bold or FontWeight.SemiBold):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun excessiveFontWeightGuardrailRejectsWeightsAbove700AllowsBoldSemiBoldAndIgnoresComments() {
+        val sampleLines = listOf(
+            "Text(\"Header\", fontWeight = FontWeight.Black)",
+            "ShellHeaderRow(titleFontWeight = FontWeight.ExtraBold)",
+            "Text(\"W800\", fontWeight = FontWeight.W800)",
+            "Text(\"W900\", fontWeight = FontWeight.W900)",
+            "Text(\"Numeric 701\", fontWeight = FontWeight(701))",
+            "Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            "Text(\"Bold\", fontWeight = FontWeight.Bold)",
+            "Text(\"SemiBold\", fontWeight = FontWeight.SemiBold)",
+            "Text(\"Medium\", fontWeight = FontWeight.Medium)",
+            "Text(\"Normal\", fontWeight = FontWeight.Normal)",
+            "Text(\"Numeric 700\", fontWeight = FontWeight(700))",
+            "Text(\"Numeric 600\", fontWeight = FontWeight(weight = 600))",
+            "// Text(\"Line comment\", fontWeight = FontWeight.Black)",
+            "* KDoc comment: fontWeight = FontWeight.ExtraBold",
+            "/* Block comment: FontWeight(900) */",
+            "/*",
+            "Text(\"Multiline block\", fontWeight = FontWeight.Black)",
+            "*/",
+            "Text(\"Trailing comment\", fontWeight = FontWeight.Bold) // previously FontWeight.Black",
+        ).mapIndexed { idx, line -> (idx + 1) to line }
+
+        val violations = findExcessiveFontWeightViolations("SampleLcars.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 6 font-weight violations above 700, got: $violations",
+            listOf(
+                "SampleLcars.kt:1: Text(\"Header\", fontWeight = FontWeight.Black)",
+                "SampleLcars.kt:2: ShellHeaderRow(titleFontWeight = FontWeight.ExtraBold)",
+                "SampleLcars.kt:3: Text(\"W800\", fontWeight = FontWeight.W800)",
+                "SampleLcars.kt:4: Text(\"W900\", fontWeight = FontWeight.W900)",
+                "SampleLcars.kt:5: Text(\"Numeric 701\", fontWeight = FontWeight(701))",
+                "SampleLcars.kt:6: Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            ),
+            violations,
+        )
     }
 }
