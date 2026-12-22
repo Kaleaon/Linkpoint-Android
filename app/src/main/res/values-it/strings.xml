@@ -937,6 +937,13 @@
     <string name="inventory_marketplace_associate_id_label">ID inserzione Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Inserisci un ID inserzione numerico valido maggiore di 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" associata all\'inserzione #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Richiesta Marketplace non riuscita (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Richiesta Marketplace non riuscita (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Ricevuta una risposta non valida da Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Impossibile caricare le inserzioni Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery non è disponibile in questa regione.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace non è supportato su questa grid.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Inserzione #%1$d</string>
     <string name="inventory_marketplace_filter_active">Attive</string>
     <string name="inventory_marketplace_filter_all">Tutte</string>
     <string name="inventory_marketplace_filter_inactive">Inattive</string>
@@ -958,6 +965,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Scorte sincronizzate per \"%1$s\" (%2$d disponibili).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Nessun ID inserzione · %1$d cartella versione</item>
+        <item quantity="many">Nessun ID inserzione · %1$d cartelle versione</item>
         <item quantity="other">Nessun ID inserzione · %1$d cartelle versione</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Rimuovere \"%1$s\" (ID #%2$d) da Second Life Marketplace? Non sarà più in vendita fino alla riattivazione.</string>
