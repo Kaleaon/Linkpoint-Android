@@ -290,6 +290,42 @@ fun ChatScreen(host: ViewerHost) {
         "im" -> chatNavState.hasOpenImOrConference || isImOrConferenceThreadOpen || target != null || conferenceTarget != null
         else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
     }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    LaunchedEffect(
+        splitSelection,
+        splitSelection?.isSplitDetailPaneActive,
+        activeSubView,
+        chatNavState.activeImPeer,
+        chatNavState.activeConferenceId,
+        chatNavState.activeGroup,
+        activeImThreadName,
+        activeGroupThreadName,
+    ) {
+        if (splitSelection?.isSplitDetailPaneActive != true) return@LaunchedEffect
+        val threadSelection = when (activeSubView) {
+            "im" -> {
+                val peer = chatNavState.activeImPeer
+                val confId = chatNavState.activeConferenceId
+                when {
+                    peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
+                    confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
+                    else -> ChatDetailSelection.Local
+                }
+            }
+
+            "group" -> {
+                val grp = chatNavState.activeGroup
+                if (grp != null) {
+                    ChatDetailSelection.Group(grp.groupId, grp.groupName)
+                } else {
+                    ChatDetailSelection.Local
+                }
+            }
+
+            else -> ChatDetailSelection.Local
+        }
+        splitSelection.selectChatThread(threadSelection)
+    }
 
     DisposableEffect(host) {
         host.setChatScreenVisible(true)

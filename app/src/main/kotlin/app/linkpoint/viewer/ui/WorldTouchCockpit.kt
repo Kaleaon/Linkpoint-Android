@@ -1421,20 +1421,22 @@ private fun TouchCockpitPostureRow(
                 )
             }
             if (!driveState.rlvaCanAlwaysRun) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(16.dp)
-                        .background(cs.surfaceContainerHigh, look.badgeShape)
-                        .border(1.dp, cs.outlineVariant, look.badgeShape),
+                        .size(16.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(10.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
                 }
             }
         }
