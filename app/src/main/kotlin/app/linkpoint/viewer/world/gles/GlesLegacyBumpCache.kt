@@ -44,6 +44,11 @@ internal class GlesLegacyBumpCache(
     var currentAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         private set
 
+    /** Total GPU texture bytes currently resident for procedural legacy bump normal maps. */
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
+
     /**
      * Invoked immediately before a cached procedural GL texture handle is deleted on [destroy] so
      * callers holding cached GL texture IDs can clear stale normal-map bindings before deletion.
@@ -107,6 +112,7 @@ internal class GlesLegacyBumpCache(
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
             val uploaded = uploadNormalTexture?.invoke(data) ?: uploadRgba8NormalGl(data) ?: return null
             procedural[masked] = uploaded
+            estimatedGpuBytes += estimateUploadedRgba8Bytes(data)
             return uploaded
         }
         val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
@@ -139,6 +145,7 @@ internal class GlesLegacyBumpCache(
     fun destroy() {
         if (procedural.isEmpty()) {
             anisotropicEligibleGlIds.clear()
+            estimatedGpuBytes = 0L
             return
         }
         val ids = IntArray(procedural.size)
@@ -148,6 +155,7 @@ internal class GlesLegacyBumpCache(
         }
         procedural.clear()
         anisotropicEligibleGlIds.clear()
+        estimatedGpuBytes = 0L
         for (oldGlId in ids) {
             if (oldGlId != 0) {
                 onBeforeDestroyTexture?.invoke(oldGlId)
@@ -169,6 +177,7 @@ internal class GlesLegacyBumpCache(
     fun resetAfterContextLoss() {
         procedural.clear()
         anisotropicEligibleGlIds.clear()
+        estimatedGpuBytes = 0L
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         currentAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
     }
@@ -265,6 +274,28 @@ internal class GlesLegacyBumpCache(
                 mipH = (mipH / 2).coerceAtLeast(1)
             }
             return true
+        }
+
+        private fun estimateUploadedRgba8Bytes(data: TextureData): Long {
+            val w = data.width
+            val h = data.height
+            if (w <= 0 || h <= 0) return 0L
+            val isPot = GlesTextureCache.isPowerOfTwo(w) && GlesTextureCache.isPowerOfTwo(h)
+            val expectedLevels = GlesTextureCache.fullMipLevelCount(w, h)
+            val hasCompletePotMipChain = isPot &&
+                expectedLevels > 1 &&
+                data.levels.size >= expectedLevels &&
+                hasValidRgba8MipSizes(data.levels, w, h, expectedLevels)
+            val levelsToUpload = if (hasCompletePotMipChain) expectedLevels else 1
+            var totalBytes = 0L
+            var mipW = w
+            var mipH = h
+            for (level in 0 until levelsToUpload) {
+                totalBytes += mipW.toLong() * mipH.toLong() * 4L
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+            return totalBytes
         }
     }
 }
