@@ -414,9 +414,16 @@ class HudRenderer(
     }
 
     /** Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates. */
-    fun pickHud(hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int): HudPickHit? {
+    fun pickHud(
+        hudRootId: Long,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        targetLocalId: Long? = null,
+    ): HudPickHit? {
         if (destroyed) return null
-        return passCoordinator.pickHud(hudRootId, host.hudTransformFor(hudRootId), x, y, viewWidth, viewHeight)
+        return passCoordinator.pickHud(hudRootId, host.hudTransformFor(hudRootId), x, y, viewWidth, viewHeight, targetLocalId)
     }
 
     /**

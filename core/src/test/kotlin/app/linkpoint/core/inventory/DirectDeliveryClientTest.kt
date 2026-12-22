@@ -406,4 +406,200 @@ class DirectDeliveryClientTest {
         assertTrue(session.marketplaceListings.value.listings.first().isListed)
         assertEquals(4, session.marketplaceListings.value.listings.first().countOnHand)
     }
+
+    @Test
+    fun `DirectDeliveryClient attaches typed DirectDeliveryError on HTTP and JSON parse failures`() = runTest {
+        val capUrl = "https://sim.agni.lindenlab.com/cap/direct-delivery"
+
+        // HTTP 503 with server detail
+        val http503Client = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(503, """{"error": "SLM maintenance"}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = http503Client.getMerchantStatus()
+            fail("Expected DirectDeliveryHttpException on 503")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(503, e.statusCode)
+            assertEquals(DirectDeliveryError.HttpFailure(503, "SLM maintenance"), e.error)
+            assertTrue(e.message.orEmpty().contains("GET /merchant"))
+        }
+
+        // HTTP 500 with blank body -> null serverDetail
+        val http500BlankClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(500, "   ")
+            },
+            capUrl,
+        )
+        try {
+            val _ = http500BlankClient.getListings()
+            fail("Expected DirectDeliveryHttpException on 500")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.HttpFailure(500, null), e.error)
+        }
+
+        // HTTP 404/405/501 -> DirectDeliveryUnavailableException with HttpFailure + 200-char snippet cap
+        val longDetail = "X".repeat(350)
+        val unavailableClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(501, """{"message": "$longDetail"}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = unavailableClient.getListing(12)
+            fail("Expected DirectDeliveryUnavailableException on 501")
+        } catch (e: DirectDeliveryUnavailableException) {
+            assertEquals(501, e.statusCode)
+            val err = e.error as DirectDeliveryError.HttpFailure
+            assertEquals(501, err.statusCode)
+            assertEquals(DirectDeliveryClient.MAX_ERROR_SNIPPET_CHARS, err.serverDetail?.length)
+        }
+
+        // Invalid JSON in /listings
+        val invalidListingsJsonClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(200, "{not valid json")
+            },
+            capUrl,
+        )
+        try {
+            val _ = invalidListingsJsonClient.getListings()
+            fail("Expected DirectDeliveryHttpException on invalid JSON")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(200, e.statusCode)
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+            assertTrue(e.message.orEmpty().contains("Invalid JSON in /listings response"))
+        }
+
+        // Unexpected 'listings' field type in /listings
+        val badListingsFieldClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(200, """{"listings": "not-an-array"}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = badListingsFieldClient.getListings()
+            fail("Expected DirectDeliveryHttpException on non-array listings")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+            assertTrue(e.message.orEmpty().contains("Unexpected 'listings' field type"))
+        }
+
+        // Unexpected root JSON type in /listings
+        val badRootJsonClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(200, "\"just-a-string\"")
+            },
+            capUrl,
+        )
+        try {
+            val _ = badRootJsonClient.getListings()
+            fail("Expected DirectDeliveryHttpException on non-object/array root")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+            assertTrue(e.message.orEmpty().contains("Unexpected root JSON type"))
+        }
+
+        // Invalid JSON in single listing response
+        val invalidSingleJsonClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(200, "not-json")
+            },
+            capUrl,
+        )
+        try {
+            val _ = invalidSingleJsonClient.getListing(42)
+            fail("Expected DirectDeliveryHttpException on invalid single listing JSON")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+            assertTrue(e.message.orEmpty().contains("Invalid JSON in listing response"))
+        }
+
+        // Missing/invalid listing ID in single listing response
+        val missingIdClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(200, """{"listing":{"id":0}}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = missingIdClient.getListing(42)
+            fail("Expected DirectDeliveryHttpException on missing listing ID")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+            assertTrue(e.message.orEmpty().contains("Missing listing ID in SLM response"))
+        }
+    }
+
+    @Test
+    fun `DirectDeliverySessionDelegate emits typed DirectDeliveryError for unsupported grid, missing cap, HTTP, parse, and generic failures`() = runTest {
+        val fakeHttp = FakeHttp()
+        val session = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+
+        // Unsupported grid (OpenSim & LocalGrid) on mutation
+        for (platform in listOf(GridPlatform.OPENSIM, GridPlatform.LOCAL)) {
+            session._gridCapabilityProfile.value = GridCapabilityProfile(
+                platform = platform,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://example.invalid/cap/dd"),
+            )
+            try {
+                val _ = session.setMarketplaceListingActive(listingId = 7, active = true)
+                fail("Expected DirectDeliveryUnavailableException on $platform")
+            } catch (e: DirectDeliveryUnavailableException) {
+                assertEquals(403, e.statusCode)
+                assertEquals(DirectDeliveryError.UnsupportedGrid(platform), e.error)
+                assertTrue(e.message.orEmpty().contains(platform.name))
+            }
+        }
+
+        // Missing DirectDelivery capability on Second Life
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = emptyMap(),
+        )
+        session.refreshMarketplaceListings(force = true)
+        assertEquals(DirectDeliveryError.MissingCapability, session.marketplaceListings.value.error)
+
+        // HTTP failure during refresh
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+        )
+        session.directDeliveryTransportOverride = RecordingDirectDeliveryTransport { _, _, _, _ ->
+            DirectDeliveryHttpResponse(502, """{"error":"Bad gateway"}""")
+        }
+        session.refreshMarketplaceListings(force = true)
+        assertEquals(
+            DirectDeliveryError.HttpFailure(502, "Bad gateway"),
+            session.marketplaceListings.value.error,
+        )
+
+        // Invalid JSON response during refresh
+        session.directDeliveryTransportOverride = RecordingDirectDeliveryTransport { _, url, _, _ ->
+            if (url.endsWith("/merchant")) {
+                DirectDeliveryHttpResponse(200, """{"is_merchant":true}""")
+            } else {
+                DirectDeliveryHttpResponse(200, "{broken")
+            }
+        }
+        session.refreshMarketplaceListings(force = true)
+        assertEquals(DirectDeliveryError.InvalidResponse, session.marketplaceListings.value.error)
+
+        // Generic runtime exception during refresh
+        session.directDeliveryTransportOverride = object : DirectDeliveryTransport {
+            override suspend fun execute(
+                method: String,
+                url: String,
+                body: String?,
+                headers: Map<String, String>,
+            ): DirectDeliveryHttpResponse = throw IllegalStateException("internal transport crash")
+        }
+        session.refreshMarketplaceListings(force = true)
+        assertEquals(DirectDeliveryError.LoadFailed, session.marketplaceListings.value.error)
+    }
 }
