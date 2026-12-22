@@ -1377,6 +1377,7 @@ jobs:
             --results-dir core/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
+            --fail-on-new \
             --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
             --summary-file "${SUMMARY_PASS1}" \
@@ -1457,7 +1458,8 @@ jobs:
             --results-dir build/reports/benchmarks-pass1/core \
             --results-dir build/reports/benchmarks-pass1/app \
             --confirm-results-dir build/reports/benchmarks-confirm \
-            --baseline tools/ci/benchmark_baseline.json
+            --baseline tools/ci/benchmark_baseline.json \
+            --fail-on-new
 
       - name: Upload benchmark JSON reports
         if: ${{ !cancelled() }}

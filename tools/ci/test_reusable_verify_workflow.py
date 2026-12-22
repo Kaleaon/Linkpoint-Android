@@ -1254,6 +1254,68 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
         self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
 
+        bench_steps = self._jobs["benchmarks"]["steps"]
+        compare_step = next(
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("id") == "compare-benchmarks"
+        )
+        confirm_step = next(
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+        )
+        self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))
+        self.assertIn("--fail-on-new", str(confirm_step.get("run") or ""))
+
+    def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
+        refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        opensim_wf_path = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
+        opensim_wf = _load_workflow(opensim_wf_path)
+
+        self.assertEqual(refresh_wf.get("permissions"), {"contents": "read"})
+
+        refresh_triggers = refresh_wf.get("on") or refresh_wf.get("true") or refresh_wf.get(True) or {}
+        opensim_triggers = opensim_wf.get("on") or opensim_wf.get("true") or opensim_wf.get(True) or {}
+        refresh_crons = {item["cron"] for item in refresh_triggers.get("schedule", [])}
+        opensim_crons = {item["cron"] for item in opensim_triggers.get("schedule", [])}
+        self.assertTrue(refresh_crons, "benchmark-baseline-refresh.yml must define a cron schedule")
+        self.assertEqual(
+            refresh_crons & opensim_crons,
+            set(),
+            f"benchmark-baseline-refresh.yml schedule {refresh_crons} collides with opensim-live.yml {opensim_crons}",
+        )
+
+        dispatch_inputs = refresh_triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch_inputs["soft_threshold_pct"]["default"], "35")
+        self.assertEqual(dispatch_inputs["hard_threshold_pct"]["default"], "50")
+        self.assertEqual(dispatch_inputs["p95_hard_threshold_pct"]["default"], "75")
+        self.assertEqual(dispatch_inputs["min_samples"]["default"], "15")
+        self.assertEqual(dispatch_inputs["opensim_samples"]["default"], "5")
+
+        jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
+        jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn("--dependency-verification=strict", jvm_runs)
+        self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
+        self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
+
+        opensim_refresh_steps = refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
+        opensim_refresh_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
+        self.assertIn("--strict-budgets", opensim_refresh_runs)
+        self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
+        self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
+
+        # opensim-live.yml must not duplicate baseline refresh or PR opt-in workload jobs.
+        opensim_dispatch_inputs = opensim_triggers.get("workflow_dispatch", {}).get("inputs", {})
+        self.assertNotIn("refresh_baseline", opensim_dispatch_inputs)
+        opensim_jobs = opensim_wf["jobs"]
+        self.assertNotIn("opensim-workload-baseline-refresh", opensim_jobs)
+        self.assertNotIn("opensim-workload-pr", opensim_jobs)
+        opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
+        self.assertNotIn("run-opensim-workload", opensim_raw)
+        self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
+
 
 if __name__ == "__main__":
     unittest.main()
