@@ -1026,6 +1026,9 @@ class LookTokenAndControlContractTest {
         assertTrue(cyberpunk.avatarClipShape is CutCornerShape)
         assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
+        assertEquals(ShadowPolicy.ELEVATED, cyberpunk.shadowPolicy)
+        assertTrue("Cyberpunk cardElevation must be > 0.dp under ShadowPolicy.ELEVATED", cyberpunk.cardElevation > 0.dp)
+        assertEquals(2.dp, cyberpunk.cardElevation)
 
         // Verify all 21 NavChrome packs resolve explicit controlProfile and non-NONE loginHeaderStyle
         for (layout in LayoutPacks.ALL) {
