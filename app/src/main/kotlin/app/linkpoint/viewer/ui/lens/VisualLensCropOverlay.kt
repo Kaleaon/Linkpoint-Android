@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,7 +87,6 @@ private enum class CropDragHandle {
  * adjust the frame with single-pointer buttons, keyboard shortcuts, or TalkBack custom actions,
  * and trigger an on-device OCR + QR scan on the framed region.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisualLensCropOverlay(
     snapshotImage: ImageBitmap,
