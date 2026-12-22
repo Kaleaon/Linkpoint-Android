@@ -2756,7 +2756,8 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
-                val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
+                val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
+                val isTabletViewport = isTabletHudViewport(viewportWidthDp = maxWidth, viewportHeightDp = maxHeight)
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
@@ -2786,6 +2787,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
                 )
@@ -2819,19 +2821,19 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                 )
                 val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
-                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
-                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
-                val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-                    liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
-                    chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
-                    extraBottomPadding = extraHudPadBottom,
-                )
-                val hudBottomClearance = computeHudBottomClearance(
-                    measuredBottomHudHeight = measuredBottomHudHeight,
-                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
-                    extraBottomPadding = extraHudPadBottom,
-                    minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
+                val (hudBottomClearance, stackedHudBottomClearance) = resolveWorldHudBottomClearances(
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    isNarrowActionStack = isNarrowActionStack,
+                    isTabletViewport = isTabletViewport,
+                    joystickDiameter = joystickDiameter,
+                    bottomSlots = bottomSlots,
+                    chatBarVisible = chatBarVisible,
+                    chatBarMaxWidth = chatBarMaxWidth,
+                    chatBarMinHeight = chatBarMinHeight,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadBottom = extraHudPadBottom,
+                    trailingDrawerClearance = trailingDrawerClearance,
                 )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
@@ -2855,7 +2857,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     dockedTrailingDrawerActive = dockedTrailingDrawerActive,
                     chatBarVisible = chatBarVisible,
-                    liveCaptionHeightPx = liveCaptionHeightPx,
+                    liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
@@ -2864,6 +2866,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     isCompactPhone = isCompactPhone,
+                    isCompactHeight = isCompactHeight,
                     isTabletViewport = isTabletViewport,
                     isNarrowActionStack = isNarrowActionStack,
                     isCompactMinimap = isCompactMinimap,
@@ -2893,6 +2896,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     topStartAvailableWidth = topStartAvailableWidth,
                     chatBarVisible = chatBarVisible,
                     hudBottomClearance = hudBottomClearance,
+                    bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
                     imeBottomInsetDp = imeBottomInsetDp,
@@ -2914,7 +2918,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     blipsFlow = host.soundController.radarBlips,
                     visible = !radarSuppressed && audioSettings.isSoundRadarActive,
                     hudTopClearance = hudTopClearance,
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     extraHudPadTop = extraHudPadTop,
                     extraHudPadBottom = extraHudPadBottom,
@@ -3944,6 +3948,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     movementPadRevealed = movementPadRevealed,
                     joystickDiameter = joystickDiameter,
                     viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
                     isCompactPhone = isCompactPhone,
                     imeVisible = imeVisible,
                     isSeated = isSeated,
@@ -3952,7 +3957,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     hasWornHud = displayedHud != null && rlvaCanShowHud,
                     hudAdjustActive = hudEditLayoutMode,
                     actionChipMinHeight = actionChipMinHeight,
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = bottomCenterClearance,
                     measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
                     measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
                     measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
@@ -6271,22 +6276,19 @@ private fun BoxScope.MouselookRecaptureHint(
 ) {
     if (!visible) return
     val cs = MaterialTheme.colorScheme
-    Box(
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = look.viewportOverlaySurface,
+        contentColor = cs.onSurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         modifier = Modifier
             .align(Alignment.Center)
             .padding(top = 64.dp)
-            .background(
-                color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                shape = CircleShape,
-            )
-            .border(
-                width = 1.dp,
-                color = cs.outlineVariant.copy(alpha = 0.65f),
-                shape = CircleShape,
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("world_mouselook_recapture_hint"),
-        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = stringResource(R.string.world_mouselook_click_to_recapture),
@@ -6929,8 +6931,6 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
-internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24
