@@ -94,6 +94,7 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
         @Suppress("DEPRECATION")
         app.resources.updateConfiguration(config, app.resources.displayMetrics)
         app.onConfigurationChanged(config)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
     }
 
     private fun findWebView(view: android.view.View): WebView? {
