@@ -445,21 +445,44 @@ object LayoutPacks {
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displayLarge.letterSpacing,
+                    lineHeight = if (isTerminal) 70.sp else base.displayLarge.lineHeight,
                 ),
                 displayMedium = base.displayMedium.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displayMedium.letterSpacing,
+                    lineHeight = if (isTerminal) 56.sp else base.displayMedium.lineHeight,
                 ),
                 displaySmall = base.displaySmall.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displaySmall.letterSpacing,
+                    lineHeight = if (isTerminal) 44.sp else base.displaySmall.lineHeight,
                 ),
-                headlineLarge = base.headlineLarge.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                headlineMedium = base.headlineMedium.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                headlineSmall = base.headlineSmall.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                titleLarge = base.titleLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
+                headlineLarge = base.headlineLarge.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 40.sp else base.headlineLarge.lineHeight,
+                ),
+                headlineMedium = base.headlineMedium.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 35.sp else base.headlineMedium.lineHeight,
+                ),
+                headlineSmall = base.headlineSmall.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 30.sp else base.headlineSmall.lineHeight,
+                ),
+                titleLarge = base.titleLarge.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 27.sp else base.titleLarge.lineHeight,
+                ),
                 titleMedium = base.titleMedium.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
@@ -480,7 +503,10 @@ object LayoutPacks {
                     fontFamily = bf,
                     lineHeight = if (isTerminal) 18.sp else base.bodyMedium.lineHeight,
                 ),
-                bodySmall = base.bodySmall.copy(fontFamily = bf),
+                bodySmall = base.bodySmall.copy(
+                    fontFamily = bf,
+                    lineHeight = if (isTerminal) 15.sp else base.bodySmall.lineHeight,
+                ),
                 labelLarge = base.labelLarge.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
@@ -491,10 +517,12 @@ object LayoutPacks {
                     fontFamily = bf,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = if (hasPositiveTracking) tracking else base.labelMedium.letterSpacing,
+                    lineHeight = if (isTerminal) 15.sp else base.labelMedium.lineHeight,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,
                     letterSpacing = if (hasPositiveTracking) labelSmallTracking else base.labelSmall.letterSpacing,
+                    lineHeight = if (isTerminal) 14.sp else base.labelSmall.lineHeight,
                 ),
             )
         } else {
