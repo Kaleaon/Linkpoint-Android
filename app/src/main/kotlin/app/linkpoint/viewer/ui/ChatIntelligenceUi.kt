@@ -470,6 +470,7 @@ internal fun SmartReplyChipStrip(
         }
     }
     if (resolvedSuggestions.isEmpty()) return
+    if (!LocalLinkpointLook.current.chipsEnabled) return
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
@@ -490,6 +491,7 @@ internal fun SmartReplyChipStrip(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                respectLookChips = true,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("chat_smart_reply_chip_$index"),
