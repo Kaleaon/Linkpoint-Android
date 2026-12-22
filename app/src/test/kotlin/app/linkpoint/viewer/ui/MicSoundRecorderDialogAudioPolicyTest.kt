@@ -27,6 +27,10 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,6 +65,10 @@ class MicSoundRecorderDialogAudioPolicyTest {
         var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
         var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL
         var soundEffectsEnabled: Boolean = true
+        private val _policyState = MutableStateFlow(
+            SystemAudioPolicyGate.PolicyState(isCacheWarm = true, revision = 1L),
+        )
+        override val policyState: StateFlow<SystemAudioPolicyGate.PolicyState> = _policyState.asStateFlow()
 
         override fun getAudioMode(): Int = currentAudioMode
 
@@ -69,6 +77,10 @@ class MicSoundRecorderDialogAudioPolicyTest {
         override fun getCurrentInterruptionFilter(): Int = interruptionFilter
 
         override fun isSoundEffectsEnabled(): Boolean = soundEffectsEnabled
+
+        fun emitPolicyUpdate() {
+            _policyState.update { current -> current.copy(revision = current.revision + 1L) }
+        }
     }
 
     private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
@@ -856,5 +868,118 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertFalse(coordinator.isTonePreviewFocusActive)
         assertFalse(focusBridge.isNoisyReceiverRegistered.get())
         assertEquals(1, focusBridge.tonePreviewAbandonCount.get())
+    }
+
+    @Test
+    fun liveSystemAudioPolicyChangesStopActivePlaybackAcrossBlockedPoliciesWithoutInterruptingRecording() {
+        val policyBridge = FakePolicyBridge()
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val factory = FakeAudioFactory()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    host = app.host,
+                    onRecorded = { _, _ -> },
+                    onDismiss = {},
+                    audioFocusCoordinator = coordinator,
+                    systemAudioPolicyGate = policyGate,
+                    isVoiceOrRingingActive = { false },
+                    audioFactory = factory,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Record a clip so preview playback is available.
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val blockedTransitions: List<Pair<String, (FakePolicyBridge) -> Unit>> = listOf(
+            "silent" to { it.currentRingerMode = AudioManager.RINGER_MODE_SILENT },
+            "vibrate" to { it.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE },
+            "dnd" to { it.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE },
+            "in_call" to { it.currentAudioMode = AudioManager.MODE_IN_CALL },
+        )
+
+        var expectedAbandonCount = 0
+        for ((index, entry) in blockedTransitions.withIndex()) {
+            val (label, applyBlock) = entry
+            policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+            policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+            policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
+            policyBridge.soundEffectsEnabled = true
+            policyBridge.emitPolicyUpdate()
+            composeRule.waitForIdle()
+
+            factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
+            val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size == index + 1 }
+            val track = factory.createdTracks[index]
+            assertTrue("expected playback start for $label", track.enteredPlayLatch.await(5, TimeUnit.SECONDS))
+            assertTrue(coordinator.isTonePreviewFocusActive)
+            assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+            // Toggling touch sound effects off must not stop active clip preview playback.
+            policyBridge.soundEffectsEnabled = false
+            policyBridge.emitPolicyUpdate()
+            composeRule.waitForIdle()
+            assertFalse("touch sound toggle must not stop clip playback for $label", track.stopped.get())
+            assertTrue(coordinator.isTonePreviewFocusActive)
+            assertEquals(expectedAbandonCount, focusBridge.tonePreviewAbandonCount.get())
+
+            // Blocked OS policy transition stops active clip playback and abandons focus once.
+            applyBlock(policyBridge)
+            policyBridge.emitPolicyUpdate()
+            assertTrue("clip playback should stop on $label", track.releasedLatch.await(5, TimeUnit.SECONDS))
+            composeRule.waitUntil(timeoutMillis = 5_000L) { !coordinator.isTonePreviewFocusActive }
+            composeRule.waitForIdle()
+            expectedAbandonCount++
+            assertTrue(track.stopped.get())
+            assertTrue(track.released.get())
+            assertEquals(expectedAbandonCount, focusBridge.tonePreviewAbandonCount.get())
+            assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+            // Additional policy emissions while idle do not double-abandon focus.
+            policyBridge.emitPolicyUpdate()
+            composeRule.waitForIdle()
+            assertEquals(expectedAbandonCount, focusBridge.tonePreviewAbandonCount.get())
+        }
+
+        // Reset policy to normal, start recording again, and verify Silent/Vibrate/DND do not interrupt recording.
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
+        policyBridge.emitPolicyUpdate()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 2 }
+        val activeRecord = factory.createdRecords[1]
+        assertTrue(activeRecord.firstChunkRead.await(5, TimeUnit.SECONDS))
+        assertTrue(coordinator.isMicCaptureFocusActive)
+
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        policyBridge.emitPolicyUpdate()
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
+        policyBridge.emitPolicyUpdate()
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        policyBridge.emitPolicyUpdate()
+        composeRule.waitForIdle()
+
+        assertFalse("Silent/Vibrate/DND must not stop active recording", activeRecord.stopped.get())
+        assertTrue("mic capture focus must remain held while recording", coordinator.isMicCaptureFocusActive)
+
+        val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        assertTrue(activeRecord.releasedLatch.await(5, TimeUnit.SECONDS))
     }
 }

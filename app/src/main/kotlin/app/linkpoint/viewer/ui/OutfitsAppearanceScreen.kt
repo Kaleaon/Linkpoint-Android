@@ -5017,13 +5017,13 @@ internal fun AppearanceEditorTab(
     }
 }
 
-private fun recordAppearanceWearableSaved(
+internal fun recordAppearanceWearableSaved(
     host: ViewerHost,
     selfId: UUID?,
     slot: WearableType,
     savedWearable: LLWearable,
     itemId: UUID?,
-    newItemId: UUID? = null,
+    newItemId: UUID? = itemId,
 ) {
     host.appearanceDraft.onWearableSaved(
         slot = slot,

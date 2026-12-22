@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,12 +23,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ScriptRunStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -41,7 +48,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -212,14 +221,14 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         }
     }
 
-    private fun loginResult(sim: LocalScriptSim) = LoginResult(
+    private fun loginResult(sim: LocalScriptSim, seedCapability: String = "") = LoginResult(
         agentId = sim.agentId.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",
         circuitCode = 77,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "",
+        seedCapability = seedCapability,
         firstName = "Builder",
         lastName = "Ui",
         regionX = 256000,
@@ -281,6 +290,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         composeRule.onNodeWithTag("contents_scripts_reset_all").assertDoesNotExist()
         composeRule.onNodeWithTag("contents_scripts_run_all").assertDoesNotExist()
         composeRule.onNodeWithTag("contents_scripts_stop_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("contents_scripts_recompile_all").assertDoesNotExist()
         assertEquals(0, composeRule.onAllNodesWithTag("contents_script_toggle_running").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("contents_script_reset").fetchSemanticsNodes().size)
     }
@@ -323,6 +333,9 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             .assertIsNotEnabled()
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("contents_scripts_stop_all")
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("contents_scripts_recompile_all")
             .assertIsNotEnabled()
             .assertHeightIsAtLeast(48.dp)
 
@@ -500,5 +513,193 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_script_toggle_running")
             .assertIsEnabled()
             .assertContentDescriptionEquals("Run script")
+    }
+
+    @Test
+    fun recompileSheetTargetPickerProgressAndPerScriptErrorsRenderCorrectly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 14L, fullId = objId)
+        val mainAsset = UUID.randomUUID()
+        val doorAsset = UUID.randomUUID()
+        val protectedAsset = UUID.randomUUID()
+        val requestedTargets = CopyOnWriteArrayList<String>()
+        val statusHistory = CopyOnWriteArrayList<Pair<String, Boolean>>()
+
+        LocalScriptSim().use { sim ->
+            val mainScript = TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = objId,
+                assetId = mainAsset,
+                name = "MainController.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = sim.agentId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+            val doorScript = TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = objId,
+                assetId = doorAsset,
+                name = "DoorHinge.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = sim.agentId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+            val protectedScript = TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = objId,
+                assetId = protectedAsset,
+                name = "ProtectedCore.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = sim.agentId,
+                ownerMask = 0x00008000L, // no modify
+            )
+            val items = listOf(mainScript, doorScript, protectedScript)
+
+            val baseUrl = "https://127.0.0.1:8080"
+            val fakeHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val body = "default { state_entry() { llOwnerSay(\"hi\"); } }".toByteArray(Charsets.UTF_8)
+                    return HttpResponse(200, body, mapOf("Content-Type" to "text/plain"))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val xml = when {
+                        url.endsWith("/seed") -> Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to "$baseUrl/asset",
+                                "UpdateScriptTask" to "$baseUrl/update-script",
+                            ),
+                        )
+
+                        url.endsWith("/update-script") -> {
+                            val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)).asLlsdMap()!!
+                            val itemId = parsed["item_id"] as UUID
+                            requestedTargets += parsed["target"].toString()
+                            Llsd.toXml(mapOf("uploader" to "$baseUrl/upload/$itemId"))
+                        }
+
+                        url.contains("/upload/") -> if (url.endsWith(doorScript.itemId.toString())) {
+                            Llsd.toXml(
+                                mapOf(
+                                    "state" to "complete",
+                                    "compiled" to false,
+                                    "errors" to listOf("Line 42: Syntax error near 'llSetLinkAlpha'"),
+                                ),
+                            )
+                        } else {
+                            Llsd.toXml(
+                                mapOf(
+                                    "state" to "complete",
+                                    "compiled" to true,
+                                    "new_asset" to UUID.randomUUID(),
+                                ),
+                            )
+                        }
+
+                        else -> Llsd.toXml(emptyMap<String, Any>())
+                    }
+                    return HttpResponse(200, xml.toByteArray(Charsets.UTF_8), mapOf("Content-Type" to "application/llsd+xml"))
+                }
+            }
+            val host = ViewerHost(
+                app = app,
+                httpOverride = fakeHttp,
+                initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                networkMonitorOverride = BasicNetworkMonitor(initialOnline = true),
+            )
+
+            try {
+                runBlocking(Dispatchers.IO) {
+                    host.session.connect(loginResult(sim, seedCapability = "$baseUrl/seed"))
+                    withTimeout(5_000L) {
+                        host.session.capabilities.first { caps ->
+                            "ViewerAsset" in caps && "UpdateScriptTask" in caps
+                        }
+                    }
+                }
+
+                composeRule.setContent {
+                    val liveScriptStatus by host.session.scriptRunningStates.collectAsState()
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            BuildStudioContentsTab(
+                                host = host,
+                                selectedObject = selected,
+                                inspectInfo = ObjectInspectInfo(
+                                    objectId = objId,
+                                    name = "Workshop Console",
+                                    ownerId = sim.agentId,
+                                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                                ),
+                                items = items,
+                                loadState = TaskInventoryLoadState.Loaded(items),
+                                scriptStatusMap = liveScriptStatus,
+                                isConnected = true,
+                                disconnectedMsg = "Disconnected",
+                                onStatus = { msg, isErr -> statusHistory += (msg to isErr) },
+                            )
+                        }
+                    }
+                }
+
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_all")
+                    .assertIsEnabled()
+                    .assertHeightIsAtLeast(48.dp)
+                    .performClick()
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_sheet").assertExists()
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_target_mono").assertIsSelected()
+                composeRule.onNodeWithTag("contents_scripts_recompile_target_slua").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_target_lsl2").performClick()
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_target_lsl2").assertIsSelected()
+
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_start").performClick()
+                composeRule.waitUntil(timeoutMillis = 8_000L) {
+                    composeRule.onAllNodesWithTag("contents_scripts_recompile_done")
+                        .fetchSemanticsNodes()
+                        .isNotEmpty()
+                }
+                composeRule.waitForIdle()
+
+                assertEquals(listOf("lsl2", "lsl2"), requestedTargets.toList())
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_progress_bar").assertExists()
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_progress_label")
+                    .assertTextContains("Compiled 1 · Skipped 1 · Failed 1", substring = true)
+                val _ = composeRule.onNodeWithText("Compiled (Legacy LSL (LSO))", substring = true).assertExists()
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_error_${doorScript.itemId}")
+                    .assertTextContains("Line 42: Syntax error near 'llSetLinkAlpha'", substring = true)
+                val _ = composeRule.onNodeWithText("Skipped · No modify permission", substring = true).assertExists()
+                assertTrue(statusHistory.isNotEmpty())
+
+                val _ = composeRule.onNodeWithTag("contents_scripts_recompile_done").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("contents_scripts_recompile_sheet").assertDoesNotExist()
+            } finally {
+                runBlocking(Dispatchers.IO) {
+                    host.session.logout()
+                }
+            }
+        }
     }
 }

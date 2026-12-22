@@ -331,6 +331,27 @@ class UiEffectsPolicyTest {
             "XmbSilkWaveBackdrop Canvas draw block must not allocate Path() per frame",
             canvasBody.contains("Path()"),
         )
+        assertFalse(
+            "XmbSilkWaveBackdrop must not read animated phase delegate in composition scope",
+            "by transition.animateFloat(" in xmbBody,
+        )
+        assertTrue(
+            "XmbSilkWaveBackdrop must read phaseState.value inside Canvas draw block",
+            "phaseState.value" in canvasBody,
+        )
+        assertFalse(
+            "XmbSilkWaveBackdrop Canvas draw block must not allocate Stroke() per frame",
+            "Stroke(" in canvasBody,
+        )
+    }
+
+    @Test
+    fun pspXmbShellPausesSilkWaveBackdropOn3dWorldDestination() {
+        val classicShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        assertTrue(
+            "PspXmbShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
+            "XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)" in classicShells,
+        )
     }
 
     @Test

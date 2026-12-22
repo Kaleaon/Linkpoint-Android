@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
@@ -185,6 +186,27 @@ internal fun isGlesOptionalPostAllowed(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
+ * snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
+ * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
+ */
+internal fun shouldUseGlesWaterRefraction(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    allowOptionalPost: Boolean,
+    deviceTier: DeviceTier,
+    allowWaterRefractionBudget: Boolean,
+    showWater: Boolean,
+    isolatedLocalId: Long?,
+): Boolean = isEs3 &&
+    !fboBroken &&
+    allowOptionalPost &&
+    RenderTierPolicy.forTier(deviceTier).allowWaterRefraction &&
+    allowWaterRefractionBudget &&
+    showWater &&
+    isolatedLocalId == null
 
 internal const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
 
