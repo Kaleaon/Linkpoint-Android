@@ -47,7 +47,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -2211,7 +2210,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = CircleShape,
+            shape = LocalLinkpointLook.current.buttonShape,
             color = if (selected) indicatorColor else Color.Transparent,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
@@ -2531,8 +2530,8 @@ internal fun MetroCompactPivotTab(
     badgeCount: Int,
     compactWorldMode: Boolean,
     navShape: Shape,
-    itemModifier: Modifier,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2542,7 +2541,7 @@ internal fun MetroCompactPivotTab(
         PaddingValues(top = 2.dp, bottom = 4.dp)
     }
     Column(
-        modifier = itemModifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(navShape)

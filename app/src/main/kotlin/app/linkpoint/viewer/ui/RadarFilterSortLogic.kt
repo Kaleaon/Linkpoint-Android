@@ -328,6 +328,21 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             )
         }
 
+        NavChrome.ORBITAL_HUD -> {
+            drawCircle(
+                color = reticleHalo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 3f),
+            )
+            drawCircle(
+                color = primary.copy(alpha = 0.35f),
+                radius = shoutRadius + 3f,
+                center = scopeCenter,
+                style = Stroke(width = 1.25f),
+            )
+        }
+
         NavChrome.M3_EXPRESSIVE -> {
             drawCircle(
                 color = subtlePrimaryTint,

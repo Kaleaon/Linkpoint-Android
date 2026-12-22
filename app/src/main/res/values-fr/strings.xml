@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
     <string name="a11y_state_collapsed">Replié</string>
     <string name="a11y_state_expanded">Déplié</string>
     <string name="action_cancel">Annuler</string>
@@ -171,6 +172,7 @@
     <string name="core_login_tos_required">Vous devez accepter les conditions d\'utilisation de la grille avant de vous connecter</string>
     <string name="core_login_update_required">Cette grille nécessite une version plus récente du viewer</string>
     <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -392,12 +394,27 @@
         <item quantity="other">Tenue mise à jour partiellement (%1$d enregistrés, %2$d en échec).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Utilisez Placer dans la corbeille pour mettre des éléments dans la corbeille.</string>
+    <string name="core_notice_user_folder_cannot_empty">Le dossier protégé %1$s ne peut pas être vidé. Retirez d\'abord la protection.</string>
+    <string name="core_notice_user_folder_protected">Le dossier protégé %1$s ne peut pas être modifié. Retirez d\'abord la protection.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
     <string name="core_recovery_custom_error">Erreur de récupération (%1$s) après avoir atteint la limite de tentatives (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Masquer les détails techniques</string>
     <string name="core_recovery_retries_exhausted">L\'opération a échoué après avoir atteint la limite de tentatives (%1$d)</string>
     <string name="core_recovery_show_technical_details">Afficher les détails techniques</string>
+    <string name="desktop_camera_hud_close_cd">Fermer le HUD des contrôles caméra</string>
+    <string name="desktop_camera_hud_mode_look">VUE</string>
+    <string name="desktop_camera_hud_mode_orb">ORBITE</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Basculer entre le mode caméra orbite et vue subjective</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Pivoter la caméra vers le bas</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Pivoter la caméra vers la gauche</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Pivoter la caméra vers la droite</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Pivoter la caméra vers le haut</string>
+    <string name="desktop_camera_hud_reset_cd">Réinitialiser la caméra à la vue par défaut</string>
+    <string name="desktop_camera_hud_title">Contrôles caméra</string>
+    <string name="desktop_floater_resize_handle_cd">Redimensionner la fenêtre flottante</string>
+    <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
+    <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
     <string name="diagnostics_active_scripts_label">Scripts actifs</string>
     <string name="diagnostics_copy_system_info">Copier les infos système</string>
@@ -815,7 +832,6 @@
     <string name="inbound_share_login_ready_text_choose">Texte partagé prêt à être envoyé après connexion.</string>
     <string name="inbound_share_login_ready_texture_mode">Le studio d\'importation de textures s\'ouvrira après la connexion.</string>
     <string name="inbound_share_preview_quoted">« %1$s »</string>
-    <string name="inbound_share_queue_complete">Lot terminé : %1$d sur %2$d envoyées.</string>
     <string name="inbound_share_queue_progress">Photo %1$d sur %2$d (%3$d traitées)</string>
     <string name="inbound_share_queue_skip">Ignorer</string>
     <string name="inbound_share_queue_uploaded_cd">Envoyée</string>
@@ -1074,6 +1090,22 @@
     <string name="inventory_properties_save_failed">Impossible d\'enregistrer les propriétés de l\'élément.</string>
     <string name="inventory_properties_saved">Propriétés sauvegardées pour \"%1$s\".</string>
     <string name="inventory_properties_title">Propriétés de l\'article</string>
+    <string name="inventory_protect_folder">Protéger le dossier</string>
+    <string name="inventory_protected_badge">Dossier protégé</string>
+    <string name="inventory_protected_folder_lock_cd">Dossier protégé</string>
+    <string name="inventory_protected_folders_close_cd">Fermer les dossiers protégés</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d dossier protégé</item>
+        <item quantity="many">%1$d dossiers protégés</item>
+        <item quantity="other">%1$d dossiers protégés</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">Aucun dossier protégé pour le moment. Ouvrez le menu d\'actions d\'un dossier personnalisé et appuyez sur Protéger le dossier pour le verrouiller.</string>
+    <string name="inventory_protected_folders_empty_search">Aucun dossier protégé ne correspond à votre filtre.</string>
+    <string name="inventory_protected_folders_helper">Appuyez sur un dossier pour l\'ouvrir dans l\'inventaire. Les dossiers protégés ne peuvent pas être renommés, déplacés ni supprimés.</string>
+    <string name="inventory_protected_folders_search_placeholder">Filtrer les dossiers protégés…</string>
+    <string name="inventory_protected_folders_title">Dossiers protégés</string>
+    <string name="inventory_protected_folders_unprotect">Retirer protection</string>
+    <string name="inventory_protected_folders_unprotect_cd">Retirer la protection de %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
@@ -1107,6 +1139,7 @@
     <string name="inventory_share_blocked_system_folder">Les dossiers système ne peuvent pas être partagés.</string>
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Les dossiers protégés ne peuvent pas être partagés. Retirez d\'abord la protection du dossier.</string>
     <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
@@ -1153,6 +1186,7 @@
     <string name="inventory_tab_recent">Récent</string>
     <string name="inventory_tab_worn">Orée</string>
     <string name="inventory_takeoff_failed">Impossible de retirer %1$s. Veuillez réessayer.</string>
+    <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Lien cyclique</string>

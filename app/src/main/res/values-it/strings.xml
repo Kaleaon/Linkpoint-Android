@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">Controllo acquisito. Usa le frecce per regolare e Indietro per uscire.</string>
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
     <string name="action_cancel">Annulla</string>
@@ -171,6 +172,7 @@
     <string name="core_login_tos_required">Devi accettare i Termini di servizio della griglia prima di accedere</string>
     <string name="core_login_update_required">Questa griglia richiede una versione più recente del viewer</string>
     <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Ignorato %1$d collegamento danneggiato nell\'outfit.</item>
         <item quantity="many">Ignorati %1$d collegamenti danneggiati nell\'outfit.</item>
@@ -392,12 +394,27 @@
         <item quantity="other">Outfit aggiornato parzialmente (%1$d salvati, %2$d non riusciti).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Usa Sposta nel Cestino per spostare elementi nel Cestino.</string>
+    <string name="core_notice_user_folder_cannot_empty">La cartella protetta %1$s non può essere svuotata. Rimuovi prima la protezione.</string>
+    <string name="core_notice_user_folder_protected">La cartella protetta %1$s non può essere modificata. Rimuovi prima la protezione.</string>
     <string name="core_notice_wearables_syncing">Gli indumenti si stanno ancora sincronizzando con il server. Riprova tra un momento.</string>
     <string name="core_recovery_attempts_progress">Tentativo %1$d di %2$d</string>
     <string name="core_recovery_custom_error">Errore di ripristino (%1$s) dopo aver raggiunto il limite di tentativi (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Nascondi dettagli tecnici</string>
     <string name="core_recovery_retries_exhausted">Operazione non riuscita dopo aver raggiunto il limite di tentativi (%1$d)</string>
     <string name="core_recovery_show_technical_details">Mostra dettagli tecnici</string>
+    <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
+    <string name="desktop_camera_hud_mode_look">VISTA</string>
+    <string name="desktop_camera_hud_mode_orb">ORBITA</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Alterna tra modalità fotocamera orbita e soggettiva</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Ruota fotocamera verso il basso</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Ruota fotocamera a sinistra</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Ruota fotocamera a destra</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Ruota fotocamera verso l\'alto</string>
+    <string name="desktop_camera_hud_reset_cd">Ripristina fotocamera alla vista predefinita</string>
+    <string name="desktop_camera_hud_title">Controlli fotocamera</string>
+    <string name="desktop_floater_resize_handle_cd">Ridimensiona finestra mobile</string>
+    <string name="desktop_taskbar_cam_hud">CAMERA</string>
+    <string name="desktop_taskbar_cam_hud_cd">Attiva o disattiva HUD mobile controlli fotocamera</string>
     <string name="diagnostics_active_agents_label">Agenti attivi</string>
     <string name="diagnostics_active_scripts_label">Script attivi</string>
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
@@ -815,7 +832,6 @@
     <string name="inbound_share_login_ready_text_choose">Testo condiviso pronto per scegliere la destinazione dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_texture_mode">Lo studio di caricamento texture si aprirà dopo l\'accesso.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_complete">Batch completato: %1$d di %2$d caricate.</string>
     <string name="inbound_share_queue_progress">Foto %1$d di %2$d (%3$d completate)</string>
     <string name="inbound_share_queue_skip">Salta</string>
     <string name="inbound_share_queue_uploaded_cd">Caricata</string>
@@ -1074,6 +1090,22 @@
     <string name="inventory_properties_save_failed">Impossibile salvare le proprietà dell\'elemento.</string>
     <string name="inventory_properties_saved">Proprietà salvate per \"%1$s\".</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
+    <string name="inventory_protect_folder">Proteggi cartella</string>
+    <string name="inventory_protected_badge">Cartella protetta</string>
+    <string name="inventory_protected_folder_lock_cd">Cartella protetta</string>
+    <string name="inventory_protected_folders_close_cd">Chiudi cartelle protette</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d cartella protetta</item>
+        <item quantity="many">%1$d cartelle protette</item>
+        <item quantity="other">%1$d cartelle protette</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">Nessuna cartella protetta. Apri il menu azioni di una cartella personalizzata e tocca Proteggi cartella per bloccarla.</string>
+    <string name="inventory_protected_folders_empty_search">Nessuna cartella protetta corrisponde al filtro.</string>
+    <string name="inventory_protected_folders_helper">Tocca una cartella per aprirla nell\'inventario. Le cartelle protette non possono essere rinominate, spostate o eliminate.</string>
+    <string name="inventory_protected_folders_search_placeholder">Filtra cartelle protette…</string>
+    <string name="inventory_protected_folders_title">Cartelle protette</string>
+    <string name="inventory_protected_folders_unprotect">Rimuovi protezione</string>
+    <string name="inventory_protected_folders_unprotect_cd">Rimuovi protezione per %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
     <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
@@ -1107,6 +1139,7 @@
     <string name="inventory_share_blocked_system_folder">Le cartelle di sistema non possono essere condivise.</string>
     <string name="inventory_share_blocked_trash_folder">Sposta questa cartella fuori dal Cestino prima di condividerla.</string>
     <string name="inventory_share_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di condividerlo.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Le cartelle protette non possono essere condivise. Rimuovi prima la protezione della cartella.</string>
     <string name="inventory_share_clear_search_cd">Cancella ricerca</string>
     <string name="inventory_share_dialog_title">Condividi \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Cerca nella directory per nome o UUID…</string>
@@ -1153,6 +1186,7 @@
     <string name="inventory_tab_recent">Recenti</string>
     <string name="inventory_tab_worn">Indossati</string>
     <string name="inventory_takeoff_failed">Impossibile togliere %1$s. Riprova.</string>
+    <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
     <string name="link_manager_affected_folders">Outfit e cartelle interessati (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Collegamento ciclico</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
     <string name="action_cancel">取消</string>
@@ -163,6 +164,7 @@
     <string name="core_login_tos_required">您必须先同意网格的服务条款才能登录</string>
     <string name="core_login_update_required">此网格需要更新版本的客户端</string>
     <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -364,12 +366,27 @@
         <item quantity="other">服装已部分更新（成功 %1$d 个，失败 %2$d 个）。</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">请使用“移至回收站”将项目放入回收站。</string>
+    <string name="core_notice_user_folder_cannot_empty">无法清空受保护文件夹 %1$s。请先取消保护。</string>
+    <string name="core_notice_user_folder_protected">无法修改受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
     <string name="core_recovery_custom_error">达到重试上限 (%2$d) 后发生恢复错误 (%1$s)</string>
     <string name="core_recovery_hide_technical_details">隐藏技术详情</string>
     <string name="core_recovery_retries_exhausted">达到重试上限 (%1$d) 后操作失败</string>
     <string name="core_recovery_show_technical_details">显示技术详情</string>
+    <string name="desktop_camera_hud_close_cd">关闭相机控制 HUD</string>
+    <string name="desktop_camera_hud_mode_look">视角</string>
+    <string name="desktop_camera_hud_mode_orb">环绕</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">切换环绕相机与第一人称视角模式</string>
+    <string name="desktop_camera_hud_orbit_down_cd">向下环绕相机</string>
+    <string name="desktop_camera_hud_orbit_left_cd">向左环绕相机</string>
+    <string name="desktop_camera_hud_orbit_right_cd">向右环绕相机</string>
+    <string name="desktop_camera_hud_orbit_up_cd">向上环绕相机</string>
+    <string name="desktop_camera_hud_reset_cd">将相机重置为默认视图</string>
+    <string name="desktop_camera_hud_title">相机控制</string>
+    <string name="desktop_floater_resize_handle_cd">调整浮动窗口大小</string>
+    <string name="desktop_taskbar_cam_hud">相机</string>
+    <string name="desktop_taskbar_cam_hud_cd">切换浮动相机控制 HUD</string>
     <string name="diagnostics_active_agents_label">在线代理</string>
     <string name="diagnostics_active_scripts_label">活动脚本</string>
     <string name="diagnostics_copy_system_info">复制系统信息</string>
@@ -771,7 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">登录后即可为分享文本选择目标。</string>
     <string name="inbound_share_login_ready_texture_mode">登录后将打开贴图上传工作室。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_complete">批量上传完成：已上传 %1$d / %2$d。</string>
     <string name="inbound_share_queue_progress">照片 %1$d / %2$d（已处理 %3$d）</string>
     <string name="inbound_share_queue_skip">跳过</string>
     <string name="inbound_share_queue_uploaded_cd">已上传</string>
@@ -1000,6 +1016,20 @@
     <string name="inventory_properties_save_failed">无法保存项目属性 。</string>
     <string name="inventory_properties_saved">为\"%1$s\"保存属性.</string>
     <string name="inventory_properties_title">项目属性</string>
+    <string name="inventory_protect_folder">保护文件夹</string>
+    <string name="inventory_protected_badge">受保护文件夹</string>
+    <string name="inventory_protected_folder_lock_cd">受保护文件夹</string>
+    <string name="inventory_protected_folders_close_cd">关闭受保护文件夹</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="other">%1$d 个受保护文件夹</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">尚无受保护文件夹。打开任意自定义文件夹的操作菜单，然后点击“保护文件夹”将其锁定。</string>
+    <string name="inventory_protected_folders_empty_search">没有匹配筛选条件的受保护文件夹。</string>
+    <string name="inventory_protected_folders_helper">点击文件夹即可在库存中打开。受保护文件夹无法重命名、移动或删除。</string>
+    <string name="inventory_protected_folders_search_placeholder">筛选受保护文件夹…</string>
+    <string name="inventory_protected_folders_title">受保护文件夹</string>
+    <string name="inventory_protected_folders_unprotect">取消保护</string>
+    <string name="inventory_protected_folders_unprotect_cd">取消保护 %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
     <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
@@ -1033,6 +1063,7 @@
     <string name="inventory_share_blocked_system_folder">无法共享系统文件夹。</string>
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>
+    <string name="inventory_share_blocked_user_protected_folder">无法共享受保护文件夹。请先取消文件夹保护。</string>
     <string name="inventory_share_clear_search_cd">清除搜索</string>
     <string name="inventory_share_dialog_title">共享\"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">按名称或 UUID 搜索目录…</string>
@@ -1079,6 +1110,7 @@
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
+    <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="link_manager_action_clean_up">清理</string>
     <string name="link_manager_affected_folders">受影响的装扮和文件夹 (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">循环链接</string>

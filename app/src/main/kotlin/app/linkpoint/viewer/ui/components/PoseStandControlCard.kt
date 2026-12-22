@@ -222,7 +222,8 @@ fun PoseStandControlCard(
                 Text(
                     text = stringResource(
                         R.string.world_pose_stand_hud_ao_hint,
-                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO",
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.world_pose_stand_hud_ao_default_name),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.tertiary,
