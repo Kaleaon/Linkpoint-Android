@@ -1936,6 +1936,8 @@
     <string name="world_fire_button_state_firing">Disparando</string>
     <string name="world_fire_button_state_ready">Listo</string>
     <string name="world_fly_parcel_restricted_cd">Volar (la parcela restringe el vuelo)</string>
+    <string name="world_focus_mode_hint_hud">Modo HUD · Menú para moverse</string>
+    <string name="world_focus_mode_hint_move">Modo movimiento · Menú/Atrás para HUD</string>
     <string name="world_gesture_editor_action_create">Crear</string>
     <string name="world_gesture_editor_action_preview">Vista previa</string>
     <string name="world_gesture_editor_action_reload">Recargar</string>

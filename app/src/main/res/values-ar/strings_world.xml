@@ -2146,6 +2146,8 @@
     <string name="world_fire_button_state_firing">الاستحواذ</string>
     <string name="world_fire_button_state_ready">جاهز</string>
     <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
+    <string name="world_focus_mode_hint_hud">وضع الواجهة · القائمة للتحرك</string>
+    <string name="world_focus_mode_hint_move">وضع التحرك · القائمة أو رجوع للواجهة</string>
     <string name="world_gesture_editor_action_create">إنشاء</string>
     <string name="world_gesture_editor_action_preview">معاينة</string>
     <string name="world_gesture_editor_action_reload">إعادة التحميل</string>

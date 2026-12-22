@@ -1914,6 +1914,8 @@
     <string name="world_fire_button_state_firing">Firing</string>
     <string name="world_fire_button_state_ready">Ready</string>
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
+    <string name="world_focus_mode_hint_hud">HUD mode · Menu to move</string>
+    <string name="world_focus_mode_hint_move">Move mode · Menu/Back for HUD</string>
     <string name="world_gesture_editor_action_create">Create</string>
     <string name="world_gesture_editor_action_preview">Preview</string>
     <string name="world_gesture_editor_action_reload">Reload</string>

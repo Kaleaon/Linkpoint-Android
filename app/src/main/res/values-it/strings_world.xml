@@ -1936,6 +1936,8 @@
     <string name="world_fire_button_state_firing">Fuoco attivo</string>
     <string name="world_fire_button_state_ready">Pronto</string>
     <string name="world_fly_parcel_restricted_cd">Vola (la parcella limita il volo)</string>
+    <string name="world_focus_mode_hint_hud">Modalità HUD · Menu per muoverti</string>
+    <string name="world_focus_mode_hint_move">Modalità movimento · Menu/Indietro per HUD</string>
     <string name="world_gesture_editor_action_create">Crea</string>
     <string name="world_gesture_editor_action_preview">Anteprima</string>
     <string name="world_gesture_editor_action_reload">Ricarica</string>
