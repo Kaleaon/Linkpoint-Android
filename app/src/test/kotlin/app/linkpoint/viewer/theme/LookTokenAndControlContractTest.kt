@@ -35,6 +35,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
+import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -44,6 +45,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -1143,7 +1145,18 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
-        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.ART_DECO_STEPPED, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
+        assertEquals(RoundedCornerShape(2.dp), press.radioShape)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, press.previewCardChrome)
+        assertTrue(previewCardUsesEditorialInkRules(press.previewCardChrome, LayoutPacks.PRESS.navChrome))
+        assertFalse(previewCardUsesEditorialInkRules(swiss.previewCardChrome, LayoutPacks.SWISS.navChrome))
+        assertFalse(
+            previewCardUsesEditorialInkRules(
+                resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome,
+                LayoutPacks.RULE_RAIL.navChrome,
+            ),
+        )
 
         // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
@@ -1949,10 +1962,18 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun dropdownContainerStyleResolvesElevatedShadowLcarsContrastBorderAndSurfaceTreatmentAcrossAll21Packs() {
+        val testPalettes = listOf(
+            Palettes.ALL.first(),
+            Palettes.requireByKey("cyber_ice"),
+            Palettes.requireByKey("cyberv"),
+            Palettes.requireByKey("vaporwave"),
+            Palettes.requireByKey("noir"),
+            Palettes.requireByKey("lcars"),
+        )
         var elevatedCount = 0
         for (pack in LayoutPacks.ALL) {
             if (pack.shadowPolicy == ShadowPolicy.ELEVATED) elevatedCount++
-            for (palette in listOf(Palettes.ALL.first(), Palettes.byKey("neon_cyber"), Palettes.byKey("lcars_amber"))) {
+            for (palette in testPalettes) {
                 val tag = "${palette.key} × ${pack.key}"
                 val scheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
@@ -2053,6 +2074,35 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun palettesRequireByKeyResolvesCanonicalAndAliasesAndRejectsUnknownKeys() {
+        val canonicalKeys = listOf("cyber_ice", "cyberv", "vaporwave", "noir", "lcars", "paper", "aero")
+        for (key in canonicalKeys) {
+            val palette = Palettes.requireByKey(key)
+            assertEquals("Expected canonical palette key for '$key'", key, palette.key)
+        }
+
+        assertEquals("cyber_ice", Palettes.requireByKey("cyber-ice").key)
+        assertEquals("cyber_ice", Palettes.requireByKey(" CYBER-ICE ").key)
+        assertEquals("cyberv", Palettes.requireByKey("cyber-violet").key)
+        assertEquals("noir", Palettes.requireByKey("neo-noir-neon").key)
+        assertEquals("paper", Palettes.requireByKey("paper-ink").key)
+        assertEquals("aero", Palettes.requireByKey("frutiger-aero").key)
+
+        val invalidNeonCyber = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Palettes.requireByKey("neon_cyber")
+        }
+        assertEquals("Unknown palette key: 'neon_cyber'", invalidNeonCyber.message)
+
+        val invalidBlank = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Palettes.requireByKey("   ")
+        }
+        assertNotNull(invalidBlank.message)
+
+        // Production byKey() retains its safe fallback to ALL.first() ("ink") for unknown keys.
+        assertEquals(Palettes.ALL.first().key, Palettes.byKey("neon_cyber").key)
     }
 
     @Test

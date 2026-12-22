@@ -83,7 +83,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop100, actualTop100)
 
-        val timingsNs = LongArray(7)
+        val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
@@ -122,7 +122,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop80, actualTop80)
 
-        val timingsNs = LongArray(7)
+        val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = filterAddToTaskInventoryCandidates(state, "")
@@ -159,7 +159,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
                 query = "marble",
             )
         }
-        val pickerTimingsNs = LongArray(7)
+        val pickerTimingsNs = LongArray(15)
         for (run in pickerTimingsNs.indices) {
             val startNs = System.nanoTime()
             val res = BuildStudioTextureLogic.filterPickerEntries(

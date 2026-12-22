@@ -149,6 +149,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -471,6 +472,45 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
         }
     }
 
