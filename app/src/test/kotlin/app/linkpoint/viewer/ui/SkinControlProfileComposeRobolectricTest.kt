@@ -121,6 +121,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.ORBITAL.key to "login_header_orbital",
             LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )

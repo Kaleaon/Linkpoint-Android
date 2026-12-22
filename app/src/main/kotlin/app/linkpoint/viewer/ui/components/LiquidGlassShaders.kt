@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -1047,7 +1049,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth = strokeWidth,
 )
 
-private data class Bevel3DFrameElement(
+internal data class Bevel3DFrameElement(
     val sunken: Boolean,
     val lightEdge: Color?,
     val darkEdge: Color?,
@@ -1125,7 +1127,7 @@ internal fun resolveBevel3DColors(
     )
 }
 
-private class Bevel3DFrameNode(
+internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
     private var darkEdge: Color?,
@@ -1553,6 +1555,41 @@ fun Modifier.pipBoyCornerBrackets(
 }
 
 /**
+ * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
+ */
+fun Modifier.cyberpunkCornerTicks(
+    color: Color,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+): Modifier = drawWithContent {
+    drawContent()
+    val minDim = minOf(size.width, size.height)
+    val cut = cutSize.toPx().coerceAtMost(minDim * 0.20f)
+    val len = armLength.toPx().coerceAtMost(minDim * 0.25f)
+    val sw = strokeWidth.toPx()
+    val half = sw / 2f
+    val w = size.width
+    val h = size.height
+    // Top-left chamfer + ticks
+    drawLine(color, Offset(half, cut), Offset(cut, half), sw)
+    drawLine(color, Offset(cut, half), Offset(cut + len, half), sw)
+    drawLine(color, Offset(half, cut), Offset(half, cut + len), sw)
+    // Top-right chamfer + ticks
+    drawLine(color, Offset(w - cut, half), Offset(w - half, cut), sw)
+    drawLine(color, Offset(w - cut - len, half), Offset(w - cut, half), sw)
+    drawLine(color, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    // Bottom-left chamfer + ticks
+    drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
+    drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)
+    drawLine(color, Offset(half, h - cut - len), Offset(half, h - cut), sw)
+    // Bottom-right chamfer + ticks
+    drawLine(color, Offset(w - cut, h - half), Offset(w - half, h - cut), sw)
+    drawLine(color, Offset(w - cut - len, h - half), Offset(w - cut, h - half), sw)
+    drawLine(color, Offset(w - half, h - cut - len), Offset(w - half, h - cut), sw)
+}
+
+/**
  * Serene PlayStation PSP XMB undulating silk wave ribbon backdrop.
  * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled] and
  * [rememberReducedMotionEnabled]) and draws a static luminous ribbon curve when animations
@@ -1572,9 +1609,9 @@ fun XmbSilkWaveBackdrop(
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
-    val phase = if (shouldAnimate) {
+    val phaseState: State<Float> = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "xmb_wave")
-        val anim by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -1583,9 +1620,8 @@ fun XmbSilkWaveBackdrop(
             ),
             label = "xmb_phase",
         )
-        anim
     } else {
-        0.65f
+        remember { mutableFloatStateOf(0.65f) }
     }
     val backdropBrush = remember(cs.background, cs.surfaceContainerLow) {
         Brush.verticalGradient(
@@ -1605,6 +1641,10 @@ fun XmbSilkWaveBackdrop(
     }
     val ribbonPaths = remember { List(3) { Path() } }
     val crestPaths = remember { List(3) { Path() } }
+    val density = LocalDensity.current
+    val crestStroke = remember(density) {
+        Stroke(width = with(density) { 1.25.dp.toPx() }, cap = StrokeCap.Round)
+    }
 
     Canvas(
         modifier = modifier
@@ -1615,11 +1655,12 @@ fun XmbSilkWaveBackdrop(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
+        val phase = phaseState.value
+
         // Rich atmospheric vertical backdrop sheen
         drawRect(brush = backdropBrush)
 
         val steps = 36
-        val crestStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
         ribbons.forEachIndexed { idx, (yCenterFrac, ribbonColor, freq) ->
             val path = ribbonPaths[idx]
             path.rewind()
@@ -2014,11 +2055,15 @@ internal fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    isSharpBevel: Boolean = false,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
     return when {
         resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
+            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             drawBehind {
