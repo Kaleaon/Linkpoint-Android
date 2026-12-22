@@ -86,6 +86,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -724,6 +725,7 @@ internal fun ContactSetsManagerSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
             sets = sets,
@@ -1659,6 +1661,7 @@ internal fun TeleportRallyDetailSheet(
         onDismissRequest = onCloseSheet,
         paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
         sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         TeleportRallyDetailContent(
             rally = rally,

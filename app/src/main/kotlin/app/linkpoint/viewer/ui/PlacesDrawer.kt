@@ -1123,69 +1123,30 @@ fun PlacesDrawer(
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
         ) {
-            if (!isConnected) {
-                SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
-                Spacer(Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
-            }
-            statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (statusIsError) cs.error else cs.primary,
-                    modifier = Modifier
-                        .padding(bottom = if (isCompactHeight) 2.dp else 6.dp)
-                        .testTag("places_status_message"),
-                )
-            }
-
-            PlacesHomeActionsBar(
-                currentRegion = currentRegion,
-                currentPosition = currentPosition,
-                canTeleportHome = canTeleportHome,
-                canSetHome = canSaveHere,
-                onTeleportHome = {
-                    if (canTeleportHome && runConnectedSessionAction(
-                            host.session,
-                            disconnectedMsg,
-                            {
-                                statusIsError = true
-                                statusMessage = it
-                            },
-                        ) {
-                            host.session.teleportHome()
-                        }
-                    ) {
-                        onDismiss()
+            val placesQuickHeaderContent: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp),
+                ) {
+                    if (!isConnected) {
+                        SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
                     }
-                },
-                onSetHome = {
-                    var ok = false
-                    if (runConnectedSessionAction(
-                            host.session,
-                            disconnectedMsg,
-                            {
-                                statusIsError = true
-                                statusMessage = it
-                            },
-                        ) {
-                            ok = host.session.setHomeHere()
-                        }
-                    ) {
-                        statusIsError = !ok
-                        statusMessage = if (ok) homeSetSuccessMsg else homeSetFailedMsg
+                    statusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (statusIsError) cs.error else cs.primary,
+                            modifier = Modifier.testTag("places_status_message"),
+                        )
                     }
-                },
-            )
 
-            // Quick-teleport SLURL / Region/x/y/z bar with adaptive inline/overflow history navigation
-            val historyNavActions = if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                listOf(
-                    AdaptiveActionItem(
-                        label = stringResource(R.string.shell_root_tp_back),
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        enabled = canLocationTeleport && teleportHistory.canGoBack,
-                        onClick = {
-                            if (canLocationTeleport && runConnectedSessionAction(
+                    PlacesHomeActionsBar(
+                        currentRegion = currentRegion,
+                        currentPosition = currentPosition,
+                        canTeleportHome = canTeleportHome,
+                        canSetHome = canSaveHere,
+                        onTeleportHome = {
+                            if (canTeleportHome && runConnectedSessionAction(
                                     host.session,
                                     disconnectedMsg,
                                     {
@@ -1193,20 +1154,15 @@ fun PlacesDrawer(
                                         statusMessage = it
                                     },
                                 ) {
-                                    host.session.teleportBack()
+                                    host.session.teleportHome()
                                 }
                             ) {
                                 onDismiss()
                             }
                         },
-                        testTag = "places_tp_back_button",
-                    ),
-                    AdaptiveActionItem(
-                        label = stringResource(R.string.shell_root_tp_forward),
-                        icon = Icons.AutoMirrored.Filled.ArrowForward,
-                        enabled = canLocationTeleport && teleportHistory.canGoForward,
-                        onClick = {
-                            if (canLocationTeleport && runConnectedSessionAction(
+                        onSetHome = {
+                            var ok = false
+                            if (runConnectedSessionAction(
                                     host.session,
                                     disconnectedMsg,
                                     {
@@ -1214,126 +1170,173 @@ fun PlacesDrawer(
                                         statusMessage = it
                                     },
                                 ) {
-                                    host.session.teleportForward()
+                                    ok = host.session.setHomeHere()
                                 }
                             ) {
-                                onDismiss()
+                                statusIsError = !ok
+                                statusMessage = if (ok) homeSetSuccessMsg else homeSetFailedMsg
                             }
                         },
-                        testTag = "places_tp_forward_button",
-                    ),
-                )
-            } else {
-                emptyList()
-            }
-            val goLabel = stringResource(R.string.dest_teleport_go)
-            val triggerQuickTeleport: () -> Unit = {
-                val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
-                if (target != null && canLocationTeleport) {
-                    slurlError = null
-                    statusMessage = null
-                    scope.launch {
-                        if (runConnectedSessionAction(
-                                host.session,
-                                disconnectedMsg,
-                                {
-                                    statusIsError = true
-                                    statusMessage = it
+                    )
+
+                    // Quick-teleport SLURL / Region/x/y/z bar with adaptive inline/overflow history navigation
+                    val historyNavActions = if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+                        listOf(
+                            AdaptiveActionItem(
+                                label = stringResource(R.string.shell_root_tp_back),
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                enabled = canLocationTeleport && teleportHistory.canGoBack,
+                                onClick = {
+                                    if (canLocationTeleport && runConnectedSessionAction(
+                                            host.session,
+                                            disconnectedMsg,
+                                            {
+                                                statusIsError = true
+                                                statusMessage = it
+                                            },
+                                        ) {
+                                            host.session.teleportBack()
+                                        }
+                                    ) {
+                                        onDismiss()
+                                    }
                                 },
-                            ) {
-                                host.session.teleport(
-                                    target.region,
-                                    target.x,
-                                    target.y,
-                                    target.z,
-                                )
-                            }
-                        ) {
-                            onDismiss()
-                        }
+                                testTag = "places_tp_back_button",
+                            ),
+                            AdaptiveActionItem(
+                                label = stringResource(R.string.shell_root_tp_forward),
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                enabled = canLocationTeleport && teleportHistory.canGoForward,
+                                onClick = {
+                                    if (canLocationTeleport && runConnectedSessionAction(
+                                            host.session,
+                                            disconnectedMsg,
+                                            {
+                                                statusIsError = true
+                                                statusMessage = it
+                                            },
+                                        ) {
+                                            host.session.teleportForward()
+                                        }
+                                    ) {
+                                        onDismiss()
+                                    }
+                                },
+                                testTag = "places_tp_forward_button",
+                            ),
+                        )
+                    } else {
+                        emptyList()
                     }
-                } else if (target == null) {
-                    slurlError = invalidSlurlMsg
-                    statusIsError = true
-                    statusMessage = null
-                }
-            }
-            AdaptiveComposerInputBar(
-                horizontalSpacing = 6.dp,
-                secondaryActions = historyNavActions,
-                leadingSecondaryActions = true,
-                overflowButtonTestTag = "places_slurl_more_button",
-                overflowMenuTestTag = "places_slurl_more_menu",
-                input = {
-                    ThemedTextField(
-                        value = slurlInput,
-                        onValueChange = {
-                            slurlInput = it
+                    val goLabel = stringResource(R.string.dest_teleport_go)
+                    val triggerQuickTeleport: () -> Unit = {
+                        val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
+                        if (target != null && canLocationTeleport) {
                             slurlError = null
                             statusMessage = null
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.dest_teleport_slurl_label),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        isError = slurlError != null,
-                        errorMessage = slurlError,
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(slurlFocusRequester)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("places_slurl_input"),
-                    )
-                },
-                primarySubmit = { isCompactBar ->
-                    val isLargeFont = LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-                    if (isCompactBar && isLargeFont) {
-                        ThemedIconButton(
-                            enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                            onClick = triggerQuickTeleport,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("places_slurl_go_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Explore,
-                                contentDescription = goLabel,
-                            )
-                        }
-                    } else {
-                        ThemedButton(
-                            enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                            onClick = triggerQuickTeleport,
-                            contentPadding = if (isCompactBar) {
-                                PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("places_slurl_go_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Explore,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = goLabel,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            scope.launch {
+                                if (runConnectedSessionAction(
+                                        host.session,
+                                        disconnectedMsg,
+                                        {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.teleport(
+                                            target.region,
+                                            target.x,
+                                            target.y,
+                                            target.z,
+                                        )
+                                    }
+                                ) {
+                                    onDismiss()
+                                }
+                            }
+                        } else if (target == null) {
+                            slurlError = invalidSlurlMsg
+                            statusIsError = true
+                            statusMessage = null
                         }
                     }
-                },
-            )
-
-            Spacer(Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
+                    AdaptiveComposerInputBar(
+                        horizontalSpacing = 6.dp,
+                        secondaryActions = historyNavActions,
+                        leadingSecondaryActions = true,
+                        overflowButtonTestTag = "places_slurl_more_button",
+                        overflowMenuTestTag = "places_slurl_more_menu",
+                        input = {
+                            ThemedTextField(
+                                value = slurlInput,
+                                onValueChange = {
+                                    slurlInput = it
+                                    slurlError = null
+                                    statusMessage = null
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.dest_teleport_slurl_label),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                isError = slurlError != null,
+                                errorMessage = slurlError,
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(slurlFocusRequester)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("places_slurl_input"),
+                            )
+                        },
+                        primarySubmit = { isCompactBar ->
+                            val isLargeFont =
+                                LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
+                            if (isCompactBar && isLargeFont) {
+                                ThemedIconButton(
+                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                                    onClick = triggerQuickTeleport,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("places_slurl_go_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Explore,
+                                        contentDescription = goLabel,
+                                    )
+                                }
+                            } else {
+                                ThemedButton(
+                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                                    onClick = triggerQuickTeleport,
+                                    contentPadding = if (isCompactBar) {
+                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("places_slurl_go_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Explore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = goLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
 
             // Horizontally scrollable tab selector (48.dp minimum touch target, unclipped labels)
             PlacesTabStrip(
@@ -1344,9 +1347,7 @@ fun PlacesDrawer(
                 },
             )
 
-            Spacer(Modifier.height(if (isCompactHeight) 4.dp else 10.dp))
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Spacer(Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
 
             when (effectiveTab) {
                 PlacesTab.FAVORITES -> {
@@ -1376,6 +1377,7 @@ fun PlacesDrawer(
                         onEdit = ::requestEditLandmark,
                         onMove = ::requestMoveLandmark,
                         onDelete = ::requestDeleteLandmark,
+                        headerContent = placesQuickHeaderContent,
                     )
                 }
 
@@ -1422,6 +1424,7 @@ fun PlacesDrawer(
                         onEdit = ::requestEditLandmark,
                         onMove = ::requestMoveLandmark,
                         onDelete = ::requestDeleteLandmark,
+                        headerContent = placesQuickHeaderContent,
                     )
                 }
 
@@ -1452,6 +1455,7 @@ fun PlacesDrawer(
                         onShareHistoryQr = { label, slurl ->
                             qrLocationToShare = label to slurl
                         },
+                        headerContent = placesQuickHeaderContent,
                     )
                 }
 
@@ -1466,6 +1470,8 @@ fun PlacesDrawer(
                         onReloadDestinations = { destinationsReloadNonce++ },
                         slurlFocusRequester = slurlFocusRequester,
                         onDismiss = onDismiss,
+                        isCompactHeight = isCompactHeight,
+                        headerContent = placesQuickHeaderContent,
                     )
                 }
             }
@@ -1726,66 +1732,77 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     onEdit: (InventoryItem) -> Unit,
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
+    headerContent: @Composable () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .testTag("places_favorites_list"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_places_favorites_bar_toggle),
-                checked = showFavoritesBar,
-                onCheckedChange = { host.setShowFavoritesBar(it) },
-                modifier = Modifier.testTag("places_favorites_bar_switch"),
-            )
+        item(key = "places_favorites_quick_header") {
+            headerContent()
         }
-        if (favorites.size > 1 || favoritesReorderMode) {
-            ThemedButton(
-                onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
-                checked = favoritesReorderMode,
-                variant = if (favoritesReorderMode) {
-                    ThemedButtonVariant.PRIMARY
-                } else {
-                    ThemedButtonVariant.OUTLINED
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_favorites_reorder_toggle"),
+        item(key = "places_favorites_controls") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.SwapVert,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(
-                        if (favoritesReorderMode) {
-                            R.string.world_places_favorites_done
+                Box(modifier = Modifier.weight(1f)) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_places_favorites_bar_toggle),
+                        checked = showFavoritesBar,
+                        onCheckedChange = { host.setShowFavoritesBar(it) },
+                        modifier = Modifier.testTag("places_favorites_bar_switch"),
+                    )
+                }
+                if (favorites.size > 1 || favoritesReorderMode) {
+                    ThemedButton(
+                        onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
+                        checked = favoritesReorderMode,
+                        variant = if (favoritesReorderMode) {
+                            ThemedButtonVariant.PRIMARY
                         } else {
-                            R.string.world_places_favorites_reorder
+                            ThemedButtonVariant.OUTLINED
                         },
-                    ),
-                    maxLines = 1,
-                )
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_favorites_reorder_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapVert,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (favoritesReorderMode) {
+                                    R.string.world_places_favorites_done
+                                } else {
+                                    R.string.world_places_favorites_reorder
+                                },
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
-    }
-    Spacer(Modifier.height(6.dp))
-    if (favorites.isEmpty()) {
-        LinkpointStateBlock(
-            message = stringResource(R.string.world_places_empty_favorites),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("places_favorites_empty_state"),
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        if (favorites.isEmpty()) {
+            item(key = "places_favorites_empty") {
+                LinkpointStateBlock(
+                    message = stringResource(R.string.world_places_empty_favorites),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp)
+                        .testTag("places_favorites_empty_state"),
+                )
+            }
+        } else {
             items(favorites.size, key = { idx -> favorites[idx].id }) { idx ->
                 val item = favorites[idx]
                 val assetId = remember(item, inv) {
@@ -1887,87 +1904,98 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     onEdit: (InventoryItem) -> Unit,
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
+    headerContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedTextField(
-            value = landmarkFilter,
-            onValueChange = onLandmarkFilterChange,
-            modifier = Modifier
-                .weight(1f)
-                .worldTextInputFocus(host.worldInput)
-                .testTag("places_landmarks_filter"),
-            label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            trailingIcon = {
-                if (landmarkFilter.isNotEmpty()) {
-                    ThemedIconButton(
-                        onClick = { onLandmarkFilterChange("") },
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                            )
-                            .testTag("places_landmarks_filter_clear"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-        )
-        ThemedButton(
-            enabled = isConnected && landmarkTree.rootFolderId != null,
-            variant = ThemedButtonVariant.OUTLINED,
-            onClick = onRequestNewFolder,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("places_new_folder_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.world_places_create_folder_button),
-                maxLines = 1,
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
-    if (isSearchingLandmarks) {
-        if (filteredLandmarks.isEmpty()) {
-            LinkpointStateBlock(
-                message = stringResource(R.string.world_places_landmarks_empty_filter),
-                actionLabel = stringResource(R.string.world_places_clear_filter),
-                onAction = { onLandmarkFilterChange("") },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("places_landmarks_empty_state"),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .testTag("places_landmarks_list"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item(key = "places_landmarks_quick_header") {
+            headerContent()
+        }
+        item(key = "places_landmarks_filter_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                ThemedTextField(
+                    value = landmarkFilter,
+                    onValueChange = onLandmarkFilterChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("places_landmarks_filter"),
+                    label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        if (landmarkFilter.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { onLandmarkFilterChange("") },
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                        minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                    )
+                                    .testTag("places_landmarks_filter_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                )
+                ThemedButton(
+                    enabled = isConnected && landmarkTree.rootFolderId != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = onRequestNewFolder,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("places_new_folder_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.world_places_create_folder_button),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (isSearchingLandmarks) {
+            if (filteredLandmarks.isEmpty()) {
+                item(key = "places_landmarks_empty_filter") {
+                    LinkpointStateBlock(
+                        message = stringResource(R.string.world_places_landmarks_empty_filter),
+                        actionLabel = stringResource(R.string.world_places_clear_filter),
+                        onAction = { onLandmarkFilterChange("") },
+                        scrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
+                            .testTag("places_landmarks_empty_state"),
+                    )
+                }
+            } else {
                 items(filteredLandmarks, key = { it.id }) { item ->
                     val assetId = remember(item, inv) {
                         inv.resolveItem(item).assetId ?: item.assetId
@@ -2032,20 +2060,18 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     )
                 }
             }
-        }
-    } else if (landmarkTree.isEmpty) {
-        LinkpointStateBlock(
-            message = stringResource(R.string.world_places_empty_landmarks),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("places_landmarks_empty_state"),
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        } else if (landmarkTree.isEmpty) {
+            item(key = "places_landmarks_empty") {
+                LinkpointStateBlock(
+                    message = stringResource(R.string.world_places_empty_landmarks),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp)
+                        .testTag("places_landmarks_empty_state"),
+                )
+            }
+        } else {
             items(flattenedLandmarkRows, key = { it.stableKey }) { row ->
                 when (row) {
                     is LandmarkTreeDisplayRow.FolderRow -> {
@@ -2155,57 +2181,61 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 }
             }
         }
-    }
-    if (favorites.isNotEmpty()) {
-        Spacer(Modifier.height(6.dp))
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
-                .testTag("places_landmarks_favorites_order_strip"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_places_favorites_bar_order),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(favorites, key = { "order_chip_${it.id}" }) { fav ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = LocalLinkpointLook.current.chipShape,
-                            containerColor = cs.surfaceContainerHigh,
-                            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+        if (favorites.isNotEmpty()) {
+            item(key = "places_landmarks_favorites_order") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(6.dp))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .testTag("places_landmarks_favorites_order_strip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = fav.name,
+                                text = stringResource(R.string.world_places_favorites_bar_order),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                color = cs.onSurfaceVariant,
                             )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(favorites, key = { "order_chip_${it.id}" }) { fav ->
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        shape = LocalLinkpointLook.current.chipShape,
+                                        containerColor = cs.surfaceContainerHigh,
+                                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                                    ) {
+                                        Text(
+                                            text = fav.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        ThemedButton(
+                            onClick = onRequestReorderFavorites,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("places_landmarks_reorder_favorites_button"),
+                        ) {
+                            Text(stringResource(R.string.world_places_favorites_reorder))
                         }
                     }
                 }
-            }
-            ThemedButton(
-                onClick = onRequestReorderFavorites,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_landmarks_reorder_favorites_button"),
-            ) {
-                Text(stringResource(R.string.world_places_favorites_reorder))
             }
         }
     }
@@ -2226,6 +2256,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
     onCopyHistorySlurl: (TeleportHistoryEntry) -> Unit,
     onSaveHistoryAsLandmark: (TeleportHistoryEntry) -> Unit,
     onShareHistoryQr: (label: String, slurl: String) -> Unit,
+    headerContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     LazyColumn(
@@ -2235,6 +2266,9 @@ private fun ColumnScope.PlacesHistoryTabContent(
             .testTag("places_history_list"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        item(key = "places_history_quick_header") {
+            headerContent()
+        }
         item(key = "places_history_search") {
             ThemedTextField(
                 value = historySearchQuery,
@@ -2385,6 +2419,8 @@ private fun ColumnScope.PlacesDestinationsTabContent(
     onReloadDestinations: () -> Unit,
     slurlFocusRequester: FocusRequester,
     onDismiss: () -> Unit,
+    isCompactHeight: Boolean,
+    headerContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     if (destinationsUrl.isBlank()) {
@@ -2397,6 +2433,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 .testTag("places_destinations_empty_state"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            headerContent()
             Text(
                 text = stringResource(R.string.dest_guide_empty_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -2470,6 +2507,10 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 .fillMaxWidth()
                 .testTag("places_destinations_pane"),
         ) {
+            if (!isCompactHeight) {
+                headerContent()
+                Spacer(Modifier.height(6.dp))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
