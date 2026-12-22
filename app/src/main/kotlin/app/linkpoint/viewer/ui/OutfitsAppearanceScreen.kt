@@ -3732,6 +3732,7 @@ private fun AppearanceWearableFetchEffect(
     wornItemId: UUID?,
     wornAssetId: UUID?,
     loadRetryNonce: Int,
+    fetchWornWearableAction: suspend (WearableType, UUID?) -> LLWearable?,
     onClearError: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -3745,7 +3746,7 @@ private fun AppearanceWearableFetchEffect(
         var failureReason: String? = null
         val loaded =
             try {
-                host.session.fetchWornWearable(selectedSlot, wornItemId)
+                fetchWornWearableAction(selectedSlot, wornItemId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3797,6 +3798,9 @@ internal fun AppearanceEditorTab(
         )
     },
     rebakeAction: () -> Unit = { host.session.rebakeAvatarTextures() },
+    fetchWornWearableAction: suspend (WearableType, UUID?) -> LLWearable? = { type, itemId ->
+        host.session.fetchWornWearable(type, itemId)
+    },
 ) {
     val selfId = host.session.selfId
     val ctx = LocalContext.current
@@ -3907,8 +3911,16 @@ internal fun AppearanceEditorTab(
         wornItemId = wornItemId,
         wornAssetId = wornAssetId,
         loadRetryNonce = loadRetryNonce,
+        fetchWornWearableAction = fetchWornWearableAction,
         onClearError = { errorMessage = null },
     )
+    LaunchedEffect(editorState.wearableInvalidationRevision, selectedSlot, wornItemId) {
+        if (editorState.wearableInvalidationRevision > 0L &&
+            host.appearanceDraft.state.value.loadStateFor(selectedSlot, wornItemId) == null
+        ) {
+            loadRetryNonce++
+        }
+    }
 
     val slotLoadState = editorState.loadStateFor(selectedSlot, wornItemId)
     val loadingWearable = slotLoadState is WearableLoadState.Loading
