@@ -137,6 +137,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -152,9 +153,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
-
-/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
-internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -176,13 +174,6 @@ enum class LocalChatRange(
     }
 }
 
-/** Parsed local chat payload supporting optional `/channel message` prefix (e.g. `/1 dance`). */
-data class ParsedLocalChatCommand(
-    val message: String,
-    val chatType: Int,
-    val channel: Int,
-)
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
@@ -198,46 +189,6 @@ fun parseLocalChatCommand(
         chatType = parsed.chatType,
         channel = parsed.channel,
     )
-}
-
-/** Client-side AO command modes accepted by `cao <on|off|toggle>`. */
-enum class AoCommandMode {
-    ON,
-    OFF,
-    TOGGLE,
-}
-
-/**
- * Structured Lumiya/Firestorm/Second Life local chat command action parsed from either the 3D
- * `WorldChatBar` or the full `ChatScreen` local chat composer.
- */
-sealed class SlashCommandAction {
-    data class TeleportLocalCoords(val x: Float, val y: Float, val z: Float?) : SlashCommandAction()
-    data class TeleportToAltitude(val z: Float) : SlashCommandAction()
-    data object TeleportToFloor : SlashCommandAction()
-    data object TeleportToCamera : SlashCommandAction()
-    data class TeleportToResident(val query: String) : SlashCommandAction()
-    data class TeleportDestination(
-        val regionName: String,
-        val x: Float = 128f,
-        val y: Float = 128f,
-        val z: Float = 25f,
-    ) : SlashCommandAction()
-    data object TeleportHome : SlashCommandAction()
-    data object SetHomeHere : SlashCommandAction()
-    data class CreateLandmarkHere(val name: String?) : SlashCommandAction()
-    data class FollowResident(val query: String) : SlashCommandAction()
-    data object StopAutoPilot : SlashCommandAction()
-    data class LookAtResident(val query: String) : SlashCommandAction()
-    data class SetDrawDistance(val meters: Float) : SlashCommandAction()
-    data class SetClientAo(val mode: AoCommandMode) : SlashCommandAction()
-    data object ClearChat : SlashCommandAction()
-    data class EvaluateMath(
-        val expression: String,
-        val result: Double,
-        val formattedResult: String,
-    ) : SlashCommandAction()
-    data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }
 
 private val FIRESTORM_COMMAND_TOKENS = setOf(
@@ -2020,7 +1971,7 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
 
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            NavChrome.WINAMP_CLASSIC ->
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
@@ -2241,7 +2192,9 @@ fun WorldChatBar(
                         }
                     }
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) {
