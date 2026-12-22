@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +50,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -76,6 +81,7 @@ fun QuickPrefsDrawer(
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
     onOpenHudLayoutSettings: () -> Unit = {},
+    onEdit2dHudLayout: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -602,54 +608,88 @@ fun QuickPrefsDrawer(
 
             ThemedHorizontalDivider()
 
-            // Compact HUD Overlay Layout deep-link row (full 10-slider editor lives in Settings)
-            ThemedClickableSurface(
-                onClick = {
+            // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
+            QuickPrefsHudLayoutSection(
+                hudOverlayLayout = hudOverlayLayout,
+                onOpenSettings = {
                     onClose()
                     onOpenHudLayoutSettings()
                 },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("quick_prefs_hud_layout_settings_row"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.hud_layout_section_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.hud_layout_panel_subtitle,
-                                hudOverlayLayout.globalScalePercent,
-                                hudOverlayLayout.horizontalPaddingPercent,
-                                hudOverlayLayout.topPaddingPercent,
-                                hudOverlayLayout.bottomPaddingPercent,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("quick_prefs_hud_layout_settings_summary"),
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+                onEdit2dLayout = {
+                    onClose()
+                    onEdit2dHudLayout()
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun QuickPrefsHudLayoutSection(
+    hudOverlayLayout: app.linkpoint.viewer.data.HudOverlayLayoutSettings,
+    onOpenSettings: () -> Unit,
+    onEdit2dLayout: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedClickableSurface(
+        onClick = onOpenSettings,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("quick_prefs_hud_layout_settings_row"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.hud_layout_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.hud_layout_panel_subtitle,
+                        hudOverlayLayout.globalScalePercent,
+                        hudOverlayLayout.horizontalPaddingPercent,
+                        hudOverlayLayout.topPaddingPercent,
+                        hudOverlayLayout.bottomPaddingPercent,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("quick_prefs_hud_layout_settings_summary"),
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+
+    ThemedButton(
+        onClick = onEdit2dLayout,
+        variant = ThemedButtonVariant.TONAL,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("quick_prefs_edit_2d_hud_layout_button"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.GridView,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.hud_layout_edit_2d_button))
     }
 }
 

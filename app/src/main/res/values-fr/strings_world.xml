@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Déplacer %1$s d\'une case vers le haut</string>
     <string name="hud_layout_edit_2d_reset_button">Réinitialiser la disposition</string>
     <string name="hud_layout_edit_2d_reset_cluster">Réinitialiser %1$s à sa position par défaut</string>
+    <string name="hud_layout_edit_2d_reset_undo">Positions des groupes HUD 2D réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges des bords de la vue pour éviter les encoches, bords incurvés et commandes inférieures.</string>
     <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
     <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
+    <string name="hud_layout_reset_undo">Disposition du HUD réinitialisée par défaut</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
     <string name="hud_visibility_action_cluster_summary">Commandes de vol, caméra et HUD porté</string>
     <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>

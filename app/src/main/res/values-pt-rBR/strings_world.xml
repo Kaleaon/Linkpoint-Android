@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s uma célula da grade para cima</string>
     <string name="hud_layout_edit_2d_reset_button">Redefinir layout</string>
     <string name="hud_layout_edit_2d_reset_cluster">Redefinir %1$s para a posição padrão</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posições dos grupos do HUD 2D redefinidas para o padrão</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Aplica-se a todas as sobreposições de HUD vestidas junto com qualquer escala por pinça individual.</string>
     <string name="hud_layout_padding_bottom_label">Margem inferior</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
     <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD mostrando escala de %1$d%% e margem horizontal %2$d%%, superior %3$d%%, inferior %4$d%%</string>
     <string name="hud_layout_reset_button">Redefinir layout de HUD</string>
+    <string name="hud_layout_reset_undo">Layout do HUD redefinido para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
     <string name="hud_visibility_action_cluster_summary">Controles de voo, câmera e HUDs equipados</string>
     <string name="hud_visibility_action_cluster_title">Grupo de ações</string>

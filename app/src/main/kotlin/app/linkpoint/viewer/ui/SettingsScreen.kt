@@ -177,7 +177,6 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
@@ -649,43 +648,31 @@ internal fun filterSettingsPanels(
 }
 
 /**
- * Searchable header text for every settings panel: the displayed
- * subtitle vocabulary (all state variants, so a word visible in any
- * state finds its panel) plus the localized category name beside the
- * English enum name [filterSettingsPanels] already appends. Dynamic
- * subtitles computed in [SettingsScreen] are passed in; the rest are
- * resolved here from the same string resources the panels display,
- * with blank format arguments where only the template words matter.
- * Kept outside [SettingsScreen] so its composable-size ceiling holds.
- */
-/**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
  * its composable-size ceiling holds, like [settingsPanelSearchText].
  */
 @Composable
-private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String =
-    if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            restrictionCount,
-            restrictionCount,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
+} else {
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+}
 
 /** Diagnostics-panel subtitle (auto-capture state + report count). */
 @Composable
-private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String =
-    pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount,
-        reportCount,
-    )
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
 
 @Composable
 internal fun settingsPanelSearchText(
@@ -2766,6 +2753,9 @@ private fun SettingsHudOverlayLayoutPanel(
 ) {
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
     ThemedToolPanel(
         title = stringResource(R.string.hud_layout_section_title),
         subtitle = stringResource(
@@ -2795,7 +2785,9 @@ private fun SettingsHudOverlayLayoutPanel(
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
             onSelectPreset = host::applyHudPaddingPreset,
-            onReset = host::resetHudOverlayLayoutSettings,
+            onReset = {
+                resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
+            },
             onEdit2dLayout = onEdit2dHudLayout,
             tagPrefix = "settings_hud_layout",
             showSummary = true,

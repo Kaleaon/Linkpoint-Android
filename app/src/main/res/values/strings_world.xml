@@ -339,6 +339,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
     <string name="hud_layout_edit_2d_reset_button">Reset Layout</string>
     <string name="hud_layout_edit_2d_reset_cluster">Reset %1$s to default position</string>
+    <string name="hud_layout_edit_2d_reset_undo">Reset 2D HUD cluster positions to defaults</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -354,6 +355,7 @@
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
+    <string name="hud_layout_reset_undo">Reset HUD layout to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>

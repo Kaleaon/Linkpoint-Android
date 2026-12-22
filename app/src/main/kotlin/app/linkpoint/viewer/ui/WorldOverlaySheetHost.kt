@@ -1016,6 +1016,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     activeTool = ActiveWorldTool.NONE
                                     onOpenHudLayoutSettings()
                                 },
+                                onEdit2dHudLayout = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    enterHud2dEditLayoutMode()
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
