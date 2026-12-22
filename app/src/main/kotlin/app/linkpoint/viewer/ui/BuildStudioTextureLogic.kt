@@ -1,6 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import androidx.annotation.StringRes
+import androidx.camera.core.ImageProxy
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -20,9 +26,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Mode toggle inside Build Studio's Texture tab. */
@@ -802,5 +813,477 @@ internal object BuildStudioTextureLogic {
         }
         path.reverse()
         return path
+    }
+}
+
+/**
+ * Target color space for a Build Studio color field when applying a sampled display-sRGB color.
+ *
+ * - [DISPLAY_SRGB] writes display-sRGB channels (`0f..1f`) directly (legacy prim face tint and point lights).
+ * - [LINEAR_PBR] converts display-sRGB to linear RGB using IEC 61966-2-1 EOTF via [DynamicSH.srgbToLinear]
+ *   before committing glTF PBR `baseColorFactor` or `emissiveFactor`.
+ */
+internal enum class ColorSamplingTarget {
+    DISPLAY_SRGB,
+    LINEAR_PBR,
+}
+
+/**
+ * Display-sRGB color sampled from the 3D viewport or live camera (`0f..1f` per channel).
+ */
+@Immutable
+internal data class SampledSrgbColor(
+    val r: Float,
+    val g: Float,
+    val b: Float,
+) {
+    val red8: Int
+        get() = (r.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+
+    val green8: Int
+        get() = (g.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+
+    val blue8: Int
+        get() = (b.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+
+    fun toArgbInt(): Int = (0xFF shl 24) or (red8 shl 16) or (green8 shl 8) or blue8
+
+    fun toHexString(): String = buildString(7) {
+        append('#')
+        appendHexByte(red8)
+        appendHexByte(green8)
+        appendHexByte(blue8)
+    }
+
+    companion object {
+        val WHITE = SampledSrgbColor(1f, 1f, 1f)
+        private val HEX_DIGITS = charArrayOf(
+            '0', '1', '2', '3', '4', '5', '6', '7',
+            '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+        )
+
+        fun fromArgb(argb: Int): SampledSrgbColor = SampledSrgbColor(
+            r = ((argb ushr 16) and 0xFF) / 255f,
+            g = ((argb ushr 8) and 0xFF) / 255f,
+            b = (argb and 0xFF) / 255f,
+        )
+
+        fun fromRgb8(r: Int, g: Int, b: Int): SampledSrgbColor = SampledSrgbColor(
+            r = r.coerceIn(0, 255) / 255f,
+            g = g.coerceIn(0, 255) / 255f,
+            b = b.coerceIn(0, 255) / 255f,
+        )
+
+        private fun StringBuilder.appendHexByte(value: Int) {
+            val clamped = value.coerceIn(0, 255)
+            append(HEX_DIGITS[(clamped ushr 4) and 0xF])
+            append(HEX_DIGITS[clamped and 0xF])
+        }
+    }
+}
+
+/**
+ * Snapshot produced on a background executor from a single CameraX [ImageProxy] frame.
+ */
+@Immutable
+internal data class CameraColorFrameSample(
+    val centerColor: SampledSrgbColor,
+    val gridArgbSamples: IntArray,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CameraColorFrameSample) return false
+        return centerColor == other.centerColor && gridArgbSamples.contentEquals(other.gridArgbSamples)
+    }
+
+    override fun hashCode(): Int = 31 * centerColor.hashCode() + gridArgbSamples.contentHashCode()
+}
+
+/**
+ * Session-scoped store for recently sampled Build Studio color swatches (up to [MAX_RECENT_SWATCHES]).
+ */
+internal object BuildStudioRecentSwatchSession {
+    const val MAX_RECENT_SWATCHES = 8
+
+    private val _swatches = MutableStateFlow<List<SampledSrgbColor>>(emptyList())
+    val swatches: StateFlow<List<SampledSrgbColor>> = _swatches.asStateFlow()
+
+    fun record(color: SampledSrgbColor) {
+        _swatches.update { current ->
+            BuildStudioColorSamplerLogic.addRecentSwatch(
+                existing = current,
+                added = color,
+                maxCount = MAX_RECENT_SWATCHES,
+            )
+        }
+    }
+
+    fun clear() {
+        _swatches.value = emptyList()
+    }
+}
+
+/**
+ * Shared callbacks and recent swatches wired from `BuildStudioSheet` into `PbrColorCard`
+ * across legacy face tint, PBR base/emissive colors, and point-light color.
+ */
+@Stable
+internal class BuildStudioColorSamplerState(
+    val recentSwatches: List<SampledSrgbColor>,
+    val canSampleViewport: Boolean,
+    val onRequestViewportSample: (target: ColorSamplingTarget, onPicked: (SampledSrgbColor) -> Unit) -> Unit,
+    val onRequestCameraSample: (target: ColorSamplingTarget, onPicked: (SampledSrgbColor) -> Unit) -> Unit,
+    val onRecordRecentSwatch: (SampledSrgbColor) -> Unit,
+)
+
+/**
+ * Pure JVM color-sampling, color-space conversion, palette extraction, and swatch management logic.
+ */
+internal object BuildStudioColorSamplerLogic {
+    const val MAX_RECENT_SWATCHES = BuildStudioRecentSwatchSession.MAX_RECENT_SWATCHES
+    const val MAX_DOMINANT_PALETTE_SWATCHES = 5
+
+    /**
+     * Converts a sampled display-sRGB [color] into the target color space as a 3-element `[r, g, b]` array.
+     */
+    fun convertForTarget(color: SampledSrgbColor, target: ColorSamplingTarget): FloatArray {
+        val r = color.r.coerceIn(0f, 1f)
+        val g = color.g.coerceIn(0f, 1f)
+        val b = color.b.coerceIn(0f, 1f)
+        return when (target) {
+            ColorSamplingTarget.DISPLAY_SRGB -> floatArrayOf(r, g, b)
+
+            ColorSamplingTarget.LINEAR_PBR -> floatArrayOf(
+                DynamicSH.srgbToLinear(r.toDouble()).toFloat(),
+                DynamicSH.srgbToLinear(g.toDouble()).toFloat(),
+                DynamicSH.srgbToLinear(b.toDouble()).toFloat(),
+            )
+        }
+    }
+
+    /**
+     * Averages a 3x3 neighborhood around `(centerX, centerY)` in an ARGB pixel buffer, clamping
+     * out-of-bounds coordinates to the image edges.
+     */
+    fun sample3x3Average(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        centerX: Int,
+        centerY: Int,
+    ): SampledSrgbColor {
+        if (width <= 0 || height <= 0 || pixels.size < width * height) {
+            return SampledSrgbColor.WHITE
+        }
+        val cx = centerX.coerceIn(0, width - 1)
+        val cy = centerY.coerceIn(0, height - 1)
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var count = 0
+        for (dy in -1..1) {
+            val y = (cy + dy).coerceIn(0, height - 1)
+            val rowOffset = y * width
+            for (dx in -1..1) {
+                val x = (cx + dx).coerceIn(0, width - 1)
+                val argb = pixels[rowOffset + x]
+                sumR += (argb ushr 16) and 0xFF
+                sumG += (argb ushr 8) and 0xFF
+                sumB += argb and 0xFF
+                count++
+            }
+        }
+        if (count == 0) return SampledSrgbColor.WHITE
+        val avgR = (sumR.toFloat() / count / 255f).coerceIn(0f, 1f)
+        val avgG = (sumG.toFloat() / count / 255f).coerceIn(0f, 1f)
+        val avgB = (sumB.toFloat() / count / 255f).coerceIn(0f, 1f)
+        return SampledSrgbColor(avgR, avgG, avgB)
+    }
+
+    /**
+     * Averages a 3x3 pixel neighborhood around normalized coordinates `(normX, normY)` in `0f..1f`
+     * on an `ARGB_8888` [bitmap].
+     */
+    fun sampleBitmap3x3Average(
+        bitmap: Bitmap,
+        normX: Float,
+        normY: Float,
+    ): SampledSrgbColor {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            return SampledSrgbColor.WHITE
+        }
+        val w = bitmap.width
+        val h = bitmap.height
+        val cx = (normX.coerceIn(0f, 1f) * (w - 1)).roundToInt().coerceIn(0, w - 1)
+        val cy = (normY.coerceIn(0f, 1f) * (h - 1)).roundToInt().coerceIn(0, h - 1)
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var count = 0
+        for (dy in -1..1) {
+            val y = (cy + dy).coerceIn(0, h - 1)
+            for (dx in -1..1) {
+                val x = (cx + dx).coerceIn(0, w - 1)
+                val argb = bitmap.getPixel(x, y)
+                sumR += (argb ushr 16) and 0xFF
+                sumG += (argb ushr 8) and 0xFF
+                sumB += argb and 0xFF
+                count++
+            }
+        }
+        if (count == 0) return SampledSrgbColor.WHITE
+        return SampledSrgbColor(
+            r = (sumR.toFloat() / count / 255f).coerceIn(0f, 1f),
+            g = (sumG.toFloat() / count / 255f).coerceIn(0f, 1f),
+            b = (sumB.toFloat() / count / 255f).coerceIn(0f, 1f),
+        )
+    }
+
+    /**
+     * Converts BT.601 YUV (0..255) to packed ARGB_8888 sRGB.
+     */
+    fun yuvToArgb(y: Int, u: Int, v: Int): Int {
+        val yf = y.coerceIn(0, 255)
+        val uf = u.coerceIn(0, 255) - 128
+        val vf = v.coerceIn(0, 255) - 128
+        val r = (yf + 1.402f * vf).roundToInt().coerceIn(0, 255)
+        val g = (yf - 0.344136f * uf - 0.714136f * vf).roundToInt().coerceIn(0, 255)
+        val b = (yf + 1.772f * uf).roundToInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /**
+     * Analyzes an [ImageProxy] frame off the main thread without allocating full-frame bitmaps.
+     * Supports both `YUV_420_888` (CameraX default) and `RGBA_8888`.
+     * Caller MUST close [image] in a `finally` block.
+     */
+    fun analyzeImageProxy(image: ImageProxy): CameraColorFrameSample? {
+        val width = image.width
+        val height = image.height
+        if (width <= 0 || height <= 0) return null
+        return when (image.format) {
+            ImageFormat.YUV_420_888 -> analyzeYuvImageProxy(image, width, height)
+            else -> analyzeRgbaImageProxy(image, width, height)
+        }
+    }
+
+    private fun analyzeYuvImageProxy(
+        image: ImageProxy,
+        width: Int,
+        height: Int,
+    ): CameraColorFrameSample? {
+        if (image.planes.size < 3) return null
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+
+        fun readYuvArgb(x: Int, y: Int): Int {
+            val px = x.coerceIn(0, width - 1)
+            val py = y.coerceIn(0, height - 1)
+            val yIdx = py * yRowStride + px * yPixelStride
+            val uvX = px ushr 1
+            val uvY = py ushr 1
+            val uIdx = uvY * uRowStride + uvX * uPixelStride
+            val vIdx = uvY * vRowStride + uvX * vPixelStride
+            if (yIdx !in 0 until yBuf.limit() || uIdx !in 0 until uBuf.limit() || vIdx !in 0 until vBuf.limit()) {
+                return 0xFFFFFFFF.toInt()
+            }
+            val yVal = yBuf.get(yIdx).toInt() and 0xFF
+            val uVal = uBuf.get(uIdx).toInt() and 0xFF
+            val vVal = vBuf.get(vIdx).toInt() and 0xFF
+            return yuvToArgb(yVal, uVal, vVal)
+        }
+
+        // Average a compact 9x9 center reticle region (radius 4)
+        val cx = width / 2
+        val cy = height / 2
+        val radius = minOf(4, width / 4, height / 4)
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var count = 0
+        for (dy in -radius..radius) {
+            for (dx in -radius..radius) {
+                val argb = readYuvArgb(cx + dx, cy + dy)
+                sumR += (argb ushr 16) and 0xFF
+                sumG += (argb ushr 8) and 0xFF
+                sumB += argb and 0xFF
+                count++
+            }
+        }
+        val centerColor = if (count > 0) {
+            SampledSrgbColor(
+                r = (sumR.toFloat() / count / 255f).coerceIn(0f, 1f),
+                g = (sumG.toFloat() / count / 255f).coerceIn(0f, 1f),
+                b = (sumB.toFloat() / count / 255f).coerceIn(0f, 1f),
+            )
+        } else {
+            SampledSrgbColor.WHITE
+        }
+
+        // Sample a 16x16 grid across the central 70% of the frame for dominant palette extraction
+        val gridDim = 16
+        val samples = IntArray(gridDim * gridDim)
+        val startX = (width * 0.15f).roundToInt()
+        val endX = (width * 0.85f).roundToInt().coerceAtLeast(startX + 1)
+        val startY = (height * 0.15f).roundToInt()
+        val endY = (height * 0.85f).roundToInt().coerceAtLeast(startY + 1)
+        var idx = 0
+        for (gy in 0 until gridDim) {
+            val py = startY + ((endY - startY) * gy) / (gridDim - 1)
+            for (gx in 0 until gridDim) {
+                val px = startX + ((endX - startX) * gx) / (gridDim - 1)
+                samples[idx++] = readYuvArgb(px, py)
+            }
+        }
+        return CameraColorFrameSample(centerColor = centerColor, gridArgbSamples = samples)
+    }
+
+    private fun analyzeRgbaImageProxy(
+        image: ImageProxy,
+        width: Int,
+        height: Int,
+    ): CameraColorFrameSample? {
+        if (image.planes.isEmpty()) return null
+        val plane = image.planes[0]
+        val buf = plane.buffer
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride.coerceAtLeast(4)
+
+        fun readRgbaArgb(x: Int, y: Int): Int {
+            val px = x.coerceIn(0, width - 1)
+            val py = y.coerceIn(0, height - 1)
+            val base = py * rowStride + px * pixelStride
+            if (base + 2 >= buf.limit()) return 0xFFFFFFFF.toInt()
+            val r = buf.get(base).toInt() and 0xFF
+            val g = buf.get(base + 1).toInt() and 0xFF
+            val b = buf.get(base + 2).toInt() and 0xFF
+            return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+
+        val cx = width / 2
+        val cy = height / 2
+        val radius = minOf(4, width / 4, height / 4)
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var count = 0
+        for (dy in -radius..radius) {
+            for (dx in -radius..radius) {
+                val argb = readRgbaArgb(cx + dx, cy + dy)
+                sumR += (argb ushr 16) and 0xFF
+                sumG += (argb ushr 8) and 0xFF
+                sumB += argb and 0xFF
+                count++
+            }
+        }
+        val centerColor = if (count > 0) {
+            SampledSrgbColor(
+                r = (sumR.toFloat() / count / 255f).coerceIn(0f, 1f),
+                g = (sumG.toFloat() / count / 255f).coerceIn(0f, 1f),
+                b = (sumB.toFloat() / count / 255f).coerceIn(0f, 1f),
+            )
+        } else {
+            SampledSrgbColor.WHITE
+        }
+
+        val gridDim = 16
+        val samples = IntArray(gridDim * gridDim)
+        val startX = (width * 0.15f).roundToInt()
+        val endX = (width * 0.85f).roundToInt().coerceAtLeast(startX + 1)
+        val startY = (height * 0.15f).roundToInt()
+        val endY = (height * 0.85f).roundToInt().coerceAtLeast(startY + 1)
+        var idx = 0
+        for (gy in 0 until gridDim) {
+            val py = startY + ((endY - startY) * gy) / (gridDim - 1)
+            for (gx in 0 until gridDim) {
+                val px = startX + ((endX - startX) * gx) / (gridDim - 1)
+                samples[idx++] = readRgbaArgb(px, py)
+            }
+        }
+        return CameraColorFrameSample(centerColor = centerColor, gridArgbSamples = samples)
+    }
+
+    /**
+     * Extracts up to [maxSwatches] distinct dominant colors from packed ARGB [argbSamples]
+     * using deterministic 4-bit-per-channel color bucketing and perceptual separation filtering.
+     */
+    fun extractDominantPalette(
+        argbSamples: IntArray,
+        maxSwatches: Int = MAX_DOMINANT_PALETTE_SWATCHES,
+        minChannelDistance: Int = 28,
+    ): List<SampledSrgbColor> {
+        if (argbSamples.isEmpty() || maxSwatches <= 0) return emptyList()
+        data class Bucket(var count: Int = 0, var sumR: Long = 0, var sumG: Long = 0, var sumB: Long = 0)
+        val buckets = HashMap<Int, Bucket>(64)
+        for (argb in argbSamples) {
+            val r = (argb ushr 16) and 0xFF
+            val g = (argb ushr 8) and 0xFF
+            val b = argb and 0xFF
+            // Quantize to 4 bits per channel (4096 possible buckets)
+            val key = ((r ushr 4) shl 8) or ((g ushr 4) shl 4) or (b ushr 4)
+            val bucket = buckets.getOrPut(key) { Bucket() }
+            bucket.count++
+            bucket.sumR += r
+            bucket.sumG += g
+            bucket.sumB += b
+        }
+        val ranked = buckets.values
+            .sortedWith(
+                compareByDescending<Bucket> { it.count }
+                    .thenByDescending { it.sumR + it.sumG + it.sumB },
+            )
+            .map { bucket ->
+                SampledSrgbColor.fromRgb8(
+                    r = (bucket.sumR / bucket.count).toInt(),
+                    g = (bucket.sumG / bucket.count).toInt(),
+                    b = (bucket.sumB / bucket.count).toInt(),
+                )
+            }
+
+        val selected = mutableListOf<SampledSrgbColor>()
+        for (candidate in ranked) {
+            if (selected.size >= maxSwatches) break
+            val tooClose = selected.any { existing ->
+                maxOf(
+                    abs(existing.red8 - candidate.red8),
+                    abs(existing.green8 - candidate.green8),
+                    abs(existing.blue8 - candidate.blue8),
+                ) < minChannelDistance
+            }
+            if (!tooClose) {
+                selected.add(candidate)
+            }
+        }
+        // If all samples were very close in color, still return at least the top dominant swatch
+        if (selected.isEmpty() && ranked.isNotEmpty()) {
+            selected.add(ranked.first())
+        }
+        return selected
+    }
+
+    /**
+     * Prepends [added] to [existing] recent swatches, deduplicating by 8-bit sRGB value and
+     * capping the list to [maxCount] entries (most-recently-used first).
+     */
+    fun addRecentSwatch(
+        existing: List<SampledSrgbColor>,
+        added: SampledSrgbColor,
+        maxCount: Int = MAX_RECENT_SWATCHES,
+    ): List<SampledSrgbColor> {
+        if (maxCount <= 0) return emptyList()
+        val normalized = SampledSrgbColor.fromRgb8(added.red8, added.green8, added.blue8)
+        val key = normalized.toArgbInt()
+        val deduped = existing.filterNot { it.toArgbInt() == key }
+        return (listOf(normalized) + deduped).take(maxCount)
     }
 }

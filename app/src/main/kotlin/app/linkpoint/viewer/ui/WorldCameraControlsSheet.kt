@@ -52,6 +52,9 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlin.math.abs
 
+private const val CAMERA_ZOOM_STEP_METERS = 1.4f
+private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
+
 @Composable
 internal fun WorldCameraControlsSheetContent(
     host: ViewerHost,
