@@ -909,6 +909,7 @@
     <string name="shell_classic_app_playlist">玩家 游戏</string>
     <string name="shell_classic_start">开始</string>
     <string name="shell_classic_start_menu">开始菜单</string>
+    <string name="shell_classic_winamp_status_online">Second Life · 在线</string>
     <string name="shell_crystal_loader_content_description">正在加载</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s - %2$s (中文(简体) ).</string>

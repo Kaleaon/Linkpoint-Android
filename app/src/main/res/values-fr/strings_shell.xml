@@ -987,6 +987,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
+    <string name="shell_classic_winamp_status_online">Second Life · En ligne</string>
     <string name="shell_crystal_loader_content_description">Chargement</string>
     <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>

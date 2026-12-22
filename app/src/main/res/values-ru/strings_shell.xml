@@ -1026,6 +1026,7 @@
     <string name="shell_classic_app_playlist">ПЛЕЙЛИСТ</string>
     <string name="shell_classic_start">Пуск</string>
     <string name="shell_classic_start_menu">Меню «Пуск»</string>
+    <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
