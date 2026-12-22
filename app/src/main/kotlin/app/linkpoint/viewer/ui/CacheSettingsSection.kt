@@ -616,6 +616,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX ->
         stringResource(R.string.settings_cache_shared_offline_outbox_label)
 
+    AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS ->
+        stringResource(R.string.settings_cache_shared_build_studio_projects_label)
+
     else ->
         contributorId
             .split('_', '-')

@@ -2389,7 +2389,7 @@ private fun DrawScope.drawPipAltitudeCaret(
 }
 
 @Composable
-private fun MinimapResidentCalloutPill(
+internal fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
     distanceMeters: Int,
     selfPosZ: Float,
@@ -2409,8 +2409,6 @@ private fun MinimapResidentCalloutPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
-    val calloutChrome = rememberMinimapResidentCalloutChrome()
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2451,12 +2449,10 @@ private fun MinimapResidentCalloutPill(
     )
     val markLabel = stringResource(R.string.world_minimap_mark)
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        modifier = Modifier.fillMaxWidth().testTag("minimap_resident_callout"),
-        shape = look.tileShape,
-        containerColor = calloutChrome.containerColor,
-        border = calloutChrome.border,
+    ThemedHudSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("minimap_resident_callout"),
     ) {
         Column(
             modifier = Modifier
