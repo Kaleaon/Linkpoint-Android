@@ -58,12 +58,13 @@ import java.util.TimeZone
  *    [LocalWindowPosture] and [NonWorldSplitHost]
  * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-port`) with realistic horizontal hinge
  *    bounds via [LocalWindowPosture] and [NonWorldSplitHost] (expanded and collapsed)
- * 4. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification at `1.0x`, `1.5x`, and
+ * 4. `720dp` flat unfolded foldable (`w720dp-h900dp-port`) with wide horizontal split verification
+ * 5. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification at `1.0x`, `1.5x`, and
  *    `2.0x` font scales
- * 5. `800dp` portrait tablet (`w800dp-h1280dp-port`) single-pane and `>= 600.dp` screen splits
- * 6. `840dp` portrait tablet (`w840dp-h1200dp-port`) at the wide split breakpoint
- * 7. `1280dp` wide landscape tablet (`w1280dp-h800dp-land`) with wide split verification
- * 8. `1.5x` and `2.0x` font scales on `360dp` phones via [LocalDensity]
+ * 6. `800dp` portrait tablet (`w800dp-h1280dp-port`) single-pane and `>= 600.dp` screen splits
+ * 7. `840dp` portrait tablet (`w840dp-h1200dp-port`) at the wide split breakpoint
+ * 8. `1280dp` wide landscape tablet (`w1280dp-h800dp-land`) with wide split verification
+ * 9. `1.5x` and `2.0x` font scales on `360dp` phones via [LocalDensity]
  *
  * Groups tests by shared Robolectric qualifier bucket and swaps the active screen inside a single
  * `key(activeScreen.id)` composition per bucket to keep CI execution fast without sacrificing
@@ -356,6 +357,21 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = true,
                 sidePaneVisible = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun flatFoldable720dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flat_foldable_720dp",
+                viewportWidthDp = 720f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
             ),
         )
     }
