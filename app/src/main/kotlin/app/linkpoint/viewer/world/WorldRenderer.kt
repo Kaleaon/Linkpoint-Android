@@ -15252,6 +15252,19 @@ internal fun resolveInitialDrawnBounds(
     return rawHalfExtents to localBox
 }
 
+internal fun cullingLocalHalfExtentsFromBox(
+    rawLocalHalfExtents: Vec3,
+    localBoundingBox: Box,
+): Vec3 {
+    val ctr = localBoundingBox.center
+    val he = localBoundingBox.halfExtent
+    return Vec3(
+        maxOf(abs(rawLocalHalfExtents.x), abs(ctr[0]) + abs(he[0])),
+        maxOf(abs(rawLocalHalfExtents.y), abs(ctr[1]) + abs(he[1])),
+        maxOf(abs(rawLocalHalfExtents.z), abs(ctr[2]) + abs(he[2])),
+    )
+}
+
 /** Resolves static geometry keys for [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool]. */
 internal fun resolveStaticGeometryKey(
     o: SimObject,

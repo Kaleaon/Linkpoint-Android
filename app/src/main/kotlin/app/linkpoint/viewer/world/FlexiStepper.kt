@@ -5,7 +5,6 @@ import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import com.google.android.filament.Box
 import java.util.UUID
-import kotlin.math.abs
 
 internal object FilamentFlexiStepper {
     inline fun <D, F> step(
@@ -163,8 +162,6 @@ internal fun drawnFacesNeedTextureRefresh(
     uploaded: Set<UUID>,
     appliedOcclusion: Array<UUID?> = emptyArray(),
     desiredOcclusion: Array<UUID?> = emptyArray(),
-    appliedSpecular: Array<UUID?> = emptyArray(),
-    desiredSpecular: Array<UUID?> = emptyArray(),
 ): Boolean {
     for (i in 0 until faceCount) {
         if (applied[i] in uploaded ||
@@ -172,13 +169,11 @@ internal fun drawnFacesNeedTextureRefresh(
             appliedMr[i] in uploaded ||
             appliedOcclusion.getOrNull(i) in uploaded ||
             appliedEmissive[i] in uploaded ||
-            appliedSpecular.getOrNull(i) in uploaded ||
             desiredBase[i] in uploaded ||
             desiredNormal[i] in uploaded ||
             desiredMr[i] in uploaded ||
             desiredOcclusion.getOrNull(i) in uploaded ||
-            desiredEmissive[i] in uploaded ||
-            desiredSpecular.getOrNull(i) in uploaded
+            desiredEmissive[i] in uploaded
         ) {
             return true
         }
@@ -187,17 +182,4 @@ internal fun drawnFacesNeedTextureRefresh(
         }
     }
     return false
-}
-
-internal fun cullingLocalHalfExtentsFromBox(
-    rawLocalHalfExtents: Vec3,
-    localBoundingBox: Box,
-): Vec3 {
-    val ctr = localBoundingBox.center
-    val he = localBoundingBox.halfExtent
-    return Vec3(
-        maxOf(abs(rawLocalHalfExtents.x), abs(ctr[0]) + abs(he[0])),
-        maxOf(abs(rawLocalHalfExtents.y), abs(ctr[1]) + abs(he[1])),
-        maxOf(abs(rawLocalHalfExtents.z), abs(ctr[2]) + abs(he[2])),
-    )
 }

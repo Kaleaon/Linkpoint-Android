@@ -6916,6 +6916,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            envPasses?.resetTerrainPbrCaches()
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
