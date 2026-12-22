@@ -74,7 +74,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.Executor
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -735,6 +737,194 @@ class DressingRoomTextureCache<T : Any>(
 }
 
 /**
+ * Computes the full mipmap chain level count `floor(log2(max(width, height))) + 1` for a 2D
+ * texture. Non-positive or `1x1` dimensions return `1`.
+ */
+fun computeMipLevels(width: Int, height: Int): Int {
+    val maxDim = maxOf(width, height)
+    if (maxDim <= 1) return 1
+    return 32 - Integer.numberOfLeadingZeros(maxDim)
+}
+
+/**
+ * Returns `true` only for uncompressed color-renderable RGBA8 formats (`RGBA8`, `SRGB8_A8`) that
+ * support GPU-side `Texture.generateMipmaps(engine)`. Block-compressed formats (ASTC/ETC2/EAC/DXT)
+ * and depth/stencil formats must supply their own mip chains and must never invoke `generateMipmaps`.
+ */
+fun isUncompressedColorRenderableFormat(format: Texture.InternalFormat): Boolean = when (format) {
+    Texture.InternalFormat.RGBA8,
+    Texture.InternalFormat.SRGB8_A8,
+    -> true
+
+    else -> false
+}
+
+/** Resolved mip level count, Filament `Texture.Usage` mask, and GPU mipmap-generation flag. */
+data class DressingRoomMipPlan(
+    val levels: Int,
+    val usage: Int,
+    val generateMipmaps: Boolean,
+)
+
+/**
+ * Resolves the safe mipmap allocation and generation plan for an [OfflineDressingRoomRenderer]
+ * texture upload:
+ * - Allocates the full `computeMipLevels(width, height)` chain with
+ *   `Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE` and schedules `generateMipmaps(engine)`
+ *   only when the texture has more than 1 level, uses an uncompressed color-renderable format, and
+ *   both the backend policy ([allowGpuMipmapGeneration]) and driver probe ([formatMipmappable])
+ *   permit GPU mipmap generation.
+ * - Otherwise clamps to `levels = 1` with `Texture.Usage.DEFAULT` and `generateMipmaps = false`
+ *   so `LINEAR_MIPMAP_LINEAR` samplers never read uninitialized mip levels.
+ */
+fun resolveDressingRoomMipPlan(
+    width: Int,
+    height: Int,
+    internalFormat: Texture.InternalFormat,
+    allowGpuMipmapGeneration: Boolean,
+    formatMipmappable: Boolean,
+): DressingRoomMipPlan {
+    val fullLevels = computeMipLevels(width, height)
+    val canGenerate = fullLevels > 1 &&
+        isUncompressedColorRenderableFormat(internalFormat) &&
+        allowGpuMipmapGeneration &&
+        formatMipmappable
+    return if (canGenerate) {
+        DressingRoomMipPlan(
+            levels = fullLevels,
+            usage = Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE,
+            generateMipmaps = true,
+        )
+    } else {
+        DressingRoomMipPlan(
+            levels = 1,
+            usage = Texture.Usage.DEFAULT,
+            generateMipmaps = false,
+        )
+    }
+}
+
+/**
+ * Bounded, thread-safe pool of native-order direct [ByteBuffer] staging slabs for asynchronous
+ * dressing room texture uploads.
+ *
+ * Callers check out a buffer with [acquire], fill it once, and hand exclusive ownership to
+ * Filament's `Texture.setImage` with a `PixelBufferDescriptor` completion callback that invokes
+ * [release]. Checked-out buffers are never mutated or re-issued until Filament fires the
+ * completion callback, eliminating blocking `engine.flushAndWait` stalls while capping retained
+ * native memory to [maxBuffers] entries and [maxTotalBytes] bytes.
+ */
+class DressingRoomStagingBufferPool(
+    val maxBuffers: Int = DEFAULT_MAX_BUFFERS,
+    val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) {
+    private val lock = Any()
+    private val idleBuffers = ArrayDeque<ByteBuffer>()
+    private var closed: Boolean = false
+
+    var pooledBytes: Long = 0L
+        private set
+    var pooledCount: Int = 0
+        private set
+    var hitCount: Long = 0L
+        private set
+    var missCount: Long = 0L
+        private set
+
+    val isClosed: Boolean
+        get() = synchronized(lock) { closed }
+
+    /**
+     * Checks out a cleared native-order direct [ByteBuffer] with capacity >= [minBytes] and
+     * `limit()` set to [minBytes]. Picks the smallest sufficient idle buffer (best-fit) or
+     * allocates a fresh direct buffer if none is available.
+     */
+    fun acquire(minBytes: Int): ByteBuffer {
+        val needed = minBytes.coerceAtLeast(1)
+        val reused: ByteBuffer? = synchronized(lock) {
+            var bestIdx = -1
+            var bestCap = Int.MAX_VALUE
+            for (i in idleBuffers.indices) {
+                val cap = idleBuffers[i].capacity()
+                if (cap >= needed && cap < bestCap) {
+                    bestCap = cap
+                    bestIdx = i
+                }
+            }
+            if (bestIdx >= 0) {
+                val buf = idleBuffers.removeAt(bestIdx)
+                pooledBytes = (pooledBytes - buf.capacity().toLong()).coerceAtLeast(0L)
+                pooledCount = idleBuffers.size
+                hitCount++
+                buf
+            } else {
+                missCount++
+                null
+            }
+        }
+        val target = reused ?: ByteBuffer.allocateDirect(needed).order(ByteOrder.nativeOrder())
+        val _ = target.clear()
+        val _ = target.limit(needed)
+        return target
+    }
+
+    /**
+     * Returns [buffer] to the pool once Filament's `PixelBufferDescriptor` callback fires (or on
+     * synchronous upload failure before Filament takes ownership). Drops non-direct, duplicate,
+     * oversized, or post-[close] buffers and evicts oldest entries to enforce [maxBuffers] and
+     * [maxTotalBytes].
+     */
+    fun release(buffer: ByteBuffer?) {
+        if (buffer == null || !buffer.isDirect) return
+        val cap = buffer.capacity().toLong()
+        if (cap <= 0L) return
+        synchronized(lock) {
+            if (closed || maxBuffers <= 0 || cap > maxTotalBytes) return
+            if (idleBuffers.any { it === buffer }) return
+            while (idleBuffers.size >= maxBuffers || pooledBytes + cap > maxTotalBytes) {
+                val evicted = idleBuffers.removeFirstOrNull() ?: break
+                pooledBytes = (pooledBytes - evicted.capacity().toLong()).coerceAtLeast(0L)
+            }
+            if (idleBuffers.size >= maxBuffers || pooledBytes + cap > maxTotalBytes) {
+                pooledCount = idleBuffers.size
+                return
+            }
+            val _ = buffer.clear()
+            idleBuffers.addLast(buffer)
+            pooledBytes += cap
+            pooledCount = idleBuffers.size
+        }
+    }
+
+    /** Drops all idle pooled staging buffers (e.g. on memory trim) while keeping the pool usable. */
+    fun clear() {
+        synchronized(lock) {
+            idleBuffers.clear()
+            pooledBytes = 0L
+            pooledCount = 0
+        }
+    }
+
+    /**
+     * Permanently closes the pool on renderer destroy, clearing all idle buffers and ensuring any
+     * late Filament completion callbacks drop their buffers instead of re-retaining them.
+     */
+    fun close() {
+        synchronized(lock) {
+            closed = true
+            idleBuffers.clear()
+            pooledBytes = 0L
+            pooledCount = 0
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_BUFFERS: Int = 8
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
+    }
+}
+
+/**
  * Returns only attachment local IDs present in [scene] that are actually renderable: non-mesh
  * prim/sculpt attachments or mesh attachments whose cached [LlMesh.Decoded] asset is loaded
  * with at least one face. Used to gate BoM classic-slot hiding identically to live `drawn.keys`.
@@ -1037,6 +1227,10 @@ class OfflineDressingRoomRenderer(
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
+    private val allowGpuMipmapGeneration: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+    private val stagingBufferPool = DressingRoomStagingBufferPool()
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures)
     private val drawnEntities = ArrayList<Int>()
@@ -1232,6 +1426,9 @@ class OfflineDressingRoomRenderer(
             markSceneDirty = {
                 frameScheduler.markSceneDirty()
             },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
         )
     }
 
@@ -1268,6 +1465,7 @@ class OfflineDressingRoomRenderer(
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         v.dynamicResolutionOptions = dynResOptions
+        val _ = materials?.setAnisotropy(nextProfile.anisotropyLevel)
         return profileChanged
     }
 
@@ -1593,37 +1791,53 @@ class OfflineDressingRoomRenderer(
             .take(remainingGpuTextures)
             .toList()
         if (keys.isEmpty()) return
-        var stagingBuffer: ByteBuffer? = null
-        var stagingInFlight = false
         uploadedTextures.uploadMissing(
             keys = keys,
             decoded = loaded.textures,
         ) { texData, internalFormat ->
             val rgba = texData.levels.firstOrNull() ?: return@uploadMissing null
             runCatching {
-                if (stagingInFlight) {
-                    val drained = engine.flushAndWait(TEXTURE_UPLOAD_FLUSH_TIMEOUT_NS)
-                    if (!drained) {
-                        stagingBuffer = null
-                    }
-                    stagingInFlight = false
-                }
-                val buf = stagingBuffer?.takeIf { it.capacity() >= rgba.size }?.also { it.clear() }
-                    ?: ByteBuffer.allocateDirect(rgba.size).also { stagingBuffer = it }
-                buf.put(rgba)
-                buf.flip()
+                val formatMipmappable = runCatching {
+                    Texture.isTextureFormatMipmappable(engine, internalFormat)
+                }.getOrDefault(false)
+                val mipPlan = resolveDressingRoomMipPlan(
+                    width = texData.width,
+                    height = texData.height,
+                    internalFormat = internalFormat,
+                    allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+                    formatMipmappable = formatMipmappable,
+                )
                 val tex = Texture.Builder()
                     .width(texData.width)
                     .height(texData.height)
-                    .levels(1)
+                    .levels(mipPlan.levels)
                     .sampler(Texture.Sampler.SAMPLER_2D)
                     .format(internalFormat)
+                    .usage(Texture.Usage.DEFAULT or mipPlan.usage)
                     .build(engine)
+                val buf = stagingBufferPool.acquire(rgba.size)
+                var handedToFilament = false
                 try {
-                    tex.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
-                    stagingInFlight = true
+                    val _ = buf.put(rgba)
+                    val _ = buf.flip()
+                    tex.uploadImage(
+                        engine = engine,
+                        level = 0,
+                        buffer = buf,
+                        format = Texture.Format.RGBA,
+                        type = Texture.Type.UBYTE,
+                        callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                        callback = Runnable { stagingBufferPool.release(buf) },
+                    )
+                    handedToFilament = true
+                    if (mipPlan.generateMipmaps) {
+                        tex.generateMipmaps(engine)
+                    }
                     tex
                 } catch (e: Throwable) {
+                    if (!handedToFilament) {
+                        stagingBufferPool.release(buf)
+                    }
                     engine.destroyTexture(tex)
                     throw e
                 }
@@ -1989,6 +2203,7 @@ class OfflineDressingRoomRenderer(
         loadJob?.cancel()
         loadJob = null
         loadScope.cancel()
+        stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         decodedAssets = null
         attachedHolder?.removeCallback(this)
@@ -2058,6 +2273,7 @@ class OfflineDressingRoomRenderer(
     }
 
     private fun abandonDressingRoomResourcesCpuOnly() {
+        stagingBufferPool.close()
         drawnEntities.clear()
         drawnFaces.clear()
         uploadedTextures.clear()
@@ -2080,7 +2296,7 @@ class OfflineDressingRoomRenderer(
     companion object {
         private const val TAG = "OfflineDressingRoom"
         private const val DEFAULT_AVATAR_HEIGHT = 1.8f
-        private const val TEXTURE_UPLOAD_FLUSH_TIMEOUT_NS = 250_000_000L
+        private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
         private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
             textureId = FaceAppearance.NULL_ID,
             color = floatArrayOf(1f, 1f, 1f, 1f),
