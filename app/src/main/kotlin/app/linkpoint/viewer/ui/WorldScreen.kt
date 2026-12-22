@@ -296,6 +296,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
@@ -1341,17 +1342,23 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         containsControls = true,
         onDismiss = { captureStatus = null },
     )
-    LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
+    LaunchedEffect(renderer, rlvaEnabled, rlvaRestrictions, camMode, showHudsInMouselook) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
             if (activeTool == ActiveWorldTool.EEP_EDITOR) {
                 activeTool = ActiveWorldTool.NONE
             }
         }
-        if (rlvaEnabled && !host.session.rlva.canShowHud()) {
+        val rlvaAllowsHud = !rlvaEnabled || host.session.rlva.canShowHud()
+        val canShowHuds = SharedHudControlCoordinator.canShowHuds(
+            rlvaCanShowHud = rlvaAllowsHud,
+            cameraMode = camMode,
+            showHudsInMouselook = showHudsInMouselook,
+        )
+        if (!canShowHuds) {
             hudEditLayoutMode = false
             hudPanExpanded = false
         }
-        renderer.onRlvaRestrictionsChanged()
+        renderer.onHudVisibilityPolicyChanged()
     }
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
         if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
@@ -3069,10 +3076,14 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             labelsFlow = renderer.projectedWorldLabels,
             visible = !zenMode &&
                 !capturing360 &&
-                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles),
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles || complexityXRayEnabled),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
+            complexityXRayEnabled = complexityXRayEnabled,
+            onSelectXRayAvatar = { label ->
+                resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
+            },
         )
 
         ProjectedLookAtCrosshairOverlay(
@@ -3352,6 +3363,14 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 },
                 minHeight = topEssentialsChipMinHeight,
+            )
+            WorldComplexityXRayHudChip(
+                checked = complexityXRayEnabled,
+                minHeight = topEssentialsChipMinHeight,
+                onToggle = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                },
             )
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
@@ -3739,7 +3758,12 @@ private fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-            if (!zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null) {
+            val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                rlvaCanShowHud = rlvaCanShowHud,
+                cameraMode = camMode,
+                showHudsInMouselook = showHudsInMouselook,
+            )
+            if (!zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null) {
                 World3dHudSafeRectGuide(hudOverlayLayout = hudOverlayLayout)
             }
 
@@ -3747,7 +3771,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
             val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
+                hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
                 diagnosticPickActive = !zenMode && diagnosticPickMode,
                 mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
@@ -3988,7 +4012,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                         }
 
                         if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
-                            val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                            val complexityReport = pick.fullId?.let { nearbyAvatarComplexity[it] ?: renderer.avatarComplexityOf(it) }
                             WorldActionSheet(
                                 host = host,
                                 hit = pick,

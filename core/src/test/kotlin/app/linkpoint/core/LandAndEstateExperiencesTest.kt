@@ -26,7 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class LandAndEstateExperiencesTest {
 
@@ -236,6 +239,108 @@ class LandAndEstateExperiencesTest {
                 assertEquals(7, enrichedParcelExp.parcelLocalId)
                 assertEquals(listOf(residentAllowed), s.parcelAllowedList.value.map { it.agentId })
                 assertEquals(listOf(residentBanned), s.parcelBannedList.value.map { it.agentId })
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentAllowAndBlockExperienceFetchesRetainBothSummariesAcrossRepeatedRuns() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = testScope()
+            val eq = ScriptedEventQueue()
+            val currentRound = AtomicReference<Triple<UUID, UUID, CountDownLatch>?>(null)
+
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "RegionExperiences" to "https://caps.test/region-exp",
+                                "FindExperienceByName" to "https://caps.test/find-exp",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
+
+                    url.startsWith("https://caps.test/exp-info") -> {
+                        val (expAllowed, expBlocked, overlapLatch) = checkNotNull(currentRound.get())
+                        overlapLatch.countDown()
+                        val _ = overlapLatch.await(5, TimeUnit.SECONDS)
+                        val keys = buildList {
+                            if (url.contains(expAllowed.toString())) {
+                                add(
+                                    mapOf(
+                                        "public_id" to expAllowed,
+                                        "name" to "Allowed Experience $expAllowed",
+                                        "owner_name" to "Linden Games",
+                                        "maturity" to 21,
+                                    ),
+                                )
+                            }
+                            if (url.contains(expBlocked.toString())) {
+                                add(
+                                    mapOf(
+                                        "public_id" to expBlocked,
+                                        "name" to "Blocked Experience $expBlocked",
+                                        "owner_name" to "Griefer Corp",
+                                        "maturity" to 13,
+                                    ),
+                                )
+                            }
+                        }
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("experience_keys" to keys)).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val s = createTestViewerSession(
+                scope = sc,
+                http = http,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
+                s.parcelExperiences.awaitStateValue(what = "parcel experience caps") { it.takeIf { st -> st.capabilitiesAvailable } }
+
+                repeat(15) { round ->
+                    val parcelId = 100 + round
+                    val expAllowed = UUID.randomUUID()
+                    val expBlocked = UUID.randomUUID()
+                    val overlapLatch = CountDownLatch(2)
+                    currentRound.set(Triple(expAllowed, expBlocked, overlapLatch))
+
+                    injectParcelAccessList(sim, localId = parcelId, flags = ParcelAccessFlags.ALLOW_EXPERIENCE, ids = listOf(expAllowed))
+                    injectParcelAccessList(sim, localId = parcelId, flags = ParcelAccessFlags.BLOCK_EXPERIENCE, ids = listOf(expBlocked))
+
+                    assertTrue(
+                        "Expected overlapping GetExperienceInfo requests in round $round",
+                        overlapLatch.await(5, TimeUnit.SECONDS),
+                    )
+                    val enriched = s.parcelExperiences.awaitStateValue(what = "enriched parcel experiences round $round") { st ->
+                        st.takeIf {
+                            it.parcelLocalId == parcelId &&
+                                it.allowedIds == listOf(expAllowed) &&
+                                it.blockedIds == listOf(expBlocked) &&
+                                it.summaries[expAllowed]?.name == "Allowed Experience $expAllowed" &&
+                                it.summaries[expBlocked]?.name == "Blocked Experience $expBlocked"
+                        }
+                    }
+                    assertEquals("Allowed Experience $expAllowed", enriched.summaries[expAllowed]?.name)
+                    assertEquals("Blocked Experience $expBlocked", enriched.summaries[expBlocked]?.name)
+                }
             } finally {
                 s.logout()
                 sc.cancel()

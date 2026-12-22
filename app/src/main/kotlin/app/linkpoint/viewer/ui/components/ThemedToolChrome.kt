@@ -355,7 +355,7 @@ internal fun panelChromeStyle(
         look.head == HeadStyle.EDITORIAL || look.head == HeadStyle.RULE -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
-        look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
+        look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
@@ -1014,8 +1014,14 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
 ): Modifier {
-    val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
-        SurfaceTreatment.FROSTED -> if (containerColorOverride == null && glassEnabled) {
+    val treatmentModifier = when (
+        resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            hasContainerColorOverride = containerColorOverride != null,
+            glassEnabled = glassEnabled,
+        )
+    ) {
+        ChromeSurfaceDecorationKind.FROSTED -> {
             val effectiveCornerRadius = cornerRadius ?: pack.cornerLarge
             themedLiquidGlass(
                 cornerRadius = effectiveCornerRadius,
@@ -1026,11 +1032,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,
             )
-        } else {
-            this
         }
 
-        SurfaceTreatment.GLOSS -> {
+        ChromeSurfaceDecorationKind.GLOSS -> {
             val glossCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             frutigerAeroGloss(
                 cornerRadius = glossCornerRadius,
@@ -1039,7 +1043,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceTreatment.AQUA_PORCELAIN -> {
+        ChromeSurfaceDecorationKind.AQUA_PORCELAIN -> {
             val porcelainCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
@@ -1047,9 +1051,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        ChromeSurfaceDecorationKind.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
 
-        SurfaceTreatment.STANDARD -> this
+        ChromeSurfaceDecorationKind.STANDARD -> this
     }
     return when (pack.navChrome) {
         NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
@@ -1190,7 +1194,7 @@ internal fun hudSurfaceColors(
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
+        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
     val refBg = if (isGloss) {
