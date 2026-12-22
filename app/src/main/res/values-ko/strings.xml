@@ -867,6 +867,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace 등록 ID</string>
     <string name="inventory_marketplace_associate_invalid_id">0보다 큰 올바른 숫자 등록 ID를 입력하세요.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\"을(를) 등록 #%2$d에 연결했습니다.</string>
+    <string name="inventory_marketplace_error_http">Marketplace 요청에 실패했습니다 (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace 요청에 실패했습니다 (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Marketplace에서 잘못된 응답을 받았습니다.</string>
+    <string name="inventory_marketplace_error_load_failed">Marketplace 등록 항목을 불러오지 못했습니다.</string>
+    <string name="inventory_marketplace_error_missing_capability">이 지역에서는 Direct Delivery를 사용할 수 없습니다.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 Direct Delivery Marketplace를 지원하지 않습니다.</string>
+    <string name="inventory_marketplace_fallback_listing_title">항목 #%1$d</string>
     <string name="inventory_marketplace_filter_active">활성</string>
     <string name="inventory_marketplace_filter_all">전체</string>
     <string name="inventory_marketplace_filter_inactive">비활성</string>

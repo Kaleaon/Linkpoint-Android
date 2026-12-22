@@ -1042,6 +1042,13 @@
     <string name="inventory_marketplace_associate_id_label">معرّف قائمة Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">أدخل معرّف قائمة رقميًا صالحًا أكبر من 0.</string>
     <string name="inventory_marketplace_associated_notice">تم ربط \"%1$s\" بالقائمة #%2$d.</string>
+    <string name="inventory_marketplace_error_http">فشل طلب Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">فشل طلب Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">تم تلقي استجابة غير صالحة من Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">فشل تحميل قوائم Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">خدمة Direct Delivery غير متوفرة في هذه المنطقة.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">خدمة Direct Delivery في Marketplace غير مدعومة على هذه الشبكة.</string>
+    <string name="inventory_marketplace_fallback_listing_title">قائمة #%1$d</string>
     <string name="inventory_marketplace_filter_active">نشط</string>
     <string name="inventory_marketplace_filter_all">الكل</string>
     <string name="inventory_marketplace_filter_inactive">غير نشط</string>

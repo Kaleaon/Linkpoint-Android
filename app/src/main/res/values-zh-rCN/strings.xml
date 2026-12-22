@@ -867,6 +867,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace 商品 ID</string>
     <string name="inventory_marketplace_associate_invalid_id">请输入大于 0 的有效数字商品 ID。</string>
     <string name="inventory_marketplace_associated_notice">已将 \"%1$s\" 关联至商品 #%2$d。</string>
+    <string name="inventory_marketplace_error_http">Marketplace 请求失败 (HTTP %1$d)。</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace 请求失败 (HTTP %1$d)：%2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
+    <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
+    <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
+    <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>
     <string name="inventory_marketplace_filter_all">全部</string>
     <string name="inventory_marketplace_filter_inactive">已下架</string>
