@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -1348,7 +1347,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = cs.error,
                     ),
-                    border = BorderStroke(1.dp, cs.error),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

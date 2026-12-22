@@ -42,7 +42,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -276,12 +275,12 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
-            BorderStroke(1.dp, colorScheme.outlineVariant)
+            resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
-            BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+            resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+        look.card == CardStyle.CHAMFER -> resolved.borderStroke(color = accentColor.copy(alpha = 0.65f), width = 1.25.dp)
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
@@ -981,12 +980,14 @@ fun ThemedHudSurface(
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
     )
 
-    Surface(
+    ThemedSurface(
         modifier = surfaceModifier,
+        role = ThemedSurfaceRole.PANEL,
         shape = style.shape,
-        color = effectiveContainerColor,
+        containerColor = effectiveContainerColor,
         contentColor = contentColor,
         border = effectiveBorder,
+        useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1180,11 +1181,13 @@ fun ThemedToolPanel(
             bevelShadow = 2.dp,
             isTransparentSurface = style.containerColor == Color.Transparent,
         )
-        Surface(
+        ThemedSurface(
             modifier = surfaceModifier,
+            role = ThemedSurfaceRole.PANEL,
             shape = style.shape,
-            color = style.containerColor,
+            containerColor = style.containerColor,
             border = style.border,
+            useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
         ) {
@@ -1593,18 +1596,21 @@ fun ThemedHudChip(
     )
     val border = if (showStatefulActiveCue) {
         if (pack.navChrome == NavChrome.TOP_PIVOT) {
-            BorderStroke(1.dp, chipBorderColor)
+            resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
         } else {
-            BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            resolvedLook.borderStroke(color = activeCueColor, width = hudChipActiveCueThickness(pack.navChrome))
         }
     } else {
         when {
             pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC -> null
 
-            resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+            resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
 
-            else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
+            else -> resolvedLook.borderStroke(
+                color = chipBorderColor,
+                width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
+            )
         }
     }
     val densityTokens = resolvedLook.densityTokens
@@ -1616,9 +1622,9 @@ fun ThemedHudChip(
     val effectiveBorder = if (enabled || border == null) {
         border
     } else {
-        BorderStroke(
-            width = border.width,
+        resolvedLook.borderStroke(
             color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+            width = border.width,
         )
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,16 +32,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 
 @Composable
 internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        borderColor = cs.primary.copy(alpha = 0.45f),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -125,10 +125,10 @@ internal fun WearableSlotStackCard(
         )
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -149,9 +149,11 @@ internal fun WearableSlotStackCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = categoryAccent.copy(alpha = 0.16f),
+                            containerColor = categoryAccent.copy(alpha = 0.16f),
+                            useDefaultBorder = false,
                         ) {
                             Text(
                                 text = pluralStringResource(R.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
@@ -198,19 +200,22 @@ internal fun WearableSlotStackCard(
             }
 
             stack.layers.forEachIndexed { idx, layer ->
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    containerColor = cs.surfaceContainer,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.35f),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = cs.surfaceContainerHighest,
+                            containerColor = cs.surfaceContainerHighest,
+                            useDefaultBorder = false,
                         ) {
                             Text(
                                 text = when {
@@ -296,10 +301,10 @@ internal fun AttachmentSummaryRow(
             append(summary.bomChannelsBound.joinToString(", "))
         }
     }
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -254,11 +254,12 @@ internal fun BackendCapabilityBadge(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraSmall,
-        color = cs.surfaceVariant,
+        containerColor = cs.surfaceVariant,
         contentColor = cs.onSurfaceVariant,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
         modifier = modifier,
     ) {
         Text(
@@ -553,9 +554,11 @@ internal fun GraphicsSettingsPanel(
                     AndroidGameMode.BATTERY -> cs.onTertiaryContainer
                     else -> cs.onSecondaryContainer
                 }
-                Surface(
-                    color = badgeBg,
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = badgeBg,
+                    contentColor = badgeFg,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag("settings_game_mode_badge"),
                 ) {
                     Text(
@@ -696,10 +699,11 @@ internal fun GraphicsSettingsPanel(
             ) {
                 for (preset in savedPresets) {
                     val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(layout),
-                        color = if (isCurrent) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isCurrent) panelAccent else cs.outlineVariant),
+                        containerColor = if (isCurrent) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                        borderColor = if (isCurrent) panelAccent else cs.outlineVariant,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -944,11 +948,11 @@ internal fun GraphicsSettingsPanel(
             GraphicsSettingsTab.LIGHTING -> {
                 val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
                 backendCap.statusLine?.let { statusText ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceVariant.copy(alpha = 0.55f),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceVariant.copy(alpha = 0.55f),
                         contentColor = cs.primary,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_lighting_gles_status"),
@@ -1306,9 +1310,9 @@ private fun RenderEngineStatusCard(
         renderBackendStatus.autoSelectionReason != null ||
         renderBackendStatus.isRequestedDifferentFromActive
     val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (hasRendererExplanation) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = if (hasRendererExplanation) {
             fallbackColors.container
         } else {
             cs.surfaceVariant.copy(alpha = 0.55f)
@@ -1318,14 +1322,11 @@ private fun RenderEngineStatusCard(
         } else {
             cs.onSurfaceVariant
         },
-        border = BorderStroke(
-            1.dp,
-            if (hasRendererExplanation) {
-                cs.tertiary.copy(alpha = 0.45f)
-            } else {
-                cs.outlineVariant.copy(alpha = 0.55f)
-            },
-        ),
+        borderColor = if (hasRendererExplanation) {
+            cs.tertiary.copy(alpha = 0.45f)
+        } else {
+            cs.outlineVariant.copy(alpha = 0.55f)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus(mergeDescendants = true)

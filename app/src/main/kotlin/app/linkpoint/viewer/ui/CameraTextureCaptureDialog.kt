@@ -37,8 +37,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,6 +60,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,8 +82,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
@@ -886,15 +888,18 @@ private fun PbrScannerSliderControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val invertNormalYLabel = stringResource(R.string.upload_pbr_invert_normal_y)
             Text(
-                text = stringResource(R.string.upload_pbr_invert_normal_y),
+                text = invertNormalYLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
-            Switch(
+            ThemedSwitch(
                 checked = params.invertNormalY,
                 onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
-                modifier = Modifier.testTag("camera_pbr_invert_normal_y"),
+                modifier = Modifier
+                    .testTag("camera_pbr_invert_normal_y")
+                    .semantics { contentDescription = invertNormalYLabel },
             )
         }
     }
@@ -909,31 +914,15 @@ private fun PbrParamSliderRow(
     tag: String,
     onValueChange: (Float) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            modifier = Modifier.fillMaxWidth().testTag(tag),
-        )
-    }
+    ThemedLabeledSlider(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        valueFormatter = { valueText },
+        sliderModifier = Modifier.testTag(tag),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**

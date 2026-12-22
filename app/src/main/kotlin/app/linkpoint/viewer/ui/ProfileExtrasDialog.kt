@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Intent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -78,6 +77,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -929,10 +930,10 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     }
                 }
                 if (isOwnProfile) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_portraits_card"),
@@ -1285,10 +1286,10 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
 
         else -> {
             for (group in publicGroups) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
@@ -1990,14 +1991,14 @@ private fun <T> ProfileSelectableEntryList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (item in loadedItems) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (isSelected(item)) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = if (isSelected(item)) {
                         cs.subtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
                     },
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -2405,10 +2406,10 @@ private fun ProfilePortraitEditCard(
     onClear: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

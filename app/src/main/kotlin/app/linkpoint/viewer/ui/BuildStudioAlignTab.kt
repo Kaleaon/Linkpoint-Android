@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +55,8 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
@@ -154,10 +154,10 @@ internal fun BuildStudioAlignTab(
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         if (!hasMultipleLinksets) {
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
             ) {
                 Row(
@@ -179,10 +179,10 @@ internal fun BuildStudioAlignTab(
                 }
             }
         } else if (selectedMode == AlignMode.DISTRIBUTE && !canDistribute) {
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
             ) {
                 Row(
@@ -331,9 +331,10 @@ internal fun BuildStudioAlignTab(
         }
 
         // 4. Anchor Switch Row
-        Surface(
-            color = cs.surfaceContainerLow,
-            shape = MaterialTheme.shapes.medium,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedSwitchRow(
@@ -364,11 +365,12 @@ private fun AlignModeChip(
     val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
     val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.35f)
-    Surface(
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = containerColor,
         contentColor = contentColor,
         shape = chipShape,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(chipShape)
@@ -406,14 +408,14 @@ private fun AlignAxisButton(
     val borderColor = if (selected) dotColor else cs.outlineVariant.copy(alpha = 0.35f)
     val borderWidth = if (selected) 2.dp else 1.dp
     val contentColor = if (selected) cs.onSurface else cs.onSurfaceVariant
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(borderWidth, borderColor),
+        border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioSelectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -464,7 +466,7 @@ private fun AlignEdgeActionButton(
     val border = if (highlighted && enabled) {
         null
     } else {
-        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f))
+        LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.35f))
     }
     ThemedClickableSurface(
         onClick = onClick,

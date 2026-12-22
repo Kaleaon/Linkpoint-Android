@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -631,7 +630,7 @@ fun FavoritesBar(
                         onClick = host::openPlacesDrawer,
                         shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
-                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -671,7 +670,7 @@ fun FavoritesBar(
                                 enabled = isConnected && resolvedAssetId != null,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
-                                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("favorites_bar_chip_${item.id}"),
@@ -698,7 +697,7 @@ fun FavoritesBar(
                     onClick = host::openPlacesDrawer,
                     shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
-                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("favorites_bar_places_button"),
@@ -2147,7 +2146,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.chipShape,
                             containerColor = cs.surfaceContainerHigh,
-                            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
                             Text(
                                 text = fav.name,
@@ -2856,7 +2855,7 @@ private fun PlacesMoveLandmarkDialog(
                     enabled = isConnected && !isCurrent,
                     shape = LocalLinkpointLook.current.tileShape,
                     color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -3150,7 +3149,7 @@ private fun LandmarkDestinationFolderPicker(
             onClick = { onExpandedChange(true) },
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
-            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -3248,7 +3247,7 @@ private fun PlacesLandmarkFolderRow(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
@@ -3364,7 +3363,7 @@ internal fun PlacesHomeActionsBar(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("places_home_actions_bar"),
@@ -3473,7 +3472,7 @@ internal fun PlacesLandmarkRow(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),
@@ -3834,7 +3833,7 @@ internal fun PlacesHistoryRow(
         enabled = canTeleport,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)

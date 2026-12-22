@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -354,7 +353,7 @@ internal fun BrutalistShell(
                         shape = navShape,
                         color = if (active) cs.primary else cs.surface,
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outline),
+                        border = chromeBorder ?: state.look.borderStroke(cs.outline, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -415,7 +414,7 @@ internal fun BrutalistShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outline),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outline, chromeRuleWidth),
                     modifier = Modifier.testTag("shell_brutalist_bar"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -432,7 +431,7 @@ internal fun BrutalistShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surface,
                                 contentColor = if (active) cs.onPrimary else cs.onSurface,
-                                border = BorderStroke(chromeRuleWidth, cs.outline),
+                                border = state.look.borderStroke(cs.outline, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 52.dp)
@@ -505,7 +504,7 @@ internal fun SkeuomorphShell(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 shape = state.look.panelShape,
-                border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
+                border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
                 applySystemBarPadding = true,
@@ -521,7 +520,7 @@ internal fun SkeuomorphShell(
                         shape = navShape,
                         color = if (active) cs.primary else cs.surfaceContainer,
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
-                        border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
+                        border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -569,7 +568,7 @@ internal fun SkeuomorphShell(
                     containerColor = cs.surfaceContainerHigh,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
                 ) {
                     ShellHeaderRow(
                         state = state,
@@ -586,7 +585,7 @@ internal fun SkeuomorphShell(
                     color = cs.surfaceContainerHigh,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                     shape = sheetTopShapeFor(pack),
                     applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
@@ -608,7 +607,7 @@ internal fun SkeuomorphShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
                                 contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
-                                border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
+                                border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -705,9 +704,9 @@ internal fun CyberpunkShell(
                         shape = navShape,
                         color = if (active) cs.primaryContainer else cs.surfaceContainer,
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        border = BorderStroke(
-                            width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+                        border = state.look.borderStroke(
                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                            width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -790,9 +789,9 @@ internal fun CyberpunkShell(
                             shape = navShape,
                             color = if (active) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            border = BorderStroke(
-                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+                            border = state.look.borderStroke(
                                 color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             ),
                             onClick = { state.onSelectDestination(dest) },
                             modifier = itemModifier

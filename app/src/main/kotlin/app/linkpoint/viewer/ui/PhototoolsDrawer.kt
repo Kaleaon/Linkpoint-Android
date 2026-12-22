@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -754,10 +753,7 @@ private fun PhototoolsCaptureTabContent(
             } else {
                 cs.surfaceVariant.copy(alpha = 0.7f)
             },
-            border =
-            BorderStroke(
-                width = LocalLinkpointLook.current.controlBorderWidth,
-                color =
+            border = LocalLinkpointLook.current.borderStroke(
                 if (offscreenPostEnabled) {
                     cs.subtleContainerTint(ContainerTone.PRIMARY)
                 } else {
@@ -2215,9 +2211,8 @@ private fun PhototoolsVideoCaptureBarRow(
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
-                border = BorderStroke(
-                    width = LocalLinkpointLook.current.controlBorderWidth,
-                    color = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
+                border = LocalLinkpointLook.current.borderStroke(
+                    if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
                 ),
                 modifier = Modifier.align(Alignment.CenterVertically),
             ) {
@@ -2903,7 +2898,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
         containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: BorderStroke(look.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_mode_selector"),
@@ -2980,7 +2975,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.cardBorder ?: BorderStroke(look.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -3301,10 +3296,7 @@ internal fun CustomSnapshotDimensionsRow(
             } else {
                 cs.surfaceContainerLow
             },
-            border = BorderStroke(
-                width = look.controlBorderWidth,
-                color = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
-            ),
+            borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
             modifier = Modifier.size(48.dp),
         ) {
             ThemedIconButton(
@@ -3367,7 +3359,7 @@ internal fun CustomSnapshotDimensionsRow(
             role = ThemedSurfaceRole.TILE,
             shape = look.chipShape,
             containerColor = cs.surfaceContainerLow,
-            border = BorderStroke(look.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+            borderColor = cs.outlineVariant.copy(alpha = 0.65f),
             modifier = Modifier.size(48.dp),
         ) {
             ThemedIconButton(

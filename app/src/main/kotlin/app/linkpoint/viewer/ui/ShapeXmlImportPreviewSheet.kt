@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -291,6 +292,7 @@ internal fun ShapeXmlImportPreviewSheet(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
@@ -300,7 +302,7 @@ internal fun ShapeXmlImportPreviewSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             LazyColumn(
                 modifier = Modifier
@@ -325,19 +327,21 @@ internal fun ShapeXmlImportPreviewSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(cs.surfaceContainerHigh, MaterialTheme.shapes.small)
-                                    .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small),
-                                contentAlignment = Alignment.Center,
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.surfaceContainerHigh,
+                                borderColor = cs.outlineVariant,
+                                modifier = Modifier.size(40.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Description,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                             Column(
                                 modifier = Modifier.weight(1f),

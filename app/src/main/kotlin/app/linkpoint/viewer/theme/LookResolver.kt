@@ -1401,7 +1401,7 @@ object LookResolver {
         val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
             val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = rawBorderColor,
-                bg1 = Color.Black,
+                bg1 = colorScheme.scrim,
                 bg2 = viewportOverlaySurface.copy(alpha = 1f),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )

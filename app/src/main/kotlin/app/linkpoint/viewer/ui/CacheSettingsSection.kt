@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +79,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -206,14 +206,14 @@ internal fun CacheOperationStatusBanner(
         CacheOperationState.Idle -> Unit
 
         is CacheOperationState.Running -> {
-            Surface(
+            ThemedSurface(
                 modifier = modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(state.label, mergeDescendants = true)
                     .testTag("settings_cache_operation_banner"),
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
             ) {
                 Row(
                     modifier = Modifier
@@ -241,14 +241,14 @@ internal fun CacheOperationStatusBanner(
         }
 
         is CacheOperationState.Succeeded -> {
-            Surface(
+            ThemedSurface(
                 modifier = modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(state.message, mergeDescendants = true)
                     .testTag("settings_cache_operation_banner"),
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.primary.copy(alpha = 0.45f),
             ) {
                 Row(
                     modifier = Modifier
@@ -275,14 +275,14 @@ internal fun CacheOperationStatusBanner(
         }
 
         is CacheOperationState.Failed -> {
-            Surface(
+            ThemedSurface(
                 modifier = modifier
                     .fillMaxWidth()
                     .linkpointAssertiveAlert(state.message, mergeDescendants = true)
                     .testTag("settings_cache_operation_banner"),
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.error.copy(alpha = 0.6f),
             ) {
                 Row(
                     modifier = Modifier
@@ -1331,10 +1331,10 @@ private fun CacheSavedPasswordsCard(
     onRequestClearPasswords: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

@@ -341,49 +341,56 @@ private fun TouchCockpitSeatedStandBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(look.viewportOverlaySurface)
-            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        containerColor = look.viewportOverlaySurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        ThemedButton(
-            enabled = isStandUpButtonEnabled(
-                isConnected = isConnected,
-                rlvaCanUnsit = rlvaCanUnsit,
-            ),
-            onClick = onStandUp,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = cs.tertiaryContainer,
-                contentColor = cs.onTertiaryContainer,
-            ),
-            border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
-            shape = look.chipShape,
-            variant = ThemedButtonVariant.TONAL,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
-                .semantics {
-                    if (!rlvaCanUnsit) {
-                        stateDescription = standLockedState
-                    }
-                }
-                .testTag("world_touch_cockpit_stand_button"),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Filled.EventSeat,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = stringResource(R.string.world_world_action_stand),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-            )
+            ThemedButton(
+                enabled = isStandUpButtonEnabled(
+                    isConnected = isConnected,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                ),
+                onClick = onStandUp,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer,
+                ),
+                border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
+                shape = look.chipShape,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                    .semantics {
+                        if (!rlvaCanUnsit) {
+                            stateDescription = standLockedState
+                        }
+                    }
+                    .testTag("world_touch_cockpit_stand_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EventSeat,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.world_world_action_stand),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1224,20 +1231,22 @@ private fun TouchCockpitPostureRow(
                 )
             }
             if (!driveState.rlvaCanAlwaysRun) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(16.dp)
-                        .background(cs.surfaceContainerHigh, look.badgeShape)
-                        .border(1.dp, cs.outlineVariant, look.badgeShape),
+                        .size(16.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(10.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
                 }
             }
         }

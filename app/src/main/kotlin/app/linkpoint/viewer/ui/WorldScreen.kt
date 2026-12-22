@@ -5981,21 +5981,23 @@ internal fun AlwaysRunToggleButton(
             )
         }
         if (rlvaLocked) {
-            Box(
-                contentAlignment = Alignment.Center,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
-                    .background(cs.surfaceContainerHigh, look.badgeShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape)
                     .testTag("world_always_run_rlva_lock_badge"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = cs.tertiary,
-                    modifier = Modifier.size(10.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
             }
         }
     }
@@ -6811,18 +6813,19 @@ private fun BoxScope.MouselookRecaptureHint(
 ) {
     if (!visible) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Box(
         modifier = Modifier
             .align(Alignment.Center)
             .padding(top = 64.dp)
             .background(
                 color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                shape = CircleShape,
+                shape = look.badgeShape,
             )
             .border(
                 width = 1.dp,
                 color = cs.outlineVariant.copy(alpha = 0.65f),
-                shape = CircleShape,
+                shape = look.badgeShape,
             )
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("world_mouselook_recapture_hint"),
