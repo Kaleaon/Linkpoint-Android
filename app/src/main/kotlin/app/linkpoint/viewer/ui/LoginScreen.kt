@@ -160,6 +160,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1038,10 +1039,9 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
-            Text(
-                text = stringResource(R.string.shell_login_grid_authentication_terminal),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+            ThemedTerminalBanner(
+                label = stringResource(R.string.shell_login_grid_authentication_terminal),
+                modifier = Modifier.testTag("login_header_terminal"),
             )
         }
 
@@ -1111,7 +1111,7 @@ private fun ColumnScope.LoginBrandHeader(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(RoundedCornerShape(layout.cornerSmall / 2))
+                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
                                         cs.primary
@@ -4701,7 +4701,7 @@ private fun LoginFailedErrorCard(
 }
 
 @Composable
-private fun LoginCardShell(
+internal fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
@@ -4719,17 +4719,22 @@ private fun LoginCardShell(
         }
 
         CardStyle.RULE -> {
-            Row(modifier = modifier.height(IntrinsicSize.Min)) {
+            Column(modifier = modifier) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(cs.primary),
+                        .fillMaxWidth()
+                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                        .background(look.headerDividerColor)
+                        .testTag("login_card_shell_top_rule"),
                 )
-                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 2.dp,
+                            vertical = look.densityTokens.cardContentPadding.calculateTopPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
