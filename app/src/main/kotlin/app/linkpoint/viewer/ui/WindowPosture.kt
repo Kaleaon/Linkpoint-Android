@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
+import app.linkpoint.viewer.layout.LpLayoutModel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,12 +40,17 @@ data class WindowPostureState(
     val kind: DevicePostureKind = DevicePostureKind.FLAT,
     val hingeBoundsPx: HingeBoundsPx? = null,
     val isSeparating: Boolean = false,
+    val occlusionType: FoldingFeature.OcclusionType = FoldingFeature.OcclusionType.NONE,
+    val foldState: FoldingFeature.State = FoldingFeature.State.FLAT,
 ) {
     val isTabletop: Boolean
         get() = kind == DevicePostureKind.TABLETOP && isSeparating && hingeBoundsPx != null
 
     val isBook: Boolean
         get() = kind == DevicePostureKind.BOOK && isSeparating && hingeBoundsPx != null
+
+    val isOccluding: Boolean
+        get() = occlusionType == FoldingFeature.OcclusionType.FULL
 
     companion object {
         val FLAT = WindowPostureState()
@@ -70,8 +76,10 @@ data class HingeSplitGeometry(
 )
 
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
+internal const val BOOK_MIN_PANE_WIDTH_DP = 240f
 
 val LocalWindowPosture = compositionLocalOf { WindowPostureState.FLAT }
 
@@ -84,6 +92,12 @@ internal fun classifyFoldingFeature(
     isSeparating: Boolean,
     isHorizontal: Boolean,
     bounds: HingeBoundsPx,
+    occlusionType: FoldingFeature.OcclusionType = FoldingFeature.OcclusionType.NONE,
+    foldState: FoldingFeature.State = if (isHalfOpened) {
+        FoldingFeature.State.HALF_OPENED
+    } else {
+        FoldingFeature.State.FLAT
+    },
 ): WindowPostureState {
     val separatingPosture = isSeparating || isHalfOpened
     if (!separatingPosture) {
@@ -94,6 +108,8 @@ internal fun classifyFoldingFeature(
         kind = kind,
         hingeBoundsPx = bounds,
         isSeparating = true,
+        occlusionType = occlusionType,
+        foldState = foldState,
     )
 }
 
@@ -115,7 +131,38 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
             right = rect.right,
             bottom = rect.bottom,
         ),
+        occlusionType = activeFeature.occlusionType,
+        foldState = activeFeature.state,
     )
+}
+
+/**
+ * Returns the minimum crease/hinge gap in dp for [posture].
+ *
+ * Opaque physical hinges (`FULL` occlusion) preserve the full [DEFAULT_MIN_CREASE_GAP_DP] floor
+ * (in addition to their reported physical bounds), while seamless flexible creases (`NONE`) use
+ * [COMPACT_MIN_CREASE_GAP_DP] so narrow book panes keep maximum usable width.
+ */
+internal fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (posture.isOccluding) {
+    DEFAULT_MIN_CREASE_GAP_DP
+} else {
+    COMPACT_MIN_CREASE_GAP_DP
+}
+
+/**
+ * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
+ *
+ * Flat viewports and tabletop foldables switch to the wide rail at [LpLayoutModel.NARROW_BREAKPOINT_DP]
+ * (720dp). Book-posture foldables below [WIDE_SPLIT_MIN_WIDTH_DP] (840dp) stay in compact bottom
+ * navigation so the leading split pane keeps the full left half beside the vertical hinge.
+ */
+internal fun shouldUseWideNavChrome(
+    availWidthDp: Float,
+    posture: WindowPostureState,
+): Boolean = if (posture.isBook && availWidthDp < WIDE_SPLIT_MIN_WIDTH_DP) {
+    false
+} else {
+    availWidthDp >= LpLayoutModel.NARROW_BREAKPOINT_DP
 }
 
 /**

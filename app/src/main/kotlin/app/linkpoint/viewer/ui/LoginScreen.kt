@@ -3588,6 +3588,7 @@ private fun LoginResponsiveLayout(
         when {
             splitMode == SplitCockpitMode.BOOK && supportsGridSplash -> {
                 val hingeBounds = posture.hingeBoundsPx
+                val minGapDp = resolveMinHingeGapDp(posture)
                 val geometry = hingeBounds?.let { bounds ->
                     with(density) {
                         computeHingeSplitGeometry(
@@ -3595,13 +3596,13 @@ private fun LoginResponsiveLayout(
                             containerSizePx = constraints.maxWidth.toFloat(),
                             hingeStartPx = bounds.left.toFloat(),
                             hingeEndPx = bounds.right.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                            minHingeGapPx = minGapDp.dp.toPx(),
+                            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
                         )
                     }
                 }
                 val hingeGapDp = with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                    geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
                 }
                 val leadingPaneWidthDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } } ?: (maxWidth * 0.5f)
                 val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -142,6 +144,8 @@ internal fun NonWorldSplitHost(
     primaryContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val isBookMode = splitMode == SplitCockpitMode.BOOK
+    val headerCollapseAction: (() -> Unit)? = if (isBookMode) onToggleSidePaneVisible else null
     val secondaryContent: @Composable (Modifier) -> Unit = { paneModifier ->
         Box(
             modifier = paneModifier.testTag("non_world_split_secondary_pane"),
@@ -150,6 +154,8 @@ internal fun NonWorldSplitHost(
                 NonWorldDetailSidePane(
                     host = host,
                     destination = destination,
+                    compactChrome = isBookMode,
+                    onCollapseSidePane = headerCollapseAction,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -158,6 +164,8 @@ internal fun NonWorldSplitHost(
                     paneMode = paneMode,
                     onCyclePaneMode = onCyclePaneMode,
                     onSelectPaneMode = onSelectPaneMode,
+                    compactChrome = isBookMode,
+                    onCollapseSidePane = headerCollapseAction,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -215,6 +223,7 @@ internal fun NonWorldSplitHost(
     when (splitMode) {
         SplitCockpitMode.TABLETOP -> {
             val hingeBounds = posture.hingeBoundsPx
+            val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
                 with(density) {
                     computeHingeSplitGeometry(
@@ -222,13 +231,13 @@ internal fun NonWorldSplitHost(
                         containerSizePx = containerHeightPx,
                         hingeStartPx = bounds.top.toFloat(),
                         hingeEndPx = bounds.bottom.toFloat(),
-                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                        minHingeGapPx = minGapDp.dp.toPx(),
                         minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
                     )
                 }
             }
             val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
             }
             Column(
                 modifier = modifier
@@ -271,6 +280,7 @@ internal fun NonWorldSplitHost(
 
         SplitCockpitMode.BOOK -> {
             val hingeBounds = posture.hingeBoundsPx
+            val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
                 with(density) {
                     computeHingeSplitGeometry(
@@ -278,13 +288,13 @@ internal fun NonWorldSplitHost(
                         containerSizePx = containerWidthPx,
                         hingeStartPx = bounds.left.toFloat(),
                         hingeEndPx = bounds.right.toFloat(),
-                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                        minHingeGapPx = minGapDp.dp.toPx(),
+                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
                     )
                 }
             }
             val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
             }
             Row(
                 modifier = modifier
@@ -320,7 +330,6 @@ internal fun NonWorldSplitHost(
                     )
                 }
                 secondaryContent(Modifier.weight(1f).fillMaxHeight())
-                sidePaneToggleRail()
             }
         }
 
@@ -350,6 +359,25 @@ internal fun NonWorldSplitHost(
     }
 }
 
+@Composable
+private fun BookSidePaneCollapseButton(
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedIconButton(
+        onClick = onCollapse,
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("non_world_side_pane_toggle"),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = stringResource(R.string.shell_side_pane_hide),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * Contextual trailing detail pane for detail-capable destinations in the 56/44 split layout.
  */
@@ -358,6 +386,8 @@ internal fun NonWorldDetailSidePane(
     host: ViewerHost,
     destination: NavDestination,
     modifier: Modifier = Modifier,
+    compactChrome: Boolean = false,
+    onCollapseSidePane: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val region by host.session.region.collectAsState()
@@ -428,20 +458,31 @@ internal fun NonWorldDetailSidePane(
         )
     }
 
+    val outerPadding = if (compactChrome) 4.dp else 12.dp
+    val bodySpacing = if (compactChrome) 8.dp else 12.dp
+    val bodyPaddingOverride = if (compactChrome) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else null
+    val headerActions: (@Composable () -> Unit)? = onCollapseSidePane?.let { onCollapse ->
+        {
+            BookSidePaneCollapseButton(onCollapse = onCollapse)
+        }
+    }
+
     Box(
         modifier = modifier
-            .padding(12.dp)
+            .padding(outerPadding)
             .testTag("non_world_detail_pane"),
     ) {
         ThemedToolPanel(
             title = panelTitle,
             subtitle = panelSubtitle,
             accentColor = cs.primary,
+            headerActions = headerActions,
+            bodyPaddingOverride = bodyPaddingOverride,
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(bodySpacing),
             ) {
                 Text(
                     text = summaryLine,
@@ -473,6 +514,8 @@ internal fun PersistentRadarMapPane(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
+    compactChrome: Boolean = false,
+    onCollapseSidePane: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val radarLabel = stringResource(R.string.tab_radar)
@@ -490,44 +533,56 @@ internal fun PersistentRadarMapPane(
             .background(cs.surfaceContainerLow)
             .testTag("persistent_radar_map_pane"),
     ) {
-        FlowRow(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainer)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(
+                    horizontal = if (compactChrome) 6.dp else 10.dp,
+                    vertical = if (compactChrome) 4.dp else 6.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
         ) {
-            ThemedChip(
-                selected = true,
-                onClick = onCyclePaneMode,
-                label = {
-                    Text(
-                        text = activeModeLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_chip"),
-            )
-            ThemedChip(
-                selected = paneMode == PersistentSidePaneMode.RADAR,
-                onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
-                label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_radar"),
-            )
-            ThemedChip(
-                selected = paneMode == PersistentSidePaneMode.MAP,
-                onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
-                label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_map"),
-            )
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
+            ) {
+                ThemedChip(
+                    selected = true,
+                    onClick = onCyclePaneMode,
+                    label = {
+                        Text(
+                            text = activeModeLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_chip"),
+                )
+                ThemedChip(
+                    selected = paneMode == PersistentSidePaneMode.RADAR,
+                    onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
+                    label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_radar"),
+                )
+                ThemedChip(
+                    selected = paneMode == PersistentSidePaneMode.MAP,
+                    onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
+                    label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_map"),
+                )
+            }
+            if (onCollapseSidePane != null) {
+                BookSidePaneCollapseButton(onCollapse = onCollapseSidePane)
+            }
         }
         ThemedHorizontalDivider()
         when (paneMode) {

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -43,6 +46,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -51,6 +55,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1620,6 +1626,205 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertTrue(
                 "Expected WCAG AA >= 4.5:1 on wide rail for $key, got $ratio",
                 ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookPostureSplitHostIntegratesHeaderCollapseAndRestoresTrailingPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    var sidePaneVisible by remember { mutableStateOf(true) }
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        Text("Inventory Primary")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getBoundsInRoot()
+        val detailBounds = composeRule.onNodeWithTag("non_world_detail_pane").getBoundsInRoot()
+        val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+        val _ = toggleNode.assertIsDisplayed()
+        val _ = toggleNode.assertWidthIsAtLeast(48.dp)
+        val _ = toggleNode.assertHeightIsAtLeast(48.dp)
+        val toggleBounds = toggleNode.getBoundsInRoot()
+
+        assertTrue(
+            "Expected leading pane >= 280dp, got ${primaryBounds.width.value}dp",
+            primaryBounds.width.value >= 280f,
+        )
+        assertTrue(
+            "Expected trailing pane >= 280dp without vertical toggle rail, got ${secondaryBounds.width.value}dp",
+            secondaryBounds.width.value >= 280f,
+        )
+        assertTrue(
+            "Expected trailing pane to extend to right viewport edge (no 48dp side rail), got right=${secondaryBounds.right.value}dp",
+            secondaryBounds.right.value >= 718f,
+        )
+        assertTrue(
+            "Expected collapse button inside trailing detail pane header (toggle=$toggleBounds, detail=$detailBounds)",
+            toggleBounds.left.value >= detailBounds.left.value - 1f &&
+                toggleBounds.right.value <= detailBounds.right.value + 1f &&
+                toggleBounds.height.value <= 72f,
+        )
+
+        // Collapse trailing pane via header button and verify restore control at trailing edge.
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected detail pane to be hidden after collapsing",
+            composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+        val _ = restoreNode.assertIsDisplayed()
+        val _ = restoreNode.assertWidthIsAtLeast(48.dp)
+        val _ = restoreNode.assertHeightIsAtLeast(48.dp)
+
+        // Restore trailing pane with one tap.
+        val _ = restoreNode.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookPosture720dpDefersNavRailAcrossAll21LayoutPacksAt130PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        assertEquals("Expected all 21 layout packs", 21, LayoutPacks.ALL.size)
+        var activePackIndex by mutableStateOf(0)
+        var observedOriginX = -1f
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val pack = LayoutPacks.ALL[activePackIndex]
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    val snack = remember { SnackbarHostState() }
+                    val activeLayout = LocalLinkpointLayout.current
+                    val activeLook = LocalLinkpointLook.current
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isWide = shouldUseWideNavChrome(
+                            availWidthDp = maxWidth.value,
+                            posture = bookPosture,
+                        )
+                        val chromeState = ShellChromeState(
+                            title = "Inventory",
+                            subtitle = "Resident",
+                            balance = "L$ 0",
+                            isWide = isWide,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.INVENTORY,
+                            onSelectDestination = {},
+                            layout = activeLayout,
+                            look = activeLook,
+                        )
+                        LinkpointNavChromeShell(
+                            navChrome = activeLayout.navChrome,
+                            state = chromeState,
+                        ) {
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                        observedOriginX = containerOrigin.x
+                                    },
+                            ) {
+                                NonWorldSplitHost(
+                                    host = app.host,
+                                    destination = NavDestination.INVENTORY,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = bookPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = constraints.maxWidth.toFloat(),
+                                    containerHeightPx = constraints.maxHeight.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    Text("Inventory Primary")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (index in LayoutPacks.ALL.indices) {
+            val packKey = LayoutPacks.ALL[index].key
+            composeRule.runOnUiThread { activePackIndex = index }
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            assertEquals(
+                "Expected containerOriginInWindow.x == 0f (compact bottom nav) for pack=$packKey",
+                0f,
+                observedOriginX,
+                1f,
+            )
+            val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getBoundsInRoot()
+            val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getBoundsInRoot()
+            val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getBoundsInRoot()
+            assertTrue(
+                "Expected leading pane >= 280dp for pack=$packKey, got ${primaryBounds.width.value}dp",
+                primaryBounds.width.value >= 280f,
+            )
+            assertTrue(
+                "Expected trailing pane >= 280dp for pack=$packKey, got ${secondaryBounds.width.value}dp",
+                secondaryBounds.width.value >= 280f,
+            )
+            assertTrue(
+                "Expected leading pane left of opaque hinge for pack=$packKey (primary=$primaryBounds, hinge=$hingeBounds)",
+                primaryBounds.right.value <= hingeBounds.left.value + 1.5f,
+            )
+            assertTrue(
+                "Expected trailing pane right of opaque hinge for pack=$packKey (secondary=$secondaryBounds, hinge=$hingeBounds)",
+                secondaryBounds.left.value >= hingeBounds.right.value - 1.5f,
             )
         }
     }
