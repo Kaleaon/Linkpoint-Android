@@ -1488,10 +1488,26 @@ class LookTokenAndControlContractTest {
             resolvedLook = polishedResolved,
         )
         assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
+        val brutalistScheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+        val brutalistResolved = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistScheme, brutalistExtra)
+        val brutalistPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.BRUTALIST,
+            accentColor = brutalistScheme.primary,
+            colorScheme = brutalistScheme,
+            typography = Typography(),
+            extra = brutalistExtra,
+            resolvedLook = brutalistResolved,
+        )
+        assertEquals("brutalist panelChromeStyle bodySpacing must preserve 4.dp gap", 4.dp, brutalistPanelStyle.bodySpacing)
+        assertEquals("brutalist segmentedDividerAlpha must be opaque 1.0f", 1.0f, brutalistResolved.segmentedDividerAlpha, 0.0001f)
+        assertEquals("non-brutalist segmentedDividerAlpha must remain 0.45f", 0.45f, pressResolved.segmentedDividerAlpha, 0.0001f)
 
-        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile,
-        // while Swiss Grid preserves its canonical 16dp / 24dp modular rhythm.
-        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        // List spacing must unify with ResolvedDensityTokens.listSpacing, honor compact look.gap
+        // (4.dp..6.dp), and preserve Swiss Grid's canonical 16dp / 24dp modular rhythm.
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
