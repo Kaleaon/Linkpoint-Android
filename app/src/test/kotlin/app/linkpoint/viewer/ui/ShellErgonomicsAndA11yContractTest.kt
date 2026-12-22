@@ -3,8 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,6 +119,62 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
+    fun resolveTextOnlyPackRailBaseWidth_resolvesMetroAndScalesWithinTextRailCaps() {
+        val metroGeometry = LpLayoutModel.geometryFor("metro")
+        val metroBaseWidth = resolveTextOnlyPackRailBaseWidth(metroGeometry)
+        assertEquals(160.dp, metroBaseWidth)
+
+        // Smaller contracts clamp to SHELL_TEXT_RAIL_MIN_WIDTH; oversized desktop docks clamp to SHELL_TEXT_RAIL_MAX_BASE_WIDTH.
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 120)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 280)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 400)),
+        )
+
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            for (viewportWidth in listOf(680.dp, 840.dp, 1280.dp)) {
+                val adaptive =
+                    computeAdaptiveRailWidth(
+                        baseWidth = metroBaseWidth,
+                        fontScale = fontScale,
+                        windowWidthDp = viewportWidth,
+                        maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+                    )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be >= $metroBaseWidth",
+                    adaptive >= metroBaseWidth,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= $SHELL_TEXT_RAIL_MAX_WIDTH",
+                    adaptive <= SHELL_TEXT_RAIL_MAX_WIDTH,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                    adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                )
+            }
+        }
+
+        // At 200% font scale on a 680dp tablet, Metro caps at 220dp leaving 460dp for main content.
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_WIDTH,
+            computeAdaptiveRailWidth(
+                baseWidth = metroBaseWidth,
+                fontScale = 2.0f,
+                windowWidthDp = 680.dp,
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+            ),
+        )
+    }
+
+    @Test
     fun resolveShellChromeElevation_andRuleWidth_respectShadowPolicyAndBorderTokens() {
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.NONE, 6.dp))
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.BEVEL, 6.dp))
@@ -154,6 +214,24 @@ class ShellErgonomicsAndA11yContractTest {
                 shadowPolicy = ShadowPolicy.ELEVATED,
                 cardElevation = 4.dp,
                 surfaceTreatment = SurfaceTreatment.GLOSS,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
                 glassEnabled = false,
             ),
         )
@@ -691,7 +769,23 @@ class ShellErgonomicsAndA11yContractTest {
                 "glassEnabled = glassEnabled" in audioBarSrc,
         )
 
-        // 10. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
+        // 10. OrbitalHudShell propagates capsule cornerRadius and uses a WCAG-clamped primary border without
+        //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
+        val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
+        assertTrue(
+            "DecoratedChromeSurface must forward cornerRadius and suppress shader rim when border != null",
+            "cornerRadius = cornerRadius" in decoratedChromeBody &&
+                "drawRim = border == null" in decoratedChromeBody,
+        )
+        assertTrue(
+            "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
+            "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
+                "chromeBorder ?:" !in orbitalBody,
+        )
+
+        // 11. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
         //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
         //     tints active compact tab icons and labels with cs.primary.
         val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
@@ -715,5 +809,26 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
                 .find(pressBody) != null,
         )
+    }
+
+    @Test
+    fun orbitalCapsuleBorderColor_meetsWcagChromeContrastAcrossAllPalettes() {
+        assertTrue("Expected canonical palettes to be present", Palettes.ALL.isNotEmpty())
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val borderColor = resolveOrbitalCapsuleBorderColor(scheme)
+            val ratioVsSurface = ColorContrast.contrastRatio(borderColor, scheme.surfaceContainerHigh)
+            val ratioVsBackground = ColorContrast.contrastRatio(borderColor, scheme.background)
+            assertTrue(
+                "Orbital border contrast vs surfaceContainerHigh for palette '${palette.key}' " +
+                    "was $ratioVsSurface (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsSurface >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Orbital border contrast vs background for palette '${palette.key}' " +
+                    "was $ratioVsBackground (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsBackground >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
     }
 }
