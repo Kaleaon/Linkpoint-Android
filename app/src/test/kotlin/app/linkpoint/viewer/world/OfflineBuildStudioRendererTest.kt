@@ -80,6 +80,167 @@ class OfflineBuildStudioRendererTest {
         )
         assertTrue(vulkanDecision.isFilamentSupported)
         assertEquals(FilamentBackendApi.VULKAN, vulkanDecision.activeFilamentApi)
+
+        val autoFallbackDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = vulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertTrue(autoFallbackDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, autoFallbackDecision.activeFilamentApi)
+
+        val glesApiPrefDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = vulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            filamentInitError = null,
+        )
+        assertTrue(glesApiPrefDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, glesApiPrefDecision.activeFilamentApi)
+
+        val glesBackendPrefDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = vulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+        )
+        assertFalse(glesBackendPrefDecision.isFilamentSupported)
+        assertEquals(RenderEngineBackend.OPENGL_ES, glesBackendPrefDecision.activeBackend)
+    }
+
+    @Test
+    fun resolveBuildStudioRenderProfileRespondsToBatterySaverConstrainedTierAndThermalPressure() {
+        val standard = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+        )
+        assertFalse(standard.capTo30Fps)
+        assertTrue(standard.antiAliasingEnabled)
+        assertFalse(standard.resolutionProfile.enabled)
+
+        val batterySaver = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            batterySaverEnabled = true,
+        )
+        assertTrue(batterySaver.capTo30Fps)
+        assertFalse(batterySaver.antiAliasingEnabled)
+        assertTrue(batterySaver.resolutionProfile.enabled)
+        assertTrue(batterySaver.resolutionProfile.maxScale < 1.0f)
+
+        val constrained = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+            batterySaverEnabled = false,
+        )
+        assertTrue(constrained.capTo30Fps)
+        assertFalse(constrained.antiAliasingEnabled)
+        assertTrue(constrained.resolutionProfile.enabled)
+
+        val throttled = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertTrue(throttled.capTo30Fps)
+        assertFalse(throttled.antiAliasingEnabled)
+        assertTrue(throttled.resolutionProfile.enabled)
+
+        val noPostFx = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = false,
+            batterySaverEnabled = true,
+        )
+        assertTrue(noPostFx.capTo30Fps)
+        assertFalse(noPostFx.antiAliasingEnabled)
+        assertFalse(noPostFx.resolutionProfile.enabled)
+    }
+
+    @Test
+    fun framePacerUpdates30FpsCapDynamicallyWhenPowerOrTierChanges() {
+        var scheduledCount = 0
+        val pacer = BuildStudioFramePacer(
+            capTo30Fps = false,
+            scheduleFrame = { scheduledCount++ },
+            cancelFrame = {},
+        )
+
+        var renderedFrames = 0
+        pacer.markDirty(started = true, destroyed = false)
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = 100_000_000L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(1, renderedFrames)
+
+        // Uncapped: 10ms later renders immediately.
+        pacer.markDirty(started = true, destroyed = false)
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = 110_000_000L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(2, renderedFrames)
+
+        // Enable 30 FPS cap dynamically (e.g. Battery Saver or CONSTRAINED tier downgrade).
+        pacer.updateCapTo30Fps(true)
+        assertTrue(pacer.capTo30Fps)
+        pacer.markDirty(started = true, destroyed = false)
+        assertFalse(
+            pacer.onDoFrame(
+                frameTimeNanos = 120_000_000L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(2, renderedFrames)
+
+        // Disable 30 FPS cap dynamically: next 10ms frame renders immediately again.
+        pacer.updateCapTo30Fps(false)
+        assertFalse(pacer.capTo30Fps)
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = 130_000_000L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(3, renderedFrames)
+        assertTrue(scheduledCount >= 3)
     }
 
     @Test
@@ -560,5 +721,45 @@ class OfflineBuildStudioRendererTest {
         assertTrue(engineDestroyed)
         assertEquals(listOf("studio-sc-1", "studio-sc-2"), destroyedSwapChains)
         assertFalse(coordinator.hasAnySwapChain)
+    }
+
+    @Test
+    fun offlineStudioLightingRigAbandonCpuOnlyResetsHandlesWithoutTouchingNativeResources() {
+        val rig = OfflineStudioLightingRig(
+            keyLightEntity = 101,
+            fillLightEntity = 102,
+            rimLightEntity = 103,
+        )
+        assertEquals(101, rig.keyLightEntity)
+        assertEquals(102, rig.fillLightEntity)
+        assertEquals(103, rig.rimLightEntity)
+        assertNull(rig.indirectLight)
+        assertNull(rig.reflectionsCubemap)
+        assertNull(rig.skybox)
+
+        rig.abandonCpuOnly()
+
+        assertEquals(0, rig.keyLightEntity)
+        assertEquals(0, rig.fillLightEntity)
+        assertEquals(0, rig.rimLightEntity)
+        assertNull(rig.indirectLight)
+        assertNull(rig.reflectionsCubemap)
+        assertNull(rig.skybox)
+
+        // Calling abandonCpuOnly() repeatedly remains a safe no-op.
+        rig.abandonCpuOnly()
+        assertEquals(0, rig.keyLightEntity)
+        assertEquals(0, rig.fillLightEntity)
+        assertEquals(0, rig.rimLightEntity)
+    }
+
+    @Test
+    fun applyStudioCameraLookAtWithNullCameraIsSafeNoOp() {
+        val cameraState = BuildStudioCameraState.reset()
+        applyStudioCameraLookAt(
+            camera = null,
+            eye = cameraState.eyePosition(),
+            target = cameraState.targetPosition(),
+        )
     }
 }

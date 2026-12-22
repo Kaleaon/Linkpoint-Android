@@ -596,4 +596,56 @@ class NotificationTonePreviewControllerTest {
         // Parcel media was idle and must not be marked permanently lost.
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
     }
+
+    @Test
+    fun onSystemAudioPolicyChangedStopsActivePreviewAcrossBlockedPoliciesAndIgnoresAllowedUpdates() = runTest {
+        val blockedTransitions: List<Pair<String, (FakePolicyBridge) -> Unit>> = listOf(
+            "silent" to { it.currentRingerMode = AudioManager.RINGER_MODE_SILENT },
+            "vibrate" to { it.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE },
+            "dnd" to { it.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE },
+            "in_call" to { it.currentAudioMode = AudioManager.MODE_IN_CALL },
+        )
+
+        for ((label, applyBlock) in blockedTransitions) {
+            val policyBridge = FakePolicyBridge()
+            val focusBridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(focusBridge)
+            val playerBridge = FakeTonePreviewBridge()
+            val controller = NotificationTonePreviewController(
+                scope = this,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = { true },
+                isVoiceOrRingingActive = { false },
+                bridge = playerBridge,
+            )
+
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            assertTrue("expected preview start for $label", controller.preview("content://tone/$label"))
+            assertTrue(controller.isPreviewing.value)
+            assertTrue(coordinator.isTonePreviewFocusActive)
+            assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+            // Policy update while still allowed (including touch sound effects toggled off) must not stop playback.
+            policyBridge.soundEffectsEnabled = false
+            controller.onSystemAudioPolicyChanged()
+            assertTrue("touch sounds toggle must not stop preview for $label", controller.isPreviewing.value)
+            assertEquals(0, playerBridge.stopCalls)
+            assertEquals(0, focusBridge.tonePreviewAbandonCount)
+
+            // Transition to blocked OS audio policy stops active preview immediately and abandons focus once.
+            applyBlock(policyBridge)
+            controller.onSystemAudioPolicyChanged()
+            assertFalse("preview should stop on $label", controller.isPreviewing.value)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+            assertEquals(1, playerBridge.stopCalls)
+            assertEquals(1, focusBridge.tonePreviewAbandonCount)
+            assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+            // Subsequent policy updates while already idle remain no-ops.
+            controller.onSystemAudioPolicyChanged()
+            assertEquals(1, playerBridge.stopCalls)
+            assertEquals(1, focusBridge.tonePreviewAbandonCount)
+        }
+    }
 }
