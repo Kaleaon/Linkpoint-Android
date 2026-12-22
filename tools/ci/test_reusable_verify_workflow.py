@@ -91,6 +91,11 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
         "oar-${{ inputs.verify_mockgrid_oar }}-"
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
+    "app-macrobenchmark": (
+        "gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-"
+        "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
+        f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+    ),
     "wear-test-and-lint": (
         "gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-"
         "${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-"
