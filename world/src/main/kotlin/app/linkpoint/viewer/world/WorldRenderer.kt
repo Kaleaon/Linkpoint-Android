@@ -4390,6 +4390,7 @@ class WorldRenderer(
                 val submitEndNs = System.nanoTime()
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
+            drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
                 val externalSubmitEndNs = System.nanoTime()
                 val _ = gpuCompletionTracker.recordSubmission(externalSubmitEndNs)
@@ -5202,6 +5203,8 @@ class WorldRenderer(
 
     internal val skipFrameStats = FilamentSkipFrameStatsTracker()
 
+    private var pendingTrimReclaimMemorySkipFrame = false
+
     private fun recordAndSkipFrame(
         frameTimeNanos: Long,
         hint: Renderer.SkipFrameHint,
@@ -5209,6 +5212,19 @@ class WorldRenderer(
         if (destroyed) return
         skipFrameStats.record(hint)
         renderer.skipFrame(frameTimeNanos, hint)
+    }
+
+    private fun drainDeferredTrimReclaimSkipFrameIfNeeded() {
+        if (!pendingTrimReclaimMemorySkipFrame) return
+        pendingTrimReclaimMemorySkipFrame = false
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = true,
+            aggressive = true,
+            fromStoppedHandler = false,
+            inFrame = false,
+            onSkipFrame = ::recordAndSkipFrame,
+        )
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -5375,6 +5391,7 @@ class WorldRenderer(
                         } finally {
                             renderer.endFrame()
                         }
+                        drainDeferredTrimReclaimSkipFrameIfNeeded()
                         textureDestroyer.onFrameCompleted()
                     }
                 }
@@ -5686,6 +5703,7 @@ class WorldRenderer(
                     frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                 }
             }
+            drainDeferredTrimReclaimSkipFrameIfNeeded()
             val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
                 val submitEndNs = System.nanoTime()
                 val _ = gpuCompletionTracker.recordSubmission(submitEndNs)
@@ -14343,14 +14361,17 @@ class WorldRenderer(
             )
         }
         cubemapGgxPrefilterPass.releaseResources()
-        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
-            destroyed = destroyed,
-            hasRenderer = true,
-            aggressive = aggressive,
-            fromStoppedHandler = fromStoppedHandler,
-            onSkipFrame = ::recordAndSkipFrame,
-        )
         if (fromStoppedHandler) {
+            // Stopped trim executes outside beginFrame()/endFrame(), so RECLAIM_MEMORY is safe now.
+            pendingTrimReclaimMemorySkipFrame = false
+            val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+                destroyed = destroyed,
+                hasRenderer = true,
+                aggressive = aggressive,
+                fromStoppedHandler = true,
+                inFrame = false,
+                onSkipFrame = ::recordAndSkipFrame,
+            )
             val _ = flushStoppedTrimTexturesBounded(
                 timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
                 flushAndWait = { ns -> engine.flushAndWait(ns) },
@@ -14362,6 +14383,11 @@ class WorldRenderer(
                     )
                 },
             )
+        } else if (aggressive) {
+            // Active-frame drainPendingTrim() runs inside update() between beginFrame() and
+            // endFrame(); Filament forbids skipFrame() inside an active frame, so defer
+            // RECLAIM_MEMORY until immediately after renderer.endFrame().
+            pendingTrimReclaimMemorySkipFrame = true
         }
         refreshGpuMemoryStatsAfterTrim()
     }

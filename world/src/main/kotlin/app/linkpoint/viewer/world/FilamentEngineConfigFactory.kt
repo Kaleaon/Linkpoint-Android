@@ -412,22 +412,26 @@ inline fun skipFilamentFrameIfAlive(
 }
 
 /**
- * Guarded memory-trim reclaim helper invoked during `drainPendingTrim` before bounded texture
- * flushing.
+ * Guarded memory-trim reclaim helper invoked during `drainPendingTrim` (outside any active
+ * `beginFrame`/`endFrame` pair) before bounded texture flushing, or immediately after `endFrame()`
+ * when an aggressive trim drained inside `update()`.
  *
  * Signals `Renderer.SkipFrameHint.RECLAIM_MEMORY` with `vsyncTimeNanos = 0L` once per trim cycle
- * only when [aggressive] or [fromStoppedHandler] is `true` and the renderer is alive. Light and
- * moderate foreground trims intentionally skip `RECLAIM_MEMORY` so FrameGraph transient attachments
- * are reused across active frames without reallocation hitching.
+ * only when [aggressive] or [fromStoppedHandler] is `true`, the renderer is alive, and [inFrame]
+ * is `false` (Filament enforces a precondition that `skipFrame` is never called between
+ * `beginFrame` and `endFrame`). Light and moderate foreground trims intentionally skip
+ * `RECLAIM_MEMORY` so FrameGraph transient attachments are reused across active frames without
+ * reallocation hitching.
  */
 inline fun reclaimFilamentMemoryOnTrimIfNeeded(
     destroyed: Boolean,
     hasRenderer: Boolean,
     aggressive: Boolean,
     fromStoppedHandler: Boolean,
+    inFrame: Boolean = false,
     onSkipFrame: (Long, Renderer.SkipFrameHint) -> Unit,
 ): Boolean {
-    if (destroyed || !hasRenderer) return false
+    if (destroyed || !hasRenderer || inFrame) return false
     if (!aggressive && !fromStoppedHandler) return false
     onSkipFrame(0L, resolveSkipFrameHint(FilamentSkipFrameReason.MEMORY_TRIM))
     return true

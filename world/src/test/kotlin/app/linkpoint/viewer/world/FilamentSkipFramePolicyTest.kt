@@ -206,7 +206,7 @@ class FilamentSkipFramePolicyTest {
         assertEquals(3, recorded.size)
         assertEquals(0L to Renderer.SkipFrameHint.RECLAIM_MEMORY, recorded[2])
 
-        // Guarded against destroyed or missing renderer even when aggressive and stopped.
+        // Guarded against destroyed, missing renderer, or active beginFrame/endFrame window.
         assertFalse(
             reclaimFilamentMemoryOnTrimIfNeeded(
                 destroyed = true,
@@ -222,6 +222,16 @@ class FilamentSkipFramePolicyTest {
                 hasRenderer = false,
                 aggressive = true,
                 fromStoppedHandler = true,
+                onSkipFrame = { ts, hint -> recorded += ts to hint },
+            ),
+        )
+        assertFalse(
+            reclaimFilamentMemoryOnTrimIfNeeded(
+                destroyed = false,
+                hasRenderer = true,
+                aggressive = true,
+                fromStoppedHandler = false,
+                inFrame = true,
                 onSkipFrame = { ts, hint -> recorded += ts to hint },
             ),
         )
