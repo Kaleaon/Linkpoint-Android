@@ -410,10 +410,12 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     )
                 }
                 if (showCache) {
-                    CachePurgeActionRow(
-                        isCacheBusy = isCacheBusy,
+                    SharedCachePurgeActionRow(
+                        enabled = !isCacheBusy,
                         onClearCurrentGrid = { confirmClearCurrentGrid = true },
                         onClearAllGrids = { confirmClearAllGrids = true },
+                        clearCurrentGridTestTag = "settings_cache_clear_current_grid",
+                        clearAllGridsTestTag = "settings_cache_clear_all",
                     )
                 }
             }
@@ -459,15 +461,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
         }
 
         if (confirmClearCurrentGrid) {
-            ConfirmDestructiveDialog(
-                title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
-                message =
-                stringResource(
-                    R.string.settings_cache_settings_clear_current_grid_body,
-                    activeGridLabel,
-                    AssetCacheManager.formatBytes(overview.activeGridReclaimableBytes),
-                ),
-                confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+            SharedClearCurrentGridDialog(
+                activeGridLabel = activeGridLabel,
+                reclaimableBytes = overview.activeGridReclaimableBytes,
                 onConfirm = {
                     confirmClearCurrentGrid = false
                     host.clearAllCaches()
@@ -478,15 +474,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
         }
 
         if (confirmClearAllGrids) {
-            val totalReclaimableBytes = overview.clearAllReclaimableBytes
-            ConfirmDestructiveDialog(
-                title = stringResource(R.string.settings_cache_settings_clear_all_grids_title),
-                message =
-                stringResource(
-                    R.string.settings_cache_settings_clear_all_grids_body,
-                    AssetCacheManager.formatBytes(totalReclaimableBytes),
-                ),
-                confirmLabel = stringResource(R.string.settings_cache_settings_clear_all),
+            SharedClearAllGridsDialog(
+                totalReclaimableBytes = overview.clearAllReclaimableBytes,
                 onConfirm = {
                     confirmClearAllGrids = false
                     host.clearAllGridCaches()
@@ -536,23 +525,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
             val targetLabel = remember(target.gridKey, customGrids) {
                 host.resolveGridDisplayLabel(target.gridKey)
             }
-            val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
-            ConfirmDestructiveDialog(
-                title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
-                message = if (target.isActive) {
-                    stringResource(
-                        R.string.settings_cache_settings_clear_current_grid_body,
-                        targetLabel,
-                        formattedSize,
-                    )
-                } else {
-                    stringResource(
-                        R.string.settings_cache_cached_grids_clear_inactive_body,
-                        targetLabel,
-                        formattedSize,
-                    )
-                },
-                confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+            SharedClearGridDialog(
+                target = target,
+                targetLabel = targetLabel,
                 onConfirm = {
                     pendingClearGrid = null
                     host.clearGridCache(target.gridKey)
@@ -864,57 +839,6 @@ private fun CacheBudgetAndLocationControls(
 }
 
 @Composable
-private fun CachePurgeActionRow(
-    isCacheBusy: Boolean,
-    onClearCurrentGrid: () -> Unit,
-    onClearAllGrids: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val destructiveColors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error)
-    val destructiveBorder = BorderStroke(
-        1.dp,
-        if (isCacheBusy) cs.error.copy(alpha = 0.38f) else cs.error,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ThemedButton(
-            onClick = onClearCurrentGrid,
-            enabled = !isCacheBusy,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_cache_clear_current_grid"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
-        }
-        ThemedButton(
-            onClick = onClearAllGrids,
-            enabled = !isCacheBusy,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_cache_clear_all"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
-        }
-    }
-}
-
-@Composable
 private fun CacheCachedGridsPanel(
     host: ViewerHost,
     overview: CacheOverview,
@@ -945,90 +869,28 @@ private fun CacheCachedGridsPanel(
             val gridLabel = remember(entry.gridKey, customGrids) {
                 host.resolveGridDisplayLabel(entry.gridKey)
             }
-            val shareRatio = if (totalReclaimableGridBytes > 0L) {
-                (entry.reclaimableBytes.toFloat() / totalReclaimableGridBytes.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            val shareRatio = computeCachedGridShareRatio(
+                reclaimableBytes = entry.reclaimableBytes,
+                totalReclaimableBytes = totalReclaimableGridBytes,
+            )
             val barColor = when {
                 entry.isActive -> cs.primary
                 idx % 2 == 1 -> cs.secondary
                 else -> cs.tertiary
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 64.dp)
-                    .testTag("settings_cache_grid_row_${entry.gridKey}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = gridLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (entry.isActive) {
-                            Text(
-                                text = stringResource(R.string.settings_cache_cached_grids_active_badge),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
-                                modifier = Modifier.testTag("settings_cache_grid_active_badge_${entry.gridKey}"),
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ThemedLinearTrack(
-                            progress = shareRatio,
-                            fillColor = barColor,
-                            height = 6.dp,
-                            contentDescription = stringResource(R.string.settings_cache_grid_share_cd, gridLabel),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = AssetCacheManager.formatBytes(entry.reclaimableBytes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("settings_cache_grid_size_${entry.gridKey}"),
-                        )
-                    }
-                    if (entry.preservedBytes > 0L) {
-                        Text(
-                            text = stringResource(
-                                R.string.settings_cache_cached_grids_preserved_label,
-                                AssetCacheManager.formatBytes(entry.preservedBytes),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("settings_cache_grid_preserved_${entry.gridKey}"),
-                        )
-                    }
-                }
-                ThemedButton(
-                    onClick = { onRequestClearGrid(entry) },
-                    enabled = !isCacheBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("settings_cache_clear_grid_${entry.gridKey}"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.settings_cache_settings_clear))
-                }
-            }
+            SharedCachedGridRow(
+                entry = entry,
+                gridLabel = gridLabel,
+                shareRatio = shareRatio,
+                barColor = barColor,
+                clearEnabled = !isCacheBusy,
+                onRequestClearGrid = { onRequestClearGrid(entry) },
+                rowTestTag = "settings_cache_grid_row_${entry.gridKey}",
+                activeBadgeTestTag = "settings_cache_grid_active_badge_${entry.gridKey}",
+                sizeTestTag = "settings_cache_grid_size_${entry.gridKey}",
+                preservedTestTag = "settings_cache_grid_preserved_${entry.gridKey}",
+                clearButtonTestTag = "settings_cache_clear_grid_${entry.gridKey}",
+            )
         }
     }
 }

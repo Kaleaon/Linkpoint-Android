@@ -228,6 +228,22 @@ class AttachmentProtocolAndNameValueTest {
         assertEquals(2002L, dr.u32())
         assertEquals(2003L, dr.u32())
         assertEquals(0, dr.remaining)
+
+        val dropMsg = Messages.objectDrop(agentId, sessionId, listOf(3001L, 3002L))
+        assertEquals(Msg.ObjectDrop, dropMsg.id)
+        assertEquals((0xFFFF0000L or 114L).toInt(), dropMsg.id)
+        assertTrue(dropMsg.reliable)
+
+        val dropReader = WireReader(dropMsg.body)
+        assertEquals(agentId, dropReader.uuid())
+        assertEquals(sessionId, dropReader.uuid())
+        assertEquals(2, dropReader.u8())
+        assertEquals(3001L, dropReader.u32())
+        assertEquals(3002L, dropReader.u32())
+        assertEquals(0, dropReader.remaining)
+
+        assertTrue(runCatching { Messages.objectDrop(agentId, sessionId, emptyList()) }.isFailure)
+        assertTrue(runCatching { Messages.objectDrop(agentId, sessionId, (1L..256L).toList()) }.isFailure)
     }
 
     @Test
