@@ -1095,6 +1095,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
