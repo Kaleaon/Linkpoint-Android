@@ -532,12 +532,12 @@ class MeshFetcherTest {
             val f1 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
 
             val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
-            repeat(5) {
-                val _ = f1.peek(id, "high_lod")
-                val _ = f1.peekNonBlocking(id, "high_lod")
+            repeat(100) {
+                assertNotNull(f1.peek(id, "high_lod"))
+                assertNotNull(f1.peekNonBlocking(id, "high_lod"))
             }
             val snapAfterPeeks = f1.telemetrySnapshot()
-            assertEquals("Per-frame peek()/peekNonBlocking() must not increment RAM hits", 0L, snapAfterPeeks.ramHits)
+            assertEquals("100 per-frame peek()/peekNonBlocking() calls must not increment RAM hits", 0L, snapAfterPeeks.ramHits)
 
             val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             val _ = f1.request(errorId, preferredLod = "high_lod")!!.await()

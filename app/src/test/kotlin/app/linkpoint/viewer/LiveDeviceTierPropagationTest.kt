@@ -13,6 +13,9 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.scene.AssetStreamingTier
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -25,6 +28,7 @@ import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.ui.awaitSharedRenderBackendProbe
+import app.linkpoint.viewer.ui.components.buildStudioTrimEvent
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -762,6 +766,61 @@ class LiveDeviceTierPropagationTest {
         } finally {
             gate.complete(Unit)
             stalledJob.cancel()
+        }
+    }
+
+    @Test
+    fun buildStudioProjectsContributorReportsUsageReclaimsBackupsAndEmitsTrimSignal() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val host = ViewerHost(app, Prefs(app))
+        try {
+            val store = LocalGridRuntime.studioProjectStore(app.filesDir, host.prefs.deviceTierDefaults)
+            val p1 = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Studio v1"),
+                regionName = "Local",
+            )
+            val p2 = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Studio v2"),
+                regionName = "Local",
+            )
+            val _ = store.saveAtomic(p1)
+            val _ = store.saveAtomic(p2)
+            store.tempFile.writeBytes(ByteArray(1_024) { 0x2A })
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = 9L,
+                    editKind = "TRANSFORM",
+                    beforeJson = """{"x":1}""",
+                    afterJson = """{"x":2}""",
+                ),
+            )
+
+            val overviewBefore = host.caches.overview()
+            val contributorBytesBefore =
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS] ?: 0L
+            assertTrue(
+                "Expected build_studio_projects contributor to report studio-project disk usage",
+                contributorBytesBefore >= store.projectFile.length() + store.backupFile(1).length(),
+            )
+
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
+
+            assertTrue("Primary project.pfs must remain intact after low-disk reclamation", store.projectFile.isFile)
+            assertFalse("Temp file should be reclaimed under disk pressure", store.tempFile.exists())
+            assertFalse("Backup file should be reclaimed under disk pressure", store.backupFile(1).exists())
+
+            val seqBefore = host.buildStudioTrimEvent.value.sequence
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(seqBefore + 1L, host.buildStudioTrimEvent.value.sequence)
+        } finally {
+            host.close()
         }
     }
 

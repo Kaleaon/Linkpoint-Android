@@ -1431,8 +1431,172 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(120L, snap.maxPollMs)
             assertEquals(100f, snap.avgPollMs ?: -1f, 0.01f)
             assertEquals(2L, snap.idleTimeoutCount)
+            assertEquals(2L, snap.idleHoldCount)
+            assertEquals(0L, snap.errorPollCount)
         } finally {
             sc.cancel()
+        }
+    }
+
+    @Test
+    fun mixed200HeldIdleTimeoutsAnd500ErrorSeparatePollOutcomes(): Unit = runBlocking {
+        val nowMs = AtomicLong(1_000L)
+        val calls = AtomicInteger(0)
+        val http = FakeHttp { _, _ ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    nowMs.addAndGet(50L)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                    )
+                }
+
+                2 -> {
+                    nowMs.addAndGet(30_000L)
+                    HttpResponse(499, ByteArray(0))
+                }
+
+                3 -> {
+                    nowMs.addAndGet(30_000L)
+                    HttpResponse(502, ByteArray(0))
+                }
+
+                4 -> {
+                    nowMs.addAndGet(200L)
+                    HttpResponse(500, "internal error".toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val reportedElapsed = CopyOnWriteArrayList<Pair<Long, Int>>()
+        val reportedIdle = CopyOnWriteArrayList<Pair<Long, Int>>()
+        val reportedErrors = CopyOnWriteArrayList<Pair<Long, Int>>()
+        try {
+            val eq = EventQueue(
+                http = http,
+                url = "https://caps.test/eq",
+                baseBackoffMs = 5L,
+                clock = { nowMs.get() },
+                minHeldPollMs = 5_000L,
+            )
+            val exit = withTimeout(5_000L) {
+                eq.run(
+                    scope = sc,
+                    onEvent = {},
+                    onPollElapsed = { elapsed, status ->
+                        val _ = reportedElapsed.add(elapsed to status)
+                    },
+                    onIdleTimeout = { elapsed, status ->
+                        val _ = reportedIdle.add(elapsed to status)
+                    },
+                    onErrorPoll = { elapsed, status ->
+                        val _ = reportedErrors.add(elapsed to status)
+                    },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals(listOf(50L to 200), reportedElapsed.toList())
+            assertEquals(listOf(30_000L to 499, 30_000L to 502), reportedIdle.toList())
+            assertEquals(listOf(200L to 500), reportedErrors.toList())
+            val snap = eq.pollLatencySnapshot()
+            assertEquals(1L, snap.pollCount)
+            assertEquals(50L, snap.lastPollMs)
+            assertEquals(50f, snap.avgPollMs ?: -1f, 0.01f)
+            assertEquals(50L, snap.maxPollMs)
+            assertEquals(2L, snap.idleHoldCount)
+            assertEquals(2L, snap.idleTimeoutCount)
+            assertEquals(1L, snap.errorPollCount)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun viewerSessionReportsNullDeliveryLatencyUntil2xxDeliveryAndSeparatesIdleAndErrorCounts(): Unit = runBlocking {
+        FakeSim("EqTelemetrySim", 1000, 1002).use { sim ->
+            val sc = scope()
+            val allow200 = CompletableDeferred<Unit>()
+            val afterErrorsSignal = TestSignal()
+            val after200Signal = TestSignal()
+            val eqCalls = AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
+                        )
+                    }
+
+                    url == "https://caps.test/eq" -> {
+                        when (eqCalls.incrementAndGet()) {
+                            1 -> HttpResponse(499, ByteArray(0))
+
+                            2 -> HttpResponse(502, ByteArray(0))
+
+                            3 -> HttpResponse(500, "sim error".toByteArray())
+
+                            4 -> {
+                                afterErrorsSignal.signal()
+                                allow200.await()
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                                )
+                            }
+
+                            else -> {
+                                after200Signal.signal()
+                                awaitCancellation()
+                            }
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = ViewerSession(
+                http = http,
+                scope = sc,
+                eventQueueBaseBackoffMs = 5L,
+                eventQueueMinHeldPollMs = 0L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim, "https://caps.test/seed"))
+                val _ = afterErrorsSignal.awaitValue(timeoutMs = 5_000L, what = "4th EQ poll after idle holds and error") {
+                    eqCalls.get().takeIf { it >= 4 }
+                }
+                val preDelivery = session.networkTelemetrySnapshot()
+                assertTrue("Expected non-null NetworkTelemetry after idle holds and HTTP error", preDelivery != null)
+                assertEquals(0L, preDelivery!!.eventQueuePollCount)
+                assertEquals(null, preDelivery.eventQueueLastPollMs)
+                assertEquals(null, preDelivery.eventQueueAvgPollMs)
+                assertEquals(null, preDelivery.eventQueueMaxPollMs)
+                assertEquals(null, session.eventQueueLatencyMs)
+                assertEquals(2L, preDelivery.eventQueueIdleHoldCount)
+                assertEquals(2L, preDelivery.eventQueueIdleTimeouts)
+                assertEquals(1L, preDelivery.eventQueueErrorPollCount)
+
+                val _ = allow200.complete(Unit)
+                val _ = after200Signal.awaitValue(timeoutMs = 5_000L, what = "5th EQ poll after 200 delivery") {
+                    eqCalls.get().takeIf { it >= 5 }
+                }
+                val postDelivery = session.networkTelemetrySnapshot()!!
+                assertEquals(1L, postDelivery.eventQueuePollCount)
+                assertTrue("Expected measured 2xx lastPollMs >= 0", (postDelivery.eventQueueLastPollMs ?: -1L) >= 0L)
+                assertTrue("Expected measured 2xx avgPollMs >= 0", (postDelivery.eventQueueAvgPollMs ?: -1f) >= 0f)
+                assertTrue("Expected measured 2xx maxPollMs >= 0", (postDelivery.eventQueueMaxPollMs ?: -1L) >= 0L)
+                assertEquals(postDelivery.eventQueueLastPollMs, session.eventQueueLatencyMs)
+                assertEquals(2L, postDelivery.eventQueueIdleHoldCount)
+                assertEquals(1L, postDelivery.eventQueueErrorPollCount)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
         }
     }
 
