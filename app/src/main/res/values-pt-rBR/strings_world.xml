@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Mostrar todo o HUD</string>
     <string name="hud_visibility_top_bar_summary">Botões de áudio, voz, preferências rápidas e ferramentas</string>
     <string name="hud_visibility_top_bar_title">Barra superior essencial</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Ativo</string>
     <string name="offline_grid_cached_grids_title">Grids em cache</string>
     <string name="outfits_avatar_health_card_subtitle">Pare animações presas, revogue permissões de scripts ou redefina um esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
@@ -790,7 +789,11 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
     <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
-    <string name="world_ao_subtitle_off">Desligado · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Desligado · %1$s (%2$d anim.)</item>
+        <item quantity="many">Desligado · %1$s (%2$d anim.)</item>
+        <item quantity="other">Desligado · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido para móvel com script</string>
@@ -932,8 +935,16 @@
     <string name="world_area_search_inspector_subtitle_empty">Selecione um objeto em Próximos para inspecionar</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luzes</string>
-    <string name="world_area_search_matches_in_region">%1$d resultados na região</string>
-    <string name="world_area_search_matches_within">%1$d resultados em %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d resultado na região</item>
+        <item quantity="many">%1$d resultados na região</item>
+        <item quantity="other">%1$d resultados na região</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d resultado em %2$d m</item>
+        <item quantity="many">%1$d resultados em %2$d m</item>
+        <item quantity="other">%1$d resultados em %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Sem objetos correspondentes ou residentes por perto.</string>
     <string name="world_area_search_object_inspector_title">Inspetor de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
@@ -1356,6 +1367,7 @@
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glow">Brilho</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisão decimal</string>
+    <string name="world_build_studio_grid_frame_cd">Quadro de coordenadas</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referência</string>
     <string name="world_build_studio_grid_frame_title">Grade e quadro</string>
@@ -1937,6 +1949,8 @@
     <string name="world_fire_button_state_firing">Disparando</string>
     <string name="world_fire_button_state_ready">Pronto.</string>
     <string name="world_fly_parcel_restricted_cd">Voar (o terreno restringe o voo)</string>
+    <string name="world_focus_mode_hint_hud">Modo HUD · Menu para mover</string>
+    <string name="world_focus_mode_hint_move">Modo movimento · Menu/Voltar para HUD</string>
     <string name="world_gesture_editor_action_create">Criar</string>
     <string name="world_gesture_editor_action_preview">Visualizar</string>
     <string name="world_gesture_editor_action_reload">Recarregar</string>
@@ -2200,7 +2214,11 @@
     <string name="world_hud_shown_badge">Mostrado</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d anx</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplificados)</string>
-    <string name="world_hud_stats_particles">%1$d partículas</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d partícula</item>
+        <item quantity="many">%1$d partículas</item>
+        <item quantity="other">%1$d partículas</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
     <string name="world_hud_toggle_cd">Alternar visibilidade de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>

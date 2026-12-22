@@ -317,6 +317,20 @@
     <string name="notif_channel_event_reminders_name">活动提醒</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
+    <string name="offline_build_shape_box">立方体</string>
+    <string name="offline_build_shape_cylinder">圆柱体</string>
+    <string name="offline_build_shape_prism">棱柱</string>
+    <string name="offline_build_shape_sphere">球体</string>
+    <string name="offline_build_shape_torus">圆环</string>
+    <string name="offline_build_studio_alpha">透明度</string>
+    <string name="offline_build_studio_create_prim">创建图元</string>
+    <string name="offline_build_studio_delete">删除</string>
+    <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
+    <string name="offline_build_studio_position_section">位置 (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d 个图元 · 已选 %2$d 个</string>
+    <string name="offline_build_studio_select_all">全选</string>
+    <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
+    <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_dressing_room_backend_fallback_banner">当前图形后端不支持 3D 预览，改为显示 2D 造型缩略图。</string>
     <string name="offline_dressing_room_close_cd">关闭试衣间</string>
     <string name="offline_dressing_room_light_neutral_daylight">日光</string>
@@ -422,6 +436,7 @@
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">离线模式 · 已为下次登录排队 %1$d 项</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">建造工作室</string>
     <string name="offline_hub_tab_chat_logs">聊天记录</string>
     <string name="offline_hub_tab_journal">旅行日志</string>
     <string name="offline_hub_tab_landmarks">地标</string>
@@ -1134,6 +1149,7 @@
     <string name="shell_login_mode_grid">网格登录</string>
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
+    <string name="shell_login_offline_build_studio">离线建造工作室</string>
     <string name="shell_login_orbital_cockpit_link">有机锁链</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>

@@ -73,7 +73,8 @@ internal fun World3dHudSafeRectGuide(
             width = strokePx,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
         )
-        val tickLen = 14.dp.toPx()
+        val maxTickReach = minOf(rectW, rectH) * 0.45f
+        val tickLen = minOf(14.dp.toPx(), maxTickReach)
         val tickStroke = 2.dp.toPx()
 
         when (guideGeometry.cornerStyle) {

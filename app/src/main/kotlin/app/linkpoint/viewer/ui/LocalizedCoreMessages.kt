@@ -10,6 +10,9 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
+import app.linkpoint.core.inventory.DirectDeliveryClient
+import app.linkpoint.core.inventory.DirectDeliveryError
+import app.linkpoint.core.inventory.DirectDeliveryHttpException
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
@@ -852,6 +855,78 @@ internal fun LinkBulkOperationError.formatLocalized(context: Context): String = 
 
 @Composable
 internal fun LinkBulkOperationError.formatLocalized(): String = toSpec(stringResource(R.string.link_manager_error_unknown_folder)).resolveComposable()
+
+private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
+    is DirectDeliveryError.UnsupportedGrid ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_unsupported_grid)
+
+    DirectDeliveryError.MissingCapability ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_missing_capability)
+
+    is DirectDeliveryError.HttpFailure -> {
+        val detail = serverDetail
+            ?.trim()
+            ?.take(DirectDeliveryClient.MAX_ERROR_SNIPPET_CHARS)
+            ?.takeIf { it.isNotEmpty() }
+        if (detail != null) {
+            LocalizedStringSpec(
+                R.string.inventory_marketplace_error_http_detail,
+                listOf(statusCode, detail),
+            )
+        } else {
+            LocalizedStringSpec(
+                R.string.inventory_marketplace_error_http,
+                listOf(statusCode),
+            )
+        }
+    }
+
+    DirectDeliveryError.InvalidResponse ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_invalid_response)
+
+    DirectDeliveryError.LoadFailed ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_load_failed)
+}
+
+internal fun DirectDeliveryError.toUiText(): UiText = toSpec().toUiText()
+
+internal fun DirectDeliveryError.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun DirectDeliveryError.formatLocalized(): String = toSpec().resolveComposable()
+
+/**
+ * Logs [this] exception internally and maps it to a locale-independent [UiText] for
+ * `MarketplaceErrorBanner`, preserving typed [DirectDeliveryError] metadata when present and
+ * never exposing raw `Exception.message` prose.
+ */
+internal fun Throwable.toDirectDeliveryErrorUiText(
+    logTag: String = "MarketplaceListings",
+): UiText {
+    try {
+        val _ = Log.w(logTag, "Marketplace action error (${this::class.java.simpleName}): ${message.orEmpty()}", this)
+    } catch (_: Throwable) {
+        // Non-Android unit tests without android.util.Log stubbing.
+    }
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is DirectDeliveryHttpException) {
+            return current.error.toUiText()
+        }
+        current = current.cause
+        depth++
+    }
+    return UiText.StringResource(
+        classifyUserFacingErrorResId(fallbackResId = R.string.inventory_marketplace_error_load_failed),
+    )
+}
+
+internal fun Throwable.formatDirectDeliveryError(
+    context: Context,
+    logTag: String = "MarketplaceListings",
+): String = toDirectDeliveryErrorUiText(logTag = logTag).asString(context)
 
 private fun AutoReplaceImportFailureReason.toSpec(): LocalizedStringSpec = when (this) {
     AutoReplaceImportFailureReason.EmptyInput ->

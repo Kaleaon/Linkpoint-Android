@@ -333,6 +333,20 @@
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
+    <string name="offline_build_shape_box">Boîte</string>
+    <string name="offline_build_shape_cylinder">Cylindre</string>
+    <string name="offline_build_shape_prism">Prisme</string>
+    <string name="offline_build_shape_sphere">Sphère</string>
+    <string name="offline_build_shape_torus">Tore</string>
+    <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_create_prim">Créer une prim</string>
+    <string name="offline_build_studio_delete">Supprimer</string>
+    <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
+    <string name="offline_build_studio_position_section">Position (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d sélectionnées</string>
+    <string name="offline_build_studio_select_all">Tout sélectionner</string>
+    <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
+    <string name="offline_build_studio_title">Studio de construction hors ligne</string>
     <string name="offline_dressing_room_backend_fallback_banner">L\'aperçu 3D est indisponible sur ce moteur graphique ; affichage de la miniature 2D à la place.</string>
     <string name="offline_dressing_room_close_cd">Fermer la cabine d\'essayage</string>
     <string name="offline_dressing_room_light_neutral_daylight">Lumière du jour</string>
@@ -452,6 +466,7 @@
         <item quantity="many">Mode hors ligne · %1$d éléments en file pour la prochaine connexion</item>
         <item quantity="other">Mode hors ligne · %1$d éléments en file pour la prochaine connexion</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Construction</string>
     <string name="offline_hub_tab_chat_logs">Journaux de chat</string>
     <string name="offline_hub_tab_journal">Journal de voyage</string>
     <string name="offline_hub_tab_landmarks">Repères</string>
@@ -1220,6 +1235,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_mode_grid">Connexion grille</string>
     <string name="shell_login_mode_offline">Hors ligne</string>
     <string name="shell_login_need_help_logging_in">Vous avez besoin d\'aide pour vous connecter ?</string>
+    <string name="shell_login_offline_build_studio">Studio de construction hors ligne</string>
     <string name="shell_login_orbital_cockpit_link">LIENS DE COCKPIT ORBITAL</string>
     <string name="shell_login_overlay_controls">Contrôles et raccourcis</string>
     <string name="shell_login_overlay_developer_settings">Paramètres développeur</string>

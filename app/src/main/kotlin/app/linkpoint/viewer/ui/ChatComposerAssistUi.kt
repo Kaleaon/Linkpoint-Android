@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -517,7 +520,7 @@ private fun MentionSuggestionChip(
     val density = LocalLinkpointLook.current.densityTokens
     val roundedMeters = candidate.distanceMeters?.roundToInt()
     val chipDescription = if (roundedMeters != null) {
-        stringResource(R.string.social_chat_mention_chip_distance_cd, candidate.displayName, roundedMeters)
+        pluralStringResource(R.plurals.social_chat_mention_chip_distance_cd, roundedMeters, candidate.displayName, roundedMeters)
     } else {
         stringResource(R.string.social_chat_mention_chip_cd, candidate.displayName)
     }
@@ -636,6 +639,47 @@ internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
                 .size(1.dp)
                 .linkpointPoliteStatus(liveAnnouncement),
         )
+    }
+}
+
+@Composable
+internal fun ChatComposerDictationBanner(
+    listeningState: DictationState.Listening,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
+        stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
+    } else {
+        stringResource(R.string.world_world_chat_bar_dictate_listening)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.primaryContainer,
+        contentColor = cs.onPrimaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("chat_composer_dictate_status")
+            .linkpointPoliteStatus(listeningLabel),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Mic,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = listeningLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

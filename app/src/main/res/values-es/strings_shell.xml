@@ -333,6 +333,20 @@
     <string name="notif_channel_event_reminders_name">Recordatorios de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
+    <string name="offline_build_shape_box">Cubo</string>
+    <string name="offline_build_shape_cylinder">Cilindro</string>
+    <string name="offline_build_shape_prism">Prisma</string>
+    <string name="offline_build_shape_sphere">Esfera</string>
+    <string name="offline_build_shape_torus">Toro</string>
+    <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_create_prim">Crear prim</string>
+    <string name="offline_build_studio_delete">Eliminar</string>
+    <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
+    <string name="offline_build_studio_position_section">Posición (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d seleccionados</string>
+    <string name="offline_build_studio_select_all">Seleccionar todo</string>
+    <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
+    <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_dressing_room_backend_fallback_banner">La vista previa 3D no está disponible en este backend gráfico; se muestra la miniatura 2D del catálogo.</string>
     <string name="offline_dressing_room_close_cd">Cerrar vestidor</string>
     <string name="offline_dressing_room_light_neutral_daylight">Luz diurna</string>
@@ -452,6 +466,7 @@
         <item quantity="many">Modo sin conexión · %1$d elementos en cola para el próximo inicio</item>
         <item quantity="other">Modo sin conexión · %1$d elementos en cola para el próximo inicio</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Construcción</string>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
     <string name="offline_hub_tab_journal">Diario de viajes</string>
     <string name="offline_hub_tab_landmarks">Hitos</string>
@@ -1220,6 +1235,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Acceso a la red</string>
     <string name="shell_login_mode_offline">Sin conexión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
+    <string name="shell_login_offline_build_studio">Estudio de construcción sin conexión</string>
     <string name="shell_login_orbital_cockpit_link">ENLACE DE CABINA ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles y atajos</string>
     <string name="shell_login_overlay_developer_settings">Opciones de desarrollador</string>
