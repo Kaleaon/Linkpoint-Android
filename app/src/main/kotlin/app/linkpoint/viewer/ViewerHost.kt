@@ -2314,6 +2314,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         isAppInForeground = { appInForeground.value },
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+        weatherSettings = { weatherSettings.value },
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -9978,6 +9979,7 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
         prefs.soundRadarMode = n.soundRadarMode
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume

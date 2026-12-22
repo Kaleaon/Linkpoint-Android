@@ -3424,6 +3424,8 @@
     <string name="world_sound_ears_avatar_summary">Il panning 3D segue posizione e orientamento del tuo avatar</string>
     <string name="world_sound_ears_camera_summary">Il panning 3D segue posizione e direzione della tua fotocamera</string>
     <string name="world_sound_enter_an_http_or_https">Inserisci un URL di stream http:// o https://.</string>
+    <string name="world_sound_environment_acoustics">Acustica ambientale</string>
+    <string name="world_sound_environment_acoustics_summary">Applica attenuazione subacquea, riverbero interno e smorzamento da tempesta all’audio 3D del mondo</string>
     <string name="world_sound_explorer_blacklist_perm">Lista nera (permanente)</string>
     <string name="world_sound_explorer_blacklist_temp">Lista nera (sessione)</string>
     <string name="world_sound_explorer_blacklisted">In lista nera</string>

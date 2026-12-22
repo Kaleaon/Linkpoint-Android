@@ -3200,6 +3200,8 @@
     <string name="world_sound_ears_avatar_summary">3Dパンをアバターの位置と向きに連動させます</string>
     <string name="world_sound_ears_camera_summary">3Dパンをカメラの位置と視線方向に連動させます</string>
     <string name="world_sound_enter_an_http_or_https">http:// または https:// ストリーム URL を入力します。</string>
+    <string name="world_sound_environment_acoustics">環境音響</string>
+    <string name="world_sound_environment_acoustics_summary">3Dワールド音声に水中こもり音、室内リバーブ、嵐の空気減衰を適用します</string>
     <string name="world_sound_explorer_blacklist_perm">ブラックリスト（永久）</string>
     <string name="world_sound_explorer_blacklist_temp">ブラックリスト（セッション）</string>
     <string name="world_sound_explorer_blacklisted">ブロック済み</string>
