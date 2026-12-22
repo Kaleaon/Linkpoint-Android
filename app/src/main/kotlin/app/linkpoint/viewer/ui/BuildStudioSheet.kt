@@ -1,10 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +77,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -167,7 +169,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -950,7 +952,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -973,6 +975,7 @@ fun BuildStudioSheet(
     onToggleCollapsedOverride: (() -> Unit)? = null,
     externalBatchPositionHistory: BuildBatchPositionHistory? = null,
     externalTransformSyncRevision: Int = 0,
+    onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1203,11 +1206,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
-    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
-    val activeHistory = selectedObjectId?.let { id ->
-        historyByObject.getOrPut(id) { EditHistoryStack() }
-    }
+    val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
+    val activeHistory = selectedObjectId?.let { id -> undoState.historyByObject.getOrCreate(id) }
     val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
@@ -1270,7 +1270,7 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val historyUiState = remember(activeHistory, historyRevision) {
+    val historyUiState = remember(activeHistory, historyRevision, undoState.hydrationRevision) {
         resolveBuildHistoryUiState(activeHistory)
     }
     val canUndoBuild = historyUiState.canUndo
@@ -1305,7 +1305,11 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
-            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
+            onRecorded = { pre, post ->
+                if (undoState.isLocalGridSession) {
+                    selectedObjectId?.let { id -> undoState.journal.enqueueTransition(scope, id, pre, post) }
+                }
+            },
         )
         lastEditWasBatch = false
     }
@@ -1893,6 +1897,10 @@ fun BuildStudioSheet(
                         },
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
+                        colorSampler = rememberBuildStudioColorSamplerState(
+                            onCaptureViewportBitmap = onCaptureViewportBitmap,
+                            onStatus = { msg, isError -> setStatus(msg, isError) },
+                        ),
                     )
                 }
 
@@ -1929,6 +1937,10 @@ fun BuildStudioSheet(
                                     afterTransform = { it.copy(features = afterFeatures) },
                                 )
                             },
+                            colorSampler = rememberBuildStudioColorSamplerState(
+                                onCaptureViewportBitmap = onCaptureViewportBitmap,
+                                onStatus = { msg, isError -> setStatus(msg, isError) },
+                            ),
                         )
                     }
                 }
@@ -5435,11 +5447,27 @@ private fun BuildStudioTextureTab(
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
+    colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -5760,9 +5788,57 @@ private fun BuildStudioTextureTab(
                 modifier = Modifier.testTag("build_legacy_rotation"),
             )
             ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f) { glow = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_red), tintR, 0f..1f) { tintR = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_green), tintG, 0f..1f) { tintG = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_blue), tintB, 0f..1f) { tintB = it }
+            PbrColorCard(
+                title = stringResource(R.string.world_build_studio_legacy_tint_color),
+                r = tintR,
+                g = tintG,
+                b = tintB,
+                enabled = true,
+                onRChange = { tintR = it },
+                onGChange = { tintG = it },
+                onBChange = { tintB = it },
+                onCommit = {},
+                testTagPrefix = "build_legacy_tint_color",
+                colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
+                colorSampler = colorSampler,
+                onApplySampledColor = { rgb ->
+                    tintR = rgb[0]
+                    tintG = rgb[1]
+                    tintB = rgb[2]
+                    val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                    val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
+                    val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
+                    if (isConnected && parsedTex != null && parsedRepU != null && parsedRepV != null) {
+                        val updatedTe = buildUpdatedLegacyTextureEntry(
+                            te = te,
+                            faceIdx = faceIdx,
+                            curFace = curFace,
+                            textureId = parsedTex,
+                            color = floatArrayOf(rgb[0], rgb[1], rgb[2], alpha),
+                            repeatU = parsedRepU,
+                            repeatV = parsedRepV,
+                            glow = glow,
+                            offsetU = offU,
+                            offsetV = offV,
+                            rotationDeg = rotationDeg,
+                            fullbright = fullbright,
+                            bumpiness = bumpiness,
+                            shininess = shininess,
+                            texGen = texGen,
+                        )
+                        applyLegacyTextureEntryUpdate(
+                            session = session,
+                            localId = liveObject.localId,
+                            updatedTe = updatedTe,
+                            extendedFields = extendedFields,
+                            disconnectedMsg = disconnectedMsg,
+                            updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
+                            onRecordTextureEdit = onRecordTextureEdit,
+                            onStatus = onStatus,
+                        )
+                    }
+                },
+            )
             ShapeSlider(stringResource(R.string.world_build_studio_opacity), alpha, 0f..1f) { alpha = it }
             FlagToggle(stringResource(R.string.world_build_studio_fullbright), fullbright) { fullbright = it }
             ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
@@ -5875,6 +5951,7 @@ private fun BuildStudioTextureTab(
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                colorSampler = colorSampler,
                 onClose = onClose,
             )
         }
@@ -6081,6 +6158,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
@@ -6345,7 +6423,8 @@ private fun BuildStudioPbrSection(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
-    onClose: () -> Unit,
+    colorSampler: BuildStudioColorSamplerState? = null,
+    onClose: () -> Unit = {},
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6887,32 +6966,27 @@ private fun BuildStudioPbrSection(
         modifier = Modifier.testTag("build_pbr_transparency"),
     )
 
-    // Base Color Card
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_base_color),
-        r = baseR,
-        g = baseG,
-        b = baseB,
-        enabled = controlsEnabled,
-        onRChange = { baseR = it },
-        onGChange = { baseG = it },
-        onBChange = { baseB = it },
-        onCommit = { commitPbrEdit(MaterialEdit.BaseColor(floatArrayOf(baseR, baseG, baseB))) },
-        testTagPrefix = "build_pbr_base_color",
-    )
-
-    // Emissive Color Card
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_emissive_color),
-        r = emissiveR,
-        g = emissiveG,
-        b = emissiveB,
-        enabled = controlsEnabled,
-        onRChange = { emissiveR = it },
-        onGChange = { emissiveG = it },
-        onBChange = { emissiveB = it },
-        onCommit = { commitPbrEdit(MaterialEdit.EmissiveColor(floatArrayOf(emissiveR, emissiveG, emissiveB))) },
-        testTagPrefix = "build_pbr_emissive_color",
+    BuildStudioPbrColorCards(
+        baseR = baseR,
+        baseG = baseG,
+        baseB = baseB,
+        emissiveR = emissiveR,
+        emissiveG = emissiveG,
+        emissiveB = emissiveB,
+        controlsEnabled = controlsEnabled,
+        colorSampler = colorSampler,
+        onBaseChange = { r, g, b ->
+            baseR = r
+            baseG = g
+            baseB = b
+        },
+        onEmissiveChange = { r, g, b ->
+            emissiveR = r
+            emissiveG = g
+            emissiveB = b
+        },
+        onCommitBase = { rgb -> commitPbrEdit(MaterialEdit.BaseColor(rgb)) },
+        onCommitEmissive = { rgb -> commitPbrEdit(MaterialEdit.EmissiveColor(rgb)) },
     )
 
     // Alpha & Rendering
@@ -7069,101 +7143,6 @@ private fun BuildStudioPbrSection(
         },
         testTagPrefix = "build_pbr_tex_emissive",
     )
-}
-
-@Composable
-internal fun PbrColorCard(
-    title: String,
-    r: Float,
-    g: Float,
-    b: Float,
-    enabled: Boolean,
-    onRChange: (Float) -> Unit,
-    onGChange: (Float) -> Unit,
-    onBChange: (Float) -> Unit,
-    onCommit: () -> Unit,
-    testTagPrefix: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    val swatchShape = MaterialTheme.shapes.extraSmall
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(26.dp)
-                            .clip(swatchShape)
-                            .background(swatchColor)
-                            .border(1.dp, cs.outlineVariant, swatchShape),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.world_build_studio_rgb_channels,
-                            BuildStudioTextureLogic.channelTo255(r),
-                            BuildStudioTextureLogic.channelTo255(g),
-                            BuildStudioTextureLogic.channelTo255(b),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_red),
-                value = r.coerceIn(0f, 1f),
-                onValueChange = onRChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_r"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_green),
-                value = g.coerceIn(0f, 1f),
-                onValueChange = onGChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_g"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_blue),
-                value = b.coerceIn(0f, 1f),
-                onValueChange = onBChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_b"),
-            )
-        }
-    }
 }
 
 @Composable

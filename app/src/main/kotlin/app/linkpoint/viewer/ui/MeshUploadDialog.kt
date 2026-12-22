@@ -1217,13 +1217,21 @@ fun AssetUploadScreen(
             }
 
             is PendingInboundUpload.LocalTexturePromotion -> {
-                val entry = host.session.localTextures.get(pending.localTextureId)
+                val entry = host.resolveLocalTextureEntry(pending.localTextureId)
                 if (entry != null) {
-                    val pngBytes = if (entry.pngBytes.isNotEmpty()) {
+                    val pngBytes = withContext(Dispatchers.IO) {
+                        host.readLocalTexturePngBytes(pending.localTextureId)
+                    } ?: if (entry.pngBytes.isNotEmpty()) {
                         entry.pngBytes
                     } else {
                         withContext(Dispatchers.Default) {
-                            LocalTextureBitmapHelper.encodeTextureDataToPngBytes(entry.textureData)
+                            val data = entry.textureData.takeIf { it.levels.isNotEmpty() }
+                                ?: host.resolveLocalTextureData(pending.localTextureId)
+                            if (data != null) {
+                                LocalTextureBitmapHelper.encodeTextureDataToPngBytes(data)
+                            } else {
+                                ByteArray(0)
+                            }
                         }
                     }
                     if (pngBytes.isNotEmpty()) {

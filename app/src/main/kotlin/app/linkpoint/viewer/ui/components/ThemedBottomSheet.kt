@@ -63,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -237,7 +238,7 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
         RectangleShape
     } else {
         RoundedCornerShape(
@@ -304,7 +305,7 @@ internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
         RectangleShape
     } else {
         RoundedCornerShape(
@@ -860,6 +861,7 @@ private fun ThemedBottomSheetImpl(
 
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+            RegisterBackdropBlurOverlay()
             ModalBottomSheet(
                 onDismissRequest = handleDismissRequest,
                 sheetState = sheetState,

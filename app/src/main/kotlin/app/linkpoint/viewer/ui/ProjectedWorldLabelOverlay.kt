@@ -123,7 +123,15 @@ fun ProjectedWorldLabelOverlay(
         cs.surfaceContainer.copy(alpha = clampedBubbleOpacity)
     }
     val pillBorderColor = frameStyle.borderColor
-    val chatBubbleBorderBaseColor = remember(lp) { lp.trackOutline.copy(alpha = 0.55f) }
+    val chatBubbleBorderBaseColor = remember(lp, frameStyle) {
+        when (frameStyle.cornerStyle) {
+            HudOverlayCornerStyle.CHAMFER -> frameStyle.borderColor
+
+            HudOverlayCornerStyle.SHARP,
+            HudOverlayCornerStyle.ROUNDED,
+            -> lp.trackOutline.copy(alpha = 0.55f)
+        }
+    }
     val nameplateTextColor = remember(cs.onSurface, nameplateFill) {
         resolveNameplateTextColor(cs.onSurface, nameplateFill)
     }
@@ -217,8 +225,13 @@ fun ProjectedWorldLabelOverlay(
                     maxLines = 4,
                     constraints = Constraints(maxWidth = maxBubbleTextWidthPx),
                 )
+                val bubbleEdgeInsetPx = when (frameStyle.cornerStyle) {
+                    HudOverlayCornerStyle.CHAMFER -> chamferCutPx
+                    HudOverlayCornerStyle.SHARP -> 0f
+                    HudOverlayCornerStyle.ROUNDED -> bubbleCornerPx
+                }
                 val bubbleW = (bubbleLayout.size.width.toFloat() + bubblePadH * 2f)
-                    .coerceAtLeast(pointerWidthPx + bubbleCornerPx * 2f)
+                    .coerceAtLeast(pointerWidthPx + bubbleEdgeInsetPx * 2f)
                 val bubbleH = bubbleLayout.size.height.toFloat() + bubblePadV * 2f
                 val left = (label.screenX - bubbleW * 0.5f)
                     .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - bubbleW).coerceAtLeast(minLeftBound))
@@ -228,30 +241,70 @@ fun ProjectedWorldLabelOverlay(
                 val maxBubbleTop = (size.height - safeBottomPx - edgeInset - bubbleH - pointerHeightPx)
                     .coerceAtLeast(minTopBound)
                 val top = (desiredBottom - pointerHeightPx - bubbleH).coerceIn(minTopBound, maxBubbleTop)
-                val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
                 val fillColor = chatBubbleBaseFill.copy(alpha = chatBubbleBaseFill.alpha * fadeAlpha)
                 val borderColor = chatBubbleBorderBaseColor.copy(alpha = chatBubbleBorderBaseColor.alpha * fadeAlpha)
                 val textColor = chatBubbleTextColor.copy(alpha = chatBubbleTextColor.alpha * fadeAlpha)
+                val bubbleBorderWidth = if (frameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                    labelBorderWidth
+                } else {
+                    borderWidth
+                }
 
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = Offset(left, top),
-                    size = Size(bubbleW, bubbleH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset(left, top),
-                    size = Size(bubbleW, bubbleH),
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidth),
-                )
+                when (frameStyle.cornerStyle) {
+                    HudOverlayCornerStyle.CHAMFER -> {
+                        buildChamferedRectPath(
+                            path = framePath,
+                            left = left,
+                            top = top,
+                            width = bubbleW,
+                            height = bubbleH,
+                            cutPx = chamferCutPx,
+                        )
+                        drawPath(path = framePath, color = fillColor)
+                        drawPath(
+                            path = framePath,
+                            color = borderColor,
+                            style = Stroke(width = bubbleBorderWidth),
+                        )
+                    }
 
-                val minPointerCenter = left + bubbleCornerPx + pointerWidthPx * 0.5f
-                val maxPointerCenter = (left + bubbleW - bubbleCornerPx - pointerWidthPx * 0.5f)
+                    HudOverlayCornerStyle.SHARP -> {
+                        drawRect(
+                            color = fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                        )
+                        drawRect(
+                            color = borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            style = Stroke(width = bubbleBorderWidth),
+                        )
+                    }
+
+                    HudOverlayCornerStyle.ROUNDED -> {
+                        val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
+                        drawRoundRect(
+                            color = fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            cornerRadius = corner,
+                            style = Stroke(width = bubbleBorderWidth),
+                        )
+                    }
+                }
+
+                val minPointerCenter = left + bubbleEdgeInsetPx + pointerWidthPx * 0.5f
+                val maxPointerCenter = (left + bubbleW - bubbleEdgeInsetPx - pointerWidthPx * 0.5f)
                     .coerceAtLeast(minPointerCenter)
                 val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
-                val pointerBaseY = top + bubbleH - borderWidth * 0.5f
+                val pointerBaseY = top + bubbleH - bubbleBorderWidth * 0.5f
                 val pointerTipY = top + bubbleH + pointerHeightPx
                 pointerPath.reset()
                 pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
@@ -267,7 +320,7 @@ fun ProjectedWorldLabelOverlay(
                 drawPath(
                     path = pointerBorderPath,
                     color = borderColor,
-                    style = Stroke(width = borderWidth),
+                    style = Stroke(width = bubbleBorderWidth),
                 )
 
                 drawText(
