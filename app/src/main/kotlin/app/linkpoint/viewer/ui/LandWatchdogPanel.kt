@@ -723,6 +723,76 @@ internal fun RentLeaseEditorDialog(
     }
 }
 
+@Composable
+internal fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
+    var showLandWatchdogDialog by remember { mutableStateOf(false) }
+    ThemedButton(
+        onClick = { showLandWatchdogDialog = true },
+        variant = ThemedButtonVariant.TONAL,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_general_land_watchdog_button"),
+    ) {
+        Text(stringResource(R.string.land_watchdog_open_panel_action))
+    }
+    if (showLandWatchdogDialog) {
+        ThemedDialog(
+            title = stringResource(R.string.land_watchdog_panel_title),
+            onDismissRequest = { showLandWatchdogDialog = false },
+            modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showLandWatchdogDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+            },
+        ) {
+            LandWatchdogPanel(host = host)
+        }
+    }
+}
+
+@Composable
+internal fun LandWatchdogLeasePromptHost(
+    host: ViewerHost,
+    signal: DetectedRentalSignal?,
+) {
+    signal ?: return
+    RentLeaseConfirmDialog(
+        signal = signal,
+        onConfirm = { name, slurl, cycleDays, expiryUtcMs ->
+            val _ = host.landWatchdog.confirmPendingLease(
+                rentBoxNameOverride = name,
+                slurlOverride = slurl,
+                cycleDurationDaysOverride = cycleDays,
+                expiryTimeUtcMsOverride = expiryUtcMs,
+            )
+        },
+        onDismiss = host.landWatchdog::dismissPendingLease,
+    )
+}
+
+@Composable
+internal fun LandWatchdogTopBanner(
+    host: ViewerHost,
+    alert: LandQuotaAlert?,
+) {
+    alert ?: return
+    LandQuotaHudChip(
+        alert = alert,
+        onOpenTarget = {
+            when (alert) {
+                is LandQuotaAlert.ParcelPrimQuota -> host.openParcelAdminFromWatchdog()
+                is LandQuotaAlert.GroupTierDeficit -> host.openGroupLandAndMoney(alert.groupId)
+            }
+        },
+        onDismiss = host.landWatchdog::dismissActiveQuotaAlert,
+    )
+}
+
 internal fun parseLeaseDateTime(
     raw: String,
     zoneId: ZoneId = ZoneId.systemDefault(),

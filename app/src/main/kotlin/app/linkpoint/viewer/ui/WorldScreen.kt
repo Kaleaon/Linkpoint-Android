@@ -3873,20 +3873,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     },
                 )
             }
-            pendingLeasePrompt?.let { signal ->
-                RentLeaseConfirmDialog(
-                    signal = signal,
-                    onConfirm = { name, slurl, cycleDays, expiryUtcMs ->
-                        val _ = host.landWatchdog.confirmPendingLease(
-                            rentBoxNameOverride = name,
-                            slurlOverride = slurl,
-                            cycleDurationDaysOverride = cycleDays,
-                            expiryTimeUtcMsOverride = expiryUtcMs,
-                        )
-                    },
-                    onDismiss = host.landWatchdog::dismissPendingLease,
-                )
-            }
+            LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
 
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
             if (!zenMode) {
@@ -4542,18 +4529,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                 }
 
                 TopCenterBannerKind.LAND_WATCHDOG -> {
-                    activeQuotaAlert?.let { alert ->
-                        LandQuotaHudChip(
-                            alert = alert,
-                            onOpenTarget = {
-                                when (alert) {
-                                    is LandQuotaAlert.ParcelPrimQuota -> host.openParcelAdminFromWatchdog()
-                                    is LandQuotaAlert.GroupTierDeficit -> host.openGroupLandAndMoney(alert.groupId)
-                                }
-                            },
-                            onDismiss = host.landWatchdog::dismissActiveQuotaAlert,
-                        )
-                    }
+                    LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
                 }
 
                 TopCenterBannerKind.AUTOPILOT -> {
