@@ -817,15 +817,32 @@ def render_markdown(
     title: str = "Multi-Teleport PSS Soak & Trim Report",
     baseline_path: str = "",
     write_baseline_path: str = "",
+    step_outcome: str = "",
 ) -> str:
     rows = comparison["rows"]
     warnings = comparison["warnings"]
     failures = comparison["failures"]
     defaults = comparison["defaults"]
 
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
+    display_rows = (
+        [row for row in rows if row.get("status") != STATUS_MISSING]
+        if upstream_failed
+        else rows
+    )
+    display_failures = (
+        [item for item in failures if item.get("kind") != "missing"]
+        if upstream_failed
+        else failures
+    )
+
     lines = [f"## {title}", ""]
 
-    if file_count == 0:
+    if upstream_failed:
+        overall = f"SKIPPED (upstream instrumentation step outcome: {normalized_outcome})"
+    elif file_count == 0:
         overall = "FAILED (no soak JSON reports found)"
     elif parse_errors or failures:
         overall = (
@@ -844,11 +861,62 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
-    if write_baseline_path:
+    if write_baseline_path and not upstream_failed:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
     lines.append("")
 
-    if file_count == 0:
+    if upstream_failed:
+        if file_count == 0 or (not reports and not display_rows):
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}` and produced no PSS soak JSON reports."
+            )
+            lines.append("")
+        else:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}`. Partial PSS soak results collected before failure are listed below "
+                f"(missing baseline backends/metrics omitted):"
+            )
+            lines.append("")
+            if reports:
+                lines.extend([
+                    "### Backend Soak & Trim Evaluation",
+                    "",
+                    "| Report | Regions | Overall | Plateau | TRIM_MEMORY_UI_HIDDEN | TRIM_MEMORY_BACKGROUND | onLowMemory |",
+                    "| :--- | ---: | :--- | :--- | :--- | :--- | :--- |",
+                ])
+                for report_id in sorted(reports.keys()):
+                    rep = reports[report_id]
+                    overall_badge = "PASS" if rep["passed"] else "FAIL"
+                    plateau_status = "PASS" if rep["plateauPassed"] else "FAIL"
+                    ui_hidden = _stage_badge(rep["trimStages"], "TRIM_MEMORY_UI_HIDDEN")
+                    background = _stage_badge(rep["trimStages"], "TRIM_MEMORY_BACKGROUND")
+                    low_mem = _stage_badge(rep["trimStages"], "onLowMemory")
+                    lines.append(
+                        f"| `{report_id}` | {rep['regionCount']} | **{overall_badge}** | **{plateau_status}** "
+                        f"| **{ui_hidden}** | **{background}** | **{low_mem}** |"
+                    )
+                lines.append("")
+
+            if display_rows:
+                lines.extend([
+                    "### Baseline Comparison",
+                    "",
+                    "| Backend | Metric | Baseline | Actual | Delta | Status |",
+                    "| :--- | :--- | ---: | ---: | ---: | :--- |",
+                ])
+                for row in display_rows:
+                    unit = row["unit"]
+                    base_str = _fmt_num(row["baseline"], unit)
+                    actual_str = _fmt_num(row["actual"], unit)
+                    delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+                    lines.append(
+                        f"| `{row['backend']}` | `{row['metric']}` | {base_str} "
+                        f"| {actual_str} | {delta_str} | **{row['status']}** |"
+                    )
+                lines.append("")
+    elif file_count == 0:
         lines.append("No multi-teleport PSS soak JSON reports were found in the configured report directories.")
         lines.append("")
     else:
@@ -872,14 +940,14 @@ def render_markdown(
                 )
             lines.append("")
 
-        if rows:
+        if display_rows:
             lines.extend([
                 "### Baseline Comparison",
                 "",
                 "| Backend | Metric | Baseline | Actual | Delta | Status |",
                 "| :--- | :--- | ---: | ---: | ---: | :--- |",
             ])
-            for row in rows:
+            for row in display_rows:
                 unit = row["unit"]
                 base_str = _fmt_num(row["baseline"], unit)
                 actual_str = _fmt_num(row["actual"], unit)
@@ -897,10 +965,10 @@ def render_markdown(
             lines.append(f"- `{err['file']}`: {err['message']}")
         lines.append("")
 
-    if failures:
+    if display_failures:
         lines.append("### Blocking Failures")
         lines.append("")
-        for item in failures:
+        for item in display_failures:
             lines.append(f"- **`{item['key']}`**: {item['message']}")
         lines.append("")
 
@@ -989,6 +1057,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
     )
     ap.add_argument(
+        "--step-outcome",
+        default="",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -1030,7 +1103,10 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
     )
 
-    if args.write_baseline and reports:
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.write_baseline and reports and not upstream_failed:
         out_doc = build_baseline_document(
             reports,
             existing_baseline=baseline_data,
@@ -1048,12 +1124,13 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
-    emit_annotations(
-        comparison["warnings"],
-        comparison["failures"],
-        parse_errors,
-        file_count,
-    )
+    if not upstream_failed:
+        emit_annotations(
+            comparison["warnings"],
+            comparison["failures"],
+            parse_errors,
+            file_count,
+        )
 
     markdown = render_markdown(
         reports,
@@ -1062,7 +1139,8 @@ def main(argv: list[str] | None = None) -> int:
         file_count,
         title=args.title,
         baseline_path=args.baseline,
-        write_baseline_path=args.write_baseline,
+        write_baseline_path="" if upstream_failed else args.write_baseline,
+        step_outcome=normalized_step_outcome,
     )
 
     if args.summary_file:
@@ -1073,6 +1151,9 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(markdown)
     else:
         print(markdown)
+
+    if upstream_failed:
+        return 0
 
     blocking_failures = [
         item

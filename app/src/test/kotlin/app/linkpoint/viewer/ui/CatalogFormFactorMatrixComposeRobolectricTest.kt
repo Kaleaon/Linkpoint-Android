@@ -58,8 +58,12 @@ import java.util.TimeZone
  *    [LocalWindowPosture] and [NonWorldSplitHost]
  * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-port`) with realistic horizontal hinge
  *    bounds via [LocalWindowPosture] and [NonWorldSplitHost] (expanded and collapsed)
- * 4. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification
- * 5. `1.5x` and `2.0x` font scales via [LocalDensity]
+ * 4. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification at `1.0x`, `1.5x`, and
+ *    `2.0x` font scales
+ * 5. `800dp` portrait tablet (`w800dp-h1280dp-port`) single-pane and `>= 600.dp` screen splits
+ * 6. `840dp` portrait tablet (`w840dp-h1200dp-port`) at the wide split breakpoint
+ * 7. `1280dp` wide landscape tablet (`w1280dp-h800dp-land`) with wide split verification
+ * 8. `1.5x` and `2.0x` font scales on `360dp` phones via [LocalDensity]
  *
  * Groups tests by shared Robolectric qualifier bucket and swaps the active screen inside a single
  * `key(activeScreen.id)` composition per bucket to keep CI execution fast without sacrificing
@@ -366,6 +370,81 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 viewportHeightDp = 768f,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun tablet1280dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1280dp",
+                viewportWidthDp = 1280f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpFontScale150PercentAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_font_scale_1.5x",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpFontScale200PercentAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_font_scale_2.0x",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
                 useSplitHost = true,
             ),
         )
