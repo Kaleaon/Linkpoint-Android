@@ -586,6 +586,12 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Height threshold below which wide viewports (such as landscape phones) are treated as
+ * compact-height shells so chrome can dock secondary bars into the side rail.
+ */
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
@@ -593,6 +599,7 @@ internal data class ShellChromeState(
     val subtitle: String,
     val balance: String,
     val isWide: Boolean,
+    val isCompactHeight: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),

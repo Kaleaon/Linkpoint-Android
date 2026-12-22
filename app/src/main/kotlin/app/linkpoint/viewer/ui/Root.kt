@@ -1044,6 +1044,7 @@ private fun Main(
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
                     val shellHeight = maxHeight
+                    val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -1070,6 +1071,7 @@ private fun Main(
                             subtitle = residentSubtitle,
                             balance = balanceText,
                             isWide = isWide,
+                            isCompactHeight = isCompactHeight,
                             snack = snack,
                             host = host,
                             destinationBadges = destinationBadges,

@@ -479,15 +479,19 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
         assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
 
-        // 3. PipBoyConsoleShell retains telemetry footer on wide screens while keeping IME hiding via ShellScaffoldFrame.
+        // 3. PipBoyConsoleShell hides the bottom telemetry bar on compact-height wide screens and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
         assertTrue(
-            "PipBoyConsoleShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
-            pipBoyBody.contains("hideBottomBarOnWide = false"),
+            "PipBoyConsoleShell must pass height-aware hideBottomBarOnWide = state.isCompactHeight to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = state.isCompactHeight"),
         )
         assertTrue(
             "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
             pipBoyBody.contains("shell_pipboy_telemetry_bar"),
+        )
+        assertTrue(
+            "PipBoyConsoleShell must render shell_pipboy_rail_telemetry when docking telemetry in the left rail",
+            pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
         // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
