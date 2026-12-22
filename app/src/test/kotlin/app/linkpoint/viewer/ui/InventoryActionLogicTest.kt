@@ -2253,12 +2253,13 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryActionBottomSheetGatesActiveActionsOnCanUseItemActionsAndPreservesCleanupActions() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = listOf("InfoScreens.kt", "InventoryActionBottomSheet.kt").joinToString("\n") { name ->
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            ).firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate $name")
+        }
         val sheetSrc = infoSrc.substringAfter("private fun InventoryActionBottomSheet(")
 
         assertTrue("Action sheet must gate active item actions on caps.canUseItemActions", sheetSrc.contains("if (caps.canUseItemActions)"))
@@ -2527,7 +2528,11 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryScreenWiresFolderLinkNavigationAndOutfitActions() {
-        val infoSrc = listOf("InfoScreens.kt", "InventoryActionSheetRows.kt").joinToString("\n") { name ->
+        val infoSrc = listOf(
+            "InfoScreens.kt",
+            "InventoryActionBottomSheet.kt",
+            "InventoryActionSheetRows.kt",
+        ).joinToString("\n") { name ->
             listOf(
                 File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),

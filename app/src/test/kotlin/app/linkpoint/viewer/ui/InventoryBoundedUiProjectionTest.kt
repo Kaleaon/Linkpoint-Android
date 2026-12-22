@@ -295,14 +295,21 @@ class InventoryBoundedUiProjectionTest {
                         "InventoryActionLogic.pruneSelection(selectionState, inv)",
                     "InfoScreens must pin active navigation path on ViewerSession" to
                         "host.session.setActiveInventoryPath(",
+                ),
+                forbidden = listOf(
+                    "InfoScreens must not allocate full-inventory validIds set in multi-select pruning" to
+                        "val validIds = buildSet",
+                ),
+            ),
+            SourceGuardrail(
+                fileName = "GroupsScreen.kt",
+                required = listOf(
                     "PostGroupNoticeDialog must open GroupNoticeAttachmentPickerSheet" to
                         "GroupNoticeAttachmentPickerSheet(",
                     "PostGroupNoticeDialog must short-circuit attachment availability check" to
                         "inv.items.values.any { it.isNotEmpty() }",
                 ),
                 forbidden = listOf(
-                    "InfoScreens must not allocate full-inventory validIds set in multi-select pruning" to
-                        "val validIds = buildSet",
                     "PostGroupNoticeDialog must not flatten and sort all inventory items on the main thread" to
                         "inv.items.values.flatten().sortedBy { it.name.lowercase() }.take(100)",
                 ),
