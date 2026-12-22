@@ -79,6 +79,10 @@ class AndroidPresenceNoticeFormatter(
             PresenceTransitionReason.AUTO_RESTORE_ONLINE -> localized.getString(
                 R.string.social_presence_notice_auto_restore_online,
             )
+
+            PresenceTransitionReason.AUTO_BUSY_OS_DND -> localized.getString(
+                R.string.social_presence_notice_auto_busy_os_dnd,
+            )
         }
     }.getOrElse { PresenceNoticeFormatter.Default.formatStatusTransition(status, reason) }
 
