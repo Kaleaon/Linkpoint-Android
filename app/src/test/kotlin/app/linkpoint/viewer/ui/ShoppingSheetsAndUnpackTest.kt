@@ -91,6 +91,7 @@ class ShoppingSheetsAndUnpackTest {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
@@ -258,6 +259,7 @@ class ShoppingSheetsAndUnpackTest {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
         val infoSrc = listOf(
             "app/linkpoint/viewer/ui/InfoScreens.kt",
+            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
             "app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
         ).joinToString("\n") { readAppSource(it) }

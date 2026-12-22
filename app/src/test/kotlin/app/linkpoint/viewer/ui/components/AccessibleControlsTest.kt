@@ -1126,6 +1126,7 @@ class AccessibleControlsTest {
         val infoSource =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
