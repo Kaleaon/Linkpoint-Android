@@ -4373,46 +4373,31 @@ class GlesWorldRenderer(
         if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
             sunShadowSceneMotionDirty = false
         }
-        val primaryProjector = activeProjectors.firstOrNull()?.projector
-        val projectorShadowPrograms = resolveGlesProjectorShadowPrograms(
-            lib = lib,
-            isEs3 = es3Pipeline,
-            hasActiveProjector = primaryProjector != null,
-            shadowDetail = activeShadowDetail,
-            batterySaverEnabled = effectiveBatterySaver,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            existingSunPrograms = shadowPrograms,
-        )
-        env.renderProjectorShadowMap(
-            projector = primaryProjector,
-            depthProgram = projectorShadowPrograms.depth,
-            riggedDepthProgram = projectorShadowPrograms.riggedDepth,
-            maskedDepthProgram = projectorShadowPrograms.maskedDepth,
-            maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
-            whiteTextureId = tex.whiteTextureId,
-            elapsedSeconds = elapsedSeconds,
-            nowNanos = animNowNanos,
-            uniformBuffers = uniformBuffers,
-            uboReady = es3Pipeline && uniformBuffers.isReady,
-            opaqueItems = buckets.opaque,
-            shadowDetail = activeShadowDetail,
-            batterySaverEnabled = effectiveBatterySaver,
-            renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
-            sunCascadeReduction = currentBudget.sunCascadeReduction,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            deviceTier = deviceTier,
-            structuralVersion = session.scene.structuralVersion,
-            hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
-        )
-        if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
+        if (runGlesProjectorShadowPass(
+                env = env,
+                lib = lib,
+                isEs3 = es3Pipeline,
+                activeProjectors = activeProjectors,
+                projectorUniformBuffers = projectorUniformBuffers,
+                existingSunPrograms = shadowPrograms,
+                whiteTextureId = tex.whiteTextureId,
+                elapsedSeconds = elapsedSeconds,
+                nowNanos = animNowNanos,
+                uniformBuffers = uniformBuffers,
+                uboReady = es3Pipeline && uniformBuffers.isReady,
+                opaqueItems = buckets.opaque,
+                shadowDetail = activeShadowDetail,
+                batterySaverEnabled = effectiveBatterySaver,
+                renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                deviceTier = deviceTier,
+                structuralVersion = session.scene.structuralVersion,
+                hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
+            )
+        ) {
             projectorShadowSceneMotionDirty = false
         }
-        projectorUniformBuffers.packShadow(
-            active = env.projectorShadowActiveThisFrame,
-            lightViewProj = env.projectorShadowLightViewProjMatrix,
-            shadowMapTexId = env.projectorShadowMapTexId,
-            shadowMapSize = env.projectorShadowMapSize,
-        )
 
         val cubemap = activeFrameCubemapToken.pose
         val frameEffectsBudget = resolveEffectsBudget()
@@ -7827,73 +7812,6 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowTerrainPbrArrays = false,
         allowEs3ShaderPipeline = false,
         allowEagerCoreShaderCompile = false,
-    )
-}
-
-/**
- * Pure-Kotlin helper deferring sun shadow shader lookups until [shouldRenderGlesSunShadowMap]
- * returns `true` so disabled shadow passes never consume per-frame compile budget.
- */
-internal fun resolveGlesSunShadowPrograms(
-    lib: GlesShaderLibrary,
-    isEs3: Boolean,
-    shadowDetail: Int,
-    batterySaverEnabled: Boolean,
-    sunCascadeReduction: Int = 0,
-    gpuOverloaded: Boolean = false,
-    deviceTier: DeviceTier = DeviceTier.STANDARD,
-): GlesSunShadowPrograms {
-    if (!shouldRenderGlesSunShadowMap(
-            isEs3 = isEs3,
-            shadowDetail = shadowDetail,
-            batterySaverEnabled = batterySaverEnabled,
-            sunCascadeReduction = sunCascadeReduction,
-            gpuOverloaded = gpuOverloaded,
-            deviceTier = deviceTier,
-        )
-    ) {
-        return GlesSunShadowPrograms()
-    }
-    return GlesSunShadowPrograms(
-        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
-        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
-        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
-        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
-    )
-}
-
-/**
- * Pure-Kotlin helper deferring projector shadow shader lookups until
- * [shouldRenderGlesProjectorShadowMap] returns `true` and reusing [existingSunPrograms] when the
- * directional sun shadow pass already resolved them this frame.
- */
-internal fun resolveGlesProjectorShadowPrograms(
-    lib: GlesShaderLibrary,
-    isEs3: Boolean,
-    hasActiveProjector: Boolean,
-    shadowDetail: Int,
-    batterySaverEnabled: Boolean,
-    gpuOverloaded: Boolean = false,
-    existingSunPrograms: GlesSunShadowPrograms = GlesSunShadowPrograms(),
-): GlesSunShadowPrograms {
-    if (!shouldRenderGlesProjectorShadowMap(
-            isEs3 = isEs3,
-            hasActiveProjector = hasActiveProjector,
-            shadowDetail = shadowDetail,
-            batterySaverEnabled = batterySaverEnabled,
-            gpuOverloaded = gpuOverloaded,
-        )
-    ) {
-        return GlesSunShadowPrograms()
-    }
-    if (existingSunPrograms.depth != null) {
-        return existingSunPrograms
-    }
-    return GlesSunShadowPrograms(
-        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
-        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
-        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
-        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
     )
 }
 

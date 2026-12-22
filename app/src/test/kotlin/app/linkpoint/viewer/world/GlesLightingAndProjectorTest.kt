@@ -1037,15 +1037,19 @@ class GlesLightingAndProjectorTest {
         val ubo = GlesUniformBuffers()
         val projector = testSpotProjector()
 
+        val passField = GlesEnvironmentPasses::class.java.getDeclaredField("projectorShadowPass")
+        passField.isAccessible = true
+        val pass = requireNotNull(passField.get(env))
+
         fun seedProjectorTarget() {
             for ((name, value) in listOf(
-                "projectorShadowFbo" to 51,
-                "projectorShadowDepthTex" to 52,
-                "projectorShadowSize" to GLES_PROJECTOR_SHADOW_MAP_SIZE,
+                "fbo" to 51,
+                "depthTex" to 52,
+                "size" to GLES_PROJECTOR_SHADOW_MAP_SIZE,
             )) {
-                val field = GlesEnvironmentPasses::class.java.getDeclaredField(name)
+                val field = pass.javaClass.getDeclaredField(name)
                 field.isAccessible = true
-                field.setInt(env, value)
+                field.setInt(pass, value)
             }
         }
 
@@ -1053,9 +1057,9 @@ class GlesLightingAndProjectorTest {
             assertEquals(0, env.projectorShadowMapTexId)
             assertEquals(0, env.projectorShadowMapSize)
             assertFalse(env.projectorShadowActiveThisFrame)
-            val fboField = GlesEnvironmentPasses::class.java.getDeclaredField("projectorShadowFbo")
+            val fboField = pass.javaClass.getDeclaredField("fbo")
             fboField.isAccessible = true
-            assertEquals(0, fboField.getInt(env))
+            assertEquals(0, fboField.getInt(pass))
         }
 
         try {
