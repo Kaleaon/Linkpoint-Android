@@ -813,6 +813,63 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun allFrostedPacksEnforceCardTextAndBorderContrastAgainstLiquidGlassEnvelopeAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        assertEquals(
+            "All 4 FROSTED packs must map to SurfaceTreatment.FROSTED",
+            frostedPacks.map { it.key }.toSet(),
+            LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }.map { it.key }.toSet(),
+        )
+        assertEquals(
+            "MAC_AQUA must remain on SurfaceTreatment.AQUA_PORCELAIN",
+            SurfaceTreatment.AQUA_PORCELAIN,
+            LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA),
+        )
+
+        val envelopeLabels = listOf("plain/#FFFFFF", "plain/#000000", "agsl/#FFFFFF", "agsl/#000000")
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, scheme, extra)
+                val cardContrastSurface = resolved.cardSurface.copy(alpha = 1f)
+                val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = cardContrastSurface,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedCardTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                val cardBorder = resolved.cardBorder
+                val panelBorder = resolved.panelBorder
+                assertNotNull("${palette.key} × ${pack.key} cardBorder must be non-null", cardBorder)
+                assertNotNull("${palette.key} × ${pack.key} panelBorder must be non-null", panelBorder)
+                val cardBorderColor = (cardBorder!!.brush as SolidColor).value
+                val panelBorderColor = (panelBorder!!.brush as SolidColor).value
+
+                envelope.forEachIndexed { idx, bg ->
+                    val ctx = "${palette.key} × ${pack.key} card ${envelopeLabels[idx]}"
+                    assertMinContrast("$ctx cardContentColor", resolved.cardContentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$ctx cardBorder", cardBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$ctx panelBorder", panelBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+            }
+        }
+    }
+
+    @Test
     fun focusRingStyleAndExtraInsetMatchRetroOsContract() {
         val palette = Palettes.ALL.first()
         val win95 = LookResolver.resolve(
