@@ -36,11 +36,13 @@ fragment {
 
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        vec4 tex = texture(materialParams_uTexture, getUV0());
-        if (materialParams.uUseTexture > 1.5) {
-            tex.rgb = srgbToLinear(tex.rgb);
+        vec4 base = vec4(1.0);
+        if (materialParams.uUseTexture > 0.5) {
+            base = texture(materialParams_uTexture, getUV0());
+            if (materialParams.uUseTexture > 1.5) {
+                base.rgb = srgbToLinear(base.rgb);
+            }
         }
-        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         // Vertex COLOR is packed as unnormalized HALF4 linear HDR RGB + alpha on the CPU.
         vec4 vcol = getColor();
         vec4 c = base * vcol;

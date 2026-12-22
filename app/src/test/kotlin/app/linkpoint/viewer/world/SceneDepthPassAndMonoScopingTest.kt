@@ -1,0 +1,541 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Behavioral unit tests for:
+ * - [WaterRefractionPassScope.renderMonoPasses] gated unbinding on throttled vs redrawing mono frames.
+ * - [resolveParticleSceneDepthPlan] and [selectParticleSceneDepthTexture] depth source selection.
+ * - [SceneDepthTargetState] lazy half-res allocation, depth-only + `R8` fallback, resize invalidation,
+ *   and deferred target release.
+ * - [LocalProbeCaptureScheduler.willCaptureFace] read-only face-capture prediction.
+ */
+class SceneDepthPassAndMonoScopingTest {
+
+    @Test
+    fun renderMonoPassesSkipsUnbindOnThrottledFrameWithNoOffscreenRedraws() {
+        val events = mutableListOf<String>()
+        val colorTex = Any()
+        val depthTex = Any()
+        var appliedColor: Any? = colorTex
+        var appliedDepth: Any? = depthTex
+        var waterUniformWrites = 0
+
+        WaterRefractionPassScope.renderMonoPasses(
+            runRefraction = true,
+            redrawRefraction = false,
+            redrawLocalProbe = false,
+            redrawPlanarMirror = false,
+            unbindRefraction = {
+                events += "unbindRefraction"
+                appliedColor = null
+                appliedDepth = null
+                waterUniformWrites++
+            },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            renderLocalProbePass = { events += "renderLocalProbePass" },
+            renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+            bindMonoRefraction = {
+                events += "bindMonoRefraction"
+                val bind = resolveRefractionTextureBind(
+                    requestedColor = colorTex,
+                    appliedColor = appliedColor,
+                    requestedDepth = depthTex,
+                    appliedDepth = appliedDepth,
+                )
+                if (bind.colorChanged || bind.depthChanged) {
+                    waterUniformWrites++
+                }
+            },
+            renderMainView = { events += "renderMainView" },
+        )
+
+        assertEquals(
+            listOf(
+                "renderRefractionPass",
+                "renderLocalProbePass",
+                "renderPlanarMirrorPass",
+                "bindMonoRefraction",
+                "renderMainView",
+            ),
+            events,
+        )
+        assertEquals(
+            "Throttled mono frame with no offscreen redraw must issue zero water refraction uniform writes",
+            0,
+            waterUniformWrites,
+        )
+    }
+
+    @Test
+    fun renderMonoPassesUnbindsBeforeAnyRedrawingRefractionProbeOrMirrorPass() {
+        val scenarios = listOf(
+            Triple(true, false, false),
+            Triple(false, true, false),
+            Triple(false, false, true),
+            Triple(true, true, true),
+        )
+        for ((redrawRefraction, redrawProbe, redrawMirror) in scenarios) {
+            val events = mutableListOf<String>()
+            WaterRefractionPassScope.renderMonoPasses(
+                runRefraction = true,
+                redrawRefraction = redrawRefraction,
+                redrawLocalProbe = redrawProbe,
+                redrawPlanarMirror = redrawMirror,
+                unbindRefraction = { events += "unbindRefraction" },
+                renderRefractionPass = { events += "renderRefractionPass" },
+                renderLocalProbePass = { events += "renderLocalProbePass" },
+                renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+                bindMonoRefraction = { events += "bindMonoRefraction" },
+                renderMainView = { events += "renderMainView" },
+            )
+            assertEquals(
+                "Expected unbind before redrawing offscreen passes for ($redrawRefraction, $redrawProbe, $redrawMirror)",
+                listOf(
+                    "unbindRefraction",
+                    "renderRefractionPass",
+                    "renderLocalProbePass",
+                    "renderPlanarMirrorPass",
+                    "bindMonoRefraction",
+                    "renderMainView",
+                ),
+                events,
+            )
+        }
+    }
+
+    @Test
+    fun renderMonoPassesAlwaysUnbindsAndSkipsRebindWhenRefractionDisabled() {
+        for (redrawProbe in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            WaterRefractionPassScope.renderMonoPasses(
+                runRefraction = false,
+                redrawRefraction = false,
+                redrawLocalProbe = redrawProbe,
+                redrawPlanarMirror = false,
+                unbindRefraction = { events += "unbindRefraction" },
+                renderRefractionPass = { events += "renderRefractionPass" },
+                renderLocalProbePass = { events += "renderLocalProbePass" },
+                renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+                bindMonoRefraction = { events += "bindMonoRefraction" },
+                renderMainView = { events += "renderMainView" },
+            )
+            assertEquals(
+                listOf(
+                    "unbindRefraction",
+                    "renderRefractionPass",
+                    "renderLocalProbePass",
+                    "renderPlanarMirrorPass",
+                    "renderMainView",
+                ),
+                events,
+            )
+        }
+    }
+
+    @Test
+    fun particleSceneDepthPolicyReusesFreshRefractionDepthAndAvoidsDuplicatePass() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        val decision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionRedrawnThisFrame = true,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+        )
+
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, decision.source)
+        assertFalse("Must not run SceneDepthPass when RefractionPass already redrew depth", decision.shouldRunSceneDepthPass)
+        assertFalse("Must keep SceneDepthPass target warm across alternating refraction frames", decision.shouldReleaseSceneDepthTarget)
+        assertSame(
+            refractionDepth,
+            selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth),
+        )
+    }
+
+    @Test
+    fun particleSceneDepthPolicySelectsSceneDepthPassWhenRefractionInactiveOrThrottled() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        // Case 1: Refraction inactive or throttled (refractionRedrawnThisFrame = false).
+        val throttledDecision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionRedrawnThisFrame = false,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, throttledDecision.source)
+        assertTrue(throttledDecision.shouldRunSceneDepthPass)
+        assertFalse(throttledDecision.shouldReleaseSceneDepthTarget)
+        assertSame(
+            sceneDepth,
+            selectParticleSceneDepthTexture(throttledDecision, refractionDepth, sceneDepth),
+        )
+
+        // Case 2: Refraction redrew, but GPU fell back to non-sampleable refraction depth.
+        val nonSampleableRefractionDecision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionRedrawnThisFrame = true,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, nonSampleableRefractionDecision.source)
+        assertTrue(nonSampleableRefractionDecision.shouldRunSceneDepthPass)
+        assertSame(
+            sceneDepth,
+            selectParticleSceneDepthTexture(nonSampleableRefractionDecision, null, sceneDepth),
+        )
+    }
+
+    @Test
+    fun particleSceneDepthPolicyDisablesAndReleasesTargetWhenInactiveOrConstrained() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        val disabledCases = listOf(
+            // No active particles.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionRedrawnThisFrame = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+            ),
+            // Constrained tier.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionRedrawnThisFrame = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+            ),
+            // Battery Saver active.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                conserveBudget = false,
+                refractionRedrawnThisFrame = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+            ),
+            // Adaptive governor CONSERVE budget active.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                conserveBudget = true,
+                refractionRedrawnThisFrame = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+            ),
+        )
+
+        for (decision in disabledCases) {
+            assertEquals(ParticleSceneDepthSource.NONE, decision.source)
+            assertFalse(decision.shouldRunSceneDepthPass)
+            assertTrue("Allocated SceneDepthPass target must be released when disabled", decision.shouldReleaseSceneDepthTarget)
+            assertNull(selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth))
+        }
+
+        // When no target is allocated yet, shouldReleaseSceneDepthTarget is false.
+        val unallocatedIdle = resolveParticleSceneDepthPlan(
+            hasActiveParticles = false,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionRedrawnThisFrame = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+        )
+        assertEquals(ParticleSceneDepthSource.NONE, unallocatedIdle.source)
+        assertFalse(unallocatedIdle.shouldRunSceneDepthPass)
+        assertFalse(unallocatedIdle.shouldReleaseSceneDepthTarget)
+    }
+
+    @Test
+    fun sceneDepthTargetStateLazilyAllocatesDepthOnlyAndReleasesWithDeferredRetirement() {
+        val state = SceneDepthTargetState<String, String, String>()
+        val destroyedTargets = mutableListOf<String>()
+        val retiredTextures = mutableListOf<String>()
+        val deferredQueue = DeferredTextureDestroyQueue<String>(
+            frameDelay = 2,
+            isAlive = { true },
+            destroy = { retiredTextures += it },
+        )
+        var depthCounter = 0
+        var targetCounter = 0
+        var readyDimensions: Pair<Int, Int>? = null
+
+        assertFalse("Target must not be allocated before resize", state.isAllocated)
+        assertFalse(state.hasViewportSize)
+        assertNull(state.depthTexture)
+
+        // Resize records half-resolution dimensions lazily without allocating GPU resources.
+        state.setRequestedViewportSize(
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyDepthTexture = { val _ = deferredQueue.enqueue(it) },
+            destroyColorTexture = { val _ = deferredQueue.enqueue(it) },
+        )
+        assertTrue(state.hasViewportSize)
+        assertFalse("Resize alone must not allocate GPU target", state.isAllocated)
+        assertEquals(540, state.requestedTargetWidth)
+        assertEquals(960, state.requestedTargetHeight)
+
+        fun allocateDepthOnly(): Boolean = state.ensureAllocated(
+            createDepthTexture = { w, h -> "depth_${depthCounter++}_${w}x$h" },
+            createFallbackColorTexture = { _, _ -> throw AssertionError("R8 fallback must not allocate when depth-only succeeds") },
+            buildDepthOnlyTarget = { depth -> "rt_${targetCounter++}_$depth" },
+            buildColorDepthTarget = { _, _ -> throw AssertionError("Color+depth target must not build when depth-only succeeds") },
+            destroyDepthTexture = { retiredTextures += it },
+            destroyColorTexture = { retiredTextures += it },
+            destroyRenderTarget = { destroyedTargets += it },
+            onTargetReady = { _, w, h -> readyDimensions = w to h },
+        )
+
+        assertTrue(allocateDepthOnly())
+        assertTrue(state.isAllocated)
+        assertFalse(state.usesColorFallback)
+        assertNull(state.fallbackColorTexture)
+        assertEquals("depth_0_540x960", state.depthTexture)
+        assertEquals(540 to 960, readyDimensions)
+
+        // Subsequent ensureAllocated at the same size is a no-op.
+        assertTrue(allocateDepthOnly())
+        assertEquals(1, depthCounter)
+        assertEquals(1, targetCounter)
+
+        // Release target preserves viewport size and defers depth texture destruction.
+        state.releaseTarget(
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyDepthTexture = { val _ = deferredQueue.enqueue(it) },
+            destroyColorTexture = { val _ = deferredQueue.enqueue(it) },
+        )
+        assertFalse(state.isAllocated)
+        assertNull(state.depthTexture)
+        assertTrue("releaseTarget must preserve recorded viewport dimensions", state.hasViewportSize)
+        assertEquals(1, destroyedTargets.size)
+        assertEquals(1, deferredQueue.pendingCount)
+        assertTrue(retiredTextures.isEmpty())
+
+        // Lazily reallocate on next permitted render.
+        assertTrue(allocateDepthOnly())
+        assertTrue(state.isAllocated)
+        assertNotEquals("depth_0_540x960", state.depthTexture)
+        assertEquals("depth_1_540x960", state.depthTexture)
+
+        repeat(2) { val _ = deferredQueue.onFrameCompleted() }
+        assertEquals(listOf("depth_0_540x960"), retiredTextures)
+    }
+
+    @Test
+    fun sceneDepthTargetStateFallsBackToR8ColorAttachmentAndCleansUpOnTotalFailure() {
+        val state = SceneDepthTargetState<String, String, String>()
+        val destroyedTargets = mutableListOf<String>()
+        val destroyedDepths = mutableListOf<String>()
+        val destroyedColors = mutableListOf<String>()
+
+        state.setRequestedViewportSize(
+            viewportWidth = 1280,
+            viewportHeight = 720,
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyDepthTexture = { destroyedDepths += it },
+            destroyColorTexture = { destroyedColors += it },
+        )
+
+        val fallbackOk = state.ensureAllocated(
+            createDepthTexture = { w, h -> "depth_${w}x$h" },
+            createFallbackColorTexture = { w, h -> "r8_${w}x$h" },
+            buildDepthOnlyTarget = { throw IllegalStateException("Backend rejects depth-only RenderTarget") },
+            buildColorDepthTarget = { color, depth -> "rt_${color}_$depth" },
+            destroyDepthTexture = { destroyedDepths += it },
+            destroyColorTexture = { destroyedColors += it },
+            destroyRenderTarget = { destroyedTargets += it },
+            onTargetReady = { _, _, _ -> },
+        )
+        assertTrue(fallbackOk)
+        assertTrue(state.isAllocated)
+        assertTrue(state.usesColorFallback)
+        assertEquals("depth_640x360", state.depthTexture)
+        assertEquals("r8_640x360", state.fallbackColorTexture)
+        assertTrue(destroyedDepths.isEmpty())
+        assertTrue(destroyedColors.isEmpty())
+
+        // Resize to new dimensions releases both depth and R8 fallback color texture.
+        state.setRequestedViewportSize(
+            viewportWidth = 800,
+            viewportHeight = 600,
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyDepthTexture = { destroyedDepths += it },
+            destroyColorTexture = { destroyedColors += it },
+        )
+        assertFalse(state.isAllocated)
+        assertEquals(listOf("rt_r8_640x360_depth_640x360"), destroyedTargets)
+        assertEquals(listOf("depth_640x360"), destroyedDepths)
+        assertEquals(listOf("r8_640x360"), destroyedColors)
+
+        // When both depth-only and color+depth RenderTarget creation fail, clean up partial textures.
+        val totalFail = state.ensureAllocated(
+            createDepthTexture = { w, h -> "fail_depth_${w}x$h" },
+            createFallbackColorTexture = { w, h -> "fail_r8_${w}x$h" },
+            buildDepthOnlyTarget = { throw IllegalStateException("Depth-only failed") },
+            buildColorDepthTarget = { _, _ -> throw IllegalStateException("Color+depth failed") },
+            destroyDepthTexture = { destroyedDepths += it },
+            destroyColorTexture = { destroyedColors += it },
+            destroyRenderTarget = { destroyedTargets += it },
+            onTargetReady = { _, _, _ -> throw AssertionError("onTargetReady must not run on failure") },
+        )
+        assertFalse(totalFail)
+        assertFalse(state.isAllocated)
+        assertNull(state.depthTexture)
+        assertNull(state.fallbackColorTexture)
+        assertEquals(listOf("depth_640x360", "fail_depth_400x300"), destroyedDepths)
+        assertEquals(listOf("r8_640x360", "fail_r8_400x300"), destroyedColors)
+    }
+
+    @Test
+    fun localProbeSchedulerWillCaptureFaceMatchesStepWithoutMutatingState() {
+        val scheduler = LocalProbeCaptureScheduler<String>(prefilterMipLevels = 2)
+
+        // Initial probe capture: willCaptureFace is true for all 6 faces.
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            assertTrue(
+                "Face $face should report willCaptureFace = true",
+                scheduler.willCaptureFace(
+                    probeLocalId = 10L,
+                    isDynamic = false,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            val action = scheduler.step(
+                probeLocalId = 10L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            )
+            assertTrue(action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+            val _ = scheduler.onFaceRendered(probeLocalId = 10L, faceIndex = face, promotedTexture = null)
+        }
+
+        // Prefilter phase: willCaptureFace is false because prefilter does not render the 3D scene.
+        for (mip in 0 until 2) {
+            assertFalse(
+                "Prefilter mip $mip must report willCaptureFace = false",
+                scheduler.willCaptureFace(
+                    probeLocalId = 10L,
+                    isDynamic = false,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            val action = scheduler.step(
+                probeLocalId = 10L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            )
+            assertTrue(action is LocalProbeCaptureScheduler.StepAction.PrefilterMip)
+            val promoted = if (mip == 1) "probe_10" else null
+            val _ = scheduler.onPrefilterMipRendered(probeLocalId = 10L, mipLevel = mip, promotedTexture = promoted)
+        }
+
+        // Static cached probe: Idle -> willCaptureFace is false.
+        assertFalse(
+            scheduler.willCaptureFace(
+                probeLocalId = 10L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertTrue(
+            scheduler.step(
+                probeLocalId = 10L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ) is LocalProbeCaptureScheduler.StepAction.Idle,
+        )
+    }
+
+    @Test
+    fun monoOffscreenTargetSizeCoordinatorSyncsSceneDepthPassOnViewportChange() {
+        val coordinator = MonoOffscreenTargetSizeCoordinator()
+        val sceneDepthState = SceneDepthTargetState<String, String, String>()
+        var resizeCalls = 0
+
+        val synced = coordinator.syncIfNeeded(
+            targetWidth = 1920,
+            targetHeight = 1080,
+            targetsHaveViewportSize = sceneDepthState.hasViewportSize,
+        ) { w, h ->
+            resizeCalls++
+            sceneDepthState.setRequestedViewportSize(
+                viewportWidth = w,
+                viewportHeight = h,
+                destroyRenderTarget = {},
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+            )
+        }
+        assertTrue(synced)
+        assertEquals(1, resizeCalls)
+        assertEquals(960, sceneDepthState.requestedTargetWidth)
+        assertEquals(540, sceneDepthState.requestedTargetHeight)
+
+        // Same size with viewport recorded -> no-op.
+        val redundant = coordinator.syncIfNeeded(
+            targetWidth = 1920,
+            targetHeight = 1080,
+            targetsHaveViewportSize = sceneDepthState.hasViewportSize,
+        ) { _, _ -> resizeCalls++ }
+        assertFalse(redundant)
+        assertEquals(1, resizeCalls)
+    }
+}
