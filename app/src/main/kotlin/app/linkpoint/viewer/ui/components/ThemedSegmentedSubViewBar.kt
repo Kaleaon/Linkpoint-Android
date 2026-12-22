@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
@@ -80,6 +81,22 @@ internal fun shouldScrollSegmentedSubViewBar(
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
     )
+
+internal fun segmentedSubViewLetterSpacing(
+    segStyle: SegStyle,
+    uppercaseLabels: Boolean,
+    headerLetterSpacing: Float,
+): TextUnit = when (segStyle) {
+    SegStyle.PIVOT -> (-0.25).sp
+
+    SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
+
+    SegStyle.TEXT -> when {
+        uppercaseLabels -> 0.8.sp
+        headerLetterSpacing != 0f -> headerLetterSpacing.sp
+        else -> 0.sp
+    }
+}
 
 /**
  * Identifies the [app.linkpoint.viewer.ScreenSubViewRegistry] screen key whose sub-views are
@@ -317,10 +334,11 @@ fun ThemedSegmentedSubViewBar(
                         SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
                         SegStyle.FILL, SegStyle.TEXT -> if (selected) FontWeight.Bold else FontWeight.Medium
                     }
-                    val textLetterSpacing = when (segStyle) {
-                        SegStyle.PIVOT -> (-0.25).sp
-                        SegStyle.FILL, SegStyle.TEXT -> if (look.uppercaseLabels) 0.8.sp else 0.sp
-                    }
+                    val textLetterSpacing = segmentedSubViewLetterSpacing(
+                        segStyle = segStyle,
+                        uppercaseLabels = look.uppercaseLabels,
+                        headerLetterSpacing = look.headerLetterSpacing,
+                    )
                     val horizontalItemPad = when (segStyle) {
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
