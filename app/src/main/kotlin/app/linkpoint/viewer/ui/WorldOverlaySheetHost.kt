@@ -436,7 +436,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.movementPadAlignment,
-                        modifier = Modifier.padding(
+                        defaultModeModifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -446,6 +446,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             top = 12.dp,
                             bottom = hudBottomClearance,
                         ),
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -515,7 +519,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.camFlyAlignment,
-                        modifier = Modifier.padding(
+                        defaultModeModifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -525,6 +529,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             top = 12.dp,
                             bottom = hudBottomClearance,
                         ),
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -675,9 +683,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showLiveCaptionsOverlay = liveCaptionState.supported &&
                 liveCaptionState.enabled &&
                 (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
-            val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
-                showLiveCaptionsOverlay
-            if (showBottomChatColumn) {
+            val showChatBarContent = chatBarVisible &&
+                activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
+                !camControlsExpanded
+            val showBottomChatColumn = showChatBarContent || showLiveCaptionsOverlay
+            if (showBottomChatColumn || (!zenMode && hud2dEditLayoutMode)) {
                 Hud2dClusterSlotBox(
                     clusterId = Hud2dClusterId.CHAT_BAR,
                     editMode = hud2dEditLayoutMode,
@@ -687,76 +697,83 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     thumbstickPlacement = thumbstickPlacement,
                     protectedTopEndBounds = protectedTopEndBounds,
                     defaultAlignment = Alignment.BottomCenter,
-                    modifier = Modifier
-                        .padding(
-                            start = 8.dp + extraHudPadH,
-                            end = 8.dp + extraHudPadH,
-                            top = 6.dp,
-                            bottom = 6.dp + extraHudPadBottom,
-                        )
-                        .widthIn(max = chatBarMaxWidth),
+                    modifier = Modifier.widthIn(max = chatBarMaxWidth),
+                    defaultModeModifier = Modifier.padding(
+                        start = 8.dp + extraHudPadH,
+                        end = 8.dp + extraHudPadH,
+                        top = 6.dp,
+                        bottom = 6.dp + extraHudPadBottom,
+                    ),
+                    trailingDrawerClearanceDp = trailingDrawerClearance,
+                    imeBottomInsetDp = imeBottomInsetDp,
+                    resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
+                    onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,
                     onResetClusterPosition = host::clearHud2dClusterPosition,
                     onDragGuideChange = { active2dDragGuide = it },
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
-                        modifier = Modifier.widthIn(max = chatBarMaxWidth),
-                    ) {
-                        if (showLiveCaptionsOverlay) {
-                            DisposableEffect(Unit) {
-                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                    if (showBottomChatColumn) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
+                            modifier = Modifier.widthIn(max = chatBarMaxWidth),
+                        ) {
+                            if (showLiveCaptionsOverlay) {
+                                DisposableEffect(Unit) {
+                                    onDispose { liveCaptionHeightPxState.intValue = 0 }
+                                }
+                                VoiceLiveCaptionOverlay(
+                                    host = host,
+                                    modifier = Modifier
+                                        .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
+                                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                )
                             }
-                            VoiceLiveCaptionOverlay(
-                                host = host,
-                                modifier = Modifier
-                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                            )
-                        }
-                        if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
-                            DisposableEffect(Unit) {
-                                onDispose { chatInputBarHeightPxState.intValue = 0 }
-                            }
-                            WorldChatBar(
-                                host = host,
-                                focusRequester = worldChatFocusRequester,
-                                onOpenFullChat = onFocusChat,
-                                onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                                onDismissed = {
-                                    if (shouldRestoreViewportFocusAfterChatDismissal(
-                                            isActive = isActive,
-                                            anyOverlayOpen = anyOverlayOpen,
-                                            textInputFocused = host.worldInput.textInputFocused,
-                                            isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                            composeHudFocused = composeHudFocused,
-                                        )
-                                    ) {
-                                        requestViewportFocus(clearComposeFocus = true)
-                                    }
-                                },
-                                compactLayout = isCompactChatBar,
-                                barMinHeight = chatBarMinHeight,
-                                feedExpanded = chatMiniFeedExpanded,
-                                onFeedExpandedChange = { expanded ->
-                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                                },
-                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
-                                modifier = Modifier
-                                    .then(
-                                        if (chatMiniFeedExpanded) {
-                                            Modifier.predictiveBackSheetPreview(
-                                                progress = worldBackPreviewState.progress,
-                                                reducedMotion = worldReducedMotion,
+                            if (showChatBarContent) {
+                                DisposableEffect(Unit) {
+                                    onDispose { chatInputBarHeightPxState.intValue = 0 }
+                                }
+                                WorldChatBar(
+                                    host = host,
+                                    focusRequester = worldChatFocusRequester,
+                                    onOpenFullChat = onFocusChat,
+                                    onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                                    onDismissed = {
+                                        if (shouldRestoreViewportFocusAfterChatDismissal(
+                                                isActive = isActive,
+                                                anyOverlayOpen = anyOverlayOpen,
+                                                textInputFocused = host.worldInput.textInputFocused,
+                                                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                                composeHudFocused = composeHudFocused,
                                             )
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                            )
+                                        ) {
+                                            requestViewportFocus(clearComposeFocus = true)
+                                        }
+                                    },
+                                    compactLayout = isCompactChatBar,
+                                    barMinHeight = chatBarMinHeight,
+                                    feedExpanded = chatMiniFeedExpanded,
+                                    onFeedExpandedChange = { expanded ->
+                                        applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                                    },
+                                    onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                                    modifier = Modifier
+                                        .then(
+                                            if (chatMiniFeedExpanded) {
+                                                Modifier.predictiveBackSheetPreview(
+                                                    progress = worldBackPreviewState.progress,
+                                                    reducedMotion = worldReducedMotion,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                )
+                            }
                         }
+                    } else {
+                        Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.CHAT_BAR)
                     }
                 }
             }
