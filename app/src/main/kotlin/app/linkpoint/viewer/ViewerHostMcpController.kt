@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.os.Build
+import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
+import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStorageCodec
@@ -18,6 +20,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -755,3 +758,9 @@ internal class ViewerHostMcpController(
         host.automationBannerStateFlow.value = null
     }
 }
+
+/** Compute an on-demand snapshot of simulator, UDP circuit, and EventQueueGet diagnostics telemetry. */
+fun ViewerHost.networkDiagnosticsTelemetrySnapshot(): NetworkDiagnosticsTelemetry = SharedSceneDiagnostics.buildNetworkTelemetry(session)
+
+/** Compute an on-demand snapshot of JPEG 2000 decode latency and texture cache hit-rate telemetry. */
+fun ViewerHost.textureDecodeTelemetrySnapshot(): TextureDecodeTelemetry = SharedSceneDiagnostics.buildTextureDecodeTelemetry(textures)

@@ -284,9 +284,12 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
@@ -3592,18 +3595,16 @@ private fun WorldScreenState.WorldHudTopOverlay(
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         with(metrics) {
+            val topEssentialsCustom = !zenMode && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val topEssentialsCustom = hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
                 val perfLagCustom = hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode) {
                     DisposableEffect(Unit) {
                         onDispose {
                             topEssentialsHeightPx = 0
-                            if (!perfLagActive || perfLagCustom) {
-                                topHudHeightPx = 0
-                            }
+                            topHudHeightPx = topEndHudHeightPx
                         }
                     }
                     Hud2dClusterSlotBox(
@@ -3618,9 +3619,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         modifier = Modifier
                             .onSizeChanged {
                                 topEssentialsHeightPx = it.height
-                                if (perfLagCustom || !perfLagActive) {
-                                    topHudHeightPx = it.height
-                                }
+                                topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else it.height, topEndHudHeightPx)
                             }
                             .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -3637,20 +3636,42 @@ private fun WorldScreenState.WorldHudTopOverlay(
 
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            if (!topEssentialsCustom && !perfLagCustom) {
-                                topHudHeightPx = topEssentialsHeightPx
-                            }
-                        }
-                    }
-                    val topEssentialsBottomDp = if (topEssentialsHeightPx > 0) {
-                        with(density) { topEssentialsHeightPx.toDp() }
-                    } else if (hudVisibility.showTopEssentialsBar) {
-                        56.dp + extraHudPadTop
+                    val startPad = 8.dp + extraHudPadH
+                    val perfLagBelowTopEnd = shouldOffsetPerfLagBelowTopEnd(
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        viewportWidthDp = maxWidth,
+                        topStartEndPadding = topStartEndPadding,
+                        startPadding = startPad,
+                    )
+                    val perfLagTopOffsetDp = computePerfLagTopOffsetDp(
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                        measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
+                        viewportWidthDp = maxWidth,
+                        topStartEndPadding = topStartEndPadding,
+                        startPadding = startPad,
+                        extraHudPadTop = extraHudPadTop,
+                    )
+                    val perfLagEndPadding = if (perfLagBelowTopEnd) {
+                        maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
                     } else {
-                        2.dp + extraHudPadTop
+                        topStartEndPadding
                     }
+                    val perfLagAvailableWidth = if (perfLagBelowTopEnd) {
+                        computeTopStartAvailableWidth(
+                            viewportWidthDp = maxWidth,
+                            topStartEndPadding = perfLagEndPadding,
+                            startPadding = startPad,
+                            perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+                        )
+                    } else {
+                        topStartAvailableWidth
+                    }
+                    val perfLagMaxHeightDp = computePerfOverlayMaxHeightDp(
+                        viewportHeightDp = maxHeight,
+                        topOffsetDp = if (perfLagCustom) 8.dp + extraHudPadTop else perfLagTopOffsetDp,
+                        bottomClearanceDp = hudBottomClearance,
+                    )
                     Hud2dClusterSlotBox(
                         clusterId = Hud2dClusterId.PERF_LAG,
                         editMode = hud2dEditLayoutMode,
@@ -3662,15 +3683,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         defaultAlignment = Alignment.TopStart,
                         modifier = Modifier
                             .padding(
-                                start = 8.dp + extraHudPadH,
-                                top = topEssentialsBottomDp + 6.dp,
-                                end = topStartEndPadding,
-                            )
-                            .onSizeChanged {
-                                if (!topEssentialsCustom && !perfLagCustom) {
-                                    topHudHeightPx = topEssentialsHeightPx + it.height + with(density) { 6.dp.roundToPx() }
-                                }
-                            },
+                                start = startPad,
+                                top = perfLagTopOffsetDp,
+                                end = perfLagEndPadding,
+                            ),
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -3685,7 +3701,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     vramBudgetMb = vramBudgetMb,
                                     developerMode = developerMode,
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
-                                    maxOverlayWidth = topStartAvailableWidth,
+                                    maxOverlayWidth = perfLagAvailableWidth,
                                     showLagMeter = showLagMeter,
                                     simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
@@ -3695,6 +3711,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
+                                    perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+                                    maxOverlayHeight = perfLagMaxHeightDp,
                                 )
                             }
                         } else {
@@ -3711,6 +3729,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     .onSizeChanged {
                         topEndHudWidthPx = it.width
                         topEndHudHeightPx = it.height
+                        topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                     }
                     .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -4646,7 +4665,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     enabled = inputEnabled,
                     shape = look.buttonShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
@@ -4681,7 +4700,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -4756,7 +4775,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             containerColor = if (isStrafe) {
                                 cs.primaryContainer
                             } else {
-                                cs.surfaceContainerLow.copy(alpha = 0.78f)
+                                cs.hudOverlaySurface()
                             },
                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
                             disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
@@ -4801,7 +4820,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -5075,7 +5094,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.86f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
@@ -5095,7 +5114,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
@@ -5111,7 +5130,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
@@ -5127,7 +5146,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
@@ -5147,7 +5166,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.surface.copy(alpha = 0.82f),
+                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(),
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
@@ -5165,7 +5184,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
@@ -5180,7 +5199,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
@@ -5195,7 +5214,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
@@ -5470,7 +5489,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = if (postureExpanded) {
                             cs.primaryContainer
                         } else {
-                            cs.surfaceContainerLow.copy(alpha = 0.78f)
+                            cs.hudOverlaySurface()
                         },
                         contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
                     ),
@@ -5931,7 +5950,7 @@ internal fun AlwaysRunToggleButton(
             enabled = enabled,
             shape = look.buttonShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
+                containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(),
                 contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
                 disabledContainerColor = cs.surfaceContainerLow.copy(alpha = 0.42f),
                 disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
@@ -6023,7 +6042,7 @@ private fun DirectionalPadButton(
         enabled = enabled,
         interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.80f),
+            containerColor = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
         ),
         modifier = Modifier
@@ -6057,7 +6076,14 @@ internal fun WorldStatsAndPerformanceOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
+    val perOverlayMaxHeight = if (showLagMeter && perfMonitorEnabled && maxOverlayHeight != Dp.Unspecified) {
+        ((maxOverlayHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        maxOverlayHeight
+    }
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
@@ -6069,6 +6095,8 @@ internal fun WorldStatsAndPerformanceOverlay(
             maxOverlayWidth = maxOverlayWidth,
             circuitPingRttMsProvider = circuitPingRttMsProvider,
             circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
+            perfOverlayScale = perfOverlayScale,
+            maxOverlayHeight = perOverlayMaxHeight,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -6086,16 +6114,20 @@ internal fun WorldStatsAndPerformanceOverlay(
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
             simTelemetryFlow = simTelemetryFlow,
+            perfOverlayScale = perfOverlayScale,
+            maxOverlayHeight = perOverlayMaxHeight,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         val look = LocalLinkpointLook.current
+        val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale)
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            containerColor = look.viewportOverlaySurface.copy(alpha = 0.78f),
+            containerColor = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) {
                 look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
@@ -6107,7 +6139,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                 .widthIn(max = maxOverlayWidth)
                 .testTag("world_render_stats_overlay"),
         ) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
                 val syncSuffix = when {
                     stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
@@ -6125,7 +6157,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                         syncSuffix,
                         stats.vramUsedMb,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = scaledStatsStyle,
                 )
                 val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
                 val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
@@ -6142,7 +6174,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                         particlesLabel,
                         shadowSuffix,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = scaledStatsStyle,
                 )
                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
                     Text(
@@ -6151,7 +6183,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                             stats.meshesPending,
                             stats.texturesPending,
                         ),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = scaledStatsStyle,
                         color = cs.onSurfaceVariant,
                     )
                 }
@@ -6173,6 +6205,8 @@ private fun WorldScopedPerformanceMonitorOverlay(
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -6191,6 +6225,8 @@ private fun WorldScopedPerformanceMonitorOverlay(
         streamerStats = streamerStats,
         networkTelemetry = networkTelemetry,
         simTelemetry = simTelemetry,
+        scale = perfOverlayScale,
+        maxHeight = maxOverlayHeight,
     )
 }
 
@@ -6205,6 +6241,8 @@ private fun WorldScopedLagMeterOverlay(
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     circuitPingRttMsProvider: () -> Long? = { null },
     circuitPacketLossRatioProvider: () -> Float? = { null },
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -6218,55 +6256,9 @@ private fun WorldScopedLagMeterOverlay(
         maxWidth = maxOverlayWidth,
         circuitPingRttMs = circuitPingRttMsProvider(),
         circuitPacketLossRatio = circuitPacketLossRatioProvider(),
+        scale = perfOverlayScale,
+        maxHeight = maxOverlayHeight,
     )
-}
-
-@Composable
-private fun World3dHudSafeRectGuide(
-    hudOverlayLayout: HudOverlayLayoutSettings,
-) {
-    val cs = MaterialTheme.colorScheme
-    val guideColor = cs.primary.copy(alpha = 0.42f)
-    val cornerColor = cs.primary.copy(alpha = 0.78f)
-    Canvas(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("world_hud_safe_rect_guide"),
-    ) {
-        val minInsetPx = 16.dp.toPx()
-        val leftInset = maxOf(minInsetPx, size.width * hudOverlayLayout.horizontalPadding)
-        val rightInset = maxOf(minInsetPx, size.width * hudOverlayLayout.horizontalPadding)
-        val topInset = maxOf(minInsetPx, size.height * hudOverlayLayout.topPadding)
-        val bottomInset = maxOf(minInsetPx, size.height * hudOverlayLayout.bottomPadding)
-        val rectW = (size.width - leftInset - rightInset).coerceAtLeast(32.dp.toPx())
-        val rectH = (size.height - topInset - bottomInset).coerceAtLeast(32.dp.toPx())
-        val left = leftInset.coerceAtMost(size.width - rectW)
-        val top = topInset.coerceAtMost(size.height - rectH)
-        val right = left + rectW
-        val bottom = top + rectH
-        val cornerRad = 12.dp.toPx()
-        val strokePx = 1.25.dp.toPx()
-        drawRoundRect(
-            color = guideColor,
-            topLeft = Offset(left, top),
-            size = Size(rectW, rectH),
-            cornerRadius = CornerRadius(cornerRad, cornerRad),
-            style = Stroke(
-                width = strokePx,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-            ),
-        )
-        val tickLen = 14.dp.toPx()
-        val tickStroke = 2.dp.toPx()
-        drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
-        drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
-    }
 }
 
 @Composable
@@ -7088,7 +7080,7 @@ internal fun HudAdjustModeBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.hudOverlaySurface(),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.85f),
         modifier = Modifier
@@ -7363,7 +7355,7 @@ internal fun ContextualFireButton(
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
         shape = look.buttonShape,
-        containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
+        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
         tonalElevation = look.cardElevation,
@@ -7769,10 +7761,11 @@ internal fun WorldFrozenBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.hudOverlaySurface(),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.7f),
         modifier = modifier
@@ -7800,8 +7793,8 @@ internal fun WorldFrozenBanner(
             ThemedClickableSurface(
                 onClick = onResume,
                 shape = look.buttonShape,
-                color = cs.secondary.copy(alpha = 0.20f),
-                contentColor = cs.secondary,
+                color = resumeColors.container,
+                contentColor = resumeColors.content,
                 borderColor = cs.secondary.copy(alpha = 0.50f),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -7815,7 +7808,7 @@ internal fun WorldFrozenBanner(
                     Text(
                         text = stringResource(R.string.world_frozen_banner_resume),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.secondary,
+                        color = resumeColors.content,
                         maxLines = 1,
                     )
                 }
