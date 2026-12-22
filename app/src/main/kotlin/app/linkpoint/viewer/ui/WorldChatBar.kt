@@ -111,6 +111,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -130,7 +131,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1480,6 +1480,47 @@ private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDic
     return controller
 }
 
+internal data class WorldChatBarSurfaceConfig(
+    val shape: Shape,
+    val containerColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveWorldChatBarSurfaceConfig(
+    navChrome: NavChrome,
+    look: ResolvedLook,
+    inputFocused: Boolean,
+    glassEnabled: Boolean,
+): WorldChatBarSurfaceConfig {
+    val defaultBorder = if (
+        navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
+    ) {
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+    } else {
+        look.borderStroke(
+            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+        )
+    }
+    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
+    val isLiquidGlassActive = navChrome == NavChrome.LIQUID_GLASS && glassEnabled
+    val containerColor = if (isLiquidGlassActive) {
+        Color.Transparent
+    } else {
+        look.panelSurface.copy(alpha = 0.90f)
+    }
+    val border = when {
+        isLiquidGlassActive -> null
+        navChrome == NavChrome.BOTTOM_DOCK && glassEnabled -> null
+        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
+        else -> defaultBorder
+    }
+    return WorldChatBarSurfaceConfig(
+        shape = shape,
+        containerColor = containerColor,
+        border = border,
+    )
+}
+
 /**
  * Persistent bottom local-chat dock for the 3D `WorldScreen`.
  * Lets residents speak in local chat (`Say`, `Shout`, `Whisper`, or `/channel`), view recent
@@ -1504,6 +1545,7 @@ fun WorldChatBar(
     val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
@@ -1684,7 +1726,6 @@ fun WorldChatBar(
         }
     }
 
-    val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke = if (
@@ -1696,6 +1737,12 @@ fun WorldChatBar(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
+    val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
+        navChrome = pack.navChrome,
+        look = look,
+        inputFocused = inputFocused,
+        glassEnabled = glassEnabled,
+    )
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
@@ -1969,26 +2016,28 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
-        val glassEnabled = LocalGlassEffectsEnabled.current
-        val isLiquidGlassActive = pack.navChrome == NavChrome.LIQUID_GLASS && glassEnabled
-        val chatBarModifier = Modifier.fillMaxWidth().then(
-            when (pack.navChrome) {
-                NavChrome.LIQUID_GLASS -> if (glassEnabled) Modifier.themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f) else Modifier
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 1.5.dp)
-                NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
-                else -> Modifier
-            },
-        )
+        val chatBarModifier = when (pack.navChrome) {
+            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+                Modifier.fillMaxWidth().bevel3DFrame(raised = true, thickness = 1.5.dp)
+
+            else -> Modifier.fillMaxWidth()
+        }
 
         val surfaceModifier = chatBarModifier
             .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = shape,
-            containerColor = if (isLiquidGlassActive) Color.Transparent else containerColor,
+            shape = chatBarSurfaceConfig.shape,
+            containerColor = chatBarSurfaceConfig.containerColor,
             contentColor = cs.onSurface,
-            border = if (isLiquidGlassActive || (pack.navChrome == NavChrome.BOTTOM_DOCK && glassEnabled)) null else border,
+            border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
