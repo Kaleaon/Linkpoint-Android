@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import kotlin.math.PI
@@ -178,6 +179,7 @@ object LegacySurfaceMaterial {
             heightPx = dim,
             strength = strength,
             isTopDown = false,
+            generateMipChain = true,
         )
     }
 
@@ -247,6 +249,7 @@ object LegacySurfaceMaterial {
         heightPx: Int,
         strength: Float,
         isTopDown: Boolean,
+        generateMipChain: Boolean = false,
     ): TextureData {
         val rgba = ByteArray(width * heightPx * 4)
         for (y in 0 until heightPx) {
@@ -281,10 +284,20 @@ object LegacySurfaceMaterial {
                 rgba[off + 3] = 0xFF.toByte()
             }
         }
+        val levels = if (generateMipChain) {
+            TextureOps.buildNormalMipChain(
+                rgbaTopDown = rgba,
+                w = width,
+                h = heightPx,
+                hasAlpha = true,
+            )
+        } else {
+            listOf(rgba)
+        }
         return TextureData(
             width = width,
             height = heightPx,
-            levels = listOf(rgba),
+            levels = levels,
             hasAlpha = false,
             isFullyTransparent = false,
             pixelFormat = TexturePixelFormat.RGBA8,
