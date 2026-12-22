@@ -71,7 +71,6 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.LocalTextureEntry
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -86,7 +85,6 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
-import app.linkpoint.core.login.LoginRetryClassifier
 import app.linkpoint.core.login.LoginTransportException
 import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.mcp.AutomationContextSnapshot
@@ -297,6 +295,8 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -341,7 +341,6 @@ import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
-import app.linkpoint.viewer.ui.AndroidLocalTexturePngCodec
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1568,17 +1567,13 @@ class ViewerHost(
     }
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
-    val studioLocalAssetStore: StudioLocalAssetStore = run {
-        val tierBudget = LocalTextureRegistry.budgetForTier(deviceTier)
-        StudioLocalAssetStore(
-            projectDir = File(File(app.filesDir, "studio_local_assets"), "default"),
-            maxEntries = tierBudget.maxEntries,
-            maxTotalBytes = minOf(tierBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
-            maxDimension = tierBudget.maxDimension,
-            pngCodec = AndroidLocalTexturePngCodec,
-            autoLoad = false,
-        )
-    }
+    val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
+        filesDir = app.filesDir,
+        deviceTier = deviceTier,
+        localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+    )
+
+    private val localTextureController = ViewerHostLocalTextureController(this)
 
     val session = ViewerSession(
         capabilityHttp, scope,
@@ -1776,6 +1771,7 @@ class ViewerHost(
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
         maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+        localMaterialResolver = session.localTextures::resolvePbrMaterial,
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
@@ -4029,12 +4025,7 @@ class ViewerHost(
         )
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
-        val tierBudget = LocalTextureRegistry.budgetForTier(deviceTier)
-        val _ = studioLocalAssetStore.updateBudget(
-            maxDimension = tierBudget.maxDimension,
-            maxEntries = tierBudget.maxEntries,
-            maxTotalBytes = minOf(tierBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
-        )
+        localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
     }
 
     /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
@@ -8668,7 +8659,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
     }
 
-    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+    internal fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
             is PendingInboundUpload.StagedImage -> {
                 val _ = runCatching { java.io.File(upload.filePath).delete() }
@@ -8721,84 +8712,29 @@ class ViewerHost(
         }
     }
 
-    /** Resolve decoded RGBA8 mip-chain [TextureData] for a synthetic local texture UUID. */
-    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = studioLocalAssetStore.resolveTextureData(localTextureId)
-        ?: session.localTextures.resolveTextureData(localTextureId)
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = localTextureController.resolveLocalTextureData(localTextureId)
 
-    /** Look up local texture metadata from the active studio store or session registry. */
-    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = studioLocalAssetStore.get(localTextureId)
-        ?: session.localTextures.get(localTextureId)
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = localTextureController.resolveLocalTextureEntry(localTextureId)
 
-    /** Read persisted PNG bytes directly from disk without re-encoding, falling back to session RAM. */
-    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = studioLocalAssetStore.readPngBytes(localTextureId)
-        ?: session.localTextures.readPngBytes(localTextureId)
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = localTextureController.readLocalTexturePngBytes(localTextureId)
 
-    /**
-     * Route an active studio or session Local Texture into Upload Studio (`AssetUploadScreen`)
-     * pre-filled for two-step L$ fee quoting and confirmed grid upload.
-     */
-    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
-        val entry = resolveLocalTextureEntry(localTextureId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
-            localTextureId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    /**
-     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
-     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
-     */
-    fun completeLocalTexturePromotion(
-        localTextureId: UUID,
-        serverAssetId: UUID,
-    ): Int {
-        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
-        evictLocalTextureIds(listOf(localTextureId))
-        return updatedCount
-    }
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
-    /** Remove a Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
-    fun removeLocalTexture(localTextureId: UUID) {
-        session.removeLocalTexture(localTextureId)
-        evictLocalTextureIds(listOf(localTextureId))
-    }
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
-    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
-    fun evictLocalTextureIds(ids: Collection<UUID>) {
-        if (ids.isEmpty()) return
-        for (id in ids) {
-            textures.evictLocalPrepared(id)
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
-    }
+    fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
 
-    /**
-     * Clear only transient online face bindings and GPU allocations on logout or region change,
-     * preserving persisted [studioLocalAssetStore] PNG files and metadata on disk.
-     */
-    fun clearSessionLocalTextureBindings() {
-        val boundIds = session.clearLocalTextureBindings()
-        textures.evictAllLocalPrepared()
-        for (id in boundIds) {
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
-    }
+    fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
 
-    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
-    fun clearAllLocalTextures() {
-        val cleared = session.clearLocalTextures()
-        textures.evictAllLocalPrepared()
-        for (id in cleared) {
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
-    }
+    fun removeLocalTexture(localTextureId: UUID) = localTextureController.removeLocalTexture(localTextureId)
+
+    fun evictLocalTextureIds(ids: Collection<UUID>) = localTextureController.evictLocalTextureIds(ids)
+
+    fun clearSessionLocalTextureBindings() = localTextureController.clearSessionLocalTextureBindings()
+
+    fun clearAllLocalTextures() = localTextureController.clearAllLocalTextures()
 
     /**
      * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
@@ -11782,12 +11718,7 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
-        val localBudget = LocalTextureRegistry.budgetForTier(newTier)
-        val _ = studioLocalAssetStore.updateBudget(
-            maxDimension = localBudget.maxDimension,
-            maxEntries = localBudget.maxEntries,
-            maxTotalBytes = minOf(localBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
-        )
+        localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -15418,14 +15349,6 @@ internal fun shouldRecordCriticalMessageSeen(
     failureCode: String?,
 ): Boolean = !isAutoReconnect && failureCode == "critical_message"
 
-private sealed class ReconnectAttemptOutcome {
-    data object Connected : ReconnectAttemptOutcome()
-    data object NeedsMfa : ReconnectAttemptOutcome()
-    data class PermanentFailure(val code: String?) : ReconnectAttemptOutcome()
-    data object Retry : ReconnectAttemptOutcome()
-    data object UserAborted : ReconnectAttemptOutcome()
-}
-
 internal fun isKickDisconnect(
     hostLastDisconnectWasKick: Boolean,
     sessionLastDisconnectWasKick: Boolean,
@@ -15449,215 +15372,6 @@ internal suspend fun cleanupCancelledReconnectAttempt(
     cancelSessionConnection()
     resetLoginUi()
     return true
-}
-
-internal suspend fun awaitReconnectAttempt(
-    userWantsConnected: StateFlow<Boolean>,
-    connectionState: StateFlow<ConnectionState>,
-    loginUiState: StateFlow<LoginUi>,
-    onNeedsMfa: () -> Unit,
-    onPermanentFailure: (code: String?) -> Unit = { _ -> onNeedsMfa() },
-    onTimeoutCleanup: suspend () -> Unit,
-    timeoutMs: Long = 45_000L,
-): ReconnectAttemptResult {
-    var seenAttemptActivity = false
-    val outcome = try {
-        withTimeoutOrNull(timeoutMs) {
-            combine(
-                userWantsConnected,
-                connectionState,
-                loginUiState,
-            ) { wantsConnected, state, ui ->
-                Triple(wantsConnected, state, ui)
-            }.mapNotNull { (wantsConnected, state, ui) ->
-                when {
-                    !wantsConnected -> ReconnectAttemptOutcome.UserAborted
-
-                    state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
-
-                    ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
-
-                    ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
-                        if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                            ReconnectAttemptOutcome.PermanentFailure(ui.code)
-                        } else {
-                            ReconnectAttemptOutcome.Retry
-                        }
-                    }
-
-                    state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
-                        seenAttemptActivity = true
-                        null
-                    }
-
-                    seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
-                        ReconnectAttemptOutcome.Retry
-                    }
-
-                    else -> null
-                }
-            }.first()
-        }
-    } catch (e: CancellationException) {
-        if (connectionState.value != ConnectionState.CONNECTED) {
-            withContext(NonCancellable) {
-                onTimeoutCleanup()
-            }
-        }
-        throw e
-    }
-
-    return when (outcome) {
-        ReconnectAttemptOutcome.Connected -> ReconnectAttemptResult.CONNECTED
-
-        ReconnectAttemptOutcome.NeedsMfa -> {
-            onNeedsMfa()
-            ReconnectAttemptResult.ABORT
-        }
-
-        is ReconnectAttemptOutcome.PermanentFailure -> {
-            onPermanentFailure(outcome.code)
-            ReconnectAttemptResult.ABORT
-        }
-
-        ReconnectAttemptOutcome.Retry -> ReconnectAttemptResult.RETRY
-
-        ReconnectAttemptOutcome.UserAborted -> {
-            onTimeoutCleanup()
-            ReconnectAttemptResult.ABORT
-        }
-
-        null -> {
-            if (!userWantsConnected.value) {
-                onTimeoutCleanup()
-                ReconnectAttemptResult.ABORT
-            } else if (connectionState.value == ConnectionState.CONNECTED) {
-                ReconnectAttemptResult.CONNECTED
-            } else {
-                onTimeoutCleanup()
-                ReconnectAttemptResult.RETRY
-            }
-        }
-    }
-}
-
-internal enum class IncomingCallAlertMode {
-    NONE,
-    FOREGROUND_RINGTONE,
-    PENDING_POLICY_WARMUP,
-    BACKGROUND_NOTIFICATION,
-}
-
-internal data class IncomingCallAlertSnapshot(
-    val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-    val doNotDisturb: Boolean,
-    val notifyIncomingVoiceCalls: Boolean,
-    val appInForeground: Boolean,
-    val silencedCallId: String?,
-    val audioPolicyState: SystemAudioPolicyGate.PolicyState = SystemAudioPolicyGate.PolicyState(
-        isCacheWarm = true,
-        revision = 0L,
-    ),
-)
-
-internal fun incomingCallAlertSnapshots(
-    incomingCall: kotlinx.coroutines.flow.Flow<app.linkpoint.core.voice.IncomingVoiceCall?>,
-    doNotDisturb: kotlinx.coroutines.flow.Flow<Boolean>,
-    notifyIncomingVoiceCalls: kotlinx.coroutines.flow.Flow<Boolean>,
-    appInForeground: kotlinx.coroutines.flow.Flow<Boolean>,
-    silencedIncomingCallId: kotlinx.coroutines.flow.Flow<String?>,
-    audioPolicyState: kotlinx.coroutines.flow.Flow<SystemAudioPolicyGate.PolicyState>,
-): kotlinx.coroutines.flow.Flow<IncomingCallAlertSnapshot> {
-    val base = kotlinx.coroutines.flow.combine(
-        incomingCall,
-        doNotDisturb,
-        notifyIncomingVoiceCalls,
-        appInForeground,
-        silencedIncomingCallId,
-    ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
-        IncomingCallAlertSnapshot(
-            incoming = incoming,
-            doNotDisturb = dnd,
-            notifyIncomingVoiceCalls = notifyCalls,
-            appInForeground = inForeground,
-            silencedCallId = silencedId,
-        )
-    }
-    return kotlinx.coroutines.flow.combine(base, audioPolicyState) { snap, policyState ->
-        snap.copy(audioPolicyState = policyState)
-    }
-}
-
-/** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
-internal fun shouldShowIncomingVoiceCallNotification(
-    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-    doNotDisturb: Boolean,
-): Boolean = incoming != null && !doNotDisturb
-
-/**
- * Returns true when a missed voice call may post an Android notification:
- * Do Not Disturb is off, missed voice call alerts are enabled, and the app is backgrounded.
- */
-internal fun shouldPostMissedVoiceCallNotification(
-    doNotDisturb: Boolean,
-    notifyMissedVoiceCalls: Boolean,
-    appInForeground: Boolean,
-): Boolean = !doNotDisturb && notifyMissedVoiceCalls && !appInForeground
-
-/** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
-internal fun matchesIncomingCallForAccept(
-    requestedCallId: String?,
-    pendingCallId: String?,
-): Boolean {
-    val normalizedRequested = requestedCallId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    val normalizedPending = pendingCallId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    return normalizedRequested == normalizedPending
-}
-
-/**
- * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
- * the Incoming Voice Calls preference, foreground/background state, OS audio policy readiness, and
- * foreground Silence state.
- */
-internal fun resolveIncomingCallAlertMode(
-    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-    doNotDisturb: Boolean,
-    notifyIncomingVoiceCalls: Boolean,
-    appInForeground: Boolean,
-    silencedCallId: String?,
-    audioPolicyWarm: Boolean = true,
-): IncomingCallAlertMode {
-    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
-        return IncomingCallAlertMode.NONE
-    }
-    if (silencedCallId != null && silencedCallId == incoming?.callId) return IncomingCallAlertMode.NONE
-    return if (appInForeground) {
-        if (audioPolicyWarm) {
-            IncomingCallAlertMode.FOREGROUND_RINGTONE
-        } else {
-            IncomingCallAlertMode.PENDING_POLICY_WARMUP
-        }
-    } else {
-        IncomingCallAlertMode.BACKGROUND_NOTIFICATION
-    }
-}
-
-/**
- * Filters [incoming] before syncing with [VoiceTelecomCoordinator]: returns `null` when
- * Do Not Disturb is active, Incoming Voice Calls alerts are disabled, or [silencedCallId]
- * matches [incoming.callId], so Android Telecom does not ring or cancels an unanswered invite.
- */
-internal fun resolveTelecomIncomingCall(
-    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-    doNotDisturb: Boolean,
-    notifyIncomingVoiceCalls: Boolean,
-    silencedCallId: String?,
-): app.linkpoint.core.voice.IncomingVoiceCall? {
-    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
-        return null
-    }
-    if (silencedCallId != null && silencedCallId == incoming?.callId) return null
-    return incoming
 }
 
 internal fun upsertSavedLookPreset(

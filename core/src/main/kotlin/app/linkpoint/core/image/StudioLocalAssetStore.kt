@@ -188,6 +188,7 @@ class StudioLocalAssetStore(
         rgbaBottomUp: ByteArray,
         hasAlpha: Boolean,
         pngBytes: ByteArray,
+        usage: TextureUsage,
     ): Pair<LocalTextureEntry, List<UUID>> {
         require(width in 1..LocalTextureRegistry.MAX_DIMENSION && LocalTextureRegistry.isPowerOfTwo(width)) {
             "Local texture width must be a power of two in 1..${LocalTextureRegistry.MAX_DIMENSION} (got $width)"
@@ -205,7 +206,7 @@ class StudioLocalAssetStore(
             TextureOps.downsampleToMaxDimension(
                 img = J2kImage(width = width, height = height, components = 4, data = rgbaBottomUp),
                 targetMaxDimension = activeMaxDim,
-                usage = TextureUsage.SRGB_COLOR,
+                usage = usage,
             )
         } else {
             null
@@ -224,7 +225,7 @@ class StudioLocalAssetStore(
             isPreviewMip = false,
             targetMaxDimension = max(finalWidth, finalHeight),
             pixelFormat = TexturePixelFormat.RGBA8,
-            usage = TextureUsage.SRGB_COLOR,
+            usage = usage,
             isTopDown = false,
         )
 

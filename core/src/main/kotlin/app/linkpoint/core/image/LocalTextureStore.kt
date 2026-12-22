@@ -30,6 +30,7 @@ interface LocalTextureStore {
         rgbaBottomUp: ByteArray,
         hasAlpha: Boolean,
         pngBytes: ByteArray = ByteArray(0),
+        usage: TextureUsage = TextureUsage.SRGB_COLOR,
     ): Pair<LocalTextureEntry, List<UUID>>
 
     fun get(id: UUID): LocalTextureEntry?

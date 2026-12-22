@@ -689,14 +689,20 @@
     <string name="world_action_status_detach_blocked_rlva">Abnehmen durch RLVa blockiert</string>
     <string name="world_action_status_friend_request_sent">Freundschaftsanfrage gesendet</string>
     <string name="world_action_status_move_to_trash_sent">In Papierkorb verschieben angefordert</string>
+    <string name="world_action_status_no_textures_to_refresh">Keine Texturen zum Aktualisieren</string>
     <string name="world_action_status_return_sent">Rückgabe-Anfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">%1$d Textur aktualisiert</item>
+        <item quantity="other">%1$d Texturen aktualisiert</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$s berührt</string>
     <string name="world_action_status_tp_offer_sent">Teleport-Angebot gesendet</string>
     <string name="world_action_status_updated_name_desc">Name &amp; Beschreibung aktualisiert</string>
     <string name="world_action_take_chip">Nehmen</string>
     <string name="world_action_take_copy_chip">Kopie nehmen</string>
+    <string name="world_action_texture_refresh">Texturen aktualisieren</string>
     <string name="world_action_touch_fallback">Berühren</string>
     <string name="world_action_touched_object">Objekt berührt</string>
     <string name="world_action_unpack_chip">Auspacken</string>
@@ -954,6 +960,8 @@
     <string name="world_avatar_health_offline_hint">Offline — Skelett-Reset erfolgt lokal; zum Widerrufen von Skripten oder Neubacken verbinden</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Getragene Mesh- und Skript-Anhänge mit der Region abgleichen</string>
     <string name="world_avatar_health_refresh_attachments_title">Anhänge aktualisieren</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Avatar- und getragene Anhang-Texturen neu laden</string>
+    <string name="world_avatar_health_refresh_textures_title">Texturen aktualisieren</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Poser-Versätze löschen und Gelenke in Ruhestellung zurücksetzen</string>
     <string name="world_avatar_health_reset_skeleton_title">Skelett zurücksetzen &amp; entformen</string>
     <string name="world_avatar_health_scripts_empty">Keine geskripteten Anhänge erkannt.</string>
