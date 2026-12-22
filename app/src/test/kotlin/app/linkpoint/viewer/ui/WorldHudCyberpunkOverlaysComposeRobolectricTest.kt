@@ -218,13 +218,14 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
             ViewportHoverTarget(label = "Cyber Terminal", screenX = 180f, screenY = 260f),
         )
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var visible by mutableStateOf(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     ViewportHoverTooltipOverlay(
                         hoveredTargetFlow = hoverFlow,
-                        visible = true,
+                        visible = visible,
                     )
                 }
             }
@@ -241,10 +242,14 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         hoverFlow.value = ViewportHoverTarget(label = "Polished Lantern", screenX = 220f, screenY = 320f)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
+
+        composeRule.runOnUiThread { visible = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertDoesNotExist()
     }
 
     @Test
-    fun projectedWorldLabelOverlayRendersNameplatesAndHoverTextUnderCyberpunkAndPolished() {
+    fun projectedWorldLabelOverlayRendersNameplatesHoverTextAndChatBubblesUnderCyberpunkMetroAndPolished() {
         val labelsFlow = MutableStateFlow(
             listOf(
                 ProjectedWorldLabel(
@@ -255,6 +260,15 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
                     screenX = 210f,
                     screenY = 280f,
                     distanceMeters = 6.2f,
+                ),
+                ProjectedWorldLabel(
+                    localId = 10L,
+                    kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                    text = "Jacking into the grid now.",
+                    screenX = 210f,
+                    screenY = 220f,
+                    distanceMeters = 6.2f,
+                    alpha = 0.90f,
                 ),
                 ProjectedWorldLabel(
                     localId = 20L,
