@@ -666,6 +666,7 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth)
+            val quickTileColumns = if (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT) 1 else 2
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -721,7 +722,7 @@ fun MoreScreen(
                                 .testTag("more_quick_tiles"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            quickTiles.chunked(2).forEach { rowItems ->
+                            quickTiles.chunked(quickTileColumns).forEach { rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1790,8 +1791,7 @@ internal fun resolveMoreHubChromeConfig(
     val sectionCardBorder =
         if (
             isFrostedPreview ||
-            navChrome == NavChrome.WINAMP_CLASSIC ||
-            navChrome == NavChrome.WIN95_CLASSIC
+            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
         ) {
             null
         } else {

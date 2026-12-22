@@ -79,6 +79,13 @@ internal fun resolveWorldChatBarSurfaceConfig(
     )
 }
 
+/** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */
+internal fun worldChatBarSurfaceBorder(
+    navChrome: NavChrome,
+    glassEnabled: Boolean,
+    border: BorderStroke,
+): BorderStroke? = if (navChrome == NavChrome.LIQUID_GLASS || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled)) null else border
+
 internal fun resolveWorldChatBarBorder(
     pack: LayoutPack,
     look: ResolvedLook,
