@@ -110,8 +110,10 @@ class MoreNavigationAndConsolidationTest {
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val infoSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
         ).joinToString("\n", transform = ::readAppSource)
         val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
