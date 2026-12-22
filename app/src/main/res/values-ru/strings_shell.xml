@@ -586,6 +586,9 @@
     <string name="parcel_audio_bar_badge_live">ЭФИР</string>
     <string name="parcel_audio_bar_badge_paused">ПАУЗА</string>
     <string name="parcel_audio_bar_badge_stopped">ОСТАНОВЛЕНО</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Переключить тактильный отклик в ритм музыки</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Вибрация в ритм выключена</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Вибрация в ритм включена</string>
     <string name="parcel_audio_bar_collapse_cd">Свернуть управление музыкой участка</string>
     <string name="parcel_audio_bar_collapsed_state">Свёрнуто</string>
     <string name="parcel_audio_bar_error_fallback">Ошибка потока. Нажмите «Повторить» для переподключения.</string>

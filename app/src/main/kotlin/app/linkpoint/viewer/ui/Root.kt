@@ -143,6 +143,8 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalBackdropBlurController
+import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -159,6 +161,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -193,6 +196,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -314,11 +318,15 @@ fun LinkpointApp(
                             androidx.compose.runtime.withFrameNanos { }
                             onInitialContentReady()
                         }
-                        LoginScreen(host)
+                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                            LoginScreen(host)
+                        }
                     }
 
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
-                        ConnectingScreen(host, state)
+                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                            ConnectingScreen(host, state)
+                        }
 
                     else -> Main(host, state, isInPip, onFirstViewportFrameReady = onInitialContentReady)
                 }
@@ -811,6 +819,11 @@ private fun Main(
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
+                val backdropLook = LocalLinkpointLook.current
+                val backdropGlassEnabled = LocalGlassEffectsEnabled.current
+                val backdropBlurAllowed = LocalBackdropBlurEnabled.current
+                val backdropBlurActive = (LocalBackdropBlurController.current?.hasActiveOverlay == true || hasOpenModal) &&
+                    currentDestination != NavDestination.WORLD
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -839,7 +852,17 @@ private fun Main(
                             }
                         },
                 ) {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .liquidGlassBackdropBlur(
+                                active = backdropBlurActive,
+                                surfaceTreatment = backdropLook.surfaceTreatment,
+                                glassEffectsEnabled = backdropGlassEnabled,
+                                backdropBlurAllowed = backdropBlurAllowed,
+                                blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
+                            ),
+                    ) {
                         if (showFavoritesBar) {
                             FavoritesBar(host = host)
                         }
