@@ -643,7 +643,7 @@ object CanonicalLayoutPacks {
         cornerProfile = CornerProfile.SHARP,
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
-        shadowPolicy = ShadowPolicy.ELEVATED,
+        shadowPolicy = ShadowPolicy.BEVEL,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BEVEL,

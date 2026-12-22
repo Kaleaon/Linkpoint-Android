@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
-  "sourceCommit": "9f9d009f8c09025dd3cdfee77e0a4261f6e8f032",
-  "contentHash": "sha256:49b1d0b04b3598bb897b1fac51eb965c4f354906c57bd5f314a99be0ce36f647",
+  "sourceCommit": "38d6b9705d50861cc7960aca018c5fe04a576266",
+  "contentHash": "sha256:07e850bfded3a070a931f68961413e28bf55d5eadeb96ff239d52bd4f84d7021",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -777,7 +777,7 @@
       "name": "Winamp Classic",
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
-      "navChrome": "WINAMP",
+      "navChrome": "WINAMP_CLASSIC",
       "cornerSmallDp": 0,
       "cornerMediumDp": 1,
       "cornerLargeDp": 2,
@@ -806,7 +806,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "psp_xmb",
@@ -2000,7 +2000,7 @@
         "surf2": "#2B2114",
         "ink": "#FBF0D9",
         "ink2": "#D6C6A8",
-        "muted": "#8B7951",
+        "muted": "#A8956A",
         "pri": "#E8BD38",
         "onpri": "#171204",
         "priC": "#8F7121",
@@ -2024,13 +2024,13 @@
         "gnd2": "#0b0a0a"
       },
       "surfaceTokens": {
-        "surfaceDim": "#0B0A0A",
-        "surfaceContainerLowest": "#0F0E0F",
-        "surfaceContainerLow": "#141314",
-        "surfaceContainer": "#1B191C",
-        "surfaceContainerHigh": "#232124",
-        "surfaceContainerHighest": "#2C2A2D",
-        "surfaceBright": "#353336"
+        "surfaceDim": "#0B0805",
+        "surfaceContainerLowest": "#0D0A06",
+        "surfaceContainerLow": "#140F09",
+        "surfaceContainer": "#1A140C",
+        "surfaceContainerHigh": "#231B11",
+        "surfaceContainerHighest": "#2B2114",
+        "surfaceBright": "#362A1A"
       },
       "effects": {
         "metallic": {
@@ -4602,7 +4602,7 @@
         "bdg": "#6EC6FF",
         "onbdg": "#07121C",
         "info": "#6EC6FF",
-        "outv": "#53637D",
+        "outv": "#6B7E9C",
         "ok": "#42FF68",
         "onok": "#000000",
         "err": "#FF6B72",
