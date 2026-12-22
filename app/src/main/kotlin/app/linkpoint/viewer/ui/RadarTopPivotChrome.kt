@@ -17,6 +17,7 @@ internal fun radarHeadingConeAlpha(
     NavChrome.STARGATE_COMMAND -> 0.26f
     NavChrome.CYBERPUNK -> 0.28f
     NavChrome.LIQUID_GLASS -> 0.18f
+    NavChrome.ORBITAL_HUD -> 0.20f
     NavChrome.M3_EXPRESSIVE -> 0.26f
     NavChrome.TOP_PIVOT -> 0.28f
     else -> 0.22f

@@ -220,6 +220,7 @@
     <string name="inventory_action_new_notecard">新建记事卡</string>
     <string name="inventory_action_sheet_close_cd">关闭 %1$s</string>
     <string name="inventory_action_upload_local_asset">上传本地资产</string>
+    <string name="inventory_create_bulk_upload_assets">批量上传资源</string>
     <string name="inventory_create_menu">创建</string>
     <string name="inventory_create_menu_title">在 %1$s 中创建</string>
     <string name="inventory_create_new_body_parts">新建身体部位</string>

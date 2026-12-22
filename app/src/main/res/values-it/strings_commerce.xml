@@ -226,9 +226,13 @@
     <string name="commerce_linden_payment_error_self_transfer">Non puoi inviare L$ a te stesso.</string>
     <string name="commerce_linden_payment_modal_asset">Risorsa</string>
     <string name="commerce_linden_payment_modal_asset_type">Tipo risorsa</string>
+    <string name="commerce_linden_payment_modal_asset_types">Tipi di risorsa</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Caricamento %1$s</string>
     <string name="commerce_linden_payment_modal_back">Indietro</string>
     <string name="commerce_linden_payment_modal_balance_after">Saldo residuo</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Conferma costo caricamento multiplo</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Elementi</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Caricamento multiplo risorse</string>
     <string name="commerce_linden_payment_modal_buy_l">Acquista L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Conferma pagamento L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Conferma pagamento L$</string>
@@ -244,6 +248,7 @@
     <string name="commerce_linden_payment_modal_owner">Proprietario</string>
     <string name="commerce_linden_payment_modal_pay_title">Paga L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Nota pagamento (opzionale)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Conferma la tariffa complessiva in L$ per il caricamento multiplo</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Conferma i dettagli esatti del pagamento</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Conferma la tariffa di caricamento in L$ preventivata</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Importi rapidi</string>
@@ -254,6 +259,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Rivedi pagamento</string>
     <string name="commerce_linden_payment_modal_target_folder">Cartella di destinazione</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Questo oggetto ha nascosto tutti i pulsanti di pagamento L$ e l\'importo personalizzato.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Costo totale caricamento</string>
     <string name="commerce_linden_payment_modal_transaction_history">Cronologia transazioni</string>
     <string name="commerce_linden_payment_modal_upload_fee">Tariffa caricamento</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Importi del distributore</string>
@@ -480,6 +486,65 @@
     <string name="transactions_window_all">Tutto</string>
     <string name="transactions_window_session">Sessione</string>
     <string name="transactions_window_today">Oggi</string>
+    <string name="upload_bulk_add_files">Aggiungi file</string>
+    <string name="upload_bulk_add_photos">Aggiungi foto</string>
+    <string name="upload_bulk_clear">Cancella</string>
+    <string name="upload_bulk_complete_notice">Caricamento multiplo completato: %1$d caricati, %2$d non riusciti, %3$d ignorati.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Conferma caricamento gratuito (%1$d elemento)</item>
+        <item quantity="many">Conferma caricamento gratuito (%1$d elementi)</item>
+        <item quantity="other">Conferma caricamento gratuito (%1$d elementi)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Conferma e carica %1$d elemento (%2$s)</item>
+        <item quantity="many">Conferma e carica %1$d elementi (%2$s)</item>
+        <item quantity="other">Conferma e carica %1$d elementi (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Attuale: %1$s</string>
+    <string name="upload_bulk_dest_default">Cartelle predefinite</string>
+    <string name="upload_bulk_dest_label">Destinazione</string>
+    <string name="upload_bulk_edit_cd">Modifica %1$s</string>
+    <string name="upload_bulk_edit_done">Fine</string>
+    <string name="upload_bulk_edit_name_label">Nome risorsa</string>
+    <string name="upload_bulk_empty_queue">Nessuna risorsa nella coda di caricamento</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d elemento · Saldo %2$s</item>
+        <item quantity="many">%1$d elementi · Saldo %2$s</item>
+        <item quantity="other">%1$d elementi · Saldo %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Includi</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">Le mesh 3D devono essere caricate singolarmente</string>
+    <string name="upload_bulk_next_owner_label">Prossimo proprietario</string>
+    <string name="upload_bulk_preparing">Preparazione…</string>
+    <string name="upload_bulk_queue_subtitle">Coda caricamento multiplo</string>
+    <string name="upload_bulk_queue_summary">Coda caricamento · %1$d compatibili, %2$d ignorati</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Coda caricamento · %1$d compatibili</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Preventiva e carica %1$d elemento</item>
+        <item quantity="many">Preventiva e carica %1$d elementi</item>
+        <item quantity="other">Preventiva e carica %1$d elementi</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Preventivo %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Rimuovi %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Riprova %1$d elemento non riuscito</item>
+        <item quantity="many">Riprova %1$d elementi non riusciti</item>
+        <item quantity="other">Riprova %1$d elementi non riusciti</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Ignora</string>
+    <string name="upload_bulk_skipped_prefix">Ignorato · %1$s</string>
+    <string name="upload_bulk_status_failed">Non riuscito · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Caricato</string>
+    <string name="upload_bulk_status_uploading">Caricamento…</string>
+    <string name="upload_bulk_total_fee_label">Costo totale caricamento</string>
+    <string name="upload_bulk_unsupported_format">Formato file non supportato</string>
+    <string name="upload_bulk_uploading_progress">Caricamento %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Ignorato dall\'utente</string>
     <string name="upload_camera_capturing">Acquisizione…</string>
     <string name="upload_camera_decode_failed">Impossibile decodificare il fotogramma acquisito</string>
     <string name="upload_camera_dialog_title">Acquisisci foto texture</string>

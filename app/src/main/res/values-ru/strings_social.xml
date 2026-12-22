@@ -256,6 +256,7 @@
     <string name="inventory_action_new_notecard">Новая заметка</string>
     <string name="inventory_action_sheet_close_cd">Закрыть %1$s</string>
     <string name="inventory_action_upload_local_asset">Загрузить локальный ресурс</string>
+    <string name="inventory_create_bulk_upload_assets">Пакетная загрузка ресурсов</string>
     <string name="inventory_create_menu">Создать</string>
     <string name="inventory_create_menu_title">Создать в %1$s</string>
     <string name="inventory_create_new_body_parts">Новые части тела</string>

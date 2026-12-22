@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
     <string name="a11y_state_collapsed">Свёрнуто</string>
     <string name="a11y_state_expanded">Развёрнуто</string>
     <string name="action_cancel">Отмена</string>
@@ -175,6 +176,7 @@
     <string name="core_login_tos_required">Перед входом необходимо принять Условия использования грида</string>
     <string name="core_login_update_required">Для этого грида требуется более новая версия клиента</string>
     <string name="core_login_xmlrpc_fault">Ошибка XML-RPC сервера входа: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">Папка %1$s содержит защищённую папку %2$s и не может быть изменена.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Пропущена %1$d повреждённая ссылка в наряде.</item>
         <item quantity="few">Пропущены %1$d повреждённые ссылки в наряде.</item>
@@ -406,12 +408,27 @@
         <item quantity="other">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Используйте «Переместить в корзину», чтобы убрать предметы в Корзину.</string>
+    <string name="core_notice_user_folder_cannot_empty">Защищённую папку %1$s нельзя очистить. Сначала снимите защиту.</string>
+    <string name="core_notice_user_folder_protected">Защищённую папку %1$s нельзя изменить. Сначала снимите защиту.</string>
     <string name="core_notice_wearables_syncing">Одежда ещё синхронизируется с сервером. Повторите попытку через мгновение.</string>
     <string name="core_recovery_attempts_progress">Попытка %1$d из %2$d</string>
     <string name="core_recovery_custom_error">Ошибка восстановления (%1$s) после достижения лимита попыток (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Скрыть технические подробности</string>
     <string name="core_recovery_retries_exhausted">Операция не выполнена после достижения лимита попыток (%1$d)</string>
     <string name="core_recovery_show_technical_details">Показать технические подробности</string>
+    <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
+    <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
+    <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Переключить режим камеры между орбитой и видом от первого лица</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Повернуть камеру вниз</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Повернуть камеру влево</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Повернуть камеру вправо</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Повернуть камеру вверх</string>
+    <string name="desktop_camera_hud_reset_cd">Сбросить камеру к виду по умолчанию</string>
+    <string name="desktop_camera_hud_title">Управление камерой</string>
+    <string name="desktop_floater_resize_handle_cd">Изменить размер плавающего окна</string>
+    <string name="desktop_taskbar_cam_hud">КАМЕРА</string>
+    <string name="desktop_taskbar_cam_hud_cd">Переключить плавающую панель управления камерой</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>
     <string name="diagnostics_active_scripts_label">Активные скрипты</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
@@ -837,7 +854,6 @@
     <string name="inbound_share_login_ready_text_choose">Текст готов к выбору получателя после входа.</string>
     <string name="inbound_share_login_ready_texture_mode">Студия загрузки текстур откроется после входа.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_complete">Пакет завершён: загружено %1$d из %2$d.</string>
     <string name="inbound_share_queue_progress">Фото %1$d из %2$d (готово: %3$d)</string>
     <string name="inbound_share_queue_skip">Пропустить</string>
     <string name="inbound_share_queue_uploaded_cd">Загружено</string>
@@ -1111,6 +1127,23 @@
     <string name="inventory_properties_save_failed">Не удалось сохранить свойства предмета.</string>
     <string name="inventory_properties_saved">Свойства для «%1$s» сохранены.</string>
     <string name="inventory_properties_title">Свойства предмета</string>
+    <string name="inventory_protect_folder">Защитить папку</string>
+    <string name="inventory_protected_badge">Защищённая папка</string>
+    <string name="inventory_protected_folder_lock_cd">Защищённая папка</string>
+    <string name="inventory_protected_folders_close_cd">Закрыть защищённые папки</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d защищённая папка</item>
+        <item quantity="few">%1$d защищённые папки</item>
+        <item quantity="many">%1$d защищённых папок</item>
+        <item quantity="other">%1$d защищённой папки</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">Защищённых папок пока нет. Откройте меню действий любой пользовательской папки и нажмите «Защитить папку».</string>
+    <string name="inventory_protected_folders_empty_search">Нет защищённых папок, соответствующих фильтру.</string>
+    <string name="inventory_protected_folders_helper">Нажмите на папку, чтобы открыть её в инвентаре. Защищённые папки нельзя переименовать, переместить или удалить.</string>
+    <string name="inventory_protected_folders_search_placeholder">Фильтр защищённых папок…</string>
+    <string name="inventory_protected_folders_title">Защищённые папки</string>
+    <string name="inventory_protected_folders_unprotect">Снять защиту</string>
+    <string name="inventory_protected_folders_unprotect_cd">Снять защиту с %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
@@ -1144,6 +1177,7 @@
     <string name="inventory_share_blocked_system_folder">Системные папки нельзя передавать.</string>
     <string name="inventory_share_blocked_trash_folder">Переместите эту папку из корзины перед передачей.</string>
     <string name="inventory_share_blocked_trash_item">Переместите этот предмет из корзины перед передачей.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Защищёнными папками нельзя делиться. Сначала снимите защиту с папки.</string>
     <string name="inventory_share_clear_search_cd">Очистить поиск</string>
     <string name="inventory_share_dialog_title">Поделиться «%1$s»</string>
     <string name="inventory_share_directory_placeholder">Поиск в каталоге по имени или UUID…</string>
@@ -1190,6 +1224,7 @@
     <string name="inventory_tab_recent">Недавние</string>
     <string name="inventory_tab_worn">Надето</string>
     <string name="inventory_takeoff_failed">Не удалось снять %1$s. Попробуйте снова.</string>
+    <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="link_manager_action_clean_up">Очистить</string>
     <string name="link_manager_affected_folders">Затронутые наряды и папки (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Циклическая ссылка</string>

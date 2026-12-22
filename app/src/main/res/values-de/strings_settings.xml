@@ -1908,7 +1908,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">Erfordert hinterlegte Zahlungsinformationen zum Betreten dieser Parzelle</string>
     <string name="settings_parcel_admin_deny_anonymous_title">Bewohner ohne Zahlungsinformationen ablehnen</string>
     <string name="settings_parcel_admin_description">Beschreibung</string>
-    <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
     <string name="settings_parcel_admin_discard_and_load_new">Verwerfen und neue Parzelle laden</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
@@ -1953,7 +1952,6 @@
     <string name="settings_parcel_admin_open_shared_media">Geteilte Medien öffnen</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppe · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">Eigentümer: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
