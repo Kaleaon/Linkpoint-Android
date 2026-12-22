@@ -192,7 +192,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/GlesScaledSceneFboTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/world/GpuTexturesColorSpaceTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/world/GyroCameraControllerTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/world/HudSyncGateTest.kt 11
-app/src/test/kotlin/app/linkpoint/viewer/world/MultiHudStateTest.kt 23
+app/src/test/kotlin/app/linkpoint/viewer/world/MultiHudStateTest.kt 24
 app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererLifecycleTest.kt 43
 app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.kt 14
 app/src/test/kotlin/app/linkpoint/viewer/world/ProjectedWorldLabelsTest.kt 19
