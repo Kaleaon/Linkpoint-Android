@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.IcsEvent
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
+import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
 import java.time.Instant
@@ -165,6 +166,13 @@ object EventCalendarIntents {
         return if (scope.isNotEmpty()) "notice_${scope}_$noticeId" else "notice_$noticeId"
     }
 
+    /** Builds a grid-scoped reminder series ID for a tracked [RentLeaseRecord]. */
+    fun rentLeaseSeriesId(leaseId: String, gridScope: String = ""): String {
+        val scope = normalizeGridScope(gridScope)
+        val cleanId = leaseId.trim()
+        return if (scope.isNotEmpty()) "lease_${scope}_$cleanId" else "lease_$cleanId"
+    }
+
     private fun extractFirstLocationDestination(text: String): SlurlDestination? = SlurlParser.extractInlineLinks(text).firstNotNullOfOrNull { link ->
         when (val action = link.action) {
             is ViewerUriAction.Teleport -> action.destination
@@ -303,6 +311,61 @@ object EventCalendarIntents {
             webSlurl = webSlurl,
             rawLocation = trimmedWhere,
             gridScope = normalizeGridScope(gridScope),
+        )
+    }
+
+    /**
+     * Builds a [CalendarEventDraft] from a tracked [RentLeaseRecord] for multi-stage local alarms,
+     * native Android Calendar `ACTION_INSERT`, and RFC 5545 `.ics` export.
+     */
+    fun fromRentLease(
+        lease: RentLeaseRecord,
+        gridScope: String = lease.gridScope,
+    ): CalendarEventDraft {
+        val parsedDest = lease.slurl.takeIf { it.isNotBlank() }?.let { SlurlParser.parse(it) }
+        val region = lease.regionName.trim().ifBlank { parsedDest?.region?.trim().orEmpty() }
+        val gridHost = parsedDest?.gridHost
+        val x = if (lease.regionName.isNotBlank()) lease.localX else (parsedDest?.x ?: lease.localX)
+        val y = if (lease.regionName.isNotBlank()) lease.localY else (parsedDest?.y ?: lease.localY)
+        val z = if (lease.regionName.isNotBlank()) lease.localZ else (parsedDest?.z ?: lease.localZ)
+        val appSlurl = lease.slurl.trim().ifBlank {
+            if (region.isNotBlank()) formatAppSlurl(region, x, y, z, gridHost) else ""
+        }
+        val webSlurl = if (region.isNotBlank()) formatWebSlurl(region, x, y, z, gridHost) else ""
+        val normalizedScope = normalizeGridScope(gridScope)
+        val description = buildString {
+            val details = buildList {
+                if (lease.parcelName.isNotBlank()) add("Parcel: ${lease.parcelName.trim()}")
+                if (!lease.ownerName.isNullOrBlank()) add("Landlord: ${lease.ownerName.trim()}")
+                if (lease.amountLinden != null && lease.amountLinden > 0) {
+                    add("Rent: ${LocaleFormatters.isolateLtr("L$${lease.amountLinden}")}")
+                }
+                add("Cycle: ${lease.cycleDurationDays.coerceAtLeast(1)}d")
+            }
+            if (details.isNotEmpty()) {
+                append(details.joinToString(" · "))
+            }
+            if (lease.notes.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(lease.notes.trim())
+            }
+        }
+        val startMs = lease.expiryTimeUtcMs
+        val endMs = startMs + 30L * MS_PER_MINUTE
+        return CalendarEventDraft(
+            id = rentLeaseSeriesId(lease.id, normalizedScope),
+            title = "Rent Due: ${lease.displayTitle()}",
+            description = description,
+            startTimeUtcMs = startMs,
+            endTimeUtcMs = endMs,
+            regionName = region,
+            localX = x.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY),
+            localY = y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY),
+            localZ = z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z),
+            slurl = appSlurl,
+            webSlurl = webSlurl,
+            rawLocation = lease.slurl.ifBlank { lease.parcelName },
+            gridScope = normalizedScope,
         )
     }
 

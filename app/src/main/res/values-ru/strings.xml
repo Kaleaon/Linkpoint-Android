@@ -975,6 +975,13 @@
     <string name="inventory_marketplace_associate_id_label">ID объявления Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Введите корректный числовой ID объявления больше 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" связано с объявлением #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Ошибка запроса Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Ошибка запроса Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Получен недопустимый ответ от Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Не удалось загрузить объявления Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Функция Direct Delivery недоступна в этом регионе.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace не поддерживается в этой сети.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Объявление #%1$d</string>
     <string name="inventory_marketplace_filter_active">Активные</string>
     <string name="inventory_marketplace_filter_all">Все</string>
     <string name="inventory_marketplace_filter_inactive">Неактивные</string>
@@ -997,6 +1004,7 @@
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Нет ID объявления · %1$d папка версии</item>
         <item quantity="few">Нет ID объявления · %1$d папки версий</item>
+        <item quantity="many">Нет ID объявления · %1$d папок версий</item>
         <item quantity="other">Нет ID объявления · %1$d папок версий</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Снять \"%1$s\" (ID #%2$d) с публикации в Second Life Marketplace? Товар не будет доступен для покупки до повторной активации.</string>
@@ -1123,7 +1131,7 @@
     <string name="inventory_tab_all">Все</string>
     <string name="inventory_tab_inbox">Входящие</string>
     <string name="inventory_tab_library">Библиотека</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">Маркетплейс</string>
     <string name="inventory_tab_recent">Недавние</string>
     <string name="inventory_tab_worn">Надето</string>
     <string name="inventory_takeoff_failed">Не удалось снять %1$s. Попробуйте снова.</string>

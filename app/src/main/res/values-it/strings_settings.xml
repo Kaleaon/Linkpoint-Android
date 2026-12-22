@@ -621,6 +621,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Archivia le cache nella memoria esterna privata dell\'app</string>
     <string name="settings_cache_shared_appsearch_index_label">Indice di ricerca precedente</string>
     <string name="settings_cache_shared_bug_reports_label">Segnalazioni diagnostiche di bug</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
@@ -1640,6 +1641,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Nasconde testa, occhi e allegati della testa mantenendo visibili corpo e oggetti impugnati.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Mostra l’intero corpo dell’avatar e tutti gli allegati durante la visuale soggettiva.</string>
     <string name="settings_mouselook_self_visibility_title">Visibilità personale in visuale soggettiva</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensità aptica ritmica</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Regola la forza degli impulsi ritmici dei bassi su telefono o gamepad Bluetooth</string>
+    <string name="settings_music_beat_haptics_summary_off">Disattivata — gli stream musicali della parcella non attivano vibrazioni ritmiche</string>
+    <string name="settings_music_beat_haptics_summary_on">Attivata — i bassi della musica della parcella pulsano su telefono o gamepad in primo piano</string>
+    <string name="settings_music_beat_haptics_title">Aptica musicale reattiva al ritmo</string>
     <string name="settings_notification_channel_shortcut">Impostazioni canale Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Impostazioni notifiche</string>
     <string name="settings_notifications_allow_button">Consenti notifiche</string>
@@ -2092,7 +2098,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività</string>
-    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore</string>
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_name">nome visualizzato nome utente storico avatar formato</string>
     <string name="settings_search_keywords_graphics">grafica qualità fotogrammi distanza ombre dettaglio risparmio batteria memoria</string>

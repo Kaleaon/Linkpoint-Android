@@ -860,7 +860,7 @@
     <string name="inventory_marketplace_action_associate">出品 ID を関連付け</string>
     <string name="inventory_marketplace_action_sync_stock">在庫を同期</string>
     <string name="inventory_marketplace_action_unlist">非公開にする</string>
-    <string name="inventory_marketplace_action_web">Web</string>
+    <string name="inventory_marketplace_action_web">ウェブ</string>
     <string name="inventory_marketplace_activate_confirm_body">Second Life Marketplace で \"%1$s\" (ID #%2$d) を公開しますか？購入者がすぐに購入できるようになります。</string>
     <string name="inventory_marketplace_activate_confirm_title">出品を公開しますか？</string>
     <string name="inventory_marketplace_activated_notice">Marketplace で \"%1$s\" を公開しました。</string>
@@ -870,6 +870,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace 出品 ID</string>
     <string name="inventory_marketplace_associate_invalid_id">0 より大きい有効な数字の出品 ID を入力してください。</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" を出品 #%2$d に関連付けました。</string>
+    <string name="inventory_marketplace_error_http">Marketplace へのリクエストに失敗しました (HTTP %1$d)。</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace へのリクエストに失敗しました (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Marketplace から無効な応答を受信しました。</string>
+    <string name="inventory_marketplace_error_load_failed">Marketplace の出品を読み込めませんでした。</string>
+    <string name="inventory_marketplace_error_missing_capability">このリージョンでは Direct Delivery を利用できません。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">このグリッドでは Direct Delivery Marketplace に対応していません。</string>
+    <string name="inventory_marketplace_fallback_listing_title">出品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">公開中</string>
     <string name="inventory_marketplace_filter_all">すべて</string>
     <string name="inventory_marketplace_filter_inactive">非公開</string>
@@ -1013,7 +1020,7 @@
     <string name="inventory_tab_all">すべて</string>
     <string name="inventory_tab_inbox">インボックス</string>
     <string name="inventory_tab_library">ライブラリ</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">マーケットプレイス</string>
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
