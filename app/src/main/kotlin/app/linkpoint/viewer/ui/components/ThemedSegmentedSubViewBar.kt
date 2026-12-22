@@ -97,6 +97,7 @@ fun ThemedSegmentedSubViewBar(
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
     val segStyle = look.look.seg
+    val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
@@ -122,10 +123,11 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
         SegStyle.TEXT -> densityTokens.listSpacing
     }
-    val outerVerticalPadding = when (segStyle) {
-        SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
-        SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
-        SegStyle.TEXT -> 0.dp
+    val outerVerticalPadding = when {
+        isCompactMetroPivot -> 0.dp
+        segStyle == SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+        segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
+        else -> 0.dp
     }
     val containerModifier = modifier
         .fillMaxWidth()
@@ -235,7 +237,7 @@ fun ThemedSegmentedSubViewBar(
 
                         SegStyle.PIVOT -> if (selected) {
                             Modifier.drawBehind {
-                                val barPx = 3.dp.toPx()
+                                val barPx = if (isCompactMetroPivot) 2.dp.toPx() else 3.dp.toPx()
                                 drawRect(
                                     color = activeContent,
                                     topLeft = Offset(0f, size.height - barPx),
@@ -260,23 +262,30 @@ fun ThemedSegmentedSubViewBar(
                         }
                     }
 
-                    val textStyle = when (segStyle) {
-                        SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
-                        SegStyle.FILL, SegStyle.TEXT -> MaterialTheme.typography.labelMedium
+                    val textStyle = when {
+                        isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+                        segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.labelMedium
                     }
-                    val textWeight = when (segStyle) {
-                        SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
-                        SegStyle.FILL, SegStyle.TEXT -> if (selected) FontWeight.Bold else FontWeight.Medium
+                    val textWeight = when {
+                        isCompactMetroPivot -> if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        segStyle == SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
+                        else -> if (selected) FontWeight.Bold else FontWeight.Medium
                     }
-                    val textLetterSpacing = when (segStyle) {
-                        SegStyle.PIVOT -> (-0.25).sp
-                        SegStyle.FILL, SegStyle.TEXT -> if (look.uppercaseLabels) 0.8.sp else 0.sp
+                    val textLetterSpacing = when {
+                        isCompactMetroPivot -> 0.sp
+                        segStyle == SegStyle.PIVOT -> (-0.25).sp
+                        else -> if (look.uppercaseLabels) 0.8.sp else 0.sp
                     }
                     val horizontalItemPad = when (segStyle) {
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
-                    val verticalItemPad = densityTokens.controlVerticalPadding
+                    val verticalItemPad = if (isCompactMetroPivot) {
+                        (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+                    } else {
+                        densityTokens.controlVerticalPadding
+                    }
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
@@ -294,7 +303,11 @@ fun ThemedSegmentedSubViewBar(
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
-                            contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
+                            contentAlignment = when {
+                                isCompactMetroPivot -> Alignment.CenterStart
+                                segStyle == SegStyle.PIVOT -> Alignment.BottomStart
+                                else -> Alignment.Center
+                            },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
