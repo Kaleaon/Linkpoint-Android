@@ -74,11 +74,7 @@ object PackFontRegistry {
 
     val ANTONIO: FontFamily = variableFontFamily(
         resId = R.font.antonio,
-        weights = listOf(
-            FontWeight.Normal,
-            FontWeight.SemiBold,
-            FontWeight.Bold,
-        ),
+        weights = standardWeights,
     )
 
     val NUNITO_SANS: FontFamily = variableFontFamily(

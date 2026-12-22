@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.layout.LpViewportClass
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -616,6 +620,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
                 val _ = composeRule.onNodeWithTag(compactTag).assertExists()
                 composeRule.onNodeWithTag(wideTag).assertDoesNotExist()
+                if (chrome == NavChrome.ORBITAL_HUD) {
+                    val dockBounds = composeRule.onNodeWithTag(compactTag).getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Orbital compact dock left ${dockBounds.left} must be >= 0.dp (glass=$effectsEnabled)",
+                        dockBounds.left >= -0.5.dp,
+                    )
+                    assertTrue(
+                        "Orbital compact dock right ${dockBounds.right} must fit within 360.dp (glass=$effectsEnabled)",
+                        dockBounds.right <= 360.5.dp,
+                    )
+                    for (dest in NavDestination.COMPACT_ITEMS) {
+                        val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                        val _ = tabNode.assertExists()
+                        val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.height >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.width >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} top ${tabBounds.top} must not clip above dock ${dockBounds.top} (glass=$effectsEnabled)",
+                            tabBounds.top >= dockBounds.top - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} bottom ${tabBounds.bottom} must not clip below dock ${dockBounds.bottom} (glass=$effectsEnabled)",
+                            tabBounds.bottom <= dockBounds.bottom + 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} left ${tabBounds.left} must not clip left of dock ${dockBounds.left} (glass=$effectsEnabled)",
+                            tabBounds.left >= dockBounds.left - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} right ${tabBounds.right} must not clip right of dock ${dockBounds.right} (glass=$effectsEnabled)",
+                            tabBounds.right <= dockBounds.right + 0.5.dp,
+                        )
+                    }
+                }
                 val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
                 composeRule.waitForIdle()
                 assertEquals("$chrome compact tab click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)
@@ -631,6 +675,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
             }
         }
+    }
+
+    @Test
+    fun polishedGlassShell_switchesFromDockToRailAt720dpAlignedWithLayoutModel() {
+        assertEquals(LpViewportClass.NARROW, LpLayoutModel.viewportClass(LpViewport(719, 800)))
+        assertEquals(LpViewportClass.WIDE, LpLayoutModel.viewportClass(LpViewport(720, 800)))
+
+        var viewportWidthDp by mutableStateOf(719.dp)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.key == "polished" }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.size(width = viewportWidthDp, height = 800.dp)) {
+                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Polished breakpoint body")
+                    }
+                }
+            }
+        }
+
+        // At 719.dp (narrow), PolishedGlassShell renders the floating bottom dock, not the wide rail.
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
+
+        // At 720.dp (wide), PolishedGlassShell switches to the side NavigationRail.
+        composeRule.runOnUiThread {
+            viewportWidthDp = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
     }
 
     @Test
@@ -753,5 +837,52 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
         }
+    }
+
+    @Test
+    fun terminalWireframeShell_formatsBracketedTitleByUppercaseHeadersAndPreservesChromeTags() {
+        var uppercaseHeaders by mutableStateOf(true)
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.TERMINAL.copy(uppercaseHeaders = uppercaseHeaders)
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Terminal body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
+        composeRule.onNodeWithText("[ Local Chat ]").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_terminal_bar").assertExists()
+        composeRule.onNodeWithTag("shell_terminal_rail").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            uppercaseHeaders = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ Local Chat ]").assertIsDisplayed()
+        composeRule.onNodeWithText("[ LOCAL CHAT ]").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            uppercaseHeaders = true
+            isWide = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
     }
 }

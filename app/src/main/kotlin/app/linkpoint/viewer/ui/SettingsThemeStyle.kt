@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -233,9 +235,12 @@ fun SettingsHeroBanner(
     val group = palette.family()
     val accent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.OVERVIEW, group, cs, lp)
 
+    val layoutName = layout.localizedName()
+    val paletteName = palette.localizedName()
+
     ThemedToolPanel(
         title = stringResource(R.string.settings_brand_header_title),
-        subtitle = "${layout.name} · ${palette.name} · ${stringResource(group.labelRes)}",
+        subtitle = "$layoutName · $paletteName · ${stringResource(group.labelRes)}",
         accentColor = accent,
     ) {
         Row(
@@ -273,7 +278,7 @@ fun SettingsHeroBanner(
                         text = stringResource(group.labelRes),
                         accent = SettingsThemeStyle.presetGroupAccent(group, cs, lp),
                     )
-                    SettingsAccentBadge(text = layout.name, accent = cs.secondary)
+                    SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
                         text = stringResource(
                             R.string.settings_settings_theme_style_graphics_badge,
@@ -381,6 +386,17 @@ fun PresetGroupHeaderStrip(
                         .clip(RoundedCornerShape(999.dp))
                         .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
                         .testTag("preset_group_indicator_mac_aqua"),
+                )
+            }
+
+            NavChrome.CYBERPUNK -> {
+                Text(
+                    text = "[//]",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    color = groupAccent,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
 
