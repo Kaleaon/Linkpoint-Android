@@ -1000,6 +1000,7 @@ internal class GlesEnvironmentPasses(
         projectorBuffers: GlesProjectorUniformBuffers? = null,
         skyIbl: GlesSkyIblManager? = null,
         iblAmbiance: Float = 1f,
+        waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
     ) {
         if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1015,24 +1016,16 @@ internal class GlesEnvironmentPasses(
             GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
             GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
             GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
+            GlesWaterPlanarReflectionPass.uploadWaterClipUniform(program, waterClipZ)
             GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
             GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
             GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
             GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
             val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS)
-            val lightCountLoc = program.uniform("uLightCount")
-            if (lightCountLoc >= 0) {
-                GLES20.glUniform1i(lightCountLoc, clampedLights)
-            }
+            program.uniform("uLightCount").takeIf { it >= 0 }?.let { GLES20.glUniform1i(it, clampedLights) }
             if (clampedLights > 0 && lightPosRange != null && lightColorInt != null) {
-                val posRangeLoc = program.uniform("uLightPosRange")
-                if (posRangeLoc >= 0) {
-                    GLES20.glUniform4fv(posRangeLoc, clampedLights, lightPosRange, 0)
-                }
-                val colorIntLoc = program.uniform("uLightColorInt")
-                if (colorIntLoc >= 0) {
-                    GLES20.glUniform4fv(colorIntLoc, clampedLights, lightColorInt, 0)
-                }
+                program.uniform("uLightPosRange").takeIf { it >= 0 }?.let { GLES20.glUniform4fv(it, clampedLights, lightPosRange, 0) }
+                program.uniform("uLightColorInt").takeIf { it >= 0 }?.let { GLES20.glUniform4fv(it, clampedLights, lightColorInt, 0) }
             }
         }
 
