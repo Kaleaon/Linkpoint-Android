@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -1653,5 +1654,102 @@ class WorldHudCoordinatorTest {
         )
         assertEquals(60.dp, hiddenLargeW)
         assertEquals(60.dp, hiddenLargeH)
+    }
+
+    @Test
+    fun resolveDockedBottomCenterBandBottomPaddingGatesVisibilityPlacementAndScaledDpad() {
+        val hudBottomClearance = 78.dp
+        // Both hidden -> collapses directly to hudBottomClearance.
+        assertEquals(
+            hudBottomClearance,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = false,
+                showActionCluster = false,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT,
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
+
+        // Only action cluster at bottom (movement pad hidden) -> uses actionChipMinHeight (48dp), not D-pad height.
+        assertEquals(
+            hudBottomClearance + 48.dp + HUD_SLOT_VERTICAL_GUTTER,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = false,
+                showActionCluster = true,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT,
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
+
+        // Scaled D-pad (1.25f -> 256dp fallback) at bottom -> clears scaled fallback height.
+        assertEquals(
+            hudBottomClearance + 256.dp + HUD_SLOT_VERTICAL_GUTTER,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = true,
+                showActionCluster = false,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT.copy(movementPadScale = 1.25f),
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
     }
 }

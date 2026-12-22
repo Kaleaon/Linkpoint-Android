@@ -702,6 +702,94 @@ internal fun computeBottomCenterBandBottomPadding(
 }
 
 /**
+ * Resolves the bottom padding for [WorldDockedOverlayBand]'s bottom-center band (seated Stand
+ * button / quick-touch banner) in one pure-Kotlin pass so [WorldScreen] does not duplicate
+ * bottom-cluster visibility, placement, fallback sizing, and clearance math.
+ */
+internal fun resolveDockedBottomCenterBandBottomPadding(
+    showMovementPad: Boolean,
+    showActionCluster: Boolean,
+    hudOverlayLayout: HudOverlayLayoutSettings,
+    isNarrowActionStack: Boolean,
+    useDpad: Boolean,
+    autoHideWhenIdle: Boolean,
+    movementPadRevealed: Boolean,
+    joystickDiameter: Dp,
+    viewportWidthDp: Dp,
+    isCompactPhone: Boolean,
+    imeVisible: Boolean,
+    isSeated: Boolean,
+    isGroundSitting: Boolean,
+    isFlying: Boolean,
+    hasWornHud: Boolean,
+    hudAdjustActive: Boolean,
+    actionChipMinHeight: Dp,
+    hudBottomClearance: Dp,
+    measuredMovementPadWidth: Dp,
+    measuredMovementPadHeight: Dp,
+    measuredActionClusterWidth: Dp,
+    measuredActionClusterHeight: Dp,
+    extraHudPadH: Dp,
+    trailingDrawerClearance: Dp,
+): Dp {
+    val movementPadAtBottom = showMovementPad &&
+        isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.MOVEMENT_PAD])
+    val actionClusterAtBottom = showActionCluster &&
+        isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.ACTION_CLUSTER])
+    val (fallbackMovementPadWidth, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
+        isNarrowToolbar = isNarrowActionStack,
+        useDpad = useDpad,
+        autoHideWhenIdle = autoHideWhenIdle,
+        movementPadRevealed = movementPadRevealed,
+        joystickDiameterDp = joystickDiameter,
+        isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+    )
+    val fallbackActionClusterWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudAdjustActive,
+    )
+    val estimatedMinClusterHeight = when {
+        movementPadAtBottom && autoHideWhenIdle && !movementPadRevealed -> {
+            if (actionClusterAtBottom) 102.dp else fallbackMovementPadHeight
+        }
+
+        movementPadAtBottom -> fallbackMovementPadHeight
+
+        actionClusterAtBottom -> actionChipMinHeight
+
+        else -> 0.dp
+    }
+    return computeBottomCenterBandBottomPadding(
+        hudBottomClearance = hudBottomClearance,
+        measuredMovementPadHeight = measuredMovementPadHeight,
+        measuredActionClusterHeight = measuredActionClusterHeight,
+        isCompactPhone = isCompactPhone,
+        bottomClustersVisible = !imeVisible && (movementPadAtBottom || actionClusterAtBottom),
+        minClusterHeight = estimatedMinClusterHeight,
+        viewportWidthDp = viewportWidthDp,
+        measuredMovementPadWidth = if (measuredMovementPadWidth != Dp.Unspecified) {
+            measuredMovementPadWidth
+        } else {
+            fallbackMovementPadWidth
+        },
+        measuredActionClusterWidth = if (measuredActionClusterWidth != Dp.Unspecified) {
+            measuredActionClusterWidth
+        } else {
+            fallbackActionClusterWidth
+        },
+        clusterEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+        trailingOcclusionWidthDp = trailingDrawerClearance,
+        movementPadVisible = movementPadAtBottom,
+        actionClusterVisible = actionClusterAtBottom,
+    )
+}
+
+/**
  * Computes the available horizontal width (in dp) for `BasicTextField` inside [WorldChatBar]
  * given the viewport width. On viewports narrower than 420dp, the range toggle and channel label
  * combine into a single 48dp stacked pill (`Say` over `Ch 0`), and secondary dictation/translation
