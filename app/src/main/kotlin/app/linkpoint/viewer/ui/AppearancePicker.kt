@@ -959,6 +959,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
 
     PreviewCardChrome.BEVEL_3D,
@@ -985,11 +986,29 @@ internal fun previewCardContainerColor(
 /**
  * Returns `true` when [LiveDesignPreviewCard] must draw the preview card's backdrop decoration
  * inside `Surface` content so `Surface`'s `previewShape` clips full-bounds geometry (such as
- * `MAC_AQUA`'s horizontal pinstripes) to the card's rounded corners.
+ * `MAC_AQUA`'s horizontal pinstripes or `PSP_XMB`'s silk wave ribbons) to the card's rounded
+ * corners.
  */
 internal fun previewCardAppliesBackdropInsideSurfaceClip(
     previewCardChrome: PreviewCardChrome,
-): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+): Boolean = when (previewCardChrome) {
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
+    -> true
+
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.LCARS_CAP,
+    PreviewCardChrome.CRT_TERMINAL,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> false
+}
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -1034,6 +1053,7 @@ private fun LiveDesignPreviewCard(
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
 
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+        PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
@@ -1069,6 +1089,9 @@ private fun LiveDesignPreviewCard(
 
         PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
+        PreviewCardChrome.PSP_XMB_FROSTED ->
+            previewLook.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             previewLook.borderStroke(cs.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
     }
@@ -1093,13 +1116,19 @@ private fun LiveDesignPreviewCard(
                 tonalElevation = cardElevation,
                 modifier = cardModifier.testTag("appearance_live_preview_card"),
             ) {
-                val clippedBackdropModifier = if (previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome)) {
+                val clippedBackdropModifier = if (
+                    previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                    previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+                ) {
                     Modifier.macAquaPinstripe()
                 } else {
                     Modifier
                 }
                 Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
-                    if (chrome == NavChrome.PSP_XMB) {
+                    if (
+                        previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                        previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
+                    ) {
                         XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
                     }
                     val previewPad = activeLayout.spacingUnit.coerceIn(10.dp, 16.dp)
@@ -1187,8 +1216,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1235,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),

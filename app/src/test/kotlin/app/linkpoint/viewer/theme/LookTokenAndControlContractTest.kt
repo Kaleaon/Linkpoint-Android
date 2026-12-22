@@ -28,8 +28,10 @@ import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
+import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -1054,6 +1056,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.PSP_XMB_FROSTED, resolvedByKey.getValue(LayoutPacks.PSP_XMB.key).previewCardChrome)
 
         // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
@@ -1456,9 +1459,15 @@ class LookTokenAndControlContractTest {
             PreviewCardChrome.LIQUID_GLASS,
             PreviewCardChrome.FRUTIGER_AERO_GLOSS,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+            PreviewCardChrome.PSP_XMB_FROSTED,
         )
         for (chrome in PreviewCardChrome.entries) {
             val resolvedColor = previewCardContainerColor(chrome, opaqueSurface)
+            assertEquals(
+                "$chrome previewCardUsesShaderBackdrop mismatch",
+                chrome in shaderBacked,
+                previewCardUsesShaderBackdrop(chrome),
+            )
             if (chrome in shaderBacked) {
                 assertEquals(
                     "$chrome must resolve Color.Transparent so shader backdrop is visible",
@@ -1475,7 +1484,7 @@ class LookTokenAndControlContractTest {
         }
 
         val palette = Palettes.ALL.first()
-        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA, LayoutPacks.PSP_XMB)) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
@@ -1734,19 +1743,48 @@ class LookTokenAndControlContractTest {
             )
         }
 
-        // LiveDesignPreviewCard must clip MAC_AQUA pinstripes inside Surface's rounded previewShape
+        // LiveDesignPreviewCard must clip MAC_AQUA pinstripes and PSP_XMB silk waves inside Surface's rounded previewShape
         assertTrue(
             "MAC_AQUA_PINSTRIPE must render inside Surface clip bounds",
             previewCardAppliesBackdropInsideSurfaceClip(PreviewCardChrome.MAC_AQUA_PINSTRIPE),
+        )
+        assertTrue(
+            "PSP_XMB_FROSTED must render inside Surface clip bounds",
+            previewCardAppliesBackdropInsideSurfaceClip(PreviewCardChrome.PSP_XMB_FROSTED),
         )
         assertEquals(
             "MAC_AQUA must resolve PreviewCardChrome.MAC_AQUA_PINSTRIPE",
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             LookResolver.previewCardChromeFor(LayoutPacks.MAC_AQUA),
         )
+        assertEquals(
+            "PSP_XMB must resolve PreviewCardChrome.PSP_XMB_FROSTED",
+            PreviewCardChrome.PSP_XMB_FROSTED,
+            LookResolver.previewCardChromeFor(LayoutPacks.PSP_XMB),
+        )
         assertTrue(
             "MAC_AQUA previewShape must be RoundedCornerShape",
             LookResolver.cardShapeFor(LayoutPacks.MAC_AQUA) is RoundedCornerShape,
+        )
+        assertTrue(
+            "PSP_XMB previewShape must be RoundedCornerShape",
+            LookResolver.cardShapeFor(LayoutPacks.PSP_XMB) is RoundedCornerShape,
+        )
+    }
+
+    @Test
+    fun pspXmbLoginHeaderDotClipsWithCircleShapeDespiteSoftBadgeShape() {
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PSP_XMB)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PSP_XMB)
+        val resolved = LookResolver.resolve(LayoutPacks.PSP_XMB, scheme, extra)
+
+        assertEquals(LoginHeaderStyle.PSP_XMB_DOT, resolved.loginHeaderStyle)
+        assertEquals(RoundedCornerShape(8.dp), resolved.badgeShape)
+        assertEquals(
+            "LoginHeaderStyle.PSP_XMB_DOT must clip its indicator dot with CircleShape",
+            CircleShape,
+            loginHeaderDotShape(resolved.loginHeaderStyle, resolved.badgeShape),
         )
     }
 

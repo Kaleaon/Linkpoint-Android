@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -990,6 +991,14 @@ private fun LoginFormCardContainer(
     )
 }
 
+internal fun loginHeaderDotShape(
+    headerStyle: LoginHeaderStyle,
+    badgeShape: Shape,
+): Shape = when (headerStyle) {
+    LoginHeaderStyle.PSP_XMB_DOT -> CircleShape
+    else -> badgeShape
+}
+
 @Composable
 private fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
@@ -1235,7 +1244,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(look.badgeShape)
+                        .clip(loginHeaderDotShape(LoginHeaderStyle.PSP_XMB_DOT, look.badgeShape))
                         .background(cs.primary),
                 )
                 Text(

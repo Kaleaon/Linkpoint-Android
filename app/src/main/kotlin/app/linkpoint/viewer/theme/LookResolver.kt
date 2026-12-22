@@ -181,6 +181,7 @@ enum class PreviewCardChrome {
     MAC_AQUA_PINSTRIPE,
     CRT_TERMINAL,
     METRO_FLAT,
+    PSP_XMB_FROSTED,
 }
 
 /**
@@ -1088,12 +1089,13 @@ object LookResolver {
 
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
+        NavChrome.PSP_XMB -> PreviewCardChrome.PSP_XMB_FROSTED
+
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
-        NavChrome.PSP_XMB,
         -> PreviewCardChrome.STANDARD
     }
 
