@@ -2,9 +2,11 @@ name: Branch Hygiene
 
 # Scheduled (every 4 hours) and manual remote branch reconciliation using tools/ci/prune_merged_branches.py:
 # - Reconciles git-merged, squash-merged, closed-unmerged, post-merge no-op, orphan
-#   `follow-up/pr-*`, and expired conflicting post-merge remote branches across all
-#   non-protected prefixes (`--prefix ""`), posting an idempotent recovery comment with
-#   the 40-character SHA and cherry-pick command before expiring conflicting branches.
+#   `follow-up/pr-*`, expired conflicting post-merge, expired clean post-merge (after
+#   grace window or recorded follow-up draft PR recovery), and expired closed-PR
+#   SHA-mismatch remote branches across all non-protected prefixes (`--prefix ""`),
+#   requiring an idempotent recovery comment with the 40-character SHA, compare link,
+#   and cherry-pick command before expiring orphaned branches.
 # - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
 #   least `min_commits_behind` commits behind `origin/main` (default: 250) or older than
 #   7 days for PR-less `stitch/*` branches, using fail-closed GitHub PR-state verification.
@@ -29,6 +31,18 @@ on:
         description: 'Minimum commits behind origin/main required for stale PR-less branch pruning'
         type: number
         default: 250
+      clean_grace_days:
+        description: 'Minimum days an idempotent recovery comment must exist before a clean post-merge branch expires'
+        type: number
+        default: 14
+      closed_sha_mismatch_max_age_days:
+        description: 'Maximum age in days for closed-PR SHA-mismatch branches before expiry'
+        type: number
+        default: 14
+      archive_ref_prefix:
+        description: 'Optional lightweight archive ref/tag prefix pushed before expiring clean post-merge branches when PR_AUTOMATION_TOKEN is unset'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -59,6 +73,9 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PRUNE_STALE: ${{ inputs.prune_stale }}
           INPUT_MIN_COMMITS_BEHIND: ${{ inputs.min_commits_behind }}
+          INPUT_CLEAN_GRACE_DAYS: ${{ inputs.clean_grace_days }}
+          INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS: ${{ inputs.closed_sha_mismatch_max_age_days }}
+          INPUT_ARCHIVE_REF_PREFIX: ${{ inputs.archive_ref_prefix }}
           MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
@@ -76,6 +93,9 @@ jobs:
           fi
 
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
+          CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-14}"
+          CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
+          ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
@@ -90,12 +110,17 @@ jobs:
           MERGED_ARGS=(
             --fetch
             --min-commits-behind "${MIN_COMMITS_BEHIND}"
+            --clean-grace-days "${CLEAN_GRACE_DAYS}"
+            --closed-sha-mismatch-max-age-days "${CLOSED_SHA_MISMATCH_MAX_AGE_DAYS}"
             --prefix ""
             --repo "${GITHUB_REPOSITORY}"
             --protect import-build
             --protect tests-only
             --report-json "${MERGED_REPORT}"
           )
+          if [ -n "${ARCHIVE_REF_PREFIX}" ]; then
+            MERGED_ARGS+=(--archive-ref-prefix "${ARCHIVE_REF_PREFIX}")
+          fi
           if [ "${DRY_RUN}" = "true" ]; then
             MERGED_ARGS+=(--dry-run)
           fi
@@ -140,7 +165,7 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${STALE_ARGS[@]}" 2>&1 | tee "${STALE_LOG}" || STALE_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND MERGED_LOG RECOVERY_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN
+          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX MERGED_LOG RECOVERY_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN
           python3 - <<'PY'
           import json
           import os
@@ -160,6 +185,12 @@ jobs:
           prune_stale = os.environ.get("PRUNE_STALE", "true") == "true"
           stale_ran = os.environ.get("STALE_RAN", "false") == "true"
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
+          clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "14")
+          closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
+          archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
+          gh_token = (os.environ.get("GH_TOKEN") or "").strip()
+          pr_create_token = (os.environ.get("PR_CREATE_TOKEN") or "").strip()
+          pr_create_token_configured = bool(pr_create_token and pr_create_token != gh_token)
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           merged_exit = int(os.environ.get("MERGED_EXIT", "0"))
           recovery_exit = int(os.environ.get("RECOVERY_EXIT", "0"))
@@ -236,7 +267,15 @@ jobs:
               merged_report,
               stale_report,
               dry_run=dry_run,
+              pr_create_token_configured=pr_create_token_configured,
           )
+
+          token_summary = (
+              "configured (draft follow-up PR recovery enabled)"
+              if pr_create_token_configured
+              else "unset (compare-link recovery comment + grace-window expiry active)"
+          )
+          archive_summary = f"`{archive_ref_prefix}`" if archive_ref_prefix else "`disabled`"
 
           lines = [
               "### Branch Hygiene Summary",
@@ -245,7 +284,14 @@ jobs:
               f"- **Trigger:** `{event_name}`",
               f"- **Mode:** `{'dry-run' if dry_run else 'live'}`",
               "- **Scope:** all non-protected remote branches (`--prefix \"\"`)",
-              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting post-merge)",
+              f"- **`PR_AUTOMATION_TOKEN` (`PR_CREATE_TOKEN`):** `{token_summary}`",
+              (
+                  f"- **Expiry thresholds:** `min_commits_behind={min_behind}`, "
+                  f"`clean_grace_days={clean_grace_days}`, "
+                  f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
+                  f"`archive_ref_prefix=`{archive_summary}"
+              ),
+              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge and closed-PR SHA-mismatch)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

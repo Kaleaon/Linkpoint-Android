@@ -1964,6 +1964,11 @@ class Prefs(
             sp.edit { putBoolean(KEY_NOTIFY_PRIVATE_IM, v) }
         }
 
+    /** Post breakthrough notifications on the VIP Friend IMs channel while backgrounded. */
+    var notifyVipFriendIm: Boolean
+        get() = sp.getBoolean("notify_vip_friend_im", true)
+        set(v) = sp.edit { putBoolean("notify_vip_friend_im", v) }
+
     /** Post notifications for incoming group chat while backgrounded. */
     var notifyGroupChat: Boolean
         get() {
@@ -3049,6 +3054,16 @@ class Prefs(
         get() = sp.getBoolean("presence_auto_away_on_background", false)
         set(v) = sp.edit { putBoolean("presence_auto_away_on_background", v) }
 
+    /** Opt-in: sync Android Do Not Disturb / Focus mode to Second Life Busy presence. */
+    var syncAndroidDndToBusy: Boolean
+        get() = sp.getBoolean("presence_sync_android_dnd_to_busy", false)
+        set(v) = sp.edit { putBoolean("presence_sync_android_dnd_to_busy", v) }
+
+    /** Skip sending Busy IM auto-replies to starred/VIP friends. */
+    var vipFriendsSkipAutoReply: Boolean
+        get() = sp.getBoolean("presence_vip_friends_skip_auto_reply", false)
+        set(v) = sp.edit { putBoolean("presence_vip_friends_skip_auto_reply", v) }
+
     /** Send standalone IM auto-responses while remaining Online. */
     var autoResponseEnabled: Boolean
         get() = sp.getBoolean("presence_auto_response_enabled", false)
@@ -3452,6 +3467,31 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    /** Per-account starred/VIP friend UUIDs allowed to break through Do Not Disturb. */
+    fun loadVipFriendIds(accountScope: String): Set<UUID> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptySet()
+        val raw = sp.getString("vip_friends_v1_$safeScope", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .filterTo(LinkedHashSet()) { it != app.linkpoint.core.net.Messages.NULL_UUID }
+    }
+
+    fun saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "vip_friends_v1_$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, cleaned.joinToString(",") { it.toString() })
+            }
+        }
     }
 
     private fun recentPeopleStorageKey(gridKey: String, residentName: String): String? {
