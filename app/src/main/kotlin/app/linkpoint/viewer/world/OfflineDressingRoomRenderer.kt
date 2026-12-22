@@ -927,6 +927,7 @@ internal data class DressingRoomTextureKey(
 internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
@@ -1044,7 +1045,7 @@ internal data class OfflineTextureUploadSpec(
 )
 
 internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
-    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
+    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE, TextureSlot.SPECULAR -> TextureColorSpace.SRGB
     TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
 }
 

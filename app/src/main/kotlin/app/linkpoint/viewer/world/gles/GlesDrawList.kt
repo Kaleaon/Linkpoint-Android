@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
@@ -156,6 +157,11 @@ data class GlesDrawItem<T>(
     val emissiveB: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
+    val ior: Float = GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,

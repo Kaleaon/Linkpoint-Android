@@ -5932,6 +5932,11 @@ class GlesWorldRenderer(
                         emissiveB = resolvedFaceMat.emissiveB,
                         normalScale = resolvedFaceMat.normalScale,
                         occlusionStrength = resolvedFaceMat.occlusionStrength,
+                        ior = resolvedFaceMat.ior,
+                        specularFactor = resolvedFaceMat.specularFactor,
+                        specularColorR = resolvedFaceMat.specularColorR,
+                        specularColorG = resolvedFaceMat.specularColorG,
+                        specularColorB = resolvedFaceMat.specularColorB,
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -6343,6 +6348,27 @@ class GlesWorldRenderer(
                 val occlusionStrengthLoc = prog.uOcclusionStrengthLoc
                 if (drawShadowState.shouldUploadOcclusionStrength(occlusionStrengthLoc, item.occlusionStrength)) {
                     GLES20.glUniform1f(occlusionStrengthLoc, item.occlusionStrength)
+                }
+                val iorLoc = prog.uIorLoc
+                if (drawShadowState.shouldUploadIor(iorLoc, item.ior)) {
+                    GLES20.glUniform1f(iorLoc, item.ior)
+                }
+                val gltfSpecularLoc = prog.uGltfSpecularLoc
+                if (drawShadowState.shouldUploadGltfSpecular(
+                        gltfSpecularLoc,
+                        item.specularColorR,
+                        item.specularColorG,
+                        item.specularColorB,
+                        item.specularFactor,
+                    )
+                ) {
+                    GLES20.glUniform4f(
+                        gltfSpecularLoc,
+                        item.specularColorR,
+                        item.specularColorG,
+                        item.specularColorB,
+                        item.specularFactor,
+                    )
                 }
                 uploadKhrUniform(
                     GlesDrawShadowState.KHR_SLOT_BASE,
@@ -7971,6 +7997,15 @@ internal class GlesDrawShadowState {
     private var occlusionStrengthValid = false
     private var lastOcclusionStrength = 0f
 
+    private var iorValid = false
+    private var lastIor = app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR
+
+    private var gltfSpecularValid = false
+    private var lastGltfSpecR = 1f
+    private var lastGltfSpecG = 1f
+    private var lastGltfSpecB = 1f
+    private var lastGltfSpecFactor = 1f
+
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
     private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
@@ -8051,6 +8086,8 @@ internal class GlesDrawShadowState {
         lastPbrMapFlipYMask = -1
         normalScaleValid = false
         occlusionStrengthValid = false
+        iorValid = false
+        gltfSpecularValid = false
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -8185,6 +8222,38 @@ internal class GlesDrawShadowState {
         if (occlusionStrengthValid && lastOcclusionStrength == occlusionStrength) return false
         occlusionStrengthValid = true
         lastOcclusionStrength = occlusionStrength
+        return true
+    }
+
+    fun shouldUploadIor(loc: Int, ior: Float): Boolean {
+        if (loc < 0) return false
+        if (iorValid && lastIor == ior) return false
+        iorValid = true
+        lastIor = ior
+        return true
+    }
+
+    fun shouldUploadGltfSpecular(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+        factor: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (gltfSpecularValid &&
+            lastGltfSpecR == r &&
+            lastGltfSpecG == g &&
+            lastGltfSpecB == b &&
+            lastGltfSpecFactor == factor
+        ) {
+            return false
+        }
+        gltfSpecularValid = true
+        lastGltfSpecR = r
+        lastGltfSpecG = g
+        lastGltfSpecB = b
+        lastGltfSpecFactor = factor
         return true
     }
 
@@ -8461,6 +8530,11 @@ internal data class GlesResolvedFaceMaterial(
     val emissiveB: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
+    val ior: Float = app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -8524,6 +8598,11 @@ internal fun resolveGlesFaceMaterial(
         emissiveB = resolvedEmissive?.get(2) ?: 0f,
         normalScale = effectivePbr?.normalScale ?: 1f,
         occlusionStrength = effectivePbr?.occlusionStrength ?: 0f,
+        ior = effectivePbr?.ior ?: app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+        specularFactor = effectivePbr?.specularFactor ?: 1f,
+        specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
+        specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
+        specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),

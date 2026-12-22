@@ -3222,6 +3222,8 @@ object GlesShaderCatalog {
             uniform vec4 uPbrMapFlipY;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
+            uniform float uIor;
+            uniform vec4 uGltfSpecular;
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -3333,7 +3335,10 @@ object GlesShaderCatalog {
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
                     vec3 albedoLin = texLin * uColor.rgb;
-                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                    float clampedIor = max(uIor, 1.0);
+                    float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
+                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * max(uGltfSpecular.rgb, vec3(0.0)), vec3(1.0)) * clamp(uGltfSpecular.a, 0.0, 1.0);
+                    vec3 F0 = mix(dielectricF0, albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
                         vec4 specSample = vec4(1.0);
                         if (uPbrMapFlags.y > 0.5) {
@@ -3358,7 +3363,7 @@ object GlesShaderCatalog {
                         ao = mix(1.0, mr.r, uOcclusionStrength);
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                        F0 = mix(vec3(0.04), albedoLin, metallic);
+                        F0 = mix(dielectricF0, albedoLin, metallic);
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
@@ -3443,6 +3448,10 @@ internal class GlesProgram(
     var uNormalScaleLoc: Int = -1
         private set
     var uOcclusionStrengthLoc: Int = -1
+        private set
+    var uIorLoc: Int = -1
+        private set
+    var uGltfSpecularLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -3531,6 +3540,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
         uNormalScaleLoc = uniformLookup("uNormalScale")
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
+        uIorLoc = uniformLookup("uIor")
+        uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -3590,6 +3601,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = -1
         uNormalScaleLoc = -1
         uOcclusionStrengthLoc = -1
+        uIorLoc = -1
+        uGltfSpecularLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1

@@ -2933,6 +2933,9 @@ class Materials(
         isolationKey: Long = 0L,
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLit,
         cache = litInstances,
@@ -2955,6 +2958,9 @@ class Materials(
         isolationKey = isolationKey,
         occlusionTexture = occlusionTexture,
         occlusionKhr = occlusionKhr,
+        specularTexture = specularTexture,
+        specularKhr = specularKhr,
+        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
     )
 
     /**
@@ -2988,6 +2994,9 @@ class Materials(
         isolationKey: Long = 0L,
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLitMask,
         cache = litMaskedInstances,
@@ -3010,6 +3019,9 @@ class Materials(
         isolationKey = isolationKey,
         occlusionTexture = occlusionTexture,
         occlusionKhr = occlusionKhr,
+        specularTexture = specularTexture,
+        specularKhr = specularKhr,
+        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         cutoff = cutoff,
     )
 
@@ -3039,6 +3051,9 @@ class Materials(
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
         allowTwoPassBlend: Boolean = true,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val twoPassMaterial = primLitBlend2Pass
@@ -3084,6 +3099,9 @@ class Materials(
             isolationKey = isolationKey,
             occlusionTexture = occlusionTexture,
             occlusionKhr = occlusionKhr,
+            specularTexture = specularTexture,
+            specularKhr = specularKhr,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             useTwoPass = useTwoPass,
         )
     }
@@ -3110,6 +3128,9 @@ class Materials(
         isolationKey: Long,
         occlusionTexture: Texture?,
         occlusionKhr: TextureTransform?,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
         cutoff: Float = 0f,
         useTwoPass: Boolean = false,
     ): MaterialInstance {
@@ -3118,19 +3139,23 @@ class Materials(
         val validMr = validBindableTexture(mrTexture)
         val validOcclusion = validBindableTexture(occlusionTexture)
         val validEmissive = validBindableTexture(emissiveTexture)
+        val validSpecular = validBindableTexture(specularTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ko = occlusionKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
+        val ks = specularKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
+        val specularNeedsSrgbDecode = validSpecular != null && specularTextureRequiresShaderSrgbDecode
         val textureNative = safeTextureNativeObject(validTex)
         val normalNative = safeTextureNativeObject(validNormal)
         val mrNative = safeTextureNativeObject(validMr)
         val occlusionNative = safeTextureNativeObject(validOcclusion)
         val emissiveNative = safeTextureNativeObject(validEmissive)
+        val specularNative = safeTextureNativeObject(validSpecular)
         val key = when (cacheKind) {
             CacheKind.LIT -> LitMaterialKey.ofOpaque(
                 app = app,
@@ -3151,6 +3176,9 @@ class Materials(
                 isolationKey = isolationKey,
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
             CacheKind.LIT_MASKED -> LitMaterialKey.ofMasked(
@@ -3173,6 +3201,9 @@ class Materials(
                 isolationKey = isolationKey,
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
             CacheKind.LIT_BLEND -> LitMaterialKey.ofBlend(
@@ -3195,6 +3226,9 @@ class Materials(
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
                 twoPassBlend = useTwoPass,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
             CacheKind.UNLIT -> error("resolveLitFaceInstance called with CacheKind.UNLIT")
@@ -3213,15 +3247,18 @@ class Materials(
                     km,
                     ko,
                     ke,
+                    ks,
                     validNormal,
                     validMr,
                     validOcclusion,
                     validEmissive,
+                    validSpecular,
                     emissiveMask,
                     legacyNormalUv,
                     isRg8Normal,
                     baseNeedsSrgbDecode,
                     emissiveNeedsSrgbDecode,
+                    specularNeedsSrgbDecode,
                     skipDoubleSidedOverride = cacheKind == CacheKind.LIT_BLEND && useTwoPass,
                 )
                 mi.setParameter("uGlow", app.glow)
@@ -3257,15 +3294,18 @@ class Materials(
         km: TextureTransform,
         ko: TextureTransform,
         ke: TextureTransform,
+        ks: TextureTransform,
         normalTexture: Texture?,
         mrTexture: Texture?,
         occlusionTexture: Texture?,
         emissiveTexture: Texture?,
+        specularTexture: Texture?,
         emissiveMask: Boolean,
         legacyNormalUv: Boolean,
         normalMapIsRg8: Boolean = false,
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
         skipDoubleSidedOverride: Boolean = false,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
@@ -3337,6 +3377,23 @@ class Materials(
         mi.setParameter("uKhrEmissiveRotation", ke.rotation)
         mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
         trackTextureBinding(emissiveTexture, mi, cacheKind, cacheKey, "uEmissiveMap", "uUseEmissiveMap")
+        val boundSpecularTexture = if (legacySpec != null) null else specularTexture
+        mi.setParameter("uIor", resolved.ior)
+        mi.setParameter("uSpecularFactor", resolved.specularFactor)
+        mi.setParameter(
+            "uSpecularColorFactor",
+            resolved.specularColorFactor.getOrElse(0) { 1f },
+            resolved.specularColorFactor.getOrElse(1) { 1f },
+            resolved.specularColorFactor.getOrElse(2) { 1f },
+        )
+        mi.setParameter(
+            "uUseSpecularMap",
+            TextureRebindLogic.resolveLitColorUseFlag(boundSpecularTexture != null, specularTextureRequiresShaderSrgbDecode),
+        )
+        mi.setParameter("uKhrSpecularXform", ks.offsetU, ks.offsetV, ks.scaleU, ks.scaleV)
+        mi.setParameter("uKhrSpecularRotation", ks.rotation)
+        mi.setParameter("uSpecularMap", boundSpecularTexture ?: white, sampler)
+        trackTextureBinding(boundSpecularTexture, mi, cacheKind, cacheKey, "uSpecularMap", "uUseSpecularMap")
         mi.setParameter("uUseProjector", 0f)
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
