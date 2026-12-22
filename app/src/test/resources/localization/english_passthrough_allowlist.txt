@@ -324,6 +324,7 @@ string:shell_bug_report_lod_face_s_v_t
 string:shell_bug_report_lod_face_s_v_t
 string:shell_bug_report_mobile_shaders_subtitle
 string:shell_bug_report_mobile_shaders_subtitle
+string:shell_classic_winamp_status_online
 string:shell_grid_splash_status
 string:shell_grid_splash_status
 string:shell_help_grid_label
@@ -736,6 +737,7 @@ string:shell_bug_report_downloads
 string:shell_bug_report_downloads
 string:shell_bug_report_mobile_shaders_subtitle
 string:shell_bug_report_mobile_shaders_subtitle
+string:shell_classic_winamp_status_online
 string:shell_dialog_pane_title
 string:shell_dialog_pane_title
 string:shell_grid_splash_status
@@ -902,6 +904,7 @@ string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_perf_fps
 [values-it]
+string:shell_classic_winamp_status_online
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:settings_settings_theme_style_preset_count_badge[many]
