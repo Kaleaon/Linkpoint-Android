@@ -1461,6 +1461,8 @@
     <string name="social_voice_captions_copy_action">Copia trascrizione</string>
     <string name="social_voice_captions_copy_cd">Copia trascrizione vocale</string>
     <string name="social_voice_captions_cycle_position_cd">Cambia posizione dei sottotitoli dal vivo</string>
+    <string name="social_voice_captions_display_bilingual">Bilingue</string>
+    <string name="social_voice_captions_display_translated_only">Solo traduzione</string>
     <string name="social_voice_captions_drag_cd">Trascina sovrapposizione sottotitoli dal vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Flusso audio dei sottotitoli vocali interrotto.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacchetto lingua vocale sul dispositivo non disponibile.</string>
@@ -1468,6 +1470,11 @@
     <string name="social_voice_captions_error_unavailable">Sottotitoli dal vivo temporaneamente non disponibili.</string>
     <string name="social_voice_captions_hide_cd">Nascondi sottotitoli dal vivo</string>
     <string name="social_voice_captions_listening">In ascolto della voce in arrivo…</string>
+    <string name="social_voice_captions_model_download_confirm">Scarica</string>
+    <string name="social_voice_captions_model_download_dismiss">Chiudi</string>
+    <string name="social_voice_captions_model_download_low_storage">Spazio libero insufficiente per scaricare questo pacchetto lingua offline.</string>
+    <string name="social_voice_captions_model_download_metered">I download solo Wi-Fi sono attivi su una connessione a consumo.</string>
+    <string name="social_voice_captions_model_download_title">Pacchetto offline richiesto (%1$s → %2$s, ~%3$d MB)</string>
     <string name="social_voice_captions_move_down">Sposta i sottotitoli in basso</string>
     <string name="social_voice_captions_move_up">Sposta i sottotitoli in alto</string>
     <string name="social_voice_captions_position_bottom">Posizione in basso</string>
@@ -1479,8 +1486,14 @@
     <string name="social_voice_captions_save_cd">Salva trascrizione vocale</string>
     <string name="social_voice_captions_save_failed">Impossibile salvare la trascrizione</string>
     <string name="social_voice_captions_saved">Trascrizione salvata</string>
+    <string name="social_voice_captions_spoken_language_auto">Predefinita</string>
+    <string name="social_voice_captions_spoken_language_chip">Parlata: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">Lingua parlata</string>
     <string name="social_voice_captions_subtitle">Sottotitoli sul dispositivo per l’audio vocale in arrivo</string>
     <string name="social_voice_captions_title">Sottotitoli dal vivo</string>
+    <string name="social_voice_captions_translate_cd">Attiva o disattiva traduzione sottotitoli</string>
+    <string name="social_voice_captions_translate_subtitle">Traduci i sottotitoli finali sul dispositivo</string>
+    <string name="social_voice_captions_translate_title">Traduci sottotitoli</string>
     <string name="social_voice_channel_nearby_spatial">Spaziale vicino</string>
     <string name="social_voice_chat_bar_action_mute">Muta</string>
     <string name="social_voice_chat_bar_action_unmute">Attiva</string>

@@ -216,7 +216,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "README.md",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
             "app/src/main/res/xml/other_config.xml",
-            "tools/ci/composable_size_allowlist.txt",
+            "tools/ci/source_scraping_test_allowlist.txt",
         )
         for path in safe_samples:
             with self.subTest(path=path):
