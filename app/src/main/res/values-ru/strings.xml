@@ -2350,6 +2350,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Сдвинуть %1$s на одну ячейку сетки вверх</string>
     <string name="hud_layout_edit_2d_reset_button">Сбросить макет</string>
     <string name="hud_layout_edit_2d_reset_cluster">Сбросить %1$s в положение по умолчанию</string>
+    <string name="hud_layout_edit_2d_reset_undo">Позиции групп 2D HUD сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
@@ -2365,6 +2366,7 @@
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
     <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
     <string name="hud_layout_reset_button">Сбросить макет HUD</string>
+    <string name="hud_layout_reset_undo">Макет HUD сброшен к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
     <string name="hud_visibility_action_cluster_summary">Управление полётом, камерой и надетыми HUD</string>
     <string name="hud_visibility_action_cluster_title">Блок действий</string>

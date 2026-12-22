@@ -203,8 +203,10 @@
     <string name="bom_layer_cat_clothing">Clothing</string>
     <string name="bom_layer_channel_baked_texture">Baked texture: %1$s…</string>
     <string name="bom_layer_channel_baked_texture_pending">Baked texture: Pending / Classic fallback</string>
+    <string name="bom_layer_channel_clear_local_preview">Clear Preview</string>
     <string name="bom_layer_channel_composite_none">Composite stack: None</string>
     <string name="bom_layer_channel_composite_stack">Composite (Skin → Top): %1$s</string>
+    <string name="bom_layer_channel_local_preview_active">Local preview active (L$0, client-only)</string>
     <string name="bom_layer_channel_mesh_active">Mesh BoM Active (Classic Hidden)</string>
     <string name="bom_layer_channel_no_mesh_bound">No BoM Mesh Bound</string>
     <string name="bom_layer_channels_subtitle">Tap a channel to inspect its layer stack and filter slots</string>
@@ -237,6 +239,9 @@
     <string name="bom_layer_order_top">%1$s Top</string>
     <string name="bom_layer_rebake_bom">Rebake BoM</string>
     <string name="bom_layer_refresh_cd">Refresh layers and BoM state</string>
+    <string name="bom_layer_sketch_bom">Sketch BoM</string>
+    <string name="bom_layer_sketch_channel_action">Sketch on %1$s</string>
+    <string name="bom_layer_sketch_channel_subtitle">Live client-only BoM preview on %1$s · %2$d×%3$d px (cap %4$d px)</string>
     <string name="bom_layer_slot_category_bakes">%1$s · Bakes: %2$s</string>
     <string name="bom_layer_slot_required_body_part">Required base body part</string>
     <string name="bom_layer_status_added_layer">Added layer %1$s</string>
@@ -2287,6 +2292,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
     <string name="hud_layout_edit_2d_reset_button">Reset Layout</string>
     <string name="hud_layout_edit_2d_reset_cluster">Reset %1$s to default position</string>
+    <string name="hud_layout_edit_2d_reset_undo">Reset 2D HUD cluster positions to defaults</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -2302,6 +2308,7 @@
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
+    <string name="hud_layout_reset_undo">Reset HUD layout to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
@@ -6982,6 +6989,24 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="sketchpad_brush_size_label">Size: %1$dpx</string>
+    <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
+    <string name="sketchpad_color_swatch_cd">Select brush color %1$d</string>
+    <string name="sketchpad_opacity_label">Alpha: %1$d%%</string>
+    <string name="sketchpad_promote_action">Promote</string>
+    <string name="sketchpad_redo_cd">Redo stroke</string>
+    <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
+    <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
+    <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
+    <string name="sketchpad_status_stylus_active">Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1$d</string>
+    <string name="sketchpad_title">UV Texture Sketchpad</string>
+    <string name="sketchpad_tool_brush">Brush</string>
+    <string name="sketchpad_tool_eraser">Eraser</string>
+    <string name="sketchpad_undo_cd">Undo stroke</string>
+    <string name="sketchpad_uv_head">Head UV</string>
+    <string name="sketchpad_uv_lower">Lower UV</string>
+    <string name="sketchpad_uv_none">No UV</string>
+    <string name="sketchpad_uv_upper">Upper UV</string>
     <string name="snapshot_custom_height_label">Height</string>
     <string name="snapshot_custom_lock_aspect_cd">Lock aspect ratio</string>
     <string name="snapshot_custom_swap_orientation_cd">Swap orientation</string>
@@ -9779,6 +9804,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_local_texture_apply_failed">Could not apply Local Texture to this prim face.</string>
     <string name="world_build_studio_local_texture_badge">Local Preview · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Capture Camera</string>
+    <string name="world_build_studio_local_texture_edit_sketch">Edit in Sketchpad</string>
     <string name="world_build_studio_local_texture_empty">No Local Textures in this session yet. Pick a photo or capture one with your camera to preview on this prim face.</string>
     <string name="world_build_studio_local_texture_importing">Importing texture…</string>
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
@@ -9788,6 +9814,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_local_texture_removed_status">Removed Local Texture \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
+    <string name="world_build_studio_local_texture_sketchpad">Sketch</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
     <string name="world_build_studio_local_texture_title">Local Texture Preview (L$0)</string>
     <string name="world_build_studio_local_texture_undo">Undo</string>

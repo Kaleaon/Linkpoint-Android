@@ -2203,6 +2203,7 @@
     <string name="hud_layout_edit_2d_nudge_up">%1$s을(를) 격자 한 칸 위로 이동</string>
     <string name="hud_layout_edit_2d_reset_button">레이아웃 초기화</string>
     <string name="hud_layout_edit_2d_reset_cluster">%1$s을(를) 기본 위치로 초기화</string>
+    <string name="hud_layout_edit_2d_reset_undo">2D HUD 클러스터 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
@@ -2218,6 +2219,7 @@
     <string name="hud_layout_panel_summary">착용 중인 HUD 크기를 전체적으로 조절하고 화면 가장자리 여백을 설정해 노치, 곡면 베젤 및 하단 컨트롤과 겹치지 않게 합니다.</string>
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
+    <string name="hud_layout_reset_undo">HUD 레이아웃을 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
     <string name="hud_visibility_action_cluster_summary">비행, 카메라 및 착용 HUD 제어</string>
     <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
