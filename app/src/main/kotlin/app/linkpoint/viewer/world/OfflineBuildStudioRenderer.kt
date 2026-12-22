@@ -98,6 +98,7 @@ internal fun evaluateBuildStudioPreFlight(
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
+    vulkanRuntimeFallbackActive: Boolean = false,
 ): BuildStudioPreFlightDecision {
     val status = RenderBackendProbe.evaluatePreFlight(
         requested = requestedBackend,
@@ -106,6 +107,7 @@ internal fun evaluateBuildStudioPreFlight(
         filamentApiPreference = filamentApiPreference,
         vulkanCapability = vulkanCapability,
         filamentInitError = filamentInitError,
+        vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
     )
     return BuildStudioPreFlightDecision(
         activeBackend = status.activeBackend,
@@ -129,6 +131,7 @@ internal fun evaluateBuildStudioPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
+        vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(context),
     )
 }
 
@@ -355,26 +358,36 @@ internal object StudioFloorGridGeometry {
 internal data class BuildStudioRenderProfile(
     val deviceTier: DeviceTier,
     val capTo30Fps: Boolean,
+    val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
 )
 
 internal fun resolveBuildStudioRenderProfile(
     deviceTier: DeviceTier,
     postProcessingSupported: Boolean,
+    batterySaverEnabled: Boolean = false,
+    thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
 ): BuildStudioRenderProfile {
     val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
     val isConstrained = deviceTier == DeviceTier.CONSTRAINED
+    val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
+    val thermalThrottled = thermalTier == ThermalHeadroomTier.THROTTLED
+    val dynamicResolutionEnabled = isConstrained || effectiveBatteryEco || thermalTier != ThermalHeadroomTier.NORMAL
     val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-        dynamicResolutionEnabled = isConstrained,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
         drawDistanceMeters = tierDefaults.drawDistanceMeters,
         maxDrawnObjects = tierDefaults.maxDrawnObjects,
-        batterySaverEnabled = false,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
         deviceTier = deviceTier,
+        gameMode = gameMode,
         dynamicResolutionSupported = postProcessingSupported,
     )
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
-        capTo30Fps = isConstrained,
+        capTo30Fps = isConstrained || effectiveBatteryEco || thermalThrottled,
+        antiAliasingEnabled = postProcessingSupported && !isConstrained && !effectiveBatteryEco && !thermalThrottled,
         resolutionProfile = resolutionProfile,
     )
 }
@@ -384,10 +397,14 @@ internal fun resolveBuildStudioRenderProfile(
  * [OfflineBuildStudioRenderer].
  */
 internal class BuildStudioFramePacer(
-    private val capTo30Fps: Boolean,
+    capTo30Fps: Boolean,
     private val scheduleFrame: () -> Unit,
     private val cancelFrame: () -> Unit,
 ) {
+    @Volatile
+    var capTo30Fps: Boolean = capTo30Fps
+        private set
+
     @Volatile
     var isFrameDirty: Boolean = true
         private set
@@ -406,6 +423,10 @@ internal class BuildStudioFramePacer(
 
     var lastRenderedFrameNanos: Long = 0L
         private set
+
+    fun updateCapTo30Fps(capTo30Fps: Boolean) {
+        this.capTo30Fps = capTo30Fps
+    }
 
     fun setPaused(paused: Boolean, started: Boolean, destroyed: Boolean) {
         if (isPaused == paused) return
@@ -736,6 +757,47 @@ internal class OfflineBuildStudioSession(
 }
 
 /**
+ * Viewport-facing contract implemented by [OfflineBuildStudioRenderer] so
+ * [app.linkpoint.viewer.ui.OfflineBuildStudioViewport] can be unit-tested in Robolectric
+ * without loading native Filament libraries.
+ */
+internal interface BuildStudioViewportRenderer : RenderMemoryTrimmable {
+    val gizmoState: StateFlow<ProjectedGizmoState>
+
+    fun attach(surfaceView: SurfaceView)
+
+    fun setPaused(paused: Boolean)
+
+    fun updateCamera(next: BuildStudioCameraState)
+
+    fun setLightingPreset(preset: DressingRoomLightingPreset)
+
+    fun markSceneGeometryDirty()
+
+    fun markSceneTransformsDirty()
+
+    fun configureGizmo(config: ViewportGizmoConfig)
+
+    fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?)
+
+    fun onGizmoGrabDown(
+        xPx: Float,
+        yPx: Float,
+        toolType: Int = MotionEvent.TOOL_TYPE_FINGER,
+    ): Boolean
+
+    fun onGizmoGrabMove(xPx: Float, yPx: Float)
+
+    fun onGizmoGrabUp(xPx: Float, yPx: Float)
+
+    fun onGizmoGrabCancel()
+
+    fun pickAtPixels(xPx: Float, yPx: Float): PickHit?
+
+    fun destroy()
+}
+
+/**
  * Standalone, strictly offline Filament 3D renderer for Build Studio prim and linkset staging.
  *
  * Modeled on [OfflineDressingRoomRenderer]:
@@ -751,7 +813,7 @@ internal class OfflineBuildStudioSession(
  */
 internal class OfflineBuildStudioRenderer(
     private val context: Context,
-    private val deviceTier: DeviceTier,
+    deviceTier: DeviceTier,
     private val memoryBudgetProfile: MemoryBudgetProfile,
     private val assetCacheManager: AssetCacheManager? = null,
     private val gridKey: String = GridCacheKey.DEFAULT,
@@ -759,10 +821,14 @@ internal class OfflineBuildStudioRenderer(
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     val session: OfflineBuildStudioSession = OfflineBuildStudioSession(),
 ) : SurfaceHolder.Callback,
-    Choreographer.FrameCallback {
+    Choreographer.FrameCallback,
+    BuildStudioViewportRenderer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
 
     @Volatile
     private var started = false
@@ -788,6 +854,21 @@ internal class OfflineBuildStudioRenderer(
     @Volatile
     private var sceneTransformsDirty: Boolean = false
 
+    private val pendingTrim = PendingTrimSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val vsyncController = AdaptiveVSyncController()
+    private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private var appliedRenderProfile: BuildStudioRenderProfile? = null
+    private var vsyncDirty: Boolean = true
+    private var profileDirty: Boolean = true
+    private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
+        mode = VSyncMode.ADAPTIVE,
+        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+        power = DevicePowerState(),
+        deviceTier = deviceTier,
+    )
+
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
@@ -801,6 +882,7 @@ internal class OfflineBuildStudioRenderer(
             )
         },
         onVulkanInitFailed = { t ->
+            RenderBackendProbe.recordVulkanAutoFallback(context)
             Log.w(TAG, "Filament Vulkan init failed in OfflineBuildStudioRenderer; falling back to OpenGL ES", t)
         },
     )
@@ -813,15 +895,27 @@ internal class OfflineBuildStudioRenderer(
 
     private val litMaterialSupported: Boolean = postProcessingSupported
 
-    private val renderProfile: BuildStudioRenderProfile = resolveBuildStudioRenderProfile(
+    private val initialPowerState: DevicePowerState = displayPowerMonitor.telemetry.value.powerState
+    private val initialRenderProfile: BuildStudioRenderProfile = resolveBuildStudioRenderProfile(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
+        batterySaverEnabled = initialPowerState.effectiveBatterySaver,
+        thermalTier = initialPowerState.thermalTier,
+        gameMode = initialPowerState.gameMode,
     )
 
     private val framePacer: BuildStudioFramePacer = BuildStudioFramePacer(
-        capTo30Fps = renderProfile.capTo30Fps,
+        capTo30Fps = initialRenderProfile.capTo30Fps,
         scheduleFrame = { Choreographer.getInstance().postFrameCallback(this) },
         cancelFrame = { Choreographer.getInstance().removeFrameCallback(this) },
+    )
+
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { framePacer.isFrameScheduled },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
 
     private var renderer: Renderer? = null
@@ -875,7 +969,7 @@ internal class OfflineBuildStudioRenderer(
         },
     )
 
-    val gizmoState: StateFlow<ProjectedGizmoState>
+    override val gizmoState: StateFlow<ProjectedGizmoState>
         get() = session.gizmoState
 
     init {
@@ -906,24 +1000,15 @@ internal class OfflineBuildStudioRenderer(
                     .build(engine)
                 this.colorGrading = this@OfflineBuildStudioRenderer.colorGrading
             }
-            antiAliasing = if (postProcessingSupported && deviceTier != DeviceTier.CONSTRAINED) {
-                View.AntiAliasing.FXAA
-            } else {
-                View.AntiAliasing.NONE
-            }
-            val resProfile = renderProfile.resolutionProfile
-            dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
-                enabled = resProfile.enabled
-                minScale = resProfile.minScale
-                maxScale = resProfile.maxScale
-                quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
-            }
         }
+        applyRenderProfileToView(initialRenderProfile)
+        appliedRenderProfile = initialRenderProfile
+        profileDirty = false
         applyStudioLighting(lightingPreset)
         buildFloorGrid()
     }
 
-    fun attach(surfaceView: SurfaceView) {
+    override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
         attachedHolder?.removeCallback(this)
@@ -931,6 +1016,9 @@ internal class OfflineBuildStudioRenderer(
         val holder = surfaceView.holder
         attachedHolder = holder
         holder.addCallback(this)
+        displayPowerMonitor.start(surfaceView.display)
+        vsyncDirty = true
+        profileDirty = true
         val surface = holder.surface
         if (surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
@@ -943,17 +1031,17 @@ internal class OfflineBuildStudioRenderer(
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
-    fun setPaused(paused: Boolean) {
+    override fun setPaused(paused: Boolean) {
         framePacer.setPaused(paused = paused, started = started, destroyed = destroyed)
     }
 
-    fun updateCamera(next: BuildStudioCameraState) {
+    override fun updateCamera(next: BuildStudioCameraState) {
         if (cameraState == next) return
         cameraState = next
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
-    fun setLightingPreset(preset: DressingRoomLightingPreset) {
+    override fun setLightingPreset(preset: DressingRoomLightingPreset) {
         if (lightingPreset == preset) return
         lightingPreset = preset
         lightingDirty = true
@@ -961,24 +1049,24 @@ internal class OfflineBuildStudioRenderer(
     }
 
     /** Marks prim geometry/materials/linkset membership dirty (triggers a prim scene rebuild on next frame). */
-    fun markSceneGeometryDirty() {
+    override fun markSceneGeometryDirty() {
         sceneGeometryDirty = true
         framePacer.markDirty(started = started, destroyed = destroyed)
         scheduleCachedTextureLoads()
     }
 
     /** Marks only prim transforms dirty (updates Filament transforms in-place without rebuilding geometry). */
-    fun markSceneTransformsDirty() {
+    override fun markSceneTransformsDirty() {
         sceneTransformsDirty = true
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
-    fun configureGizmo(config: ViewportGizmoConfig) {
+    override fun configureGizmo(config: ViewportGizmoConfig) {
         session.configureGizmo(config)
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
-    fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
         session.setGizmoCallbacks(
             ViewportGizmoCallbacks(
                 onBuildTransformApply = { updates, isFinal, beforePositions ->
@@ -1000,28 +1088,28 @@ internal class OfflineBuildStudioRenderer(
 
     fun onStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = session.onStylusHover(action, xPx, yPx)
 
-    fun onGizmoGrabDown(
+    override fun onGizmoGrabDown(
         xPx: Float,
         yPx: Float,
-        toolType: Int = MotionEvent.TOOL_TYPE_FINGER,
+        toolType: Int,
     ): Boolean = session.onGizmoGrabDown(xPx, yPx, toolType)
 
-    fun onGizmoGrabMove(xPx: Float, yPx: Float) {
+    override fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         session.onGizmoGrabMove(xPx, yPx)
         markSceneTransformsDirty()
     }
 
-    fun onGizmoGrabUp(xPx: Float, yPx: Float) {
+    override fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         session.onGizmoGrabUp(xPx, yPx)
         markSceneTransformsDirty()
     }
 
-    fun onGizmoGrabCancel() {
+    override fun onGizmoGrabCancel() {
         session.onGizmoGrabCancel()
         markSceneTransformsDirty()
     }
 
-    fun pickAtPixels(xPx: Float, yPx: Float): PickHit? = session.pickAtPixels(
+    override fun pickAtPixels(xPx: Float, yPx: Float): PickHit? = session.pickAtPixels(
         xPx = xPx,
         yPx = yPx,
         viewportWidth = width,
@@ -1030,12 +1118,37 @@ internal class OfflineBuildStudioRenderer(
         fovYDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
     )
 
-    fun trimMemory(tier: MemoryTrimTier) {
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimDispatcher.requestTrim(tier)
+    }
+
+    override fun applyDeviceTier(tier: DeviceTier) {
         if (destroyed) return
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            val _ = mainHandler.post { trimMemory(tier) }
-            return
+        pendingDeviceTier.request(tier)
+        if (!framePacer.isFrameScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed) {
+                    drainPendingDeviceTier()
+                }
+            }
         }
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        materials?.updateDeviceTier(nextTier)
+        vsyncController.resetLoadState()
+        vsyncDirty = true
+        profileDirty = true
+        syncRenderProfile()
+        syncVSyncAndDisplayInfo()
+    }
+
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val tier = pendingTrim.consumeTier() ?: return
         if (tier.isAggressive) {
             destroy()
             return
@@ -1045,11 +1158,82 @@ internal class OfflineBuildStudioRenderer(
         materials?.trimCaches(aggressive = false)
         val _ = materials?.reclaimUnusedRetired(emptySet())
         sceneGeometryDirty = true
-        framePacer.markDirty(started = started, destroyed = destroyed)
+        if (!fromStoppedHandler || (started && !framePacer.isPaused)) {
+            framePacer.markDirty(started = started, destroyed = destroyed)
+        }
+    }
+
+    private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
+        val activeView = view ?: return
+        activeView.antiAliasing = if (profile.antiAliasingEnabled) {
+            View.AntiAliasing.FXAA
+        } else {
+            View.AntiAliasing.NONE
+        }
+        val resProfile = profile.resolutionProfile
+        activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+            enabled = resProfile.enabled
+            minScale = resProfile.minScale
+            maxScale = resProfile.maxScale
+            quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        }
+        framePacer.updateCapTo30Fps(profile.capTo30Fps)
+    }
+
+    private fun syncRenderProfile() {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val nextProfile = resolveBuildStudioRenderProfile(
+            deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
+            batterySaverEnabled = powerState.effectiveBatterySaver,
+            thermalTier = powerState.thermalTier,
+            gameMode = powerState.gameMode,
+        )
+        if (!profileDirty && nextProfile == appliedRenderProfile) return
+        profileDirty = false
+        appliedRenderProfile = nextProfile
+        applyRenderProfileToView(nextProfile)
+    }
+
+    private fun syncVSyncAndDisplayInfo() {
+        val r = renderer ?: return
+        val telemetry = displayPowerMonitor.telemetry.value
+        val telemetryChanged = telemetry != appliedDisplayTelemetry
+        if (telemetryChanged || profileDirty) {
+            syncRenderProfile()
+        }
+        if (!telemetryChanged && !vsyncDirty) return
+        if (telemetryChanged) {
+            r.displayInfo = Renderer.DisplayInfo(
+                telemetry.refreshRateHz,
+                telemetry.presentationDeadlineNanos,
+                telemetry.appVsyncOffsetNanos,
+            )
+            appliedDisplayTelemetry = telemetry
+        }
+        val decision = vsyncController.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = telemetry.refreshRateHz,
+            power = telemetry.powerState,
+            deviceTier = deviceTier,
+        )
+        if (decision != currentVSyncDecision || vsyncDirty) {
+            currentVSyncDecision = decision
+            r.frameRateOptions = Renderer.FrameRateOptions(
+                decision.headRoomRatio,
+                decision.scaleRate,
+                decision.historySize,
+                decision.vsyncInterval,
+            )
+        }
+        vsyncDirty = false
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed) return
+        displayPowerMonitor.start(attachedSurface?.display)
+        vsyncDirty = true
+        profileDirty = true
         recreateSwapChain(holder)
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
@@ -1060,14 +1244,29 @@ internal class OfflineBuildStudioRenderer(
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
         updateProjection()
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
+        profileDirty = true
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        displayPowerMonitor.stop()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
+        trimDispatcher.onStopped()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
+        if (destroyed) return
+        if (swapChainCoordinator.hasPendingDestroy) {
+            val _ = swapChainCoordinator.drainPending()
+        }
+        if (pendingTrim.isPending) {
+            drainPendingTrim(fromStoppedHandler = false)
+            if (destroyed) return
+        }
+        drainPendingDeviceTier()
+        syncVSyncAndDisplayInfo()
         val sc = swapChainCoordinator.windowSwapChain
         val r = renderer
         val v = view
@@ -1592,10 +1791,12 @@ internal class OfflineBuildStudioRenderer(
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (destroyed) return
         destroyed = true
         started = false
+        trimDispatcher.cancel()
+        displayPowerMonitor.stop()
         textureLoadJob?.cancel()
         textureLoadJob = null
         loadScope.cancel()

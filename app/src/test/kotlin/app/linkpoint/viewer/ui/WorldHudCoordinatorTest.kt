@@ -1260,6 +1260,117 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun compute2dSafeAreaAndSolverShrinkForTrailingDrawerAndImeInsets() {
+        val viewportW = 1024f
+        val viewportH = 768f
+        val drawerClearance = 360f
+        val imeBottom = 260f
+
+        val baseSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+        )
+        val insetSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            trailingDrawerClearanceDp = drawerClearance,
+            imeBottomInsetDp = imeBottom,
+        )
+
+        assertEquals(baseSafeArea.left, insetSafeArea.left, 1e-3f)
+        assertEquals(baseSafeArea.top, insetSafeArea.top, 1e-3f)
+        assertEquals(baseSafeArea.right - drawerClearance, insetSafeArea.right, 1e-3f)
+        assertEquals(baseSafeArea.bottom - imeBottom, insetSafeArea.bottom, 1e-3f)
+
+        val clusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, Hud2dClusterPosition(1f, 0.5f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 148f, 110f, Hud2dClusterPosition(1f, 1f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, 280f, 52f, Hud2dClusterPosition(0.5f, 1f)),
+        )
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = clusters,
+            trailingDrawerClearanceDp = drawerClearance,
+            imeBottomInsetDp = imeBottom,
+        )
+
+        for ((clusterId, placement) in resolved) {
+            val rect = placement.bounds
+            assertTrue(
+                "$clusterId right (${rect.right}) must clear trailing drawer edge (${insetSafeArea.right})",
+                rect.right <= insetSafeArea.right + 0.5f,
+            )
+            assertTrue(
+                "$clusterId bottom (${rect.bottom}) must clear IME top edge (${insetSafeArea.bottom})",
+                rect.bottom <= insetSafeArea.bottom + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun solve2dClusterLayoutResolvesPairwiseOverlapWhenClustersShareGridCell() {
+        val sharedCell = Hud2dClusterPosition(0.5f, 0.5f)
+        val clusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, sharedCell),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 160f, 72f, sharedCell),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 140f, 96f, sharedCell),
+        )
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = 800f,
+            viewportHeightDp = 600f,
+            clusters = clusters,
+        )
+        val rects = resolved.values.map { it.bounds }
+        assertEquals(3, rects.size)
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                assertFalse(
+                    "Resolved clusters $i (${rects[i]}) and $j (${rects[j]}) must not overlap",
+                    rects[i].overlaps(rects[j]),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun editModeExitPreservesExactVerticalPositionWhenContentHeightIsInvariant() {
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+        val contentWidthDp = 156f
+        val contentHeightDp = 120f
+        val targetPos = Hud2dClusterPosition(0f, 1f)
+
+        // Commit normalized coordinates using true content height (floating handle does not inflate height).
+        val editBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = targetPos,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+        )
+        val committed = WorldHudSlotLayout.normalizedPositionFromOffset(
+            topLeftXDp = editBounds.left,
+            topLeftYDp = editBounds.top,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+            snapToGrid = true,
+        )
+        val postExitBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = committed,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+        )
+
+        assertEquals(editBounds.left, postExitBounds.left, 1e-3f)
+        assertEquals(editBounds.top, postExitBounds.top, 1e-3f)
+        assertEquals(editBounds.bottom, postExitBounds.bottom, 1e-3f)
+    }
+
+    @Test
     fun perClusterScalesEnforce48DpTouchTargetFloorsEvenAt75Percent() {
         val minScale = app.linkpoint.viewer.data.HudOverlayLayoutSettings.MIN_CLUSTER_SCALE
         assertEquals(HUD_MIN_TOUCH_TARGET, computeScaledTouchTargetDp(scale = minScale))
