@@ -2,11 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
-import app.linkpoint.core.inventory.MarketplaceListing
-import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
@@ -166,43 +163,6 @@ enum class InventoryTab {
     LIBRARY,
 }
 
-enum class MarketplaceListingFilter(
-    @param:StringRes val labelRes: Int,
-) {
-    ALL(R.string.inventory_marketplace_filter_all),
-    ACTIVE(R.string.inventory_marketplace_filter_active),
-    INACTIVE(R.string.inventory_marketplace_filter_inactive),
-    UNASSOCIATED(R.string.inventory_marketplace_filter_unassociated),
-}
-
-enum class MarketplaceSortOrder {
-    NAME_ASC,
-    STOCK_ASC,
-    STOCK_DESC,
-}
-
-/** Unified Marketplace listing entry joining local inventory folders with SLM metadata. */
-data class MarketplaceListingRow(
-    val folderId: UUID?,
-    val folderName: String,
-    val listingId: Int?,
-    val versionFolderId: UUID?,
-    val versionFolderCount: Int,
-    val stockFolderId: UUID?,
-    val localStockCount: Int?,
-    val slmStockCount: Int?,
-    val status: MarketplaceListingStatus,
-    val editUrl: String?,
-) {
-    /** Effective stock count shown on the card (`null` means unlimited/copyable). */
-    val effectiveStockCount: Int? get() = localStockCount ?: slmStockCount
-
-    /** True when the listing has a no-copy stock folder or finite SLM stock count. */
-    val hasStockTracking: Boolean get() = stockFolderId != null || slmStockCount != null
-
-    /** Stable UI list key across inventory folders and SLM-only entries. */
-    val stableKey: String get() = listingId?.let { "listing_$it" } ?: "folder_${folderId ?: folderName}"
-}
 enum class InventoryAssetFilter(
     val label: String,
     val assetTypes: Set<Int>,
@@ -1940,33 +1900,8 @@ object InventoryActionLogic {
                 }
             }
 
-            InventoryTab.MARKETPLACE -> {
-                val marketplaceId = state.marketplaceListingsFolderId()
-                if (marketplaceId == null) {
-                    InventoryVisibleEntries(
-                        isGlobalSearch = false,
-                        folders = emptyList(),
-                        items = emptyList(),
-                        isRecentView = false,
-                        unloadedFolderCount = unloadedCount,
-                    )
-                } else {
-                    val listingFolders = directChildren(state, marketplaceId, locale).filter { f ->
-                        trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)
-                    }
-                    val listingItems =
-                        state.items[marketplaceId]
-                            .orEmpty()
-                            .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
-                            .sortedByOrder(InventorySortOrder.NAME_ASC)
-                    InventoryVisibleEntries(
-                        isGlobalSearch = false,
-                        folders = listingFolders,
-                        items = listingItems,
-                        isRecentView = false,
-                        unloadedFolderCount = unloadedCount,
-                    )
-                }
+            InventoryTab.MARKETPLACE -> MarketplaceListingsLogic.visibleMarketplaceEntries(state, trimmed, unloadedCount, locale) {
+                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
             }
 
             InventoryTab.LIBRARY -> {
@@ -2791,160 +2726,4 @@ object InventoryActionLogic {
             wornWearable = wornWearable,
         )
     }
-
-    /**
-     * Joins local `FT_MARKETPLACE_LISTINGS` child folders with SLM [MarketplaceListing] records
-     * into unified [MarketplaceListingRow] entries for the Marketplace Listings view.
-     */
-    fun buildMarketplaceListingRows(
-        state: InventoryState,
-        slmListings: List<MarketplaceListing>,
-        locale: Locale = Locale.getDefault(),
-    ): List<MarketplaceListingRow> {
-        val mktRootId = state.marketplaceListingsFolderId()
-        val listingFolders = if (mktRootId != null) directChildren(state, mktRootId, locale) else emptyList()
-        val matchedListingIds = HashSet<Int>()
-        val listingsByFolderId = HashMap<UUID, MarketplaceListing>()
-        val listingsByVersionId = HashMap<UUID, MarketplaceListing>()
-        for (listing in slmListings) {
-            listing.listingUuid?.let { listingsByFolderId[it] = listing }
-            listing.versionFolderUuid?.let { listingsByVersionId[it] = listing }
-        }
-
-        val rows = ArrayList<MarketplaceListingRow>(listingFolders.size + slmListings.size)
-        for (folder in listingFolders) {
-            val childFolders = directChildren(state, folder.id, locale)
-            val versionFolders = childFolders.filter {
-                it.typeDefault == ViewerSession.FT_MARKETPLACE_VERSION || it.typeDefault == -1
-            }
-            val matchedByFolder = listingsByFolderId[folder.id]
-            val matchedByVersion = if (matchedByFolder == null) {
-                versionFolders.firstNotNullOfOrNull { vf -> listingsByVersionId[vf.id] }
-            } else {
-                null
-            }
-            val slm = matchedByFolder ?: matchedByVersion
-            if (slm != null) {
-                val _ = matchedListingIds.add(slm.listingId)
-            }
-            val activeVersionFolder = slm?.versionFolderUuid?.let { state.folders[it] }
-                ?: versionFolders.firstOrNull()
-            val stockSearchParentId = activeVersionFolder?.id ?: folder.id
-            val stockFolder = directChildren(state, stockSearchParentId, locale)
-                .firstOrNull { it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK }
-                ?: childFolders.firstOrNull { it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK }
-            val localStockCount = stockFolder?.let { sf ->
-                state.items[sf.id]?.size ?: sf.descendents.takeIf { it >= 0 }
-            }
-            val status = when {
-                slm == null -> MarketplaceListingStatus.UNASSOCIATED
-                slm.isListed -> MarketplaceListingStatus.ACTIVE
-                else -> MarketplaceListingStatus.INACTIVE
-            }
-            rows += MarketplaceListingRow(
-                folderId = folder.id,
-                folderName = folder.name.ifBlank { slm?.title.orEmpty() },
-                listingId = slm?.listingId,
-                versionFolderId = activeVersionFolder?.id ?: slm?.versionFolderUuid,
-                versionFolderCount = versionFolders.size,
-                stockFolderId = stockFolder?.id,
-                localStockCount = localStockCount,
-                slmStockCount = slm?.countOnHand,
-                status = status,
-                editUrl = slm?.resolvedEditUrl(),
-            )
-        }
-
-        // Include any SLM listings whose inventory folder is not yet loaded locally.
-        for (slm in slmListings) {
-            if (slm.listingId in matchedListingIds) continue
-            val fallbackFolder = slm.listingUuid?.let { state.folders[it] }
-            rows += MarketplaceListingRow(
-                folderId = slm.listingUuid,
-                folderName = fallbackFolder?.name?.takeIf { it.isNotBlank() }
-                    ?: slm.title?.takeIf { it.isNotBlank() }
-                    ?: "Listing #${slm.listingId}",
-                listingId = slm.listingId,
-                versionFolderId = slm.versionFolderUuid,
-                versionFolderCount = if (slm.versionFolderUuid != null) 1 else 0,
-                stockFolderId = null,
-                localStockCount = null,
-                slmStockCount = slm.countOnHand,
-                status = slm.status,
-                editUrl = slm.resolvedEditUrl(),
-            )
-        }
-        return rows
-    }
-
-    /**
-     * Filters [rows] by [filter] (All, Active, Inactive, Unassociated) and search [query],
-     * then sorts by [sortOrder] (name or stock count ascending/descending).
-     */
-    fun filterAndSortMarketplaceListings(
-        rows: List<MarketplaceListingRow>,
-        filter: MarketplaceListingFilter,
-        query: String = "",
-        sortOrder: MarketplaceSortOrder = MarketplaceSortOrder.NAME_ASC,
-        locale: Locale = Locale.getDefault(),
-    ): List<MarketplaceListingRow> {
-        val trimmed = query.trim()
-        val filtered = rows.filter { row ->
-            val statusMatch = when (filter) {
-                MarketplaceListingFilter.ALL -> true
-                MarketplaceListingFilter.ACTIVE -> row.status == MarketplaceListingStatus.ACTIVE
-                MarketplaceListingFilter.INACTIVE -> row.status == MarketplaceListingStatus.INACTIVE
-                MarketplaceListingFilter.UNASSOCIATED -> row.status == MarketplaceListingStatus.UNASSOCIATED
-            }
-            if (!statusMatch) return@filter false
-            if (trimmed.isEmpty()) return@filter true
-            row.folderName.contains(trimmed, ignoreCase = true) ||
-                row.listingId?.toString()?.contains(trimmed) == true
-        }
-        val nameComparator = Comparator<MarketplaceListingRow> { a, b ->
-            a.folderName.lowercase(locale).compareTo(b.folderName.lowercase(locale))
-        }
-        return when (sortOrder) {
-            MarketplaceSortOrder.NAME_ASC -> filtered.sortedWith(nameComparator)
-
-            MarketplaceSortOrder.STOCK_ASC -> filtered.sortedWith(
-                compareBy<MarketplaceListingRow> { it.effectiveStockCount ?: Int.MAX_VALUE }
-                    .then(nameComparator),
-            )
-
-            MarketplaceSortOrder.STOCK_DESC -> filtered.sortedWith(
-                compareByDescending<MarketplaceListingRow> { it.effectiveStockCount ?: Int.MIN_VALUE }
-                    .then(nameComparator),
-            )
-        }
-    }
-}
-
-enum class SavedOutfitItemPrimaryAction {
-    ADD,
-    WEAR,
-    TAKE_OFF,
-    DETACH,
-    NONE,
-}
-
-data class SavedOutfitItemActionState(
-    val resolvedName: String,
-    val typeLabel: String,
-    val isWorn: Boolean,
-    val isAttachment: Boolean,
-    val isWearable: Boolean,
-    val isMandatoryBodyPart: Boolean,
-    val supportsLayering: Boolean,
-    val primaryAction: SavedOutfitItemPrimaryAction,
-    val canAdd: Boolean,
-    val canWearReplace: Boolean,
-    val canTakeOffOrDetach: Boolean,
-    val canRemoveFromOutfit: Boolean,
-    val isTargetInTrash: Boolean = false,
-    val canEditWearable: Boolean = false,
-    val wornWearable: WornWearable? = null,
-) {
-    val hasOverflowActions: Boolean
-        get() = canAdd || canWearReplace || isWorn || canEditWearable || canRemoveFromOutfit
 }

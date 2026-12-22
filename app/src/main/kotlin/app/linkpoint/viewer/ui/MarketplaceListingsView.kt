@@ -111,10 +111,10 @@ internal fun MarketplaceListingsView(
     }
 
     val allRows = remember(inv, marketplaceState.listings) {
-        InventoryActionLogic.buildMarketplaceListingRows(inv, marketplaceState.listings)
+        MarketplaceListingsLogic.buildMarketplaceListingRows(inv, marketplaceState.listings)
     }
     val visibleRows = remember(allRows, activeFilter, searchQuery, sortOrder) {
-        InventoryActionLogic.filterAndSortMarketplaceListings(
+        MarketplaceListingsLogic.filterAndSortMarketplaceListings(
             rows = allRows,
             filter = activeFilter,
             query = searchQuery,

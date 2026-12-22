@@ -143,21 +143,21 @@ class MarketplaceListingsUiTest {
         assertFalse(versionCaps.isProtectedSystemFolder)
         assertTrue(versionCaps.canRename)
 
-        val rows = InventoryActionLogic.buildMarketplaceListingRows(state, sampleListings())
+        val rows = MarketplaceListingsLogic.buildMarketplaceListingRows(state, sampleListings())
         assertEquals(3, rows.size)
 
-        val active = InventoryActionLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.ACTIVE)
+        val active = MarketplaceListingsLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.ACTIVE)
         assertEquals(listOf(2849103), active.map { it.listingId })
 
-        val inactive = InventoryActionLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.INACTIVE)
+        val inactive = MarketplaceListingsLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.INACTIVE)
         assertEquals(listOf(2849218), inactive.map { it.listingId })
         assertEquals(3, inactive.first().effectiveStockCount)
 
-        val unassociated = InventoryActionLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.UNASSOCIATED)
+        val unassociated = MarketplaceListingsLogic.filterAndSortMarketplaceListings(rows, MarketplaceListingFilter.UNASSOCIATED)
         assertEquals(listOf(draftFolderId), unassociated.map { it.folderId })
         assertEquals(1, unassociated.first().versionFolderCount)
 
-        val stockAsc = InventoryActionLogic.filterAndSortMarketplaceListings(
+        val stockAsc = MarketplaceListingsLogic.filterAndSortMarketplaceListings(
             rows = rows,
             filter = MarketplaceListingFilter.ALL,
             sortOrder = MarketplaceSortOrder.STOCK_ASC,

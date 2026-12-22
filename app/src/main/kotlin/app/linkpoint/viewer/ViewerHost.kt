@@ -651,14 +651,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all

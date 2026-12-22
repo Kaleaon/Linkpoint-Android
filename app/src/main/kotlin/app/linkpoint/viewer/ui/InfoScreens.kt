@@ -409,15 +409,6 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     }
 }
 
-private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {
-    "recent" -> InventoryTab.RECENT
-    "worn" -> InventoryTab.WORN
-    "inbox" -> InventoryTab.INBOX
-    "marketplace" -> InventoryTab.MARKETPLACE
-    "library" -> InventoryTab.LIBRARY
-    else -> InventoryTab.ALL
-}
-
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
@@ -854,15 +845,7 @@ fun InventoryScreen(
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         if (filterState.tab == InventoryTab.MARKETPLACE) {
-                            MarketplaceListingsView(
-                                host = host,
-                                inv = inv,
-                                isConnected = isConnected,
-                                searchQuery = filterQuery,
-                                onSearchQueryChange = { filterQuery = it },
-                                uiScope = uiScope,
-                                snack = snack,
-                            )
+                            MarketplaceListingsView(host, inv, isConnected, filterQuery, { filterQuery = it }, uiScope, snack)
                         } else {
                             InventoryHeaderAndBreadcrumbs(
                                 uiState = uiState,
