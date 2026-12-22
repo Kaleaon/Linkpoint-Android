@@ -200,6 +200,16 @@ class ThemedModalChromeContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
 
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
+
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(
                     "$tag borderColor vs surface",
@@ -262,7 +272,14 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    val leadingShape = sheetLeadingEdgeShapeFor(pack)
+                    if (pack.cornerMedium == 0.dp) {
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) leading edge must use RectangleShape", RectangleShape, leadingShape)
+                    } else {
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
+                    }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
@@ -587,6 +604,24 @@ class ThemedModalChromeContractTest {
         assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
         assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
         assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissPanel = panelChromeStyle(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissPanel.shape)
+        assertEquals(4.dp, swissPanel.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissPanel.divider)
+
+        val swissModal = modalChromeTokens(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissModal.dialogShape)
+        assertEquals(4.dp, swissModal.panelStyle.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissModal.panelStyle.divider)
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.SWISS))
+
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
     }
 
     @Test
@@ -658,7 +693,6 @@ class ThemedModalChromeContractTest {
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "AvatarHealthSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "BlockedListScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "BodyShapeStudio.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 4),
         "BomLayerCards.kt" to RawChromeBudget(rawSurface = 6, hardcodedBorderStroke = 4),
         "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -734,16 +768,14 @@ class ThemedModalChromeContractTest {
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
+        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
-        "WorldTouchCockpit.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 0),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/AccessibleControls.kt" to RawChromeBudget(rawSurface = 8, hardcodedBorderStroke = 9),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "components/SafeListItem.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "components/ThemedSegmentedSubViewBar.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TranscriptSearch.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "lens/VisualLensCropOverlay.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),

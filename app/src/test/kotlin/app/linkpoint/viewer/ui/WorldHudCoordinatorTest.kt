@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -1260,6 +1261,117 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun compute2dSafeAreaAndSolverShrinkForTrailingDrawerAndImeInsets() {
+        val viewportW = 1024f
+        val viewportH = 768f
+        val drawerClearance = 360f
+        val imeBottom = 260f
+
+        val baseSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+        )
+        val insetSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            trailingDrawerClearanceDp = drawerClearance,
+            imeBottomInsetDp = imeBottom,
+        )
+
+        assertEquals(baseSafeArea.left, insetSafeArea.left, 1e-3f)
+        assertEquals(baseSafeArea.top, insetSafeArea.top, 1e-3f)
+        assertEquals(baseSafeArea.right - drawerClearance, insetSafeArea.right, 1e-3f)
+        assertEquals(baseSafeArea.bottom - imeBottom, insetSafeArea.bottom, 1e-3f)
+
+        val clusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, Hud2dClusterPosition(1f, 0.5f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 148f, 110f, Hud2dClusterPosition(1f, 1f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, 280f, 52f, Hud2dClusterPosition(0.5f, 1f)),
+        )
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = clusters,
+            trailingDrawerClearanceDp = drawerClearance,
+            imeBottomInsetDp = imeBottom,
+        )
+
+        for ((clusterId, placement) in resolved) {
+            val rect = placement.bounds
+            assertTrue(
+                "$clusterId right (${rect.right}) must clear trailing drawer edge (${insetSafeArea.right})",
+                rect.right <= insetSafeArea.right + 0.5f,
+            )
+            assertTrue(
+                "$clusterId bottom (${rect.bottom}) must clear IME top edge (${insetSafeArea.bottom})",
+                rect.bottom <= insetSafeArea.bottom + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun solve2dClusterLayoutResolvesPairwiseOverlapWhenClustersShareGridCell() {
+        val sharedCell = Hud2dClusterPosition(0.5f, 0.5f)
+        val clusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, sharedCell),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 160f, 72f, sharedCell),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 140f, 96f, sharedCell),
+        )
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = 800f,
+            viewportHeightDp = 600f,
+            clusters = clusters,
+        )
+        val rects = resolved.values.map { it.bounds }
+        assertEquals(3, rects.size)
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                assertFalse(
+                    "Resolved clusters $i (${rects[i]}) and $j (${rects[j]}) must not overlap",
+                    rects[i].overlaps(rects[j]),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun editModeExitPreservesExactVerticalPositionWhenContentHeightIsInvariant() {
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+        val contentWidthDp = 156f
+        val contentHeightDp = 120f
+        val targetPos = Hud2dClusterPosition(0f, 1f)
+
+        // Commit normalized coordinates using true content height (floating handle does not inflate height).
+        val editBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = targetPos,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+        )
+        val committed = WorldHudSlotLayout.normalizedPositionFromOffset(
+            topLeftXDp = editBounds.left,
+            topLeftYDp = editBounds.top,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+            snapToGrid = true,
+        )
+        val postExitBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = committed,
+            clusterWidthDp = contentWidthDp,
+            clusterHeightDp = contentHeightDp,
+            safeArea = safeArea,
+        )
+
+        assertEquals(editBounds.left, postExitBounds.left, 1e-3f)
+        assertEquals(editBounds.top, postExitBounds.top, 1e-3f)
+        assertEquals(editBounds.bottom, postExitBounds.bottom, 1e-3f)
+    }
+
+    @Test
     fun perClusterScalesEnforce48DpTouchTargetFloorsEvenAt75Percent() {
         val minScale = app.linkpoint.viewer.data.HudOverlayLayoutSettings.MIN_CLUSTER_SCALE
         assertEquals(HUD_MIN_TOUCH_TARGET, computeScaledTouchTargetDp(scale = minScale))
@@ -1377,12 +1489,17 @@ class WorldHudCoordinatorTest {
                         assertTrue("$name bottom > $height ($label): $rect", rect.bottom <= height + 0.01f)
                     }
 
-                    // Short 720x360dp landscape always falls back to 48dp minimap pill
-                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                    // Short 720x360dp landscape falls back to 48dp minimap pill whenever bottom clusters stack
+                    // or extra padding constrains vertical space; at 75% scale with 0dp padding, inline bottom
+                    // placement frees 222dp (>= 212dp min expanded minimap) while keeping zero overlap.
+                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value && (scale >= 1.0f || padding > 0f)) {
                         assertTrue(
                             "720x360dp must collapse minimap to 48dp pill ($label)",
                             top.minimapCollapsedToPill && minimap.height == HUD_MINIMAP_COLLAPSED_PILL_HEIGHT.value,
                         )
+                    } else if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                        assertFalse("Minimap overlaps action cluster ($label)", minimap.overlaps(bottom.actionClusterBounds))
+                        assertFalse("Minimap overlaps movement pad ($label)", minimap.overlaps(bottom.movementPadBounds))
                     }
                 }
             }
@@ -1476,6 +1593,412 @@ class WorldHudCoordinatorTest {
         assertTrue(
             "Default 1.0f layout must preserve >= 85% unobstructed 3D viewport (got ${(unobstructedRatio * 100f)}%)",
             unobstructedRatio >= 0.85f,
+        )
+    }
+
+    @Test
+    fun bottomCenterBandCollapsesWhenBothBottomClustersAreHiddenOrMovedAway() {
+        // Both bottom clusters hidden: collapses to hudBottomClearance even when minClusterHeight is non-zero.
+        val bothHidden = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 0.dp,
+            measuredActionClusterHeight = 0.dp,
+            isCompactPhone = true,
+            bottomClustersVisible = true,
+            minClusterHeight = 208.dp,
+            viewportWidthDp = 390.dp,
+            measuredMovementPadWidth = 152.dp,
+            measuredActionClusterWidth = 166.dp,
+            movementPadVisible = false,
+            actionClusterVisible = false,
+        )
+        assertEquals(70.dp, bothHidden)
+
+        // Moved clusters: absent or bottom-row positions remain at bottom; upper rows leave bottom row.
+        assertTrue(isBottomClusterInBottomRow(null))
+        assertTrue(isBottomClusterInBottomRow(Hud2dClusterPosition(0f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)))
+        assertTrue(isBottomClusterInBottomRow(Hud2dClusterPosition(1f, 1f)))
+        assertFalse(isBottomClusterInBottomRow(Hud2dClusterPosition(0f, 4f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)))
+        assertFalse(isBottomClusterInBottomRow(Hud2dClusterPosition(0.5f, 0.5f)))
+        assertFalse(isBottomClusterInBottomRow(Hud2dClusterPosition(1f, 0f)))
+
+        val movedMovementPad = Hud2dClusterPosition(0f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+        val movedActionCluster = Hud2dClusterPosition(1f, 2f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+        val movementAtBottom = isBottomClusterInBottomRow(movedMovementPad)
+        val actionAtBottom = isBottomClusterInBottomRow(movedActionCluster)
+        val bothMoved = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 160.dp,
+            measuredActionClusterHeight = 102.dp,
+            isCompactPhone = true,
+            bottomClustersVisible = movementAtBottom || actionAtBottom,
+            minClusterHeight = 152.dp,
+            viewportWidthDp = 390.dp,
+            measuredMovementPadWidth = 152.dp,
+            measuredActionClusterWidth = 166.dp,
+            movementPadVisible = movementAtBottom,
+            actionClusterVisible = actionAtBottom,
+        )
+        assertEquals(70.dp, bothMoved)
+    }
+
+    @Test
+    fun bottomCenterBandUsesOnlyVisibleBottomClusterHeightAndWidth() {
+        // Compact phone with only Action Cluster visible: ignores hidden Movement Pad height (192dp)
+        // and uses Action Cluster measured height (48dp) + 8dp gutter.
+        val onlyActionCompact = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 192.dp,
+            measuredActionClusterHeight = 48.dp,
+            isCompactPhone = true,
+            bottomClustersVisible = true,
+            minClusterHeight = 48.dp,
+            viewportWidthDp = 390.dp,
+            measuredMovementPadWidth = 152.dp,
+            measuredActionClusterWidth = 156.dp,
+            movementPadVisible = false,
+            actionClusterVisible = true,
+        )
+        assertEquals(70.dp + 48.dp + HUD_SLOT_VERTICAL_GUTTER, onlyActionCompact)
+
+        // Compact phone with only Action Cluster visible before measurement (0dp): uses minimum fallback (48dp).
+        val onlyActionPreMeasure = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 0.dp,
+            measuredActionClusterHeight = 0.dp,
+            isCompactPhone = true,
+            bottomClustersVisible = true,
+            minClusterHeight = 48.dp,
+            viewportWidthDp = 390.dp,
+            measuredMovementPadWidth = 152.dp,
+            measuredActionClusterWidth = 156.dp,
+            movementPadVisible = false,
+            actionClusterVisible = true,
+        )
+        assertEquals(70.dp + 48.dp + HUD_SLOT_VERTICAL_GUTTER, onlyActionPreMeasure)
+
+        // Compact phone with only Movement Pad visible: ignores hidden Action Cluster height (160dp).
+        val onlyMovementCompact = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 104.dp,
+            measuredActionClusterHeight = 160.dp,
+            isCompactPhone = true,
+            bottomClustersVisible = true,
+            minClusterHeight = 48.dp,
+            viewportWidthDp = 390.dp,
+            measuredMovementPadWidth = 104.dp,
+            measuredActionClusterWidth = 166.dp,
+            movementPadVisible = true,
+            actionClusterVisible = false,
+        )
+        assertEquals(70.dp + 104.dp + HUD_SLOT_VERTICAL_GUTTER, onlyMovementCompact)
+
+        // 600dp viewport where wide Action Cluster (312dp) would crowd Stand button, but Action Cluster
+        // is hidden or moved away: narrow Movement Pad (156dp) leaves ample horizontal clearance so Stand stays on bottom row.
+        val wideOnlyMovement = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 192.dp,
+            measuredActionClusterHeight = 102.dp,
+            isCompactPhone = false,
+            bottomClustersVisible = true,
+            viewportWidthDp = 600.dp,
+            measuredMovementPadWidth = 156.dp,
+            measuredActionClusterWidth = 312.dp,
+            movementPadVisible = true,
+            actionClusterVisible = false,
+        )
+        assertEquals(70.dp, wideOnlyMovement)
+    }
+
+    @Test
+    fun movementPadFallbackScalesDpadAndPreservesTouchTargetFloorBelowOne() {
+        // Below 1.0f scale (0.75f): preserves 48dp button floor -> 152dp D-pad + 48dp toolbar + 8dp spacing = 208dp.
+        val (smallW, smallH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            movementPadScale = 0.75f,
+        )
+        assertEquals(152.dp, smallW)
+        assertEquals(208.dp, smallH)
+
+        // Default 1.0f scale: 152dp D-pad + 48dp toolbar + 8dp spacing = 208dp.
+        val (defaultW, defaultH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            movementPadScale = 1.0f,
+        )
+        assertEquals(152.dp, defaultW)
+        assertEquals(208.dp, defaultH)
+
+        // Scaled up 1.25f: button = 60dp -> D-pad = 60 * 3 + 8 = 188dp, toolbar = 60dp, total = 60 + 8 + 188 = 256dp.
+        val (scaledW, scaledH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            movementPadScale = 1.25f,
+        )
+        assertEquals(188.dp, scaledW)
+        assertEquals(256.dp, scaledH)
+
+        // Auto-hidden unrevealed reveal button also scales above 1.0f and keeps 48dp floor below 1.0f.
+        val (hiddenSmallW, hiddenSmallH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            movementPadScale = 0.75f,
+        )
+        assertEquals(48.dp, hiddenSmallW)
+        assertEquals(48.dp, hiddenSmallH)
+
+        val (hiddenLargeW, hiddenLargeH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            movementPadScale = 1.25f,
+        )
+        assertEquals(60.dp, hiddenLargeW)
+        assertEquals(60.dp, hiddenLargeH)
+    }
+
+    @Test
+    fun resolveDockedBottomCenterBandBottomPaddingGatesVisibilityPlacementAndScaledDpad() {
+        val hudBottomClearance = 78.dp
+        // Both hidden -> collapses directly to hudBottomClearance.
+        assertEquals(
+            hudBottomClearance,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = false,
+                showActionCluster = false,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT,
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
+
+        // Only action cluster at bottom (movement pad hidden) -> uses actionChipMinHeight (48dp), not D-pad height.
+        assertEquals(
+            hudBottomClearance + 48.dp + HUD_SLOT_VERTICAL_GUTTER,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = false,
+                showActionCluster = true,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT,
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
+
+        // Scaled D-pad (1.25f -> 256dp fallback) at bottom -> clears scaled fallback height.
+        assertEquals(
+            hudBottomClearance + 256.dp + HUD_SLOT_VERTICAL_GUTTER,
+            resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = true,
+                showActionCluster = false,
+                hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT.copy(movementPadScale = 1.25f),
+                isNarrowActionStack = true,
+                useDpad = true,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                viewportWidthDp = 360.dp,
+                isCompactPhone = true,
+                imeVisible = false,
+                isSeated = true,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                hudAdjustActive = false,
+                actionChipMinHeight = 48.dp,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadWidth = Dp.Unspecified,
+                measuredMovementPadHeight = 0.dp,
+                measuredActionClusterWidth = Dp.Unspecified,
+                measuredActionClusterHeight = 0.dp,
+                extraHudPadH = 0.dp,
+                trailingDrawerClearance = 0.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun perfOverlayWidthCeilingAndTopStartAvailableWidthScaleUpTo140Percent() {
+        assertEquals(270.dp, computePerfOverlayMaxWidthCeiling(0.75f))
+        assertEquals(360.dp, computePerfOverlayMaxWidthCeiling(1.0f))
+        assertEquals(504.dp, computePerfOverlayMaxWidthCeiling(1.40f))
+        // Clamps out-of-range scales safely to 0.75x..1.40x.
+        assertEquals(270.dp, computePerfOverlayMaxWidthCeiling(0.20f))
+        assertEquals(504.dp, computePerfOverlayMaxWidthCeiling(2.50f))
+
+        val wideSmall = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 0.75f,
+        )
+        val wideNormal = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 1.0f,
+        )
+        val wideLarge = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 1.40f,
+        )
+        assertEquals(270.dp, wideSmall)
+        assertEquals(360.dp, wideNormal)
+        assertEquals(504.dp, wideLarge)
+        assertTrue("1.40x perf overlay width ($wideLarge) must exceed 360.dp base cap", wideLarge > HUD_PERF_OVERLAY_MAX_WIDTH)
+
+        // Viewport-capped 360dp phone still respects the remaining horizontal budget.
+        val phoneLarge = computeTopStartAvailableWidth(
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = 64.dp,
+            perfOverlayScale = 1.40f,
+        )
+        assertEquals(288.dp, phoneLarge)
+    }
+
+    @Test
+    fun computePerfOverlayMaxHeightDpBoundsHeightOnShortLandscapePhones() {
+        // 720x360dp landscape phone: capped at 45% of 360dp = 162dp.
+        val landscapeMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        assertEquals(162.dp, landscapeMaxHeight)
+
+        // When bottom/top clearance leaves less than 45%, remaining clearance wins.
+        val tightRemaining = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 110.dp,
+            bottomClearanceDp = 140.dp,
+        )
+        assertEquals(102.dp, tightRemaining)
+
+        // Extreme tightness preserves the 48dp minimum touch target floor.
+        val extremeTight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 160.dp,
+            bottomClearanceDp = 190.dp,
+        )
+        assertEquals(HUD_MIN_TOUCH_TARGET, extremeTight)
+    }
+
+    @Test
+    fun computePerfLagTopOffsetDpShiftsBelowTopEndControlsOnNarrow360dpPhoneWhenTopBarHidden() {
+        // 360dp phone with Top Essentials hidden: WorldHudRestoreControls + Zen toggle take ~220dp -> end padding 228dp.
+        val narrowEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = 220.dp)
+        assertTrue(
+            "360dp phone with hidden top bar and 220dp restore controls must offset PERF_LAG below row one",
+            shouldOffsetPerfLagBelowTopEnd(
+                showTopEssentialsBar = false,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        // Before first measurement (0dp), falls back to HUD_MIN_TOP_BAR_HEIGHT + extraHudPadTop + 6dp.
+        assertEquals(
+            HUD_MIN_TOP_BAR_HEIGHT + 6.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 0.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        // After measuring Top-End row at 64dp with 8dp extra top padding, clears it by 6dp.
+        assertEquals(
+            78.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 72.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+                extraHudPadTop = 8.dp,
+            ),
+        )
+
+        // Wide 720dp landscape phone has ample row-one width (>= 148dp) beside Top-End controls.
+        assertFalse(
+            shouldOffsetPerfLagBelowTopEnd(
+                showTopEssentialsBar = false,
+                viewportWidthDp = 720.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 64.dp,
+                viewportWidthDp = 720.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+
+        // When Top Essentials bar is visible, PERF_LAG sits below measuredTopEssentialsHeightDp + 6dp.
+        assertEquals(
+            62.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = true,
+                measuredTopEssentialsHeightDp = 56.dp,
+                measuredTopEndHeightDp = 64.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
         )
     }
 }

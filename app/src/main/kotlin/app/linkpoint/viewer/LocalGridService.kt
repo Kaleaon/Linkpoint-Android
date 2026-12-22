@@ -11,6 +11,10 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
+import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridAccountStore
 import app.linkpoint.core.sim.LocalGridOarCodec
@@ -18,6 +22,15 @@ import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
+import app.linkpoint.core.sim.PfsExportResult
+import app.linkpoint.core.sim.PfsImportResult
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsReadLimits
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
+import app.linkpoint.core.sim.StudioProjectRecoveryStatus
+import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -132,6 +145,94 @@ object LocalGridRuntime {
         } else {
             LocalGridOarCodec.importOar(input)
         }
+    }
+
+    fun resolveDeviceTierDefaults(context: Context): DeviceTierDefaults = ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+        ?: DeviceTierDefaults.STANDARD
+
+    fun studioProjectDir(filesDir: File): File = File(filesDir, "local-grid/studio-project")
+
+    fun studioProjectStore(
+        filesDir: File,
+        tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): StudioProjectStore = StudioProjectStore.forDeviceTier(
+        projectDir = studioProjectDir(filesDir),
+        tierDefaults = tierDefaults,
+    )
+
+    fun studioProjectStorageContributor(
+        filesDir: File,
+        tierDefaultsProvider: () -> DeviceTierDefaults,
+    ): ExternalStorageContributor = ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS,
+        purgePriority = 13,
+        bytesUsedProvider = { studioProjectStore(filesDir, tierDefaultsProvider()).totalBytesOnDisk() },
+        reclaimer = { bytesToFree -> studioProjectStore(filesDir, tierDefaultsProvider()).reclaimBytes(bytesToFree) },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    )
+
+    fun exportPfs(
+        output: OutputStream,
+        projectName: String = LocalGridServer.REGION_NAME,
+    ): PfsExportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.exportPfs(output = output, projectName = projectName)
+        } else {
+            PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = projectName),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = emptyList(),
+                ),
+                output = output,
+            )
+        }
+    }
+
+    fun importPfs(
+        input: InputStream,
+        limits: PfsReadLimits = DeviceTierDefaults.STANDARD.pfsReadLimits,
+    ): PfsImportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.importPfs(input = input, limits = limits)
+        } else {
+            PrimforgeProjectCodec.read(input = input, limits = limits)
+        }
+    }
+
+    fun autosaveProject(
+        filesDir: File,
+        projectName: String = LocalGridServer.REGION_NAME,
+        tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): PfsExportResult {
+        val store = studioProjectStore(filesDir, tierDefaults)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = projectName),
+            regionName = LocalGridServer.REGION_NAME,
+            prims = sceneObjects(),
+        )
+        return store.saveAtomic(project, clearJournal = true)
+    }
+
+    fun inspectProjectRecovery(
+        filesDir: File,
+        tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): StudioProjectRecoveryStatus = studioProjectStore(filesDir, tierDefaults).inspectRecovery()
+
+    fun recoverProject(
+        filesDir: File,
+        tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): StudioProjectRecoveryResult {
+        val result = studioProjectStore(filesDir, tierDefaults).openWithRecovery(
+            limits = tierDefaults.pfsReadLimits,
+        )
+        val recoveredPrims = result.project?.prims.orEmpty()
+        if (recoveredPrims.isNotEmpty()) {
+            activeServer?.replaceSceneObjects(recoveredPrims)
+        }
+        return result
     }
 }
 

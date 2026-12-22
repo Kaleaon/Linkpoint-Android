@@ -127,18 +127,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
 
-            composable_allowlist_path = root / "tools/ci/composable_size_allowlist.txt"
-            composable_allowlist_path.write_text(
-                "# Stub composable size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
-
-            kotlin_file_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
-            kotlin_file_allowlist_path.write_text(
-                "# Stub Kotlin file size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
-
             collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
             collect_as_state_allowlist_path.write_text(
                 "# Stub collectAsState allowlist for fixture tests.\n",
@@ -246,6 +234,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("softThresholdPct", result.stderr)
+
+    def test_fails_when_opensim_live_latency_baseline_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["defaults"]["softThresholdPct"] = 200.0
+        data["defaults"]["hardThresholdPct"] = 100.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("softThresholdPct", result.stderr)
 
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
@@ -1712,19 +1713,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
-    def test_fails_when_sync_branches_ruleset_omits_deletion_rule(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        data["rules"] = []
-        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_omits_required_rule(self) -> None:
+        for required_rule in ("deletion", "non_fast_forward"):
+            with self.subTest(required_rule=required_rule):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["rules"] = [
+                    rule for rule in data["rules"] if rule.get("type") != required_rule
+                ]
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            'sync-branches-protection.json: missing required rule "deletion"',
-            result.stderr,
-        )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: missing required rule "{required_rule}"',
+                    result.stderr,
+                )
 
     def test_fails_when_sync_branches_ruleset_has_non_empty_bypass_actors(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1742,21 +1747,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sync_branches_ruleset_includes_pull_request_or_non_fast_forward(self) -> None:
-        for forbidden_rule in ("pull_request", "non_fast_forward"):
-            with self.subTest(forbidden_rule=forbidden_rule):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-                data["rules"].append({"type": forbidden_rule})
-                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_includes_pull_request(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["rules"].append({"type": "pull_request"})
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f'sync-branches-protection.json: must exclude rule "{forbidden_rule}"',
-                    result.stderr,
-                )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'sync-branches-protection.json: must exclude rule "pull_request"',
+            result.stderr,
+        )
 
     def test_fails_when_prune_script_omits_sync_branch_from_base_protected(self) -> None:
         for branch_name in ("import-build", "tests-only"):
@@ -2980,6 +2983,57 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_roborazzi_verify_task(self) -> None:
+        task = ":app:verifyRoborazziDebug"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_agents_md_omits_roborazzi_record_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        self.assertIn(":app:recordRoborazziDebug", content)
+        agents_path.write_text(
+            content.replace(":app:recordRoborazziDebug", "REMOVED_TASK"),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines",
+            result.stderr,
+        )
+
     def test_fails_when_pre_commit_or_agents_md_omits_wear_local_tasks(self) -> None:
         wear_tasks = (
             ":wear:testDebugUnitTest",
@@ -3446,78 +3500,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0 when apt-get appears only in a shell comment.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
-    def test_fails_when_import_build_budget_script_is_not_executable(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        script_path = fixture / "tools/ci/check_import_build_budget.py"
-        script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("'tools/ci/check_import_build_budget.py' is not executable on disk", result.stderr)
 
-    def test_import_build_budget_below_threshold_passes_without_warning(self) -> None:
-        fixture = self._create_repo_fixture()
-        result = self._run_guardrails(fixture)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
-        )
-        self.assertIn("[check_import_build_budget] OK: import-build file count is", result.stdout)
-        self.assertIn("/ 999", result.stdout)
-        self.assertNotIn("::warning title=Import-build file budget warning::", result.stdout)
 
-    def test_import_build_budget_warns_at_900_files_and_exits_zero(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
-        # Fixture already contains a handful of import-build files; add enough Kotlin files to land at 900.
-        baseline = self._run_guardrails(fixture)
-        self.assertEqual(baseline.returncode, 0)
-        kt_dir = fixture / "app/src/main/kotlin"
-        kt_dir.mkdir(parents=True, exist_ok=True)
-        # Count existing import-build files in the fixture via the script helper.
-        import sys
-        tools_ci = str(REPO_ROOT / "tools/ci")
-        if tools_ci not in sys.path:
-            sys.path.insert(0, tools_ci)
-        import check_import_build_budget as budget
-
-        existing = len(budget.enumerate_import_build_files(fixture))
-        needed = 900 - existing
-        self.assertGreater(needed, 0)
-        for i in range(needed):
-            (kt_dir / f"BudgetWarn{i:04d}.kt").write_text("", encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit code 0 at 900 files.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
-        )
-        self.assertIn("::warning title=Import-build file budget warning::", result.stdout)
-        self.assertIn("[check_import_build_budget] WARNING: import-build file count is 900 / 999", result.stdout)
-        self.assertIn("99 files of headroom remaining", result.stdout)
-
-    def test_import_build_budget_fails_above_999_files(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
-        kt_dir = fixture / "app/src/main/kotlin"
-        kt_dir.mkdir(parents=True, exist_ok=True)
-        import sys
-        tools_ci = str(REPO_ROOT / "tools/ci")
-        if tools_ci not in sys.path:
-            sys.path.insert(0, tools_ci)
-        import check_import_build_budget as budget
-
-        existing = len(budget.enumerate_import_build_files(fixture))
-        needed = 1000 - existing
-        self.assertGreater(needed, 0)
-        for i in range(needed):
-            (kt_dir / f"BudgetFail{i:04d}.kt").write_text("", encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("::error title=Import-build file budget exceeded::", result.stderr)
-        self.assertIn("import-build file count is 1000 / 999", result.stderr)
-        self.assertIn("exceeded by 1 file", result.stderr)
 
     def test_fails_when_ruleset_sync_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -4231,34 +4216,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             writable_dirs=("app/src/main/kotlin", ".github", "tools/ci")
         )
 
-        # 1. Trigger check_composable_size.py failure with an oversized @Composable.
-        oversized_kt = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/OversizedTestScreen.kt"
-        oversized_body = "\n".join("    val line = 0" for _ in range(620))
-        oversized_kt.write_text(
-            "package app.linkpoint.viewer.ui\n\n"
-            "@Composable\n"
-            "fun OversizedTestScreen() {\n"
-            f"{oversized_body}\n"
-            "}\n",
-            encoding="utf-8",
-        )
-
-        # 2. Trigger check_import_build_budget.py failure.
-        budget_script = fixture / "tools/ci/check_import_build_budget.py"
-        budget_script.write_text(
-            "#!/usr/bin/env python3\n"
-            "import sys\n"
-            "print('simulated import-build budget exceeded', file=sys.stderr)\n"
-            "sys.exit(1)\n",
-            encoding="utf-8",
-        )
-        budget_script.chmod(budget_script.stat().st_mode | stat.S_IXUSR)
-
-        # 3. Trigger Ruby Dependabot failure.
+        # 1. Trigger Ruby Dependabot failure.
         dependabot_yml = fixture / ".github/dependabot.yml"
         dependabot_yml.write_text("version: 99\nupdates: []\n", encoding="utf-8")
 
-        # 4. Trigger post-Ruby wear/build.gradle.kts failure.
+        # 2. Trigger post-Ruby wear/build.gradle.kts failure.
         wear_gradle = fixture / "wear/build.gradle.kts"
         wear_gradle.write_text('maxHeapSize = "2g"\n', encoding="utf-8")
 
@@ -4424,6 +4386,26 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug", result.stderr)
+
+    def test_fails_when_gmd_performance_baselines_have_duplicate_keys(self) -> None:
+        cases = (
+            ("tools/ci/macrobenchmark_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/pss_soak_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/thermal_stability_baseline.json", '"schemaVersion": 1,'),
+        )
+        for rel_path, needle in cases:
+            with self.subTest(baseline=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                target = fixture / rel_path
+                content = target.read_text(encoding="utf-8")
+                self.assertIn(needle, content)
+                target.write_text(
+                    content.replace(needle, f"{needle}\n  {needle}", 1),
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Duplicate JSON key", result.stderr)
 
 
 class _SynchronizedTestResult:

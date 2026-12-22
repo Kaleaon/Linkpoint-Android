@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,16 +27,79 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+
+private const val SWISS_WORDMARK_LINE_TOP = "LINK"
+private const val SWISS_WORDMARK_LINE_BOTTOM = "POINT"
+
+/** Resolved surface, foreground, and indicator colors for a [SwissGridShell] navigation tab. */
+@Immutable
+internal data class SwissGridTabColors(
+    val container: Color,
+    val content: Color,
+    val indicator: Color,
+)
+
+/** Modular spacing increments for [SwissGridShell] derived from `spacingUnit` and `panelGap`. */
+@Immutable
+internal data class SwissGridSpacingTokens(
+    val railContentVerticalPadding: Dp,
+    val railItemSpacing: Dp,
+    val wordmarkBottomSpacing: Dp,
+    val headerHorizontalPadding: Dp,
+    val headerVerticalPadding: Dp,
+)
+
+internal fun resolveSwissGridTabColors(
+    colorScheme: ColorScheme,
+    active: Boolean,
+): SwissGridTabColors = if (active) {
+    SwissGridTabColors(
+        container = colorScheme.primaryContainer,
+        content = colorScheme.onPrimaryContainer,
+        indicator = colorScheme.onPrimaryContainer,
+    )
+} else {
+    SwissGridTabColors(
+        container = Color.Transparent,
+        content = colorScheme.onSurfaceVariant,
+        indicator = Color.Transparent,
+    )
+}
+
+internal fun resolveSwissGridWordmarkColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.onSurface,
+    bg = colorScheme.surfaceContainerLow,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
+internal fun resolveSwissGridSpacing(
+    spacingUnit: Dp,
+    panelGap: Dp,
+): SwissGridSpacingTokens = SwissGridSpacingTokens(
+    railContentVerticalPadding = spacingUnit * 0.5f,
+    railItemSpacing = spacingUnit * 0.25f,
+    wordmarkBottomSpacing = spacingUnit * 0.5f,
+    headerHorizontalPadding = panelGap,
+    headerVerticalPadding = spacingUnit * 0.5f,
+)
 
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
@@ -52,9 +117,10 @@ internal fun SwissGridShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val swissSpacing = resolveSwissGridSpacing(spacingUnit = spacingUnit, panelGap = panelGap)
+    val wordmarkColor = resolveSwissGridWordmarkColor(cs)
 
     Row(
         modifier = Modifier
@@ -70,25 +136,55 @@ internal fun SwissGridShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_swiss_rail"),
-                contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 6.dp)),
-                verticalArrangement = Arrangement.spacedBy((panelGap * 0.25f).coerceIn(0.dp, 4.dp)),
+                contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(swissSpacing.railItemSpacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
+                val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
+                val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = state.layout.displayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.2.em,
+                )
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .background(cs.primary),
-                )
-                Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 12.dp)))
+                        .padding(horizontal = swissSpacing.railItemSpacing)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = wordmarkContentDescription
+                        }
+                        .testTag("shell_swiss_wordmark"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = SWISS_WORDMARK_LINE_TOP,
+                        style = wordmarkStyle,
+                        color = wordmarkColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                    Text(
+                        text = SWISS_WORDMARK_LINE_BOTTOM,
+                        style = wordmarkStyle,
+                        color = wordmarkColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+                Spacer(Modifier.height(swissSpacing.wordmarkBottomSpacing))
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val tabColors = resolveSwissGridTabColors(cs, active)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
                             .clip(navShape)
-                            .background(if (active) cs.surfaceContainerHigh else cs.surfaceContainerLow)
+                            .background(tabColors.container)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
@@ -103,7 +199,7 @@ internal fun SwissGridShell(
                         ShellBadgedTabIcon(
                             destination = dest,
                             badgeCount = state.badgeCount(dest),
-                            tint = if (active) cs.primary else cs.onSurfaceVariant,
+                            tint = tabColors.content,
                             iconSize = 20.dp,
                             active = active,
                         )
@@ -111,14 +207,13 @@ internal fun SwissGridShell(
                             text = localizedTabLabel(dest, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            color = if (active) cs.primary else cs.onSurfaceVariant,
+                            color = tabColors.content,
                             textAlign = TextAlign.Center,
                             softWrap = true,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
             }
             ThemedVerticalDivider(thickness = chromeRuleWidth)
@@ -134,7 +229,10 @@ internal fun SwissGridShell(
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(
+                            horizontal = swissSpacing.headerHorizontalPadding,
+                            vertical = swissSpacing.headerVerticalPadding,
+                        ),
                         titleStyle = MaterialTheme.typography.titleLarge,
                         titleColor = cs.onSurface,
                         titleFontWeight = FontWeight.SemiBold,
@@ -146,7 +244,6 @@ internal fun SwissGridShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
-                    border = chromeBorder,
                     modifier = Modifier.testTag("shell_swiss_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -158,11 +255,12 @@ internal fun SwissGridShell(
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
+                        val tabColors = resolveSwissGridTabColors(cs, active)
                         Column(
                             modifier = itemModifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
-                                .background(if (active) cs.surfaceContainerHigh else cs.surfaceContainerLow)
+                                .background(tabColors.container)
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -176,7 +274,7 @@ internal fun SwissGridShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
+                                    .background(tabColors.indicator),
                             )
                             Column(
                                 modifier = Modifier.padding(
@@ -189,7 +287,7 @@ internal fun SwissGridShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    tint = tabColors.content,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -197,7 +295,7 @@ internal fun SwissGridShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (active) cs.primary else cs.onSurfaceVariant,
+                                    color = tabColors.content,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -642,6 +740,7 @@ internal fun CyberpunkShell(
                         }
                     }
                 }
+                CyberpunkRailTelemetryStrip(state = state)
             }
             ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
         }
@@ -671,10 +770,10 @@ internal fun CyberpunkShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLowest,
+                    shadowElevation = chromeElevation,
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_cyberpunk_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -731,5 +830,101 @@ internal fun CyberpunkShell(
             },
             content = content,
         )
+    }
+}
+
+@Composable
+private fun CyberpunkRailTelemetryStrip(
+    state: ShellChromeState,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val containerColor = cs.surfaceContainer
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    val fpsColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val rawStatusColor = when {
+        display.isHealthy -> extra.ok
+        display.isDegraded -> cs.error
+        else -> cs.secondary
+    }
+    val statusColor = ColorContrast.ensureMinContrast(
+        rawStatusColor,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val regionColor = ColorContrast.ensureMinContrast(
+        cs.onSurfaceVariant,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val monoStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.look.monoFontFamily,
+    )
+
+    ThemedSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("shell_cyberpunk_rail_telemetry"),
+        shape = state.look.cardShape,
+        containerColor = containerColor,
+        borderColor = borderColor,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(borderColor),
+            )
+            Text(
+                text = display.fpsLabel,
+                style = monoStyle,
+                color = fpsColor,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_fps"),
+            )
+            Text(
+                text = display.statusLabel,
+                style = monoStyle,
+                color = statusColor,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_status"),
+            )
+            Text(
+                text = display.regionLabel,
+                style = monoStyle,
+                color = regionColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_region"),
+            )
+        }
     }
 }

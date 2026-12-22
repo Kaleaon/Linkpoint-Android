@@ -57,11 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -210,12 +212,16 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(
-        topStart = pack.cornerMedium,
-        topEnd = pack.cornerMedium,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerMedium,
+            topEnd = pack.cornerMedium,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
 
     CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
         RectangleShape
@@ -228,12 +234,16 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         )
     }
 
-    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> RoundedCornerShape(
-        topStart = pack.cornerLarge,
-        topEnd = pack.cornerLarge,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (pack.isSharpCorners) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerLarge,
+            topEnd = pack.cornerLarge,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
 }
 
 /**
@@ -269,12 +279,16 @@ internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(
-        topStart = pack.cornerMedium,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = pack.cornerMedium,
-    )
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerMedium,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = pack.cornerMedium,
+        )
+    }
 
     CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
         RectangleShape
@@ -287,12 +301,16 @@ internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look
         )
     }
 
-    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> RoundedCornerShape(
-        topStart = pack.cornerLarge,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = pack.cornerLarge,
-    )
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (pack.isSharpCorners) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerLarge,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = pack.cornerLarge,
+        )
+    }
 }
 
 /**
@@ -461,6 +479,7 @@ fun ThemedDockedSheetSurface(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -468,6 +487,7 @@ fun ThemedDockedSheetSurface(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val sheetShape = shape ?: sheetTopShapeFor(pack)
     val shaderBottomCornerRadius = resolveSheetShaderBottomCornerRadius(pack = pack, shape = sheetShape)
@@ -508,6 +528,7 @@ fun ThemedDockedSheetSurface(
                     colorScheme = cs,
                     glassAlpha = 0.88f,
                     bottomCornerRadius = shaderBottomCornerRadius,
+                    glassEnabled = glassEnabled,
                 )
                 .then(
                     insetsModifier
@@ -712,6 +733,7 @@ private fun ThemedBottomSheetImpl(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = LocalGlassEffectsEnabled.current,
     )
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
@@ -813,6 +835,7 @@ private fun ThemedBottomSheetImpl(
 
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+            RegisterBackdropBlurOverlay()
             ModalBottomSheet(
                 onDismissRequest = handleDismissRequest,
                 sheetState = sheetState,

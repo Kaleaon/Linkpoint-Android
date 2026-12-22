@@ -15,10 +15,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -27,15 +29,20 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,17 +74,20 @@ class SkinControlProfileComposeRobolectricTest {
         }
 
         val expectedTags = listOf(
+            "skin_switch_aero",
             "skin_switch_artdeco",
             "skin_switch_editorial",
             "skin_switch_orbital",
             "skin_switch_compact",
             "skin_switch_m3_expressive",
             "skin_switch_polished",
+            "skin_checkbox_aero",
             "skin_checkbox_editorial",
             "skin_checkbox_orbital",
             "skin_checkbox_compact",
             "skin_checkbox_m3_expressive",
             "skin_checkbox_polished",
+            "skin_radio_aero",
             "skin_radio_editorial",
             "skin_radio_orbital",
             "skin_radio_compact",
@@ -86,6 +96,16 @@ class SkinControlProfileComposeRobolectricTest {
         )
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
+        }
+
+        // FRUTIGER_AERO, MAC_AQUA, and LIQUID_GLASS share AQUA_GEL indicators.
+        val sharedGlassTags = listOf(
+            "skin_switch_glass",
+            "skin_checkbox_glass",
+            "skin_radio_glass",
+        )
+        for (tag in sharedGlassTags) {
+            composeRule.onAllNodesWithTag(tag).assertCountEquals(3)
         }
     }
 
@@ -97,6 +117,8 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.ORBITAL.key to "login_header_orbital",
+            LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )
         app.host.setLayout(packToTag.first().first)
@@ -257,6 +279,86 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun macAquaSliderThumbRendersWithGlassEnabledAndDisabled() {
+        val palette = Palettes.ALL.first()
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        assertEquals(SliderThumbStyle.AQUA_ORB, LookResolver.controlProfileFor(macAquaPack).sliderThumbStyle)
+
+        var glassEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = macAquaPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                    )
+                }
+            }
+        }
+
+        for (enabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = enabled
+            }
+            composeRule.waitForIdle()
+            val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
+            val _ = thumbNode.assertExists()
+            val bounds = thumbNode.getBoundsInRoot()
+            assertTrue(
+                "Expected non-zero width for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.right - bounds.left})",
+                (bounds.right - bounds.left) > 0.dp,
+            )
+            assertTrue(
+                "Expected non-zero height for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.bottom - bounds.top})",
+                (bounds.bottom - bounds.top) > 0.dp,
+            )
+        }
+    }
+
+    @Test
+    fun hairlineSliderResolvesControlBorderAndControlTrackOnTokens() {
+        val hairlinePacks = listOf(LayoutPacks.SWISS, LayoutPacks.PRESS)
+        val paletteKeys = listOf("neon_cyber", "paper_day", "high_contrast")
+        var activePair by mutableStateOf(paletteKeys.first() to hairlinePacks.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedColors by mutableStateOf<HairlineSliderTrackColors?>(null)
+
+        for (pack in hairlinePacks) {
+            assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.controlProfileFor(pack).sliderTrackStyle)
+        }
+
+        composeRule.setContent {
+            val (paletteKey, pack) = activePair
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = pack) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedColors = resolveHairlineSliderTrackColors(look)
+                SkinSlider(
+                    value = 0.6f,
+                    onValueChange = {},
+                    modifier = Modifier.testTag("hairline_slider_${pack.key}"),
+                )
+            }
+        }
+
+        for (paletteKey in paletteKeys) {
+            for (pack in hairlinePacks) {
+                activePair = paletteKey to pack
+                composeRule.waitForIdle()
+
+                val look = requireNotNull(capturedLook)
+                val colors = requireNotNull(capturedColors)
+                val ctx = "$paletteKey/${pack.key}"
+                assertEquals("$ctx hairline base track must use resolved.controlBorder", look.controlBorder, colors.trackColor)
+                assertEquals("$ctx hairline end ticks must use resolved.controlBorder", look.controlBorder, colors.endTickColor)
+                assertEquals("$ctx hairline active fill must use resolved.controlTrackOn", look.controlTrackOn, colors.activeTrackColor)
+
+                val _ = composeRule.onNodeWithTag("hairline_slider_${pack.key}").assertExists()
+            }
+        }
+    }
+
+    @Test
     fun m3ExpressiveSliderRendersVerticalBarThumb() {
         assertEquals(
             SliderThumbStyle.M3_EXPRESSIVE_BAR,
@@ -286,5 +388,69 @@ class SkinControlProfileComposeRobolectricTest {
             "Expected M3 Expressive vertical bar thumb (height > width), got $thumbWidth x $thumbHeight",
             thumbHeight > thumbWidth,
         )
+    }
+
+    @Test
+    fun lcarsRadioIndicatorTogglesWithSelectionAndSwitchTagMeasuresPillContainer() {
+        val palette = Palettes.ALL.first()
+        var selected by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LCARS) {
+                Column {
+                    SkinRadioIndicator(selected = selected, enabled = true)
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("skin_radio_lcars", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+        val uncheckedBounds = composeRule.onNodeWithTag("skin_switch_lcars", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "Expected LCARS switch container width >= 64.dp when unchecked (got ${uncheckedBounds.right - uncheckedBounds.left})",
+            (uncheckedBounds.right - uncheckedBounds.left) >= 64.dp,
+        )
+        assertTrue(
+            "Expected LCARS switch container height >= 28.dp when unchecked (got ${uncheckedBounds.bottom - uncheckedBounds.top})",
+            (uncheckedBounds.bottom - uncheckedBounds.top) >= 28.dp,
+        )
+
+        composeRule.runOnUiThread {
+            selected = true
+            checked = true
+        }
+        composeRule.waitForIdle()
+
+        val radioIndicator = composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true)
+        val _ = radioIndicator.assertExists()
+        val radioIndicatorBounds = radioIndicator.getBoundsInRoot()
+        assertTrue(
+            "Expected non-zero LCARS radio indicator width (got ${radioIndicatorBounds.right - radioIndicatorBounds.left})",
+            (radioIndicatorBounds.right - radioIndicatorBounds.left) > 0.dp,
+        )
+        assertTrue(
+            "Expected non-zero LCARS radio indicator height (got ${radioIndicatorBounds.bottom - radioIndicatorBounds.top})",
+            (radioIndicatorBounds.bottom - radioIndicatorBounds.top) > 0.dp,
+        )
+
+        val checkedBounds = composeRule.onNodeWithTag("skin_switch_lcars", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "Expected LCARS switch container width >= 64.dp when checked (got ${checkedBounds.right - checkedBounds.left})",
+            (checkedBounds.right - checkedBounds.left) >= 64.dp,
+        )
+        assertTrue(
+            "Expected LCARS switch container height >= 28.dp when checked (got ${checkedBounds.bottom - checkedBounds.top})",
+            (checkedBounds.bottom - checkedBounds.top) >= 28.dp,
+        )
+
+        composeRule.runOnUiThread {
+            selected = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
     }
 }

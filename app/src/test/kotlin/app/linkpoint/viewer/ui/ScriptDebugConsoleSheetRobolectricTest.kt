@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,13 +13,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -205,5 +214,64 @@ class ScriptDebugConsoleSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals(doorId, tappedId)
+    }
+
+    @Test
+    fun terminalPackProvidesPackGeometryAndEnforcesMinMetadataFloorInConsoleSheet() {
+        val doorId = UUID.randomUUID()
+        val kioskId = UUID.randomUUID()
+        val state = sampleState(doorId, kioskId)
+
+        var activeLayout by mutableStateOf(LayoutPacks.TERMINAL)
+        var capturedGeometry: LpPackGeometry? = null
+        var capturedLabelSmallSize: TextUnit = TextUnit.Unspecified
+        var capturedCaptionSize: TextUnit = TextUnit.Unspecified
+        var capturedCaptionLineHeight: TextUnit = TextUnit.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activeLayout,
+            ) {
+                capturedGeometry = LocalLinkpointPackGeometry.current
+                capturedLabelSmallSize = MaterialTheme.typography.labelSmall.fontSize
+                capturedCaptionSize = metadataFontSize(11.sp)
+                capturedCaptionLineHeight = metadataLineHeight(11.sp, 15.sp)
+                ScriptDebugConsoleSheet(
+                    state = state,
+                    selectedObjectId = null,
+                    onSelectObjectTab = {},
+                    canInspectObject = { true },
+                    onInspectObject = {},
+                    onMuteObject = { _, _ -> },
+                    onClearObject = {},
+                    onClearAll = {},
+                    mirrorToLocalChat = false,
+                    onToggleMirrorToLocalChat = {},
+                    clearOnClose = false,
+                    onToggleClearOnClose = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(LpLayoutModel.geometryFor("terminal"), capturedGeometry)
+        assertEquals(12, capturedGeometry?.minMetadataDp)
+        assertEquals(12.sp, capturedLabelSmallSize)
+        assertEquals(12.sp, capturedCaptionSize)
+        assertEquals(15f * (12f / 11f), capturedCaptionLineHeight.value, 0.0001f)
+        composeRule.onNodeWithTag("script_debug_tab_all").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("script_debug_tab_$doorId").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("script_debug_entry_1").assertIsDisplayed()
+
+        // Switching to Polished restores minMetadataDp = 0 and 11.sp defaults.
+        composeRule.runOnUiThread { activeLayout = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        assertEquals(LpLayoutModel.geometryFor("polished"), capturedGeometry)
+        assertEquals(0, capturedGeometry?.minMetadataDp)
+        assertEquals(11.sp, capturedLabelSmallSize)
+        assertEquals(11.sp, capturedCaptionSize)
+        assertEquals(15.sp, capturedCaptionLineHeight)
     }
 }
