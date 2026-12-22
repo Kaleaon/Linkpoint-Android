@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -13,6 +17,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -414,6 +419,147 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+/**
+ * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
+ * and [NavChrome.WIN95_CLASSIC] (both using [SurfaceTreatment.BEVEL]).
+ */
+internal enum class RetroBevelPolarity {
+    RAISED,
+    SUNKEN,
+    PRESSED,
+}
+
+internal fun ResolvedLook.usesRetroBevelChrome(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
+    (navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC)
+
+internal fun resolveRetroBevelPolarity(
+    selectedOrChecked: Boolean = false,
+    pressed: Boolean = false,
+): RetroBevelPolarity = when {
+    pressed -> RetroBevelPolarity.PRESSED
+    selectedOrChecked -> RetroBevelPolarity.SUNKEN
+    else -> RetroBevelPolarity.RAISED
+}
+
+@Composable
+internal fun rememberRetroBevelPolarity(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    selectedOrChecked: Boolean = false,
+): RetroBevelPolarity {
+    val isPressed = if (look.usesRetroBevelChrome()) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    return resolveRetroBevelPolarity(
+        selectedOrChecked = selectedOrChecked,
+        pressed = isPressed,
+    )
+}
+
+internal fun Modifier.retroBevelChrome(
+    look: ResolvedLook,
+    polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
+    doubleBevel: Boolean = true,
+    strokeWidth: Dp = 1.25.dp,
+): Modifier {
+    if (!look.usesRetroBevelChrome()) return this
+    val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
+    return bevel3DFrame(
+        sunken = sunken,
+        doubleBevel = doubleBevel,
+        strokeWidth = strokeWidth,
+    )
+}
+
+@Immutable
+internal data class ThemedTabRowStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val unselectedContentColor: Color,
+    val dividerColor: Color,
+    val dividerThickness: Dp,
+    val indicatorShape: Shape,
+)
+
+internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+    val containerColor = look.sectionSurface
+    val contentColor = ColorContrast.ensureMinContrast(
+        look.textButtonContent,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val unselectedContentColor = ColorContrast.ensureMinContrast(
+        look.segInactiveContent,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val dividerStyle = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        surfaceColor = containerColor,
+    )
+    return ThemedTabRowStyle(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        unselectedContentColor = unselectedContentColor,
+        dividerColor = dividerStyle.color,
+        dividerThickness = dividerStyle.thickness,
+        indicatorShape = look.navIndicatorShape,
+    )
+}
+
+internal data class ThemedIconButtonContainerStyle(
+    val shape: Shape,
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color?,
+)
+
+internal fun resolveThemedIconButtonContainerStyle(
+    look: ResolvedLook,
+    enabled: Boolean,
+    activeContainer: Boolean,
+    baseColors: IconButtonColors,
+    defaultColors: IconButtonColors,
+    hasCustomColors: Boolean,
+    secondaryContainer: Color,
+    onSecondaryContainer: Color,
+    primary: Color,
+): ThemedIconButtonContainerStyle {
+    val usesActiveFallbackContainer = activeContainer && baseColors.containerColor == Color.Transparent
+    val activeContainerColor = if (usesActiveFallbackContainer) {
+        secondaryContainer
+    } else {
+        baseColors.containerColor
+    }
+    val usesCustomContentColor = hasCustomColors && baseColors.contentColor != defaultColors.contentColor
+    val activeContentColor = if (usesActiveFallbackContainer && !usesCustomContentColor) {
+        onSecondaryContainer
+    } else {
+        baseColors.contentColor
+    }
+    val effectiveContainerColor = if (enabled) {
+        activeContainerColor
+    } else if (usesActiveFallbackContainer) {
+        activeContainerColor.copy(alpha = 0.38f)
+    } else {
+        baseColors.disabledContainerColor
+    }
+    val borderColor = if (activeContainer) {
+        if (enabled) primary else primary.copy(alpha = 0.38f)
+    } else {
+        null
+    }
+    return ThemedIconButtonContainerStyle(
+        shape = look.buttonShape,
+        containerColor = effectiveContainerColor,
+        contentColor = activeContentColor,
+        borderColor = borderColor,
+    )
+}
 
 internal fun resolveThemedOutlinedButtonBorder(
     enabled: Boolean,
