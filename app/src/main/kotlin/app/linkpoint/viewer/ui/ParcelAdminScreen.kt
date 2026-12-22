@@ -1348,7 +1348,10 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = cs.error,
                     ),
-                    border = BorderStroke(1.dp, cs.error),
+                    border = BorderStroke(
+                        LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
+                        cs.error,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

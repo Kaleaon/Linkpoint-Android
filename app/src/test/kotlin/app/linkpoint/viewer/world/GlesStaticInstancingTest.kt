@@ -158,6 +158,9 @@ class GlesStaticInstancingTest {
             staticItem(13, fullbright = true),
             staticItem(14, isPbr = true, metallic = 0.8f),
             staticItem(15, baseKhr = TextureTransform(offsetU = 0.1f)),
+            staticItem(16, isPbr = true).copy(ior = 1.8f),
+            staticItem(17, isPbr = true).copy(specularFactor = 0.4f),
+            staticItem(18, isPbr = true).copy(specularColorR = 0.5f),
         )
 
         val batches = GlesDrawListPlanner.planDrawLists(variants).opaqueBatches

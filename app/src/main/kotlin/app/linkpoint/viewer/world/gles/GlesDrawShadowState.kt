@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.world.LitMaterial
 import kotlin.math.cos
 import kotlin.math.sin
@@ -41,6 +42,15 @@ internal class GlesDrawShadowState {
 
     private var occlusionStrengthValid = false
     private var lastOcclusionStrength = 0f
+
+    private var iorValid = false
+    private var lastIor = GltfMaterial.DEFAULT_IOR
+
+    private var gltfSpecularValid = false
+    private var lastGltfSpecR = 1f
+    private var lastGltfSpecG = 1f
+    private var lastGltfSpecB = 1f
+    private var lastGltfSpecFactor = 1f
 
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
@@ -122,6 +132,8 @@ internal class GlesDrawShadowState {
         lastPbrMapFlipYMask = -1
         normalScaleValid = false
         occlusionStrengthValid = false
+        iorValid = false
+        gltfSpecularValid = false
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -266,6 +278,38 @@ internal class GlesDrawShadowState {
         if (occlusionStrengthValid && lastOcclusionStrength == occlusionStrength) return false
         occlusionStrengthValid = true
         lastOcclusionStrength = occlusionStrength
+        return true
+    }
+
+    fun shouldUploadIor(loc: Int, ior: Float): Boolean {
+        if (loc < 0) return false
+        if (iorValid && lastIor == ior) return false
+        iorValid = true
+        lastIor = ior
+        return true
+    }
+
+    fun shouldUploadGltfSpecular(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+        factor: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (gltfSpecularValid &&
+            lastGltfSpecR == r &&
+            lastGltfSpecG == g &&
+            lastGltfSpecB == b &&
+            lastGltfSpecFactor == factor
+        ) {
+            return false
+        }
+        gltfSpecularValid = true
+        lastGltfSpecR = r
+        lastGltfSpecG = g
+        lastGltfSpecB = b
+        lastGltfSpecFactor = factor
         return true
     }
 
