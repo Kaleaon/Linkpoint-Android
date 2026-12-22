@@ -11444,6 +11444,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_pose_stand_ao_paused">AO Paused</string>
     <string name="world_pose_stand_auto_stand">Auto-Stand</string>
     <string name="world_pose_stand_hud_ao_hint">Scripted HUD AO (%1$s) may override Pose Stand until paused.</string>
+    <string name="world_pose_stand_local_preview">Local preview · %1$s</string>
     <string name="world_pose_stand_off">Pose Stand: Off</string>
     <string name="world_pose_stand_on">Pose Stand: On</string>
     <string name="world_pose_stand_stance_arms_downward">Arms Down</string>
