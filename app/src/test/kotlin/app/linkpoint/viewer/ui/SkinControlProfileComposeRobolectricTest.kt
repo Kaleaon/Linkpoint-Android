@@ -47,12 +47,17 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.PanelLeadingBadge
+import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import org.junit.Assert.assertEquals
@@ -113,14 +118,22 @@ class SkinControlProfileComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
 
-        // FRUTIGER_AERO, MAC_AQUA, and LIQUID_GLASS share AQUA_GEL indicators.
-        val sharedGlassTags = listOf(
+        // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
+        val aquaGlassTags = listOf(
             "skin_switch_glass",
             "skin_checkbox_glass",
             "skin_radio_glass",
         )
-        for (tag in sharedGlassTags) {
-            composeRule.onAllNodesWithTag(tag).assertCountEquals(3)
+        for (tag in aquaGlassTags) {
+            composeRule.onAllNodesWithTag(tag).assertCountEquals(1)
+        }
+        val frostedGlassTags = listOf(
+            "skin_switch_frosted_glass",
+            "skin_checkbox_frosted_glass",
+            "skin_radio_frosted_glass",
+        )
+        for (tag in frostedGlassTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
     }
 
@@ -290,6 +303,51 @@ class SkinControlProfileComposeRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveSectionTitleRendersLeadingPillAndM3ChromeComposesCleanly() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                Column {
+                    ThemedSectionTitle(title = "Display")
+                    PanelLeadingDecoration(
+                        badge = PanelLeadingBadge.M3_PILL,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                    )
+                    ThemedSheetDragHandle(
+                        style = SheetDragHandleStyle.ROUNDED_PILL,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThemedHudChip(
+                        label = "Inactive",
+                        onClick = {},
+                    )
+                    ThemedHudChip(
+                        label = "Active",
+                        selected = true,
+                        onClick = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
+            .assertExists()
+
+        // Non-M3 packs must not render the M3 Expressive section title pill
+        for (nonM3Pack in listOf(LayoutPacks.POLISHED, LayoutPacks.SWISS)) {
+            composeRule.runOnUiThread { activePack = nonM3Pack }
+            composeRule.waitForIdle()
+            composeRule
+                .onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
+                .assertDoesNotExist()
         }
     }
 

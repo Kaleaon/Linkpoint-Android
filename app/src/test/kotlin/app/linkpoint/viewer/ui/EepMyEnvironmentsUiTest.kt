@@ -29,7 +29,7 @@ class EepMyEnvironmentsUiTest {
 
     @Test
     fun inventoryActionSheetRendersSettingsApplyActionsAndParcelConfirm() {
-        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt")
 
         assertTrue("Inventory filter chips must include InventoryAssetFilter.SETTINGS", infoSrc.contains("InventoryAssetFilter.SETTINGS to R.string.inventory_filter_settings"))
         assertTrue("InventoryActionBottomSheet must handle InventoryActionLogic.ASSET_SETTINGS", infoSrc.contains("InventoryActionLogic.ASSET_SETTINGS ->"))

@@ -162,8 +162,8 @@ class MouselookBehaviorTest {
 
     @Test
     fun filamentAndGlesRenderersWireParametricEyeHeightWithoutGlesHack() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val worldRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
 
@@ -600,13 +600,14 @@ class MouselookBehaviorTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"))
+        val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
         val file = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             else -> listOf(file)

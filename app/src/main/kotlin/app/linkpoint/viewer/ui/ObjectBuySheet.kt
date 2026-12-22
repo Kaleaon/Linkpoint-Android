@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -70,6 +69,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -434,10 +435,10 @@ fun ObjectBuySheet(
                 ThemedHorizontalDivider()
                 when {
                     contents == null && contentsError != null -> {
-                        Surface(
-                            color = cs.subtleContainerTint(ContainerTone.ERROR),
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            borderColor = cs.error.copy(alpha = 0.4f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 12.dp)
@@ -466,7 +467,7 @@ fun ObjectBuySheet(
                                 }
                                 ThemedButton(
                                     onClick = { loadAttempt++ },
-                                    border = BorderStroke(1.dp, cs.primary),
+                                    border = LocalLinkpointLook.current.borderStroke(cs.primary),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
@@ -559,10 +560,10 @@ fun ObjectBuySheet(
                 }
 
                 if (balance == null && balanceError != null) {
-                    Surface(
-                        color = cs.subtleContainerTint(ContainerTone.ERROR),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        borderColor = cs.error.copy(alpha = 0.4f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
@@ -591,7 +592,7 @@ fun ObjectBuySheet(
                             }
                             ThemedButton(
                                 onClick = { loadAttempt++ },
-                                border = BorderStroke(1.dp, cs.primary),
+                                border = LocalLinkpointLook.current.borderStroke(cs.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -790,9 +791,10 @@ private fun ObjectBuyTaskItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerHigh,
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerHigh,
+            useDefaultBorder = false,
             modifier = Modifier.size(32.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -842,10 +844,10 @@ private fun ObjectBuyInsufficientBalanceCallout(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    Surface(
-        color = cs.errorContainer,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.errorContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f), width = layout.borderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()

@@ -12,9 +12,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
-import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
-import app.linkpoint.viewer.data.vulkanAutoFallbackReason
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi

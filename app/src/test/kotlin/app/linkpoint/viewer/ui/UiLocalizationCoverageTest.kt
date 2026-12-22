@@ -119,9 +119,13 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
 class UiLocalizationCoverageTest {
 
     private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../world/$relativePath"),
+            File("world/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
@@ -435,7 +439,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -444,7 +448,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
+        val probeSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -541,7 +545,10 @@ class UiLocalizationCoverageTest {
         assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
         assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
 
-        val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val worldSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue("WorldScreen must define RenderFallbackReason.formatLocalized", worldSrc.contains("fun RenderFallbackReason.formatLocalized()"))
         assertTrue("WorldScreen fallback banner must format fallbackReason via stringResource", worldSrc.contains("R.string.render_fallback_running_gles"))
         assertFalse(
@@ -2439,7 +2446,7 @@ class UiLocalizationCoverageTest {
     fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
-        val sceneDiagnosticsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)

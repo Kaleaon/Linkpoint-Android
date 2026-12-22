@@ -413,7 +413,7 @@ class ShellErgonomicsAndA11yContractTest {
                 "MaterialTheme.colorScheme",
                 "pluralStringResource(R.plurals.shell_tab_unread_count",
                 "internal fun ScrollableShellRail(",
-                ".verticalScroll(rememberScrollState())",
+                ".verticalScroll(scrollState)",
                 ".selectableGroup()",
                 "internal fun ShellTopBarFrame(",
                 "ErrorRecoveryBanner(host)",
@@ -591,7 +591,7 @@ class ShellErgonomicsAndA11yContractTest {
         val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
         assertTrue(
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
-            m3Body.contains(".verticalScroll(rememberScrollState())"),
+            m3Body.contains("AdaptiveM3NavigationRail("),
         )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.

@@ -166,11 +166,12 @@ class WorldBackgroundRetentionTest {
     @Test
     fun `root keeps WorldScreen warm in background via movableContentOf and pauses cleanly on hidden tabs`() {
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val worldSrc = listOf(
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt"),
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt"),
-        ).joinToString("\n") { it.readText() }
+        val worldSrc =
+            listOf(
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt",
+            ).joinToString("\n") { resolveAppFile(it).readText() }
         val graphicsSrc =
             resolveAppFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
