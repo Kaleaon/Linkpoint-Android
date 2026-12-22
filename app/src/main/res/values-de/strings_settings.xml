@@ -704,6 +704,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
+    <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
     <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>
@@ -2126,6 +2127,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
+    <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>
