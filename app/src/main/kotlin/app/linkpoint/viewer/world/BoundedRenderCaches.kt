@@ -343,6 +343,7 @@ internal data class RiggedMeshCacheKey(
     val lod: String,
     val maxBoneIndex: Int,
     val maxBonesLimit: Int = 255,
+    val meshLevelCompacted: Boolean = false,
 )
 
 /**
