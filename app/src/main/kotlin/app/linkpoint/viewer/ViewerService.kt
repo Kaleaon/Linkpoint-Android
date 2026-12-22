@@ -33,8 +33,6 @@ import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.registerOnSharedPreferenceChangeListener
-import app.linkpoint.viewer.data.unregisterOnSharedPreferenceChangeListener
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 /**

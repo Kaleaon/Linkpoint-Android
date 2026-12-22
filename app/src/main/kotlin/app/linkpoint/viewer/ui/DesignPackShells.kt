@@ -180,7 +180,7 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val dockTelemetryInRail = state.isWide && state.isCompactHeight
-    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
@@ -263,7 +263,9 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            status = presence.status,
                             statusLabel = linkStatusLabel,
+                            simTelemetry = simTelemetry,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -572,7 +574,9 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    status: PresenceStatus,
     statusLabel: String,
+    simTelemetry: SimTelemetry,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
@@ -583,7 +587,9 @@ private fun PipBoyRailTelemetryBlock(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PipBoyLinkGaugeCell(
+            status = status,
             statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
         )
