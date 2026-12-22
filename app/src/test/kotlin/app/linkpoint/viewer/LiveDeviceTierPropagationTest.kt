@@ -16,6 +16,8 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.NotecardDraft
@@ -569,6 +571,66 @@ class LiveDeviceTierPropagationTest {
         )
         delay(140L)
         assertEquals("Unchanged capped friend projection must not trigger a rewrite", 1, backend.putCalls.get())
+    }
+
+    @Test
+    fun `scheduleAppSearchLandmarksSync and scheduleAppSearchOutfitsSync debounce bursts and skip unchanged snapshots`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_appsearch_lm_outfit_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        val backend = CountingAppSearchBackend()
+        host.appSearchIndexManager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+        host.appSearchLandmarksSyncDebounceMs = 80L
+        host.appSearchOutfitsSyncDebounceMs = 80L
+
+        val gridKey = "agni"
+        val residentName = "Alice Resident"
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        prefs.saveCachedFavoriteLandmarks(
+            gridKey,
+            residentName,
+            listOf(
+                CachedFavoriteLandmark(
+                    name = "Coral Bay",
+                    regionName = "Coral",
+                    x = 128,
+                    y = 64,
+                    z = 25,
+                ),
+            ),
+        )
+        val outfitId = UUID.randomUUID()
+        val _ = host.outfitLookbookStore.syncOutfitMetadataPreservingTags(
+            accountScope,
+            listOf(
+                CachedOutfitMetadata(
+                    folderId = outfitId,
+                    name = "Evening Wear",
+                    itemCount = 4,
+                ),
+            ),
+        )
+
+        // Burst of 3 rapid landmark syncs and 3 rapid outfit syncs should coalesce into 1 write each.
+        repeat(3) {
+            host.scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
+            host.scheduleAppSearchOutfitsSync(accountScope)
+        }
+        awaitCondition(backend) { backend.putCalls.get() == 2 }
+        delay(120L)
+        assertEquals("Rapid landmark and outfit bursts must coalesce into 1 write each", 2, backend.putCalls.get())
+
+        // Re-scheduling with identical persisted landmarks and outfits must skip rewrites.
+        host.scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
+        host.scheduleAppSearchOutfitsSync(accountScope)
+        delay(140L)
+        assertEquals("Unchanged landmark and outfit snapshots must not trigger rewrites", 2, backend.putCalls.get())
     }
 
     // Event-driven wait: suspends on the backend's call-count flow instead of

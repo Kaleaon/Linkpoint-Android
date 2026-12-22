@@ -996,10 +996,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Áudio desativado</string>
     <string name="shell_chrome_audio_on">Áudio ativado</string>
     <string name="shell_chrome_close_named_cd">Fechar %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">Arquivo View World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUÇÃO</string>
+    <string name="shell_classic_menu_balance">Saldo</string>
+    <string name="shell_classic_menu_file">Arquivo</string>
+    <string name="shell_classic_menu_help">Ajuda</string>
+    <string name="shell_classic_menu_more_hub">Central Mais</string>
+    <string name="shell_classic_menu_view">Exibir</string>
+    <string name="shell_classic_menu_world">Mundo</string>
     <string name="shell_classic_start">Comecem.</string>
     <string name="shell_classic_start_menu">Menu de início</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>

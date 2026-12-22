@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,30 @@ import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
+ * Typed failure reasons for Second Life Marketplace (SLM) DirectDelivery operations so UI layers
+ * can render localized messages without inspecting raw exception prose.
+ */
+sealed interface DirectDeliveryError {
+    /** DirectDelivery Marketplace is not supported on [platform] (e.g., OpenSim or LocalGrid). */
+    data class UnsupportedGrid(val platform: GridPlatform) : DirectDeliveryError
+
+    /** The current region does not advertise the `DirectDelivery` simulator capability. */
+    data object MissingCapability : DirectDeliveryError
+
+    /** The SLM DirectDelivery HTTP endpoint returned a non-2xx [statusCode] with optional [serverDetail]. */
+    data class HttpFailure(
+        val statusCode: Int,
+        val serverDetail: String? = null,
+    ) : DirectDeliveryError
+
+    /** The SLM DirectDelivery endpoint returned malformed or unexpected JSON. */
+    data object InvalidResponse : DirectDeliveryError
+
+    /** Generic fallback when loading or mutating Marketplace listings fails unexpectedly. */
+    data object LoadFailed : DirectDeliveryError
+}
+
+/**
  * HTTP failure returned by the Second Life Marketplace (SLM) DirectDelivery capability.
  */
 open class DirectDeliveryHttpException(
@@ -27,6 +52,7 @@ open class DirectDeliveryHttpException(
     message: String,
     val responseBody: String = "",
     cause: Throwable? = null,
+    val error: DirectDeliveryError = DirectDeliveryError.HttpFailure(statusCode = statusCode),
 ) : Exception(message, cause)
 
 /**
@@ -37,7 +63,8 @@ class DirectDeliveryUnavailableException(
     message: String,
     responseBody: String = "",
     cause: Throwable? = null,
-) : DirectDeliveryHttpException(statusCode, message, responseBody, cause)
+    error: DirectDeliveryError = DirectDeliveryError.HttpFailure(statusCode = statusCode),
+) : DirectDeliveryHttpException(statusCode, message, responseBody, cause, error)
 
 /** Enrollment status reported by `GET {DirectDelivery}/merchant`. */
 enum class MarketplaceMerchantStatus {
@@ -89,7 +116,7 @@ data class MarketplaceListingsState(
     val merchantStatus: MarketplaceMerchantStatus = MarketplaceMerchantStatus.UNKNOWN,
     val listings: List<MarketplaceListing> = emptyList(),
     val isLoading: Boolean = false,
-    val error: String? = null,
+    val error: DirectDeliveryError? = null,
     val lastSyncedEpochMs: Long = 0L,
 )
 
@@ -356,6 +383,7 @@ class DirectDeliveryClient(
                 message = "Invalid JSON in /listings response: ${err.message}",
                 responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
                 cause = err,
+                error = DirectDeliveryError.InvalidResponse,
             )
         }
         val array: JsonArray = when (parsed) {
@@ -372,6 +400,7 @@ class DirectDeliveryClient(
                         statusCode = 200,
                         message = "Unexpected 'listings' field type in /listings response",
                         responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+                        error = DirectDeliveryError.InvalidResponse,
                     )
                 }
             }
@@ -380,6 +409,7 @@ class DirectDeliveryClient(
                 statusCode = 200,
                 message = "Unexpected root JSON type in /listings response",
                 responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+                error = DirectDeliveryError.InvalidResponse,
             )
         }
         return array.mapNotNull { element ->
@@ -397,6 +427,7 @@ class DirectDeliveryClient(
             statusCode = 200,
             message = "Invalid JSON in listing response",
             responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+            error = DirectDeliveryError.InvalidResponse,
         )
         val listingObj = (root["listing"] as? JsonObject) ?: root
         return parseListingObject(listingObj, fallbackListingId = fallbackListingId)
@@ -404,6 +435,7 @@ class DirectDeliveryClient(
                 statusCode = 200,
                 message = "Missing listing ID in SLM response",
                 responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+                error = DirectDeliveryError.InvalidResponse,
             )
     }
 
@@ -444,17 +476,23 @@ class DirectDeliveryClient(
         val snippet = extractErrorDetail(response.body)
         val detailSuffix = if (snippet.isNotBlank()) ": $snippet" else ""
         val message = "Marketplace $operation failed (HTTP ${response.statusCode})$detailSuffix"
+        val typedError = DirectDeliveryError.HttpFailure(
+            statusCode = response.statusCode,
+            serverDetail = snippet.takeIf { it.isNotBlank() },
+        )
         return if (response.statusCode == 404 || response.statusCode == 405 || response.statusCode == 501) {
             DirectDeliveryUnavailableException(
                 statusCode = response.statusCode,
                 message = message,
                 responseBody = response.body.take(MAX_ERROR_SNIPPET_CHARS),
+                error = typedError,
             )
         } else {
             DirectDeliveryHttpException(
                 statusCode = response.statusCode,
                 message = message,
                 responseBody = response.body.take(MAX_ERROR_SNIPPET_CHARS),
+                error = typedError,
             )
         }
     }
@@ -505,7 +543,7 @@ class DirectDeliveryClient(
     }.getOrNull()
 
     companion object {
-        private const val MAX_ERROR_SNIPPET_CHARS = 200
+        const val MAX_ERROR_SNIPPET_CHARS = 200
         private val JSON_ACCEPT_HEADERS = mapOf(
             "Accept" to "application/json",
         )
