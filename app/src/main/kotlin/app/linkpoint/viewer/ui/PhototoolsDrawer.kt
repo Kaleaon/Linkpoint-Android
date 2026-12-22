@@ -2627,6 +2627,7 @@ private fun PhototoolsCaptureModeSection(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
     ThemedFlowActionRow(
         modifier = Modifier.selectableGroup(),
         horizontalSpacing = 6.dp,
@@ -2637,27 +2638,21 @@ private fun PhototoolsCaptureModeSection(
             enabled = !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
             label = { Text(stringResource(R.string.phototools_mode_photo)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_mode_photo"),
+            modifier = chipModifier.testTag("phototools_mode_photo"),
         )
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.VIDEO,
             enabled = !capturing,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
             label = { Text(stringResource(R.string.phototools_mode_video)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_mode_video"),
+            modifier = chipModifier.testTag("phototools_mode_video"),
         )
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.LENS,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_mode_lens"),
+            modifier = chipModifier.testTag("phototools_mode_lens"),
         )
     }
     when (captureMode) {
