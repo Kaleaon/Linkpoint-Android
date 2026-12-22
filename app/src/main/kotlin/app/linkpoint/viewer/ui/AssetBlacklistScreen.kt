@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.time.ZoneId
@@ -175,9 +176,9 @@ internal fun AssetBlacklistScreen(
                         }
                     }
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalSpacing = 8.dp,
                 ) {
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.ALL,
