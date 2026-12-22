@@ -479,7 +479,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
@@ -661,6 +661,33 @@ internal fun filterSettingsPanels(
         tokens.all { token -> searchable.contains(token) }
     }
 }
+
+/**
+ * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
+ * its composable-size ceiling holds, like [settingsPanelSearchText].
+ */
+@Composable
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
+} else {
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+}
+
+/** Diagnostics-panel subtitle (auto-capture state + report count). */
+@Composable
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
 
 /**
  * Searchable header text for every settings panel: the displayed
@@ -1088,24 +1115,8 @@ internal fun SettingsScreen(
             lovenseConfig.intensityCap,
         )
     }
-    val advancedSubtitle = if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            rlvaRestrictions.size,
-            rlvaRestrictions.size,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
-    val diagnosticsSubtitle = pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount.size,
-        reportCount.size,
-    )
+    val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
+    val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
         brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
@@ -1588,6 +1599,7 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
                                         modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                                     )
+                                    SettingsChatTypingSection(host = host)
                                     SettingsChatCommandAndAutoReplaceSection(
                                         host = host,
                                         buttonShape = buttonShape,
@@ -2266,6 +2278,56 @@ private fun SettingsDiagnosticsPanel(
             )
         }
     }
+}
+
+@Composable
+private fun SettingsChatTypingSection(host: ViewerHost) {
+    val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
+    val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
+    val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_play_typing_animation_title),
+        summary =
+        stringResource(
+            if (playTypingAnimation) {
+                R.string.settings_chat_play_typing_animation_summary_on
+            } else {
+                R.string.settings_chat_play_typing_animation_summary_off
+            },
+        ),
+        checked = playTypingAnimation,
+        onCheckedChange = { enabled -> host.setPlayTypingAnimation(enabled) },
+        modifier = Modifier.testTag("settings_play_typing_animation_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_send_local_typing_indicators_title),
+        summary =
+        stringResource(
+            if (sendLocalTypingIndicators) {
+                R.string.settings_chat_send_local_typing_indicators_summary_on
+            } else {
+                R.string.settings_chat_send_local_typing_indicators_summary_off
+            },
+        ),
+        checked = sendLocalTypingIndicators,
+        onCheckedChange = { enabled -> host.setSendLocalTypingIndicators(enabled) },
+        modifier = Modifier.testTag("settings_send_local_typing_indicators_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_send_im_typing_indicators_title),
+        summary =
+        stringResource(
+            if (sendImTypingIndicators) {
+                R.string.settings_chat_send_im_typing_indicators_summary_on
+            } else {
+                R.string.settings_chat_send_im_typing_indicators_summary_off
+            },
+        ),
+        checked = sendImTypingIndicators,
+        onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
+        modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
+    )
 }
 
 @Composable
