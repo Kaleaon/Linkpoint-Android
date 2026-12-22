@@ -349,7 +349,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = { exitClicks++ },
                     chatContent = { Text("Chat") },
