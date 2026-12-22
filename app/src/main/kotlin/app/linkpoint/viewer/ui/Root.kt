@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -205,6 +206,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -3519,6 +3521,7 @@ internal fun ShellScaffoldFrame(
     hideTopBarWhenHeaderMerged: Boolean = true,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
+    showSnackbarHost: Boolean = true,
     bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
         Box(Modifier.keyboardSafeScaffoldBody(pad)) { body() }
     },
@@ -3532,12 +3535,14 @@ internal fun ShellScaffoldFrame(
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
         snackbarHost = {
-            LinkpointSnackbarHost(
-                hostState = state.snack,
-                windowInsets = WindowInsets.ime
-                    .exclude(safeAreaChromeInsets())
-                    .only(WindowInsetsSides.Bottom),
-            )
+            if (showSnackbarHost) {
+                LinkpointSnackbarHost(
+                    hostState = state.snack,
+                    windowInsets = WindowInsets.ime
+                        .exclude(safeAreaChromeInsets())
+                        .only(WindowInsetsSides.Bottom),
+                )
+            }
         },
         topBar = {
             if (!mergeHeaderIntoRail) {
@@ -3761,6 +3766,26 @@ private fun PolishedGlassShell(
         glassEnabled = glassEnabled,
     )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val imeVisible = rememberImeVisible()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val showSoftKeyBar = keypadActive && !imeVisible
+    val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
+    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
+    val overlayInsets = remember(bottomOverlayInsetDp) {
+        PaddingValues(bottom = bottomOverlayInsetDp)
+    }
+    val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
+        cs.outlineVariant.copy(alpha = 0.7f),
+        width = chromeRuleWidth,
+    )
+    val dockBorder = resolveChromeSurfaceBorder(
+        pack = state.layout,
+        border = dockFallbackBorder,
+        glassEnabled = glassEnabled,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
@@ -3858,6 +3883,7 @@ private fun PolishedGlassShell(
             state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
+            showSnackbarHost = false,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -3903,76 +3929,105 @@ private fun PolishedGlassShell(
                     }
                 }
             },
-            bottomBar = {
-                val dockPillRadius = 999.dp
-                val dockPillShape = RoundedCornerShape(dockPillRadius)
-                Box(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .safeBottomBarPadding()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                ) {
-                    ShellBottomBarContainer(
-                        minHeight = dockBarHeight,
-                        color = cs.surfaceContainerHigh,
-                        shape = dockPillShape,
-                        cornerRadius = dockPillRadius,
-                        border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                        applySystemBarPadding = false,
-                        applySurfaceTreatment = true,
-                        verticalArrangement = Arrangement.Center,
-                        containerModifier = Modifier.testTag("shell_polished_dock"),
-                    ) {
-                        AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
-                                vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
-                            ),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
-                            val badgeCount = state.badgeCount(dest)
-                            val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                            val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(dockPillShape)
-                                    .background(pillBg)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = dockPillShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+            bottomBar = null,
+            bodyWrapper = { pad, body ->
+                val bodyPadding = if (showBottomDock && !showSoftKeyBar) {
+                    PaddingValues(
+                        start = pad.calculateStartPadding(layoutDirection),
+                        top = pad.calculateTopPadding(),
+                        end = pad.calculateEndPadding(layoutDirection),
+                        bottom = 0.dp,
+                    )
+                } else {
+                    pad
+                }
+                Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
+                    CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                        Box(Modifier.fillMaxSize()) {
+                            body()
+                        }
+                    }
+                    LinkpointSnackbarHost(
+                        hostState = state.snack,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = bottomOverlayInsetDp),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    )
+                    if (showBottomDock) {
+                        val dockPillRadius = 999.dp
+                        val dockPillShape = RoundedCornerShape(dockPillRadius)
+                        Box(
+                            modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .onSizeChanged { bottomDockHeightPx = it.height }
+                                .safeBottomBarPadding()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        ) {
+                            ShellBottomBarContainer(
+                                minHeight = dockBarHeight,
+                                color = cs.surfaceContainerHigh,
+                                shape = dockPillShape,
+                                cornerRadius = dockPillRadius,
+                                border = dockBorder,
+                                tonalElevation = chromeElevation,
+                                shadowElevation = chromeElevation,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
+                                containerModifier = Modifier.testTag("shell_polished_dock"),
                             ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = badgeCount,
-                                    tint = pillFg,
-                                    iconSize = 20.dp,
-                                    active = active,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pillFg,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
+                                AdaptiveCompactNavBar(
+                                    items = NavDestination.COMPACT_ITEMS,
+                                    selectedItem = state.selectedDestination.compactSelection(),
+                                    contentPadding = PaddingValues(
+                                        horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                    ),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) { dest, itemModifier, isScrollable ->
+                                    val active = state.selectedDestination.compactSelection() == dest
+                                    val badgeCount = state.badgeCount(dest)
+                                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    Column(
+                                        modifier =
+                                        itemModifier
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                            .clip(dockPillShape)
+                                            .background(pillBg)
+                                            .shellTabSelectable(
+                                                selected = active,
+                                                shape = dockPillShape,
+                                                onClick = { state.onSelectDestination(dest) },
+                                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                            .testTag("nav_tab_${dest.testTagKey}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        ShellBadgedTabIcon(
+                                            destination = dest,
+                                            badgeCount = badgeCount,
+                                            tint = pillFg,
+                                            iconSize = 20.dp,
+                                            active = active,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            localizedTabLabel(dest),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = pillFg,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
