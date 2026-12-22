@@ -1234,7 +1234,6 @@ jobs:
           python3 tools/ci/export_sync_branches.py \
             --source-dir "${GITHUB_WORKSPACE}" \
             --output-dir "${STAGE_DIR}" \
-            --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
 

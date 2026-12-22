@@ -58,75 +58,6 @@ import kotlin.math.PI
 /** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
 private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
 
-/** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
-object ImDialog {
-    const val MESSAGE_FROM_AGENT = 0
-    const val MESSAGE_BOX = 1
-    const val GROUP_INVITATION = 3
-    const val INVENTORY_OFFERED = 4
-    const val INVENTORY_ACCEPTED = 5
-    const val INVENTORY_DECLINED = 6
-    const val GROUP_VOTE = 7
-    const val TASK_INVENTORY_OFFERED = 9
-    const val TASK_INVENTORY_ACCEPTED = 10
-    const val TASK_INVENTORY_DECLINED = 11
-    const val SESSION_CONFERENCE_START = 14
-    const val SESSION_GROUP_START = 15
-    const val SESSION_INVITE = 16
-    const val SESSION_SEND = 17
-    const val SESSION_LEAVE = 18
-    const val MESSAGE_FROM_OBJECT = 19
-    const val BUSY_AUTO_RESPONSE = 20
-    const val LURE_USER = 22
-    const val ACCEPT_LURE = 23
-    const val DENY_LURE = 24
-    const val TELEPORT_REQUEST = 26
-    const val GOTO_URL = 28
-    const val FROM_TASK_AS_ALERT = 31
-    const val GROUP_NOTICE = 32
-    const val GROUP_NOTICE_INVENTORY_ACCEPTED = 33
-    const val GROUP_NOTICE_INVENTORY_DECLINED = 34
-    const val GROUP_INVITATION_ACCEPT = 35
-    const val GROUP_INVITATION_DECLINE = 36
-    const val GROUP_NOTICE_REQUESTED = 37
-    const val FRIENDSHIP_OFFERED = 38
-    const val FRIENDSHIP_ACCEPTED = 39
-    const val FRIENDSHIP_DECLINED = 40
-    const val TYPING_START = 41
-    const val TYPING_STOP = 42
-}
-
-/** `ChatFromViewer` / `ChatFromSimulator` chat type byte values. */
-object ChatType {
-    const val WHISPER = 0
-    const val NORMAL = 1
-    const val SHOUT = 2
-    const val START_TYPING = 4
-    const val STOP_TYPING = 5
-    const val DEBUG_MSG = 6
-}
-
-/** Second Life `ViewerEffect` (`Medium 17`) effect type codes (`LLHUDEffect::EViewerEffectType`). */
-object ViewerEffectType {
-    const val LOOK_AT = 8
-    const val POINT_AT = 9
-}
-
-/** Second Life `EffectLookAt` target type codes (`ELookAtType`). */
-object LookAtTargetType {
-    const val NONE = 0
-    const val IDLE = 1
-    const val AUTO_LISTEN = 2
-    const val FREELOOK = 3
-    const val RESPOND = 4
-    const val HOVER = 5
-    const val CONVERSATION = 6
-    const val SELECT = 7
-    const val FOCUS = 8
-    const val MOUSELOOK = 9
-    const val CLEAR = 10
-}
-
 /** Fixed payload length of `EffectLookAt` `TypeData`: SourceID(16) + TargetID(16) + Offset(24) + LookAtType(1). */
 internal const val LOOK_AT_TYPE_DATA_BYTES = 57
 
@@ -2859,14 +2790,7 @@ object Messages {
         sessionId: UUID,
         targetId: UUID,
         flags: Int,
-    ): Outgoing = Outgoing(
-        Msg.SimWideDeletes,
-        agentData(agentId, sessionId)
-            .uuid(targetId)
-            .u32(flags.toLong() and 0xFFFFFFFFL)
-            .toByteArray(),
-        true,
-    )
+    ): Outgoing = encodeSimWideDeletesMessage(agentId, sessionId, targetId, flags)
 
     /** Apply a terraform brush stroke around [west]..[east], [south]..[north] (`ModifyLand`, Low 124). */
     fun modifyLand(
@@ -6493,115 +6417,5 @@ object Messages {
      * [EstateOwnerReply] for `estateupdateinfo`, `setaccess`, `setmanagers`, `setallowedgroups`,
      * and `setbanned`.
      */
-    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply {
-        fun parseUuidOrNull(raw: String?): UUID? {
-            if (raw.isNullOrBlank()) return null
-            return try {
-                UUID.fromString(raw.trim()).takeIf { it != NULL_UUID }
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-        }
-
-        fun extractUuids(values: List<String>): List<UUID> = values.mapNotNull(::parseUuidOrNull).distinct()
-
-        return when (method.lowercase()) {
-            "estateupdateinfo" -> {
-                val estateName = params.getOrNull(0).orEmpty()
-                val estateOwnerId = parseUuidOrNull(params.getOrNull(1))
-                val estateId = params.getOrNull(2)?.trim()?.toLongOrNull() ?: 0L
-                val estateFlags = params.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L
-                val rawSun = params.getOrNull(4)?.trim()?.toFloatOrNull() ?: 0f
-                val sunHour = if (rawSun > 24f) rawSun / 1024f else rawSun
-                val parentEstateId = params.getOrNull(5)?.trim()?.toLongOrNull() ?: 0L
-                val covenantId = parseUuidOrNull(params.getOrNull(6))
-                val covenantTimestamp = params.getOrNull(7)?.trim()?.toLongOrNull() ?: 0L
-                val abuseEmail = params.getOrNull(9).orEmpty()
-                EstateOwnerReply.EstateUpdateInfo(
-                    estateName = estateName,
-                    estateOwnerId = estateOwnerId,
-                    estateId = estateId,
-                    estateFlags = estateFlags,
-                    sunHour = sunHour,
-                    parentEstateId = parentEstateId,
-                    covenantId = covenantId,
-                    covenantTimestamp = covenantTimestamp,
-                    abuseEmail = abuseEmail,
-                )
-            }
-
-            "setaccess" -> {
-                val estateId = params.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
-                val flags = params.getOrNull(1)?.trim()?.toIntOrNull()
-                val numAllowed = params.getOrNull(2)?.trim()?.toIntOrNull()
-                val numGroups = params.getOrNull(3)?.trim()?.toIntOrNull()
-                val numBanned = params.getOrNull(4)?.trim()?.toIntOrNull()
-                val numManagers = params.getOrNull(5)?.trim()?.toIntOrNull()
-                if (params.size >= 6 && flags != null && numAllowed != null && numGroups != null && numBanned != null && numManagers != null) {
-                    val uuids = extractUuids(params.drop(6))
-                    val hasAllowed = (flags and EstateAccessListFlags.ALLOWED_AGENTS) != 0
-                    val hasGroups = (flags and EstateAccessListFlags.ALLOWED_GROUPS) != 0
-                    val hasBanned = (flags and EstateAccessListFlags.BANNED_AGENTS) != 0
-                    val hasManagers = (flags and EstateAccessListFlags.MANAGERS) != 0
-                    val setBits = listOf(hasAllowed, hasGroups, hasBanned, hasManagers).count { it }
-                    if (setBits == 1) {
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = if (hasAllowed) uuids else null,
-                            allowedGroups = if (hasGroups) uuids else null,
-                            bannedAgents = if (hasBanned) uuids else null,
-                            managers = if (hasManagers) uuids else null,
-                        )
-                    } else if (setBits > 1) {
-                        var cursor = 0
-                        fun takeSlice(enabled: Boolean, count: Int): List<UUID>? {
-                            if (!enabled) return null
-                            val end = (cursor + count.coerceAtLeast(0)).coerceAtMost(uuids.size)
-                            val slice = uuids.subList(cursor, end).toList()
-                            cursor = end
-                            return slice
-                        }
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = takeSlice(hasAllowed, numAllowed),
-                            allowedGroups = takeSlice(hasGroups, numGroups),
-                            bannedAgents = takeSlice(hasBanned, numBanned),
-                            managers = takeSlice(hasManagers, numManagers),
-                        )
-                    } else {
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = uuids,
-                        )
-                    }
-                } else {
-                    EstateOwnerReply.SetAccess(
-                        estateId = estateId,
-                        flags = flags ?: EstateAccessListFlags.ALLOWED_AGENTS,
-                        allowedAgents = extractUuids(params),
-                    )
-                }
-            }
-
-            "setmanagers" -> EstateOwnerReply.SetManagers(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                managers = extractUuids(params),
-            )
-
-            "setallowedgroups" -> EstateOwnerReply.SetAllowedGroups(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                allowedGroups = extractUuids(params),
-            )
-
-            "setbanned" -> EstateOwnerReply.SetBanned(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                bannedAgents = extractUuids(params),
-            )
-
-            else -> EstateOwnerReply.Unknown(method = method, params = params)
-        }
-    }
+    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply = decodeEstateOwnerReplyPayload(method, params)
 }

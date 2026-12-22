@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
@@ -70,7 +69,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -148,7 +146,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteType
-import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WearableType
@@ -159,17 +156,11 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
-import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.calendar.CalendarEventDraft
-import app.linkpoint.viewer.calendar.EventCalendarIntents
-import app.linkpoint.viewer.calendar.EventReminderScheduler
-import app.linkpoint.viewer.calendar.EventReminderStore
-import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
@@ -181,7 +172,6 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
-import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -221,7 +211,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -234,16 +223,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
-
-private val groupNoticeTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
 
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
@@ -11176,340 +11158,6 @@ private fun InviteGroupMemberDialog(
                     color = cs.error,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
-                )
-            }
-        }
-    }
-}
-
-/**
- * Interactive card for a received [GroupNotice] (`dialog = 32`), showing title, sender, body,
- * one-tap inventory attachment accept/decline, and `.ics` calendar export.
- */
-@Composable
-internal fun GroupNoticeCard(
-    notice: GroupNotice,
-    host: ViewerHost,
-    exportScope: CoroutineScope,
-    showGroupName: Boolean = true,
-) {
-    val ctx = LocalContext.current
-    val hostSnack = LocalSnackbarHostState.current
-    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
-    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
-    val formattedTime = remember(notice.timestampMs) {
-        Instant.ofEpochMilli(notice.timestampMs)
-            .atZone(ZoneId.systemDefault())
-            .format(groupNoticeTimeFmt.withLocale(Locale.getDefault()))
-    }
-    val isEventLike = remember(notice.subject, notice.body) {
-        Ics.looksLikeEventNotice(notice.subject, notice.body)
-    }
-
-    ThemedCard(
-        modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = notice.subject.ifBlank { stringResource(R.string.social_info_group_notice_fallback) },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formattedTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            val metaLine = buildString {
-                if (showGroupName) {
-                    append(notice.groupName.ifBlank { "—" })
-                    append(" · ")
-                }
-                append("From ")
-                append(notice.senderName.ifBlank { "—" })
-            }
-            Text(
-                text = metaLine,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-
-            if (notice.body.isNotBlank()) {
-                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { "Group Notice" }
-                LinkifiedMessageText(
-                    messageId = notice.id,
-                    rawText = notice.body,
-                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    resolveAgentName = { host.session.knownName(it) },
-                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                )
-            }
-
-            if (notice.hasAttachment) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    useDefaultBorder = false,
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel
-                                ?: stringResource(R.string.social_notice_attachment_fallback)
-                            val typeTag = notice.attachmentTypeLabel
-                                ?: stringResource(R.string.social_notice_item_fallback)
-                            Text(
-                                text = "$itemTitle ($typeTag)",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            when (notice.attachmentState) {
-                                NoticeAttachmentState.ACCEPTED -> Text(
-                                    stringResource(R.string.social_info_saved_to_inventory),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-
-                                NoticeAttachmentState.DECLINED -> Text(
-                                    stringResource(R.string.social_info_declined),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-
-                                NoticeAttachmentState.AVAILABLE -> Unit
-                            }
-                        }
-                        if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                                ThemedButton(
-                                    onClick = { host.session.acceptGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_accept_attachment_${notice.id}"),
-                                ) {
-                                    Text(stringResource(R.string.social_info_save_attachment))
-                                }
-                                ThemedButton(
-                                    onClick = { host.session.declineGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_decline_attachment_${notice.id}"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(stringResource(R.string.social_info_decline))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
-            val reminders by remember(ctx, activeGridScope) {
-                EventReminderStore.observe(ctx, gridScope = activeGridScope)
-            }.collectAsStateWithLifecycle()
-            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
-            var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }
-            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
-            val existingNoticeReminder = reminders.firstOrNull {
-                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
-            }
-            val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
-            val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
-            val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
-            val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
-
-            noticeReminderFeedback?.let { feedback ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = feedback,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("notice_reminder_feedback_${notice.id}"),
-                    )
-                    if (showExactAlarmSettingsAction) {
-                        ThemedButton(
-                            onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("notice_exact_alarm_settings_button_${notice.id}"),
-                        ) {
-                            Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
-                        }
-                    }
-                }
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val onExportIcs: () -> Unit = {
-                    if (!isExportingIcs) {
-                        isExportingIcs = true
-                        exportError = null
-                        val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                        val icsContent = Ics.build(event)
-                        val fileName = Ics.fileName(event.summary)
-                        exportScope.launch {
-                            try {
-                                val result = shareCalendarIcs(ctx, fileName, icsContent)
-                                val _ =
-                                    result.onFailure {
-                                        val msg = "Unable to share calendar event on this device."
-                                        exportError = msg
-                                        hostSnack?.showSnackbar(msg)
-                                    }
-                            } finally {
-                                isExportingIcs = false
-                            }
-                        }
-                    }
-                }
-                if (isEventLike) {
-                    ThemedButton(
-                        onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(
-                                notice = notice,
-                                defaultZone = ZoneId.systemDefault(),
-                                gridScope = activeGridScope,
-                            )
-                            exportScope.launch {
-                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_save_calendar_${notice.id}"),
-                        variant = ThemedButtonVariant.TONAL,
-                    ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.event_action_save_to_calendar))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
-                                notice = notice,
-                                defaultZone = ZoneId.systemDefault(),
-                                gridScope = activeGridScope,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_remind_me_${notice.id}"),
-                        selected = existingNoticeReminder != null,
-                        variant = if (existingNoticeReminder != null) {
-                            ThemedButtonVariant.PRIMARY
-                        } else {
-                            ThemedButtonVariant.OUTLINED
-                        },
-                    ) {
-                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(
-                                if (existingNoticeReminder != null) {
-                                    R.string.event_action_reminder_set
-                                } else {
-                                    R.string.event_action_remind_me
-                                },
-                            ),
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onExportIcs,
-                        enabled = !isExportingIcs,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_export_ics_${notice.id}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.social_info_add_event_ics))
-                    }
-                } else {
-                    ThemedButton(
-                        onClick = onExportIcs,
-                        enabled = !isExportingIcs,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_export_ics_${notice.id}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.social_info_export_ics))
-                    }
-                }
-            }
-            exportError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
-                )
-            }
-
-            noticeReminderDraft?.let { draft ->
-                EventReminderPickerDialog(
-                    draft = draft,
-                    existingReminder = existingNoticeReminder,
-                    onSelectLeadTime = { lead ->
-                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                        val feedback = resolveReminderScheduleFeedback(
-                            usedExactAlarm = usedExact,
-                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
-                            exactScheduledMessage = reminderScheduledMsg,
-                            approximateScheduledMessage = reminderApproximateMsg,
-                            permissionDeniedMessage = reminderPermDeniedMsg,
-                        )
-                        noticeReminderFeedback = feedback.message
-                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
-                        noticeReminderDraft = null
-                    },
-                    onCancelReminder = {
-                        EventReminderScheduler.cancelReminder(ctx, draft.id)
-                        noticeReminderFeedback = reminderCanceledMsg
-                        showExactAlarmSettingsAction = false
-                        noticeReminderDraft = null
-                    },
-                    onDismiss = { noticeReminderDraft = null },
                 )
             }
         }

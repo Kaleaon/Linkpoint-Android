@@ -1347,6 +1347,8 @@
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
     <string name="social_voice_captions_cycle_position_cd">실시간 자막 위치 전환</string>
+    <string name="social_voice_captions_display_bilingual">이중 언어</string>
+    <string name="social_voice_captions_display_translated_only">번역만 표시</string>
     <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
     <string name="social_voice_captions_error_language_unavailable">기기 내 음성 언어 팩을 사용할 수 없습니다.</string>
@@ -1354,6 +1356,11 @@
     <string name="social_voice_captions_error_unavailable">실시간 자막을 일시적으로 사용할 수 없습니다.</string>
     <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
     <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
+    <string name="social_voice_captions_model_download_confirm">다운로드</string>
+    <string name="social_voice_captions_model_download_dismiss">닫기</string>
+    <string name="social_voice_captions_model_download_low_storage">이 오프라인 언어 팩을 다운로드할 여유 저장 공간이 부족합니다.</string>
+    <string name="social_voice_captions_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 켜져 있습니다.</string>
+    <string name="social_voice_captions_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
     <string name="social_voice_captions_move_down">자막 아래로 이동</string>
     <string name="social_voice_captions_move_up">자막 위로 이동</string>
     <string name="social_voice_captions_position_bottom">하단 위치</string>
@@ -1365,8 +1372,14 @@
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
     <string name="social_voice_captions_saved">대화 기록이 저장되었습니다</string>
+    <string name="social_voice_captions_spoken_language_auto">앱 기본값</string>
+    <string name="social_voice_captions_spoken_language_chip">음성: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">음성 언어</string>
     <string name="social_voice_captions_subtitle">수신 음성 오디오용 기기 내 자막</string>
     <string name="social_voice_captions_title">실시간 자막</string>
+    <string name="social_voice_captions_translate_cd">자막 번역 전환</string>
+    <string name="social_voice_captions_translate_subtitle">확정된 자막을 기기에서 번역합니다</string>
+    <string name="social_voice_captions_translate_title">자막 번역</string>
     <string name="social_voice_channel_nearby_spatial">주변 Spatial</string>
     <string name="social_voice_chat_bar_action_mute">음소거</string>
     <string name="social_voice_chat_bar_action_unmute">음소거 해제</string>
