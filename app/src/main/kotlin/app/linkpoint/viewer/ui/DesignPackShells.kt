@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -13,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -584,6 +591,40 @@ private fun PipBoyLinkGaugeCell(
 }
 
 /**
+ * Exhaustive 7-sector SGC chevron mapping for all 12 [NavDestination] entries in [StargateCommandShell].
+ */
+internal enum class StargateChevronSector(
+    val chevronIndex: Int,
+    @param:StringRes val labelRes: Int,
+) {
+    COMMS(chevronIndex = 0, labelRes = R.string.shell_stargate_sector_comms),
+    CONTACTS(chevronIndex = 1, labelRes = R.string.shell_stargate_sector_contacts),
+    CARTOGRAPHY(chevronIndex = 2, labelRes = R.string.shell_stargate_sector_cartography),
+    GATE_ROOM(chevronIndex = 3, labelRes = R.string.shell_stargate_sector_gate_room),
+    ARMORY(chevronIndex = 4, labelRes = R.string.shell_stargate_sector_armory),
+    OPERATIONS(chevronIndex = 5, labelRes = R.string.shell_stargate_sector_operations),
+    COMMAND(chevronIndex = 6, labelRes = R.string.shell_stargate_sector_command),
+    ;
+
+    val chevronNumber: Int
+        get() = chevronIndex + 1
+
+    companion object {
+        const val CHEVRON_COUNT: Int = 7
+
+        fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
+            NavDestination.CHAT -> COMMS
+            NavDestination.FRIENDS, NavDestination.RADAR -> CONTACTS
+            NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
+            NavDestination.WORLD -> GATE_ROOM
+            NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
+            NavDestination.OBJECTS, NavDestination.TRANSACTIONS -> OPERATIONS
+            NavDestination.MUTE_LIST, NavDestination.MORE -> COMMAND
+        }
+    }
+}
+
+/**
  * 10. Stargate Command: angular tactical shell crowned by a 7-chevron telemetry strip
  * with active chevron lock indicator and geometric bottom/side navigation.
  */
@@ -593,7 +634,14 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val activeChevronIndex = state.selectedDestination.ordinal % 7
+    val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
+    val sectorLabel = stringResource(activeSector.labelRes)
+    val sectorLabelUpper = sectorLabel.uppercase(Locale.getDefault())
+    val destinationLabel = localizedTabLabel(
+        destination = state.selectedDestination,
+        casing = ShellTabLabelCasing.DEFAULT,
+        useRailLabel = true,
+    )
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -698,28 +746,39 @@ internal fun StargateCommandShell(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StargateChevronStrip(
-                            activeChevron = activeChevronIndex,
+                            activeSector = activeSector,
+                            destinationLabel = destinationLabel,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(10.dp)
-                                .testTag("stargate_chevron_strip"),
+                                .height(10.dp),
                         )
                         Text(
-                            text = stringResource(R.string.shell_design_pack_chv_0_locked, activeChevronIndex + 1),
+                            text = stringResource(
+                                R.string.shell_design_pack_chv_0_locked,
+                                activeSector.chevronNumber,
+                                sectorLabelUpper,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
                             color = cs.primary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("stargate_chevron_readout"),
                         )
+                    }
+                    val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
+                        "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
+                    } else {
+                        sectorLabelUpper
                     }
                     ShellHeaderRow(
                         state = state,
-                        subtitleText = if (state.subtitle.isNotBlank()) {
-                            stringResource(R.string.shell_design_pack_chevron, activeChevronIndex + 1, state.subtitle.uppercase())
-                        } else {
-                            ""
-                        },
+                        subtitleText = stringResource(
+                            R.string.shell_design_pack_chevron,
+                            activeSector.chevronNumber,
+                            chevronSectorSubtitle,
+                        ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.primary,
                         titleFontWeight = FontWeight.Bold,
@@ -807,24 +866,74 @@ internal fun StargateCommandShell(
 }
 
 @Composable
-private fun StargateChevronStrip(
-    activeChevron: Int,
+internal fun StargateChevronStrip(
+    activeSector: StargateChevronSector,
+    destinationLabel: String,
     modifier: Modifier = Modifier,
+    onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Canvas(modifier = modifier) {
-        val count = 7
+    val motion = LocalLinkpointMotion.current
+    val sectorLabel = stringResource(activeSector.labelRes)
+    val stripStateDescription = stringResource(
+        R.string.shell_stargate_chevron_strip_state,
+        activeSector.chevronNumber,
+        StargateChevronSector.CHEVRON_COUNT,
+        sectorLabel,
+        destinationLabel,
+    )
+    val activeChevron = activeSector.chevronIndex
+    val colorSpec = remember(motion) {
+        if (motion.isMotionCollapsed) snap<Color>() else motion.toggleSlideSpec<Color>()
+    }
+    val floatSpec = remember(motion) {
+        if (motion.isMotionCollapsed) snap<Float>() else motion.toggleSlideSpec<Float>()
+    }
+    val chevronColors = List(StargateChevronSector.CHEVRON_COUNT) { index ->
+        val targetColor = when {
+            index == activeChevron -> cs.primary
+            index < activeChevron -> cs.secondary.copy(alpha = 0.7f)
+            else -> cs.outlineVariant.copy(alpha = 0.45f)
+        }
+        val animatedColor by animateColorAsState(
+            targetValue = targetColor,
+            animationSpec = colorSpec,
+            label = "stargateChevronColor_$index",
+        )
+        if (motion.isMotionCollapsed) targetColor else animatedColor
+    }
+    val chevronProgress = List(StargateChevronSector.CHEVRON_COUNT) { index ->
+        val targetProgress = when {
+            index == activeChevron -> 1f
+            index < activeChevron -> 0.65f
+            else -> 0f
+        }
+        val animatedProgress by animateFloatAsState(
+            targetValue = targetProgress,
+            animationSpec = floatSpec,
+            label = "stargateChevronEngagement_$index",
+        )
+        if (motion.isMotionCollapsed) targetProgress else animatedProgress
+    }
+    if (onEngagementSnapshot != null) {
+        SideEffect {
+            onEngagementSnapshot(chevronProgress)
+        }
+    }
+    Canvas(
+        modifier = modifier
+            .testTag("stargate_chevron_strip")
+            .semantics {
+                stateDescription = stripStateDescription
+            },
+    ) {
+        val count = StargateChevronSector.CHEVRON_COUNT
         val gap = 6.dp.toPx()
         val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
         for (i in 0 until count) {
             val left = i * (segWidth + gap)
-            val isLocked = i == activeChevron
-            val isEngaged = i < activeChevron
-            val color = when {
-                isLocked -> cs.primary
-                isEngaged -> cs.secondary.copy(alpha = 0.7f)
-                else -> cs.outlineVariant.copy(alpha = 0.45f)
-            }
+            val color = chevronColors[i]
+            val progress = chevronProgress[i].coerceIn(0f, 1f)
             val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
             val path = Path().apply {
                 moveTo(left + tip, 0f)
@@ -834,6 +943,16 @@ private fun StargateChevronStrip(
                 close()
             }
             drawPath(path = path, color = color)
+            if (progress > 0.01f) {
+                val insetSpan = (segWidth - tip * 2f).coerceAtLeast(2f) * progress
+                val highlightLeft = left + tip + ((segWidth - tip * 2f).coerceAtLeast(2f) - insetSpan) * 0.5f
+                val highlightHeight = (size.height * 0.28f).coerceAtLeast(1.5f)
+                drawRect(
+                    color = cs.onPrimary.copy(alpha = 0.35f * progress),
+                    topLeft = Offset(highlightLeft, 0f),
+                    size = Size(insetSpan, highlightHeight),
+                )
+            }
         }
     }
 }
