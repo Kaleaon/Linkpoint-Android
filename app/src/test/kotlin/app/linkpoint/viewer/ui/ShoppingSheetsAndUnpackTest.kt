@@ -94,7 +94,8 @@ class ShoppingSheetsAndUnpackTest {
             readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
         val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
 
