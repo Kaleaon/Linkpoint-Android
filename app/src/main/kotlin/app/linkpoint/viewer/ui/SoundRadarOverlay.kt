@@ -96,6 +96,10 @@ internal data class SoundRadarContrastColors(
     val stargatePrimaryChevron: Color,
     val stargateSecondaryChevron: Color,
     val stargateChevronHalo: Color,
+    val stargatePrimaryTick: Color = stargatePrimaryChevron,
+    val stargatePrimaryTickHalo: Color = stargateChevronHalo,
+    val stargateSecondaryTick: Color = stargateSecondaryChevron,
+    val stargateSecondaryTickHalo: Color = stargateChevronHalo,
 )
 
 /**
@@ -172,6 +176,10 @@ internal fun resolveSoundRadarContrastColors(
         stargatePrimaryChevron = stargatePrimaryBase,
         stargateSecondaryChevron = stargateSecondaryBase,
         stargateChevronHalo = guideHalo,
+        stargatePrimaryTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
+        stargatePrimaryTickHalo = guideHalo,
+        stargateSecondaryTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        stargateSecondaryTickHalo = guideHalo,
     )
 }
 
@@ -278,7 +286,7 @@ internal fun SoundRadarOverlayContent(
 private fun DrawScope.drawSoundRadarRing(
     blips: List<SoundRadarBlip>,
     colors: SoundRadarContrastColors,
-    navChrome: NavChrome,
+    navChrome: NavChrome = NavChrome.BOTTOM_DOCK,
 ) {
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val paddingPx = 14.dp.toPx()

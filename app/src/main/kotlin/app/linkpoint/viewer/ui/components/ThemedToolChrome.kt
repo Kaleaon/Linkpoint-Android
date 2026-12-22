@@ -351,10 +351,10 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        look.head == HeadStyle.EDITORIAL || look.head == HeadStyle.RULE -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
-        look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
+        look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
@@ -395,7 +395,7 @@ internal fun panelChromeStyle(
 
         HeadStyle.EDITORIAL -> typography.titleLarge
 
-        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = 1.5.sp)
+        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
         HeadStyle.STACK -> when {
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
@@ -809,7 +809,9 @@ internal data class StargateTacticalColors(
     val chevronIdle: Color,
     val divider: Color,
     val labelColor: Color,
-)
+) {
+    val chevronMuted: Color get() = chevronIdle
+}
 
 /**
  * Computes WCAG 2.2 AA contrast-safe colors for Stargate Command tactical borders,
@@ -858,6 +860,20 @@ internal fun stargateTacticalColors(
 }
 
 /**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1` non-text contrast) border and chevron colors for Stargate
+ * Command tactical surfaces across both light and dark palettes.
+ */
+internal fun resolveStargateTacticalColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+): StargateTacticalColors = stargateTacticalColors(
+    colorScheme = colorScheme,
+    accentColor = accentColor,
+    surfaceBackground = containerColor,
+)
+
+/**
  * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
  * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
  * without altering layout bounds.
@@ -874,7 +890,7 @@ fun Modifier.stargateTacticalFrame(
     val h = size.height
     if (w <= 0f || h <= 0f) return@drawWithContent
 
-    val sw = strokeWidth.toPx()
+    val sw = strokeWidth.toPx().coerceAtLeast(1f)
     val half = sw / 2f
     val chamfer = chamferSize.toPx().coerceAtMost(minOf(w, h) * 0.25f)
     val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
@@ -920,6 +936,26 @@ fun Modifier.stargateTacticalFrame(
             drawPath(path = path, color = chevronColor.copy(alpha = alpha))
         }
     }
+}
+
+/**
+ * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
+ * chevron colors against [containerColor] via [resolveStargateTacticalColors].
+ */
+internal fun Modifier.stargateTacticalFrameForSurface(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    chamferSize: Dp = 8.dp,
+    strokeWidth: Dp = 1.5.dp,
+): Modifier {
+    val tacticalColors = resolveStargateTacticalColors(accentColor, containerColor, colorScheme)
+    return stargateTacticalFrame(
+        borderColor = tacticalColors.border,
+        chevronColor = tacticalColors.chevronActive,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+    )
 }
 
 /**
@@ -1027,8 +1063,14 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
 ): Modifier {
-    val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
-        SurfaceTreatment.FROSTED -> if (containerColorOverride == null && glassEnabled) {
+    val treatmentModifier = when (
+        resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            hasContainerColorOverride = containerColorOverride != null,
+            glassEnabled = glassEnabled,
+        )
+    ) {
+        ChromeSurfaceDecorationKind.FROSTED -> {
             val effectiveCornerRadius = cornerRadius ?: pack.cornerLarge
             themedLiquidGlass(
                 cornerRadius = effectiveCornerRadius,
@@ -1039,11 +1081,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,
             )
-        } else {
-            this
         }
 
-        SurfaceTreatment.GLOSS -> {
+        ChromeSurfaceDecorationKind.GLOSS -> {
             val glossCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             frutigerAeroGloss(
                 cornerRadius = glossCornerRadius,
@@ -1052,7 +1092,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceTreatment.AQUA_PORCELAIN -> {
+        ChromeSurfaceDecorationKind.AQUA_PORCELAIN -> {
             val porcelainCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
@@ -1060,9 +1100,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        ChromeSurfaceDecorationKind.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
 
-        SurfaceTreatment.STANDARD -> this
+        ChromeSurfaceDecorationKind.STANDARD -> this
     }
     return when (pack.navChrome) {
         NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
@@ -1202,7 +1242,7 @@ internal fun hudSurfaceColors(
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
+        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
     val refBg = if (isGloss) {
@@ -2263,6 +2303,13 @@ fun AudioMuteHudChip(
     )
 }
 
+/** Resolves the divider style for [ThemedSectionTitle] based on the active [NavChrome]. */
+internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (navChrome) {
+    NavChrome.LEFT_RAIL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+    NavChrome.BOTTOM_EDITORIAL, NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
+    else -> null
+}
+
 /** Theme-adapted section divider label inside tool panels and settings screens. */
 @Composable
 fun ThemedSectionTitle(
@@ -2273,9 +2320,8 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
-        pack.navChrome == NavChrome.WIN95_CLASSIC ||
-        pack.navChrome == NavChrome.SWISS_GRID
+    val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
+    val hasDivider = dividerStyle != null
     Column(
         modifier = modifier
             .then(
@@ -2360,7 +2406,7 @@ fun ThemedSectionTitle(
                 },
             )
         }
-        if (hasDivider) {
+        if (dividerStyle != null) {
             Spacer(Modifier.height(4.dp))
             if (pack.navChrome == NavChrome.LEFT_RAIL) {
                 ArtDecoRuleHeaderDivider(
@@ -2369,9 +2415,72 @@ fun ThemedSectionTitle(
                     showSteppedTicks = true,
                 )
             } else {
-                ThemedHorizontalDivider()
+                ThemedHorizontalDivider(style = dividerStyle)
             }
         }
+    }
+}
+
+/** Art Deco double-rule header banner with wide-tracked eyebrow and subtitle labels. */
+@Composable
+fun ThemedArtDecoRuleHeader(
+    eyebrow: String,
+    subtitle: String,
+    headerLetterSpacing: Float,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val metallic = LocalLinkpoint.current.metallic
+    val eyebrowTracking = headerLetterSpacing.sp
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .artDecoSteppedFrame(
+                metallic = metallic,
+                fallbackAccent = cs.primary,
+                outerStrokeWidth = 1.dp,
+                bracketStrokeWidth = 1.5.dp,
+                stepOuterLength = 8.dp,
+                stepInnerLength = 4.dp,
+                stepInset = 2.5.dp,
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ArtDecoRuleHeaderDivider(
+            metallic = metallic,
+            fallbackAccent = cs.primary,
+            showSteppedTicks = true,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ArtDecoRuleHeaderDivider(
+            metallic = metallic,
+            fallbackAccent = cs.primary,
+            showSteppedTicks = false,
+        )
     }
 }
 

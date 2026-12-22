@@ -240,6 +240,16 @@ fun WorldTouchCockpit(
     ThemedSurface(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (stargateColors != null) {
+                    Modifier.stargateTacticalFrame(
+                        borderColor = stargateColors.border,
+                        chevronColor = stargateColors.chevronActive,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .testTag("world_touch_cockpit"),
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
@@ -554,6 +564,7 @@ private fun TouchCockpitHeader(
                     Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
+                        chamferSize = 6.dp,
                     )
                 } else {
                     Modifier

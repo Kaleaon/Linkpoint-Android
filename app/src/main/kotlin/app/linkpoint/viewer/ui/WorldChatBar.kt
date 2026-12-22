@@ -1631,15 +1631,11 @@ fun WorldChatBar(
 
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
-    val border: BorderStroke = if (
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
+    val border: BorderStroke? = resolveWorldChatBarBorder(
+        pack = pack,
+        look = look,
+        inputFocused = inputFocused,
+    )
     val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
         navChrome = pack.navChrome,
         look = look,
@@ -1981,11 +1977,7 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
-                LocalLinkpointLook.current.cardElevation
-            } else {
-                0.dp
-            },
+            tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             modifier = surfaceModifier,
         ) {
             Row(
@@ -2648,7 +2640,7 @@ private fun WorldChatMiniFeed(
     lines: List<ChatEntry>,
     translationStates: Map<Long, MessageTranslationState>,
     containerColor: Color,
-    border: BorderStroke,
+    border: BorderStroke?,
     shape: Shape,
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
@@ -2670,6 +2662,7 @@ private fun WorldChatMiniFeed(
         containerColor = containerColor,
         contentColor = cs.onSurface,
         border = border,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("world_chat_feed"),
