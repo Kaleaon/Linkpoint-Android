@@ -70,6 +70,9 @@ import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.inventory.BrokenLinkScope
@@ -208,6 +211,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -282,6 +286,7 @@ import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
@@ -293,6 +298,8 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -304,6 +311,7 @@ import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
 import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -351,11 +359,8 @@ import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
-import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
-import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
-import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -365,6 +370,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -651,14 +657,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -803,7 +801,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -1163,9 +1162,18 @@ class ViewerHost(
     @Volatile
     private var griefPanicShieldControllerRef: GriefPanicShieldController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
+    private val hapticsController = ViewerHostHapticsController(
+        app = app,
+        prefs = prefs,
+        sessionProvider = { session },
+        worldInputProvider = { worldInput },
+        displayPowerMonitorProvider = { displayPowerMonitor },
+        batterySaverEnabledProvider = { batterySaverEnabled.value },
+        appInForegroundProvider = { appInForeground.value },
+    )
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
-    private var chatTranslationControllerRef: ChatTranslationController? = null
+    internal var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
@@ -1298,9 +1306,7 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
                 purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
-                reclaimer = { bytesToFree ->
-                    bugReporter.reclaimBytes(bytesToFree)
-                },
+                reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
@@ -1363,6 +1369,7 @@ class ViewerHost(
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
+            LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -1426,10 +1433,10 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(assetHttp, caches.downloads)
 
-    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [caches]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
-        diskCacheProvider = streamingCache::mapTileDiskCache,
+        diskCacheProvider = caches::activeMapTileDiskCache,
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
@@ -1452,7 +1459,7 @@ class ViewerHost(
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
+    internal fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -1563,6 +1570,15 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
+    val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
+        filesDir = app.filesDir,
+        deviceTier = deviceTier,
+        localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+    )
+
+    private val localTextureController = ViewerHostLocalTextureController(this)
+
     val session = ViewerSession(
         capabilityHttp, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -1597,6 +1613,7 @@ class ViewerHost(
             sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
+        studioLocalAssets = studioLocalAssetStore,
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -1729,7 +1746,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
-        localTextureResolver = session.localTextures::resolveTextureData,
+        localTextureResolver = ::resolveLocalTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -1847,13 +1864,7 @@ class ViewerHost(
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
-    val voiceLiveCaptions = VoiceLiveCaptionController(
-        context = app,
-        voiceEngine = voiceEngine,
-        resolveSpeakerName = { session.knownName(it) },
-        localAgentIdProvider = { session.selfId },
-        initialEnabled = prefs.voiceLiveCaptionsEnabled,
-    )
+    val voiceLiveCaptions: VoiceLiveCaptionController = createVoiceLiveCaptionController()
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
     val voiceActionCoordinator = VoiceActionCoordinator()
@@ -1917,6 +1928,8 @@ class ViewerHost(
         hideLocation = parcelAudioHideLocation,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
+        musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -1925,7 +1938,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
-        isAppInForeground = { appInForeground.value },
+        isAppInForeground = { uiAudioSurfaceActive.value },
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
@@ -2069,6 +2082,8 @@ class ViewerHost(
                 regionEnabled = radarAlertRegion.value,
             )
         },
+        isAppInForeground = { appInForeground.value },
+        isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2412,10 +2427,30 @@ class ViewerHost(
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.lindenLedgerMaxBytes,
     ).also { lindenLedgerStoreRef = it }
+    val rentLeaseStore = RentLeaseStore(
+        rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
+    )
+    val landWatchdog = LandWatchdogController(
+        context = app,
+        store = rentLeaseStore,
+        scope = scope,
+    )
     val lindenLedger = LindenLedgerController(
         store = lindenLedgerStore,
         prefs = prefs,
         scope = scope,
+        onConfirmedOutgoingObjectPayment = { accountKey, notice ->
+            val pos = session.agentPosition.value
+            val _ = landWatchdog.onConfirmedOutgoingObjectPayment(
+                accountKey = accountKey,
+                notice = notice,
+                currentRegionName = session.region.value?.name.orEmpty(),
+                localX = pos?.x?.toInt() ?: 128,
+                localY = pos?.y?.toInt() ?: 128,
+                localZ = pos?.z?.toInt() ?: 25,
+                gridHost = activeGridCacheKey.value,
+            )
+        },
     )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
@@ -2468,7 +2503,8 @@ class ViewerHost(
     private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
-    private var batchTeleportJob: Job? = null
+    private val teleportRallyController = ViewerHostTeleportRallyController(this)
+    val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2594,6 +2630,9 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
+        val _ = scope.launch(Dispatchers.IO) {
+            studioLocalAssetStore.loadFromDisk()
+        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
@@ -3229,11 +3268,15 @@ class ViewerHost(
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
+        onUiAudioSurfaceTransition = { active -> onUiAudioSurfaceChanged(active) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
 
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    /** True while either full-viewer foreground or at least one floating bubble window is active. */
+    val uiAudioSurfaceActive: StateFlow<Boolean> = lifecycleTracker.uiAudioSurfaceActive
 
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
@@ -3416,6 +3459,12 @@ class ViewerHost(
         lifecycleTracker.onActivityStopped()
     }
 
+    /** Called from BubbleChatActivity.onStart() to enable UI audio without waking 3D foreground state. */
+    fun onBubbleWindowStarted(token: Any) = lifecycleTracker.onBubbleWindowStarted(token)
+
+    /** Called from BubbleChatActivity.onStop() to release UI audio once no bubble or full viewer is active. */
+    fun onBubbleWindowStopped(token: Any) = lifecycleTracker.onBubbleWindowStopped(token)
+
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
         if (_isInPictureInPictureMode.value != inPip) {
@@ -3515,10 +3564,6 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            if (!audioSettings.value.spokenReadoutEnabled) {
-                systemAudioPolicyGate.stopObserving()
-            }
-            uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
@@ -3528,8 +3573,6 @@ class ViewerHost(
         if (inForeground) {
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
-            systemAudioPolicyGate.startObserving()
-            systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (updatesDelegate.isInitialized()) {
@@ -4034,6 +4077,7 @@ class ViewerHost(
         )
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
+        localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
     }
 
     /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
@@ -4087,49 +4131,14 @@ class ViewerHost(
     /** Anchored 8-slice radial pie menu toggle for in-world object/avatar picks. */
     val radialPieMenuEnabled = MutableStateFlow(prefs.radialPieMenuEnabled)
 
-    /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
-    val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
-
-    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
-    val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
-
-    /** Dual-motor Bluetooth gamepad rumble routed to the active physical controller on API 31+. */
-    val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
-
-    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
-    val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
-
-    /** Quiet mode immediately silences world event vibrations without disabling UI touch haptics. */
-    val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
-
-    /** Unified world-event haptic engine (phone LRA composition/waveform + dual-motor gamepad rumble). */
-    val worldHaptics: WorldHapticEngine = WorldHapticEngine(
-        backend = AndroidWorldHapticBackend(app),
-        settingsProvider = {
-            WorldHapticSettings(
-                masterHapticsEnabled = hapticFeedbackEnabled.value,
-                worldHapticsEnabled = worldHapticsEnabled.value,
-                gamepadRumbleEnabled = gamepadRumbleEnabled.value,
-                intensityScale = worldHapticsIntensity.value,
-                quietMode = worldHapticsQuietMode.value,
-            )
-        },
-        doNotDisturbProvider = { session.doNotDisturb.value },
-        activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
-        isAppInForeground = { appInForeground.value },
-    )
-
-    private val worldHapticSessionBridge = WorldHapticSessionBridge(
-        scope = scope,
-        engine = worldHaptics,
-        connectionState = session.state,
-        meanCollisions = session.meanCollisions,
-        teleportSession = session.teleportSession,
-        paymentNotices = session.paymentNotices,
-        isSeated = session.isSeated,
-        isFlying = session.isFlying,
-        doNotDisturb = session.doNotDisturb,
-    )
+    val hapticFeedbackEnabled get() = hapticsController.hapticFeedbackEnabled
+    val worldHapticsEnabled get() = hapticsController.worldHapticsEnabled
+    val gamepadRumbleEnabled get() = hapticsController.gamepadRumbleEnabled
+    val worldHapticsIntensity get() = hapticsController.worldHapticsIntensity
+    val worldHapticsQuietMode get() = hapticsController.worldHapticsQuietMode
+    val musicBeatHapticsEnabled get() = hapticsController.musicBeatHapticsEnabled
+    val musicBeatHapticsIntensity get() = hapticsController.musicBeatHapticsIntensity
+    val worldHaptics: WorldHapticEngine get() = hapticsController.worldHaptics
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -4438,29 +4447,26 @@ class ViewerHost(
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
 
-    fun updateBuildGridSettings(
-        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
-    ) {
+    fun updateBuildGridSettings(transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings) {
         val next = transform(buildGridSettings.value).sanitized()
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingTabReturnPreserve = MutableStateFlow<Long?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
+    val pendingMorePush = MutableStateFlow<Long?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
@@ -4475,12 +4481,21 @@ class ViewerHost(
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private fun onUiAudioSurfaceChanged(active: Boolean) {
+        if (active) {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = true)
+        } else {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
+            uiSounds.onAppBackgrounded()
+        }
+    }
+
     private fun syncSystemAudioPolicyObservation(
-        inForeground: Boolean = appInForeground.value,
+        uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
     ) {
         if (resourcesReleased.get()) return
-        if (inForeground || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -4616,7 +4631,7 @@ class ViewerHost(
         }
         val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
-                spokenReadout.onSystemAudioPolicyChanged()
+                notifySystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
@@ -4963,6 +4978,7 @@ class ViewerHost(
                 automationRuleEngine.onContextChanged(snapshot)
             }
         }
+        hapticsController.attachObservers(scope, session, displayPowerMonitor)
         scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
@@ -5146,6 +5162,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                         parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
@@ -5429,7 +5446,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearAllLocalTextures()
+                            clearSessionLocalTextureBindings()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
@@ -5626,6 +5643,8 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)
+        landWatchdog.attachToSession(session)
         hydrateRecentPeopleForAccount(activeAccountKey())
         scope.launch {
             session.recentPeople.drop(1).collect { entries ->
@@ -5953,8 +5972,6 @@ class ViewerHost(
                 val _ = pruneExpiredOutboundChat()
             }
         }
-        // Subscribe WorldHapticEngine to live Second Life world event streams.
-        worldHapticSessionBridge.start()
         // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
         scope.launch {
             session.teleportSession.collect { tp ->
@@ -5990,6 +6007,7 @@ class ViewerHost(
                 }
             }
         }
+        teleportRallyController.startObservers()
         // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
         // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
         scope.launch {
@@ -6619,11 +6637,6 @@ class ViewerHost(
     fun setVoicePttToggleMode(toggle: Boolean) {
         prefs.voicePttToggleMode = toggle
         session.voice.setPttToggleMode(toggle)
-    }
-
-    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsEnabled = enabled
-        voiceLiveCaptions.setEnabled(enabled)
     }
 
     fun login(
@@ -7282,8 +7295,7 @@ class ViewerHost(
             lastPersistedRecentPeople = null
         }
         session.clearRecentPeople()
-        batchTeleportJob?.cancel()
-        batchTeleportJob = null
+        teleportRallyController.dismissTeleportRally()
         aoProfile.value = AoProfile()
         _aoMouselookActive.value = false
         synchronized(aoLock) {
@@ -7292,6 +7304,7 @@ class ViewerHost(
         }
         assetBlacklistStore.clearAll()
         lindenLedger.reset()
+        landWatchdog.reset()
         parcelAudio.clearAccountScope()
     }
 
@@ -8133,6 +8146,8 @@ class ViewerHost(
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        pendingTabReturnPreserve.value = null
+        pendingMorePush.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
         pendingChatDropPayload.value = null
@@ -8176,7 +8191,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
-        clearAllLocalTextures()
+        clearSessionLocalTextureBindings()
     }
 
     private fun clearSessionNotifications() {
@@ -8257,16 +8272,25 @@ class ViewerHost(
         paymentTarget.value = null
     }
 
-    /** Open the full tabbed resident profile dialog for [id]. */
+    /** Open the unified full-screen resident profile for [id]. */
     fun openProfile(id: UUID, name: String) {
         profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        val _ = requestAppNavigation(
+            tab = "MORE",
+            moreScreen = "PROFILE",
+            zenMode = false,
+            preserveReturnDestination = true,
+            pushMoreScreen = true,
+        )
     }
 
-    /** Open the signed-in resident's own editable profile dialog. */
+    /** Open the signed-in resident's own unified full-screen profile. */
     fun openOwnProfile() {
         val self = session.selfId ?: return
         val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
-        profileTarget.value = self to label
+        openProfile(self, label)
     }
 
     fun dismissProfile() {
@@ -8684,7 +8708,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
     }
 
-    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+    internal fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
             is PendingInboundUpload.StagedImage -> {
                 val _ = runCatching { java.io.File(upload.filePath).delete() }
@@ -8737,97 +8761,29 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
-     * for two-step L$ fee quoting and confirmed grid upload.
-     */
-    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
-        val entry = session.localTextures.get(localTextureId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
-            localTextureId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = localTextureController.resolveLocalTextureData(localTextureId)
 
-    /**
-     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
-     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
-     */
-    fun completeLocalTexturePromotion(
-        localTextureId: UUID,
-        serverAssetId: UUID,
-    ): Int {
-        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
-        evictLocalTextureIds(listOf(localTextureId))
-        return updatedCount
-    }
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = localTextureController.resolveLocalTextureEntry(localTextureId)
 
-    /**
-     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
-     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
-     */
-    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
-        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
-            localMaterialId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = localTextureController.readLocalTexturePngBytes(localTextureId)
 
-    /**
-     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
-     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
-     * previously bound prim faces.
-     */
-    fun completeLocalPbrMaterialPromotion(
-        localMaterialId: UUID,
-        serverMaterialAssetId: UUID,
-    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
-        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
-            localMaterialId = localMaterialId,
-            serverMaterialAssetId = serverMaterialAssetId,
-        )
-        evictLocalTextureIds(removedTexIds)
-        return promotions
-    }
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
-    fun removeLocalPbrMaterial(localMaterialId: UUID) {
-        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
-        evictLocalTextureIds(removedTexIds)
-    }
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
-    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
-    fun removeLocalTexture(localTextureId: UUID) {
-        session.removeLocalTexture(localTextureId)
-        evictLocalTextureIds(listOf(localTextureId))
-    }
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
-    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
-    fun evictLocalTextureIds(ids: Collection<UUID>) {
-        if (ids.isEmpty()) return
-        for (id in ids) {
-            textures.evictLocalPrepared(id)
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
-    }
+    fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
 
-    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
-    fun clearAllLocalTextures() {
-        val cleared = session.clearLocalTextures()
-        textures.evictAllLocalPrepared()
-        for (id in cleared) {
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
-    }
+    fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
+
+    fun removeLocalTexture(localTextureId: UUID) = localTextureController.removeLocalTexture(localTextureId)
+
+    fun evictLocalTextureIds(ids: Collection<UUID>) = localTextureController.evictLocalTextureIds(ids)
+
+    fun clearSessionLocalTextureBindings() = localTextureController.clearSessionLocalTextureBindings()
+
+    fun clearAllLocalTextures() = localTextureController.clearAllLocalTextures()
 
     /**
      * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
@@ -9064,7 +9020,6 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
                     openProfile(action.agentId, action.friendName)
-                    requestAppNavigation(tab = "PEOPLE")
                 } else {
                     pendingShortcutAction.value =
                         PendingShortcutAction.OpenFriendProfile(
@@ -9146,7 +9101,6 @@ class ViewerHost(
 
             is PendingShortcutAction.OpenFriendProfile -> {
                 openProfile(shortcut.agentId, shortcut.friendName)
-                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -10164,6 +10118,7 @@ class ViewerHost(
         prefs.batterySaverEnabled = on
         batterySaverEnabled.value = on
         displayPowerMonitor.updateAppBatterySaver(on)
+        hapticsController.onBatterySaverChanged(on)
     }
 
     fun setVSyncMode(mode: VSyncMode) {
@@ -11438,16 +11393,21 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
+        preserveReturnDestination: Boolean = false,
+        pushMoreScreen: Boolean = false,
     ): Long {
         val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
+            pendingTabReturnPreserve.value = if (preserveReturnDestination) stamp else null
             pendingTabNavigation.value = stamp to cleanTab
         }
         if (clearMoreScreen) {
+            pendingMorePush.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
+            pendingMorePush.value = if (pushMoreScreen) stamp else null
             pendingMoreNavigation.value = stamp to cleanMore
         }
         if (!worldTool.isNullOrBlank()) {
@@ -11475,6 +11435,7 @@ class ViewerHost(
 
     fun consumeTabNavigation(requestId: Long) {
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
+        if (pendingTabReturnPreserve.value == requestId) pendingTabReturnPreserve.value = null
     }
 
     /**
@@ -11547,6 +11508,7 @@ class ViewerHost(
 
     fun consumeMoreNavigation(requestId: Long) {
         if (pendingMoreNavigation.value?.first == requestId) pendingMoreNavigation.value = null
+        if (pendingMorePush.value == requestId) pendingMorePush.value = null
     }
 
     fun reportWorldTool(toolName: String) {
@@ -11811,6 +11773,7 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
+        localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -12260,6 +12223,7 @@ class ViewerHost(
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
+                                    landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -12301,6 +12265,7 @@ class ViewerHost(
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
+                                landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
@@ -12364,36 +12329,13 @@ class ViewerHost(
         radialPieMenuEnabled.value = enabled
     }
 
-    fun setHapticFeedbackEnabled(enabled: Boolean) {
-        prefs.hapticFeedbackEnabled = enabled
-        hapticFeedbackEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsEnabled(enabled: Boolean) {
-        prefs.worldHapticsEnabled = enabled
-        worldHapticsEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setGamepadRumbleEnabled(enabled: Boolean) {
-        prefs.gamepadRumbleEnabled = enabled
-        gamepadRumbleEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsIntensity(intensity: Float) {
-        val clamped = intensity.coerceIn(0f, 1f)
-        prefs.worldHapticsIntensity = clamped
-        worldHapticsIntensity.value = clamped
-        if (clamped <= 0f) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsQuietMode(enabled: Boolean) {
-        prefs.worldHapticsQuietMode = enabled
-        worldHapticsQuietMode.value = enabled
-        if (enabled) worldHaptics.cancelAll()
-    }
+    fun setHapticFeedbackEnabled(enabled: Boolean) = hapticsController.setHapticFeedbackEnabled(enabled)
+    fun setWorldHapticsEnabled(enabled: Boolean) = hapticsController.setWorldHapticsEnabled(enabled)
+    fun setGamepadRumbleEnabled(enabled: Boolean) = hapticsController.setGamepadRumbleEnabled(enabled)
+    fun setWorldHapticsIntensity(intensity: Float) = hapticsController.setWorldHapticsIntensity(intensity)
+    fun setWorldHapticsQuietMode(enabled: Boolean) = hapticsController.setWorldHapticsQuietMode(enabled)
+    fun setMusicBeatHapticsEnabled(enabled: Boolean) = hapticsController.setMusicBeatHapticsEnabled(enabled)
+    fun setMusicBeatHapticsIntensity(intensity: Float) = hapticsController.setMusicBeatHapticsIntensity(intensity)
 
     fun setReduceMotionEnabled(enabled: Boolean) {
         prefs.reduceMotionEnabled = enabled
@@ -13796,44 +13738,33 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Rate-limited batch teleport offer sender for Contact Sets.
-     * Enforces connection checks, self/null filtering, a recipient cap, and a safe inter-offer delay
-     * to prevent accidental grid spam.
-     */
+    fun currentHostSlurl(): String = teleportRallyController.currentHostSlurl()
+
     fun offerBatchTeleport(
         recipientIds: Collection<UUID>,
         message: String = "Join me",
         onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        val selfId = session.selfId
-        val targets = recipientIds
-            .asSequence()
-            .filter { it != Messages.NULL_UUID && it != selfId }
-            .distinct()
-            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
-            .toList()
-        if (targets.isEmpty() || session.state.value != ConnectionState.CONNECTED) {
-            onComplete?.invoke(0)
-            return
-        }
-        val cleanMessage = message.trim().ifEmpty { "Join me" }
-        batchTeleportJob?.cancel()
-        batchTeleportJob = scope.launch {
-            var sent = 0
-            for ((index, targetId) in targets.withIndex()) {
-                if (session.state.value != ConnectionState.CONNECTED) break
-                val ok = runCatching {
-                    session.offerTeleport(targetId, cleanMessage)
-                }.isSuccess
-                if (ok) sent++
-                if (index + 1 < targets.size) {
-                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                }
-            }
-            onComplete?.invoke(sent)
-        }
-    }
+    ) = teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
+
+    fun startTeleportRally(
+        title: String,
+        onlineTargets: List<Pair<UUID, String>>,
+        offlineTargets: List<Pair<UUID, String>> = emptyList(),
+        message: String = "Join me",
+        sendOfflineSlurl: Boolean = false,
+        onComplete: ((sentCount: Int) -> Unit)? = null,
+    ) = teleportRallyController.startTeleportRally(
+        title = title,
+        onlineTargets = onlineTargets,
+        offlineTargets = offlineTargets,
+        message = message,
+        sendOfflineSlurl = sendOfflineSlurl,
+        onComplete = onComplete,
+    )
+
+    fun resendTeleportRallyToPending(onComplete: ((sentCount: Int) -> Unit)? = null) = teleportRallyController.resendTeleportRallyToPending(onComplete)
+
+    fun dismissTeleportRally() = teleportRallyController.dismissTeleportRally()
 
     /**
      * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D
@@ -14632,6 +14563,7 @@ class ViewerHost(
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)

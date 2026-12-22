@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
+import com.google.android.filament.Box
 import java.util.UUID
 
 internal object FilamentFlexiStepper {
@@ -182,5 +183,3 @@ internal fun drawnFacesNeedTextureRefresh(
     }
     return false
 }
-
-/**
