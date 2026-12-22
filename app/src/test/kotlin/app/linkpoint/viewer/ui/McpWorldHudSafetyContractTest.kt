@@ -24,6 +24,7 @@ class McpWorldHudSafetyContractTest {
             "WorldScreen.kt" -> listOf(
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
                 File(file.parentFile, "WorldViewportSurface.kt"),
+                File(file.parentFile, "WorldTopCenterBannerSlot.kt"),
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
