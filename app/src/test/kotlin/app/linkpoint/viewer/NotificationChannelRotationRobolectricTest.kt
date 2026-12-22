@@ -797,6 +797,10 @@ class RadarImportanceMigrationRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migratedV2!!.importance)
         assertNull("Explicitly silent RADAR_ALERTS tone must keep null sound after migration", migratedV2.sound)
     }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class ChatDirectReplyReceiverBlockedRobolectricTest {
 
     @Test
     fun receiverPostsRedactedBlockedNotificationWhenPrivacyShieldActive() {

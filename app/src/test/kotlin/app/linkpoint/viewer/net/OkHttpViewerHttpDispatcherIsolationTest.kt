@@ -2,7 +2,7 @@ package app.linkpoint.viewer.net
 
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -20,6 +20,7 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -101,92 +102,94 @@ class OkHttpViewerHttpDispatcherIsolationTest {
         val assetsSaturated = CountDownLatch(assetMaxPerHost)
         val releaseHeldRequests = CountDownLatch(1)
 
-        ServerSocket(0, 32, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
-                try {
-                    while (true) {
-                        val sock = listener.accept()
-                        val _ = launch(Dispatchers.IO) {
-                            sock.use { s ->
-                                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
-                                val requestLine = reader.readLine() ?: return@use
-                                var contentLength = 0
-                                while (true) {
-                                    val line = reader.readLine() ?: break
-                                    if (line.isEmpty()) break
-                                    if (line.startsWith("Content-Length:", ignoreCase = true)) {
-                                        contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            ServerSocket(0, 32, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val serverJob = launch(io) {
+                    try {
+                        while (true) {
+                            val sock = listener.accept()
+                            val _ = launch(io) {
+                                sock.use { s ->
+                                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
+                                    val requestLine = reader.readLine() ?: return@use
+                                    var contentLength = 0
+                                    while (true) {
+                                        val line = reader.readLine() ?: break
+                                        if (line.isEmpty()) break
+                                        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                                            contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                                        }
                                     }
-                                }
-                                if (contentLength > 0) {
-                                    val skipBuf = CharArray(contentLength)
-                                    var remaining = contentLength
-                                    while (remaining > 0) {
-                                        val read = reader.read(skipBuf, 0, remaining)
-                                        if (read <= 0) break
-                                        remaining -= read
+                                    if (contentLength > 0) {
+                                        val skipBuf = CharArray(contentLength)
+                                        var remaining = contentLength
+                                        while (remaining > 0) {
+                                            val read = reader.read(skipBuf, 0, remaining)
+                                            if (read <= 0) break
+                                            remaining -= read
+                                        }
                                     }
-                                }
-                                val path = requestLine.split(' ').getOrNull(1).orEmpty()
-                                val out = s.getOutputStream()
-                                when {
-                                    path.startsWith("/eq") -> {
-                                        eqArrived.countDown()
-                                        val _ = releaseHeldRequests.await(10, TimeUnit.SECONDS)
-                                        writeResponse(out, "eq-ok")
-                                    }
+                                    val path = requestLine.split(' ').getOrNull(1).orEmpty()
+                                    val out = s.getOutputStream()
+                                    when {
+                                        path.startsWith("/eq") -> {
+                                            eqArrived.countDown()
+                                            val _ = releaseHeldRequests.await(10, TimeUnit.SECONDS)
+                                            writeResponse(out, "eq-ok")
+                                        }
 
-                                    path.startsWith("/asset") -> {
-                                        assetsSaturated.countDown()
-                                        val _ = releaseHeldRequests.await(10, TimeUnit.SECONDS)
-                                        writeResponse(out, "asset-ok")
-                                    }
+                                        path.startsWith("/asset") -> {
+                                            assetsSaturated.countDown()
+                                            val _ = releaseHeldRequests.await(10, TimeUnit.SECONDS)
+                                            writeResponse(out, "asset-ok")
+                                        }
 
-                                    path.startsWith("/cap") -> {
-                                        writeResponse(out, "cap-ok")
-                                    }
+                                        path.startsWith("/cap") -> {
+                                            writeResponse(out, "cap-ok")
+                                        }
 
-                                    else -> writeResponse(out, "other")
+                                        else -> writeResponse(out, "other")
+                                    }
                                 }
                             }
                         }
+                    } catch (_: Throwable) {
                     }
-                } catch (_: Throwable) {
                 }
-            }
 
-            val baseUrl = "http://127.0.0.1:${listener.localPort}"
-            val eqJob = async(Dispatchers.IO) {
-                eqHttp.post("$baseUrl/eq", ByteArray(0), "application/llsd+xml", timeoutMs = 10_000)
-            }
-            // Enqueue more asset requests than assetMaxPerHost to completely saturate assetHttp's dispatcher.
-            val assetJobs = (1..(assetMaxPerHost + 2)).map { idx ->
-                async(Dispatchers.IO) {
-                    assetHttp.get("$baseUrl/asset/$idx", timeoutMs = 10_000)
+                val baseUrl = "http://127.0.0.1:${listener.localPort}"
+                val eqJob = async(io) {
+                    eqHttp.post("$baseUrl/eq", ByteArray(0), "application/llsd+xml", timeoutMs = 10_000)
                 }
-            }
-
-            try {
-                assertTrue("EventQueue long-poll did not reach server", eqArrived.await(5, TimeUnit.SECONDS))
-                assertTrue("Asset burst did not saturate assetHttp", assetsSaturated.await(5, TimeUnit.SECONDS))
-
-                // While eqHttp holds a long-poll and assetHttp is saturated on the exact same host:port,
-                // capability RPCs on capHttp must complete immediately without queueing.
-                val capResponses = withTimeout(3_000L) {
-                    (1..6).map { idx ->
-                        async(Dispatchers.IO) {
-                            capHttp.get("$baseUrl/cap/$idx", timeoutMs = 3_000)
-                        }
-                    }.awaitAll()
+                // Enqueue more asset requests than assetMaxPerHost to completely saturate assetHttp's dispatcher.
+                val assetJobs = (1..(assetMaxPerHost + 2)).map { idx ->
+                    async(io) {
+                        assetHttp.get("$baseUrl/asset/$idx", timeoutMs = 10_000)
+                    }
                 }
-                assertEquals(6, capResponses.size)
-                assertTrue(capResponses.all { it.status == 200 && it.body.decodeToString() == "cap-ok" })
-            } finally {
-                releaseHeldRequests.countDown()
-                val _ = runCatching { eqJob.await() }
-                val _ = runCatching { assetJobs.awaitAll() }
-                serverJob.cancel()
-                sharedPool.evictAll()
+
+                try {
+                    assertTrue("EventQueue long-poll did not reach server", eqArrived.await(5, TimeUnit.SECONDS))
+                    assertTrue("Asset burst did not saturate assetHttp", assetsSaturated.await(5, TimeUnit.SECONDS))
+
+                    // While eqHttp holds a long-poll and assetHttp is saturated on the exact same host:port,
+                    // capability RPCs on capHttp must complete immediately without queueing.
+                    val capResponses = withTimeout(3_000L) {
+                        (1..6).map { idx ->
+                            async(io) {
+                                capHttp.get("$baseUrl/cap/$idx", timeoutMs = 3_000)
+                            }
+                        }.awaitAll()
+                    }
+                    assertEquals(6, capResponses.size)
+                    assertTrue(capResponses.all { it.status == 200 && it.body.decodeToString() == "cap-ok" })
+                } finally {
+                    releaseHeldRequests.countDown()
+                    val _ = runCatching { eqJob.await() }
+                    val _ = runCatching { assetJobs.awaitAll() }
+                    serverJob.cancel()
+                    sharedPool.evictAll()
+                }
             }
         }
     }
@@ -203,53 +206,55 @@ class OkHttpViewerHttpDispatcherIsolationTest {
         val peakInFlight = AtomicInteger(0)
         val currentInFlight = AtomicInteger(0)
 
-        ServerSocket(0, 32, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
-                try {
-                    while (true) {
-                        val sock = listener.accept()
-                        val _ = launch(Dispatchers.IO) {
-                            sock.use { s ->
-                                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
-                                val _ = reader.readLine() ?: return@use
-                                while (true) {
-                                    val line = reader.readLine() ?: break
-                                    if (line.isEmpty()) break
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            ServerSocket(0, 32, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val serverJob = launch(io) {
+                    try {
+                        while (true) {
+                            val sock = listener.accept()
+                            val _ = launch(io) {
+                                sock.use { s ->
+                                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
+                                    val _ = reader.readLine() ?: return@use
+                                    while (true) {
+                                        val line = reader.readLine() ?: break
+                                        if (line.isEmpty()) break
+                                    }
+                                    val now = currentInFlight.incrementAndGet()
+                                    val _ = peakInFlight.accumulateAndGet(now, ::maxOf)
+                                    allInFlight.countDown()
+                                    // Hold until all 8 requests are simultaneously in flight on the server.
+                                    // With OkHttp's default 5-per-host limit, this latch would never reach 0.
+                                    val _ = allInFlight.await(5, TimeUnit.SECONDS)
+                                    val _ = currentInFlight.decrementAndGet()
+                                    writeResponse(s.getOutputStream(), "ok")
                                 }
-                                val now = currentInFlight.incrementAndGet()
-                                val _ = peakInFlight.accumulateAndGet(now, ::maxOf)
-                                allInFlight.countDown()
-                                // Hold until all 8 requests are simultaneously in flight on the server.
-                                // With OkHttp's default 5-per-host limit, this latch would never reach 0.
-                                val _ = allInFlight.await(5, TimeUnit.SECONDS)
-                                val _ = currentInFlight.decrementAndGet()
-                                writeResponse(s.getOutputStream(), "ok")
                             }
                         }
+                    } catch (_: Throwable) {
                     }
-                } catch (_: Throwable) {
                 }
-            }
 
-            try {
-                val baseUrl = "http://127.0.0.1:${listener.localPort}"
-                val responses = withTimeout(5_000L) {
-                    (1..concurrentCount).map { idx ->
-                        async(Dispatchers.IO) {
-                            assetHttp.get("$baseUrl/tex/$idx", timeoutMs = 5_000)
-                        }
-                    }.awaitAll()
+                try {
+                    val baseUrl = "http://127.0.0.1:${listener.localPort}"
+                    val responses = withTimeout(5_000L) {
+                        (1..concurrentCount).map { idx ->
+                            async(io) {
+                                assetHttp.get("$baseUrl/tex/$idx", timeoutMs = 5_000)
+                            }
+                        }.awaitAll()
+                    }
+                    assertEquals(concurrentCount, responses.size)
+                    assertTrue(responses.all { it.status == 200 })
+                    assertEquals(
+                        "All $concurrentCount requests must execute concurrently without hitting OkHttp's 5-per-host cap",
+                        concurrentCount,
+                        peakInFlight.get(),
+                    )
+                } finally {
+                    serverJob.cancel()
+                    assetHttp.evictIdleConnections()
                 }
-                assertEquals(concurrentCount, responses.size)
-                assertTrue(responses.all { it.status == 200 })
-                assertEquals(
-                    "All $concurrentCount requests must execute concurrently without hitting OkHttp's 5-per-host cap",
-                    concurrentCount,
-                    peakInFlight.get(),
-                )
-            } finally {
-                serverJob.cancel()
-                assetHttp.evictIdleConnections()
             }
         }
     }
@@ -273,52 +278,54 @@ class OkHttpViewerHttpDispatcherIsolationTest {
         assertSame(poolA, clientA.activeConnectionPool)
         assertSame(poolB, clientB.activeConnectionPool)
 
-        ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
-                try {
-                    while (true) {
-                        val sock = listener.accept()
-                        val _ = launch(Dispatchers.IO) {
-                            sock.use { s ->
-                                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
-                                val out = s.getOutputStream()
-                                while (true) {
-                                    val reqLine = reader.readLine() ?: break
-                                    if (reqLine.isEmpty()) continue
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val serverJob = launch(io) {
+                    try {
+                        while (true) {
+                            val sock = listener.accept()
+                            val _ = launch(io) {
+                                sock.use { s ->
+                                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.ISO_8859_1))
+                                    val out = s.getOutputStream()
                                     while (true) {
-                                        val header = reader.readLine() ?: break
-                                        if (header.isEmpty()) break
+                                        val reqLine = reader.readLine() ?: break
+                                        if (reqLine.isEmpty()) continue
+                                        while (true) {
+                                            val header = reader.readLine() ?: break
+                                            if (header.isEmpty()) break
+                                        }
+                                        out.write(
+                                            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
+                                                .toByteArray(Charsets.ISO_8859_1),
+                                        )
+                                        out.flush()
                                     }
-                                    out.write(
-                                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
-                                            .toByteArray(Charsets.ISO_8859_1),
-                                    )
-                                    out.flush()
                                 }
                             }
                         }
+                    } catch (_: Throwable) {
                     }
-                } catch (_: Throwable) {
                 }
-            }
 
-            try {
-                val url = "http://127.0.0.1:${listener.localPort}/ping"
-                assertEquals(200, clientA.get(url, timeoutMs = 5_000).status)
-                assertEquals(200, clientB.get(url, timeoutMs = 5_000).status)
-                assertEquals(1, poolA.idleConnectionCount())
-                assertEquals(1, poolB.idleConnectionCount())
+                try {
+                    val url = "http://127.0.0.1:${listener.localPort}/ping"
+                    assertEquals(200, clientA.get(url, timeoutMs = 5_000).status)
+                    assertEquals(200, clientB.get(url, timeoutMs = 5_000).status)
+                    assertEquals(1, poolA.idleConnectionCount())
+                    assertEquals(1, poolB.idleConnectionCount())
 
-                clientA.evictIdleConnections()
-                assertEquals(0, poolA.idleConnectionCount())
-                assertEquals(1, poolB.idleConnectionCount())
+                    clientA.evictIdleConnections()
+                    assertEquals(0, poolA.idleConnectionCount())
+                    assertEquals(1, poolB.idleConnectionCount())
 
-                clientB.evictIdleConnections()
-                assertEquals(0, poolB.idleConnectionCount())
-            } finally {
-                serverJob.cancel()
-                poolA.evictAll()
-                poolB.evictAll()
+                    clientB.evictIdleConnections()
+                    assertEquals(0, poolB.idleConnectionCount())
+                } finally {
+                    serverJob.cancel()
+                    poolA.evictAll()
+                    poolB.evictAll()
+                }
             }
         }
     }

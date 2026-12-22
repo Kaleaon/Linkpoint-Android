@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class ProtectedFoldersSessionTest {
 
@@ -88,7 +90,8 @@ class ProtectedFoldersSessionTest {
     @Test
     fun viewerSession_rejectsMutationsOnProtectedFoldersAndAncestors_butAllowsSubfolderCreation(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val http = object : Http {
                 override suspend fun get(
                     url: String,
@@ -235,6 +238,7 @@ class ProtectedFoldersSessionTest {
                 noticeJob.cancel()
                 session.logout()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

@@ -13,6 +13,7 @@ import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -1194,6 +1195,8 @@ class MonotonicCircuitAndPauseTest {
             receiveBufferSize = 1 shl 20
         }
         val sc = scope()
+        val threads = 4
+        val workerDispatcher = Executors.newFixedThreadPool(threads + 2).asCoroutineDispatcher()
         val circuit = Circuit(
             scope = sc,
             remote = InetSocketAddress("127.0.0.1", peer.localPort),
@@ -1203,7 +1206,6 @@ class MonotonicCircuitAndPauseTest {
         )
         circuit.start()
         try {
-            val threads = 4
             val perThread = 25
             val total = threads * perThread
             val agentId = UUID.randomUUID()
@@ -1211,7 +1213,7 @@ class MonotonicCircuitAndPauseTest {
             val serial = AtomicInteger(0)
 
             val receivedSequences = ArrayList<Int>(total)
-            val receiver = sc.launch(Dispatchers.IO) {
+            val receiver = sc.launch(workerDispatcher) {
                 val buf = ByteArray(2048)
                 val deadline = System.currentTimeMillis() + 5_000L
                 while (receivedSequences.size < total && System.currentTimeMillis() < deadline) {
@@ -1231,7 +1233,7 @@ class MonotonicCircuitAndPauseTest {
 
             val ready = CountDownLatch(threads)
             val start = CountDownLatch(1)
-            withContext(Dispatchers.IO) {
+            withContext(workerDispatcher) {
                 val workers = (1..threads).map {
                     async {
                         ready.countDown()
@@ -1261,6 +1263,63 @@ class MonotonicCircuitAndPauseTest {
                 "UDP packets must be queued and transmitted in strict monotonic sequence order",
                 (1..total).toList(),
                 receivedSequences,
+            )
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+            workerDispatcher.close()
+        }
+    }
+
+    @Test
+    fun circuitTelemetryWindowResendRateReflectsResendsAndDecaysAfterWindow(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 500L,
+            ackIntervalMs = 20L,
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            // Send 2 reliable packets without ACKing them.
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 2))
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val initial = circuit.telemetrySnapshot()
+            assertEquals(0f, initial.windowResendRate, 1e-4f)
+
+            // Advance monotonic clock past resendIntervalMs so both unacked packets resend.
+            fakeMono.set(1_600L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val duringResend = circuit.telemetrySnapshot()
+            assertTrue(
+                "Expected positive windowResendRate during resends, got ${duringResend.windowResendRate}",
+                duringResend.windowResendRate > 0f && duringResend.windowResendRate <= 1f,
+            )
+            assertTrue(
+                "Expected positive windowPacketLossRatio during resends, got ${duringResend.windowPacketLossRatio}",
+                duringResend.windowPacketLossRatio > 0f,
+            )
+
+            // Advance past the 10-second sliding window -> windowed resend and loss rates decay to 0.
+            fakeMono.set(15_000L)
+            val decayed = circuit.telemetrySnapshot()
+            assertEquals(0f, decayed.windowResendRate, 1e-4f)
+            assertEquals(0f, decayed.windowPacketLossRatio, 1e-4f)
+            assertTrue(
+                "Lifetime packetLossRatio must remain > 0 after window decays",
+                decayed.packetLossRatio > 0f,
             )
         } finally {
             circuit.close()

@@ -56,6 +56,10 @@ class ResponsiveModifierOrderContractTest {
         // Phone (< 600.dp)
         assertEquals(
             AdaptiveSheetPresentation.BOTTOM_SHEET,
+            resolveAdaptiveSheetSpec(412.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER).presentation,
+        )
+        assertEquals(
+            AdaptiveSheetPresentation.BOTTOM_SHEET,
             resolveAdaptiveSheetSpec(412.dp, AdaptiveSheetArchetype.CONTENT_READER).presentation,
         )
         assertEquals(
@@ -64,6 +68,11 @@ class ResponsiveModifierOrderContractTest {
         )
 
         // Tablet (600..1023.dp)
+        val tabletWorldHud = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletWorldHud.presentation)
+        assertEquals(340.dp, tabletWorldHud.maxWidth)
+        assertFalse(tabletWorldHud.twoColumn)
+
         val tabletReader = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.CONTENT_READER)
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletReader.presentation)
         assertEquals(480.dp, tabletReader.maxWidth)
@@ -75,6 +84,11 @@ class ResponsiveModifierOrderContractTest {
         assertTrue(tabletStudio.twoColumn)
 
         // Desktop (>= 1024.dp)
+        val desktopWorldHud = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, desktopWorldHud.presentation)
+        assertEquals(360.dp, desktopWorldHud.maxWidth)
+        assertFalse(desktopWorldHud.twoColumn)
+
         val desktopReader = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CONTENT_READER)
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, desktopReader.presentation)
         assertEquals(560.dp, desktopReader.maxWidth)

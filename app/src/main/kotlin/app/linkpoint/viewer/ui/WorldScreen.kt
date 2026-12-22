@@ -422,6 +422,13 @@ internal fun VulkanAutoSelectionReason.formatLocalized(): String = when (this) {
 
     VulkanAutoSelectionReason.RuntimeCrashLatched ->
         stringResource(R.string.render_auto_reason_runtime_crash_latched)
+
+    is VulkanAutoSelectionReason.InitFailureLatched ->
+        if (detail.isNotBlank()) {
+            stringResource(R.string.render_auto_reason_init_failure_latched, detail)
+        } else {
+            stringResource(R.string.render_auto_reason_init_failure_latched_generic)
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -439,6 +446,9 @@ fun WorldScreen(
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
+    desktopCameraHudVisible: Boolean = true,
+    onToggleDesktopCameraHud: (() -> Unit)? = null,
+    onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -546,15 +556,18 @@ fun WorldScreen(
                 glesMajor = major
                 glesMinor = minor
                 vulkanCapability = capability
+                val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                    prefs = host.prefs,
+                    currentAppVersion = RenderBackendProbe.currentAppVersionToken(ctx),
+                )
                 val preFlight = RenderBackendProbe.evaluatePreFlight(
                     requested = renderEngineBackend,
                     glesMajor = glesMajor,
                     glesMinor = glesMinor,
                     filamentApiPreference = filamentGraphicsApi,
                     vulkanCapability = vulkanCapability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        host.prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackActive = activeLatch != null,
+                    vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
@@ -665,6 +678,9 @@ fun WorldScreen(
         isSplitCockpitDocked = isSplitCockpitDocked,
         onOpenDockedPane = onOpenDockedPane,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
+        desktopCameraHudVisible = desktopCameraHudVisible,
+        onToggleDesktopCameraHud = onToggleDesktopCameraHud,
+        onDismissDesktopCameraHud = onDismissDesktopCameraHud,
     )
 }
 
@@ -689,6 +705,9 @@ internal fun WorldScreenHudTestHost(
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
+    desktopCameraHudVisible: Boolean? = null,
+    onToggleDesktopCameraHud: (() -> Unit)? = null,
+    onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -701,6 +720,14 @@ internal fun WorldScreenHudTestHost(
     val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val isActiveFlow = remember { MutableStateFlow(isActive) }
+    var localDesktopCameraHudVisible by rememberSaveable { mutableStateOf(desktopCameraHudVisible ?: true) }
+    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: localDesktopCameraHudVisible
+    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
+        localDesktopCameraHudVisible = !localDesktopCameraHudVisible
+    }
+    val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
+        localDesktopCameraHudVisible = false
+    }
     SideEffect {
         isActiveFlow.value = isActive
     }
@@ -734,6 +761,9 @@ internal fun WorldScreenHudTestHost(
             isSplitCockpitDocked = isSplitCockpitDocked,
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
+            desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+            onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
+            onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
         )
     }
 }
@@ -764,6 +794,9 @@ private fun WorldScreenActiveContent(
     isSplitCockpitDocked: Boolean,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     onFirstViewportFrameReady: () -> Unit,
+    desktopCameraHudVisible: Boolean,
+    onToggleDesktopCameraHud: (() -> Unit)?,
+    onDismissDesktopCameraHud: (() -> Unit)?,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -859,6 +892,13 @@ private fun WorldScreenActiveContent(
     state.isSplitCockpitDocked = isSplitCockpitDocked
     state.onOpenDockedPane = onOpenDockedPane
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
+    state.desktopCameraHudVisible = desktopCameraHudVisible
+    state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
+        state.desktopCameraHudVisible = !state.desktopCameraHudVisible
+    }
+    state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
+        state.desktopCameraHudVisible = false
+    }
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi
@@ -1112,6 +1152,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             }
         }
     }
+    RecycleBitmapOnDispose(snapshotPreviewBeforeBitmap)
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED) {
             detachedSessionHuds = emptyList()
@@ -1230,10 +1271,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             diagnosticPickMode = false
             chatMiniFeedExpanded = false
             quickTouchBanner = null
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -1279,10 +1317,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             quickBuyTarget = null
             quickTouchBanner = null
             hudPanExpanded = false
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)
@@ -1984,12 +2019,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 hudEditLayoutMode -> hudEditLayoutMode = false
 
-                showSnapshotPreview -> {
-                    showSnapshotPreview = false
-                    snapshotPreviewBitmap = null
-                    snapshotPreviewIs360 = false
-                    snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-                }
+                showSnapshotPreview -> clearSnapshotPreview()
 
                 hudMenuOpen -> hudMenuOpen = false
 
@@ -2850,6 +2880,43 @@ private fun WorldScreenState.WorldViewportAndOverlayHost(
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
+                val isDesktopViewport = isDesktopHudViewport(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                )
+                if (isDesktopViewport && !zenMode) {
+                    val endOffset = 12.dp + extraHudPadH + trailingDrawerClearance
+                    val taskbarBottomOffset = 6.dp + extraHudPadBottom
+                    if (desktopCameraHudVisible) {
+                        DesktopCameraHud(
+                            camMode = camMode,
+                            onAction = { action ->
+                                applyDesktopCameraHudAction(
+                                    cameraRig = renderer.cameraRig,
+                                    action = action,
+                                    avatarYawRadians = host.session.bodyYawRadians,
+                                )
+                            },
+                            onClose = { onDismissDesktopCameraHud() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = endOffset,
+                                    bottom = taskbarBottomOffset + DESKTOP_TASKBAR_HEIGHT + 8.dp,
+                                ),
+                        )
+                    }
+                    DesktopCameraHudTaskbarToggle(
+                        visible = desktopCameraHudVisible,
+                        onToggle = { onToggleDesktopCameraHud() },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = endOffset,
+                                bottom = taskbarBottomOffset,
+                            ),
+                    )
+                }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
         }
@@ -3135,6 +3202,8 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             deviceTier = deviceTier,
         )
 
+        WorldViewportLookCompareHost(this@WorldViewportLabelsAndReticle)
+
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
         // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
         WorldCenterReticle(
@@ -3417,17 +3486,13 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 setFreezeFrameEnabled(enabled)
             },
             onRetake = { retakeSnapshotPreview() },
-            onDismiss = {
-                showSnapshotPreview = false
-                snapshotPreviewBitmap = null
-                snapshotPreviewMotionClip = null
-                snapshotPreviewIs360 = false
-                snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-            },
+            onDismiss = { clearSnapshotPreview() },
             is360Panorama = snapshotPreviewIs360,
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
+            beforeBitmap = snapshotPreviewBeforeBitmap,
+            beforeLabel = snapshotPreviewBeforeLabel,
         )
     }
 }
@@ -3964,8 +4029,8 @@ internal fun ContextualFireButton(
         containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
-        tonalElevation = look.cardElevation,
-        shadowElevation = look.cardElevation,
+        tonalElevation = look.cardTonalElevation,
+        shadowElevation = look.cardShadowElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),

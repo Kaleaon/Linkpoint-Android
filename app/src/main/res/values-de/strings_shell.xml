@@ -1032,6 +1032,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d gespeicherte Berichte · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Datei-Protokollexport</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Kompakte untere Tab-Navigation und SoftKeyBar werden erzwungen</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Deaktiviert — folgt automatisch der Touchscreen-, Steuerkreuz- und 12-Tasten-Konfiguration.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Aktiviert — simuliert ein Klapphandy ohne Touchscreen mit kompakten unteren Tabs und Softkey-Hinweisen.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Automatische Hardware-Erkennung</string>
+    <string name="shell_dev_keypad_mode_switch_title">Tastatur- / Klapphandy-Modus erzwingen</string>
+    <string name="shell_dev_keypad_mode_title">Tastatur- / Klapphandy-Vorschau</string>
     <string name="shell_dev_manual_export">Manueller Export</string>
     <string name="shell_dev_overlays_logging_subtitle">3D-Szenendiagnose, Datei-Protokollexport und Live-Leistungstelemetrie aktivieren</string>
     <string name="shell_dev_overlays_logging_title">Entwickler-Overlays &amp; Protokollierung</string>
@@ -1464,6 +1470,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Webvorschau konnte nicht geladen werden</string>
     <string name="shell_slurl_webview_preview_unavailable">Webvorschau nicht verfügbar</string>
     <string name="shell_slurl_webview_renderer_closed">Renderer der Webvorschau geschlossen — tippe auf Neu laden oder Im Browser öffnen.</string>
+    <string name="shell_soft_key_back">Zurück</string>
+    <string name="shell_soft_key_close">Schließen</string>
+    <string name="shell_soft_key_options">Optionen</string>
+    <string name="shell_soft_key_select">Auswählen</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
