@@ -628,6 +628,9 @@
     <string name="parcel_audio_bar_badge_live">مباشر</string>
     <string name="parcel_audio_bar_badge_paused">متوقف مؤقتاً</string>
     <string name="parcel_audio_bar_badge_stopped">متوقف</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">تبديل الاهتزاز التفاعلي مع إيقاع الموسيقى</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">اهتزاز الإيقاع متوقف</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">اهتزاز الإيقاع مفعّل</string>
     <string name="parcel_audio_bar_collapse_cd">طي عناصر التحكم بموسيقى القطعة</string>
     <string name="parcel_audio_bar_collapsed_state">مطوي</string>
     <string name="parcel_audio_bar_error_fallback">خطأ في البث. اضغط إعادة المحاولة لإعادة الاتصال.</string>
@@ -1116,6 +1119,7 @@
     <string name="shell_classic_app_playlist">قائمة التشغيل</string>
     <string name="shell_classic_start">ابدأ</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
+    <string name="shell_classic_winamp_status_online">Second Life · متصل</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>

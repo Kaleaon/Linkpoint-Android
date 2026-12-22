@@ -298,7 +298,7 @@ object CanonicalLayoutPacks {
         displayFontFamily = PackFontRegistry.NUNITO_SANS,
         bodyFontFamily = PackFontRegistry.NUNITO_SANS,
         spacingUnit = 14.dp,
-        headerLetterSpacing = 0.2f,
+        headerLetterSpacing = 0.96f,
         cornerProfile = CornerProfile.ROUNDED,
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.STANDARD,

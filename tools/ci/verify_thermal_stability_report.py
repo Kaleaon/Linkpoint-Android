@@ -26,6 +26,11 @@ import os
 import sys
 from typing import Any
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict
+
 SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
@@ -211,8 +216,7 @@ def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    with open(baseline_path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
+    data = load_json_strict(baseline_path)
     return validate_baseline_document(data, source=baseline_path)
 
 

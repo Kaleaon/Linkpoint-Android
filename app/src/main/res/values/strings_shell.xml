@@ -549,6 +549,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSED</string>
     <string name="parcel_audio_bar_badge_stopped">STOPPED</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Toggle beat-reactive music haptics</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Beat haptics off</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Beat haptics on</string>
     <string name="parcel_audio_bar_collapse_cd">Collapse parcel music controls</string>
     <string name="parcel_audio_bar_collapsed_state">Collapsed</string>
     <string name="parcel_audio_bar_error_fallback">Stream error. Tap Retry to reconnect.</string>
@@ -1001,6 +1004,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>

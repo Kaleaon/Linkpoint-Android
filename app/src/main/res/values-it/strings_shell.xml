@@ -565,6 +565,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">IN PAUSA</string>
     <string name="parcel_audio_bar_badge_stopped">FERMO</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Attiva o disattiva il feedback aptico al ritmo</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Aptica ritmica disattivata</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Aptica ritmica attivata</string>
     <string name="parcel_audio_bar_collapse_cd">Comprimi controlli musica della parcella</string>
     <string name="parcel_audio_bar_collapsed_state">Compresso</string>
     <string name="parcel_audio_bar_error_fallback">Errore dello stream. Tocca Riprova per riconnettere.</string>
@@ -999,6 +1002,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Menu Start</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Caricamento</string>
     <string name="shell_crystal_logo_content_description">Logo di cristallo Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>

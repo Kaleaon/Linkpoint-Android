@@ -565,6 +565,9 @@
     <string name="parcel_audio_bar_badge_live">EN VIVO</string>
     <string name="parcel_audio_bar_badge_paused">EN PAUSA</string>
     <string name="parcel_audio_bar_badge_stopped">DETENIDO</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Alternar háptica reactiva al ritmo musical</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Háptica de ritmo desactivada</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Háptica de ritmo activada</string>
     <string name="parcel_audio_bar_collapse_cd">Contraer controles de música de parcela</string>
     <string name="parcel_audio_bar_collapsed_state">Contraído</string>
     <string name="parcel_audio_bar_error_fallback">Error de transmisión. Toca Reintentar para reconectar.</string>
@@ -999,6 +1002,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUCCIÓN</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
+    <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
     <string name="shell_crystal_loader_content_description">Cargando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
