@@ -1325,6 +1325,26 @@ class ViewerSession(
     @Volatile private var autoPilotStopDistance: Float = 2.5f
     internal val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
+
+    /**
+     * Emits a user-facing error notice onto [notices] so root UI snackbar collectors present it.
+     */
+    fun postErrorNotice(
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
+        expectedUserError: Boolean = true,
+        reasonCode: String? = null,
+    ) {
+        if (message.isBlank()) return
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = message,
+                typedReason = typedReason,
+                expectedUserError = expectedUserError,
+                reasonCode = reasonCode,
+            ),
+        )
+    }
     private val _scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -14469,6 +14489,21 @@ class ViewerSession(
         return current
     }
 
+    /**
+     * Suspends until the simulator delivers initial `AgentWearablesUpdate` (marking
+     * [WornWearablesStore.wearablesSynced] true), or until [timeoutMs] elapses.
+     *
+     * Sends `AgentWearablesRequest` once if not yet sent. Returns `true` when wearables are
+     * synced, or `false` if not connected, [timeoutMs] <= 0 (when not already synced), or the
+     * timeout expires before sync completes.
+     */
+    suspend fun awaitWearablesSynced(timeoutMs: Long = DEFAULT_WEARABLES_SYNC_TIMEOUT_MS): Boolean {
+        if (wornWearablesStore.isSyncedFromServer) return true
+        if (!isConnectedForOutfitAction()) return false
+        if (timeoutMs <= 0L) return false
+        return awaitWearablesSyncedFromServer(timeoutMs)
+    }
+
     private suspend fun awaitWearablesSyncedFromServer(timeoutMs: Long = rlvaWearablesSyncTimeoutMs): Boolean {
         if (wornWearablesStore.isSyncedFromServer) return true
         if (wearablesRequestSent.compareAndSet(false, true)) {
@@ -19568,13 +19603,13 @@ class ViewerSession(
         if (folderId == cofId || invBefore.isCurrentOutfitFolder(folderId)) {
             val msg = "Current Outfit cannot be worn as an outfit folder."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR)))
-            return OutfitActionResult.Failed(msg)
+            return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
         }
         val trashId = invBefore.trashFolderId()
         if (invBefore.folders[folderId]?.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(folderId, trashId))) {
             val msg = "Restore this folder from Trash before wearing it as an outfit."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR)))
-            return OutfitActionResult.Failed(msg)
+            return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
         }
         val isLibrarySourceFolder = invBefore.isLibraryFolder(folderId)
         if (isLibrarySourceFolder && !inFlightLibraryFolderCopies.add(folderId)) {
@@ -19592,7 +19627,7 @@ class ViewerSession(
                 if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
                     val msg = "Current Outfit cannot be worn as an outfit folder."
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR)))
-                    return@withOutfitMutationLock WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg))
+                    return@withOutfitMutationLock WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted())
                 }
                 val freshTrashId = freshInvBefore.trashFolderId()
                 if (freshInvBefore.folders[folderId]?.typeDefault == 14 ||
@@ -19600,7 +19635,7 @@ class ViewerSession(
                 ) {
                     val msg = "Restore this folder from Trash before wearing it as an outfit."
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR)))
-                    return@withOutfitMutationLock WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg))
+                    return@withOutfitMutationLock WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted())
                 }
                 wearOutfitFolderResultPhase1(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
             }
@@ -19617,7 +19652,7 @@ class ViewerSession(
                 if (personalParentId == null) {
                     val msg = "Personal inventory is not ready yet; try again in a moment."
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                    return OutfitActionResult.Failed(msg)
+                    return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
                 }
                 try {
                     createInventoryFolderAsync(personalParentId, copyPlan.sourceFolderName, folderType = 47)
@@ -19635,7 +19670,7 @@ class ViewerSession(
                             ),
                         ),
                     )
-                    return OutfitActionResult.Failed(msg)
+                    return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
                 }
             } else {
                 null
@@ -19747,7 +19782,7 @@ class ViewerSession(
                         } catch (e: Exception) {
                             val msg = e.message ?: "Could not load outfit folder"
                             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitFolderLoadFailed(e.message?.takeIf { it.isNotBlank() })))
-                            return OutfitActionResult.Failed(msg)
+                            return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
                         }
                     }
                     if (cofId !in _inventory.value.loaded) {
@@ -19766,7 +19801,7 @@ class ViewerSession(
                 } catch (e: Exception) {
                     val msg = e.message ?: "Could not load outfit folder"
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitFolderLoadFailed(e.message?.takeIf { it.isNotBlank() })))
-                    return OutfitActionResult.Failed(msg)
+                    return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
                 }
             }
 
@@ -20384,7 +20419,7 @@ class ViewerSession(
         if (plan.rlvaBlockedCount > 0) {
             val msg = "Outfit changes are restricted by RLVa"
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
-            return OutfitActionResult.BlockedByRlva(msg)
+            return OutfitActionResult.BlockedByRlva(msg).withNoticeAlreadyEmitted()
         }
         val msg = when {
             totalUnresolved > 0 -> "Outfit folder has no valid wearable items"
@@ -20400,7 +20435,12 @@ class ViewerSession(
                 ),
             )
         }
-        return OutfitActionResult.Failed(msg)
+        val noticeEmitted = totalUnresolved > 0 || limitExceeded
+        return if (noticeEmitted) {
+            OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+        } else {
+            OutfitActionResult.Failed(msg)
+        }
     }
 
     private fun emitNonFatalWearOutfitPlanNotices(
@@ -20459,7 +20499,7 @@ class ViewerSession(
             if (!clothingAllowed) {
                 val msg = "Outfit changes are restricted by RLVa"
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
-                return WearOutfitPhase1Result.Completed(OutfitActionResult.BlockedByRlva(msg))
+                return WearOutfitPhase1Result.Completed(OutfitActionResult.BlockedByRlva(msg).withNoticeAlreadyEmitted())
             }
             return WearOutfitPhase1Result.Completed(OutfitActionResult.Failed("Outfit folder is empty"))
         }
@@ -20499,7 +20539,7 @@ class ViewerSession(
                 if (parentId == null) {
                     val msg = "Personal inventory is not ready yet; try again in a moment."
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                    return WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg))
+                    return WearOutfitPhase1Result.Completed(OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted())
                 }
                 parentId
             } else {
@@ -36899,6 +36939,9 @@ class ViewerSession(
 
         /** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
         internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L
+
+        /** Default upper bound (ms) when awaiting initial server `AgentWearablesUpdate` sync. */
+        const val DEFAULT_WEARABLES_SYNC_TIMEOUT_MS = 8_000L
 
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"

@@ -1155,16 +1155,29 @@ data class WornWearable(
 sealed interface OutfitActionResult {
     val isSuccess: Boolean get() = this is Success
 
+    /** True when the session already emitted a [ViewerNotice.Error] for this failure outcome. */
+    val noticeAlreadyEmitted: Boolean get() = false
+
     data class Success(
         val itemCount: Int = 1,
         val detail: String? = null,
     ) : OutfitActionResult
 
-    data object NotConnected : OutfitActionResult
+    data object NotConnected : OutfitActionResult {
+        override val noticeAlreadyEmitted: Boolean get() = true
+    }
 
     data class BlockedByRlva(
         val reason: String? = null,
-    ) : OutfitActionResult
+    ) : OutfitActionResult {
+        private var _noticeAlreadyEmitted: Boolean = false
+
+        override val noticeAlreadyEmitted: Boolean get() = _noticeAlreadyEmitted
+
+        internal fun withNoticeAlreadyEmitted(): BlockedByRlva = BlockedByRlva(reason).also {
+            it._noticeAlreadyEmitted = true
+        }
+    }
 
     data class MandatoryBodyPart(
         val wearableType: WearableType? = null,
@@ -1181,7 +1194,15 @@ sealed interface OutfitActionResult {
 
     data class Failed(
         val reason: String,
-    ) : OutfitActionResult
+    ) : OutfitActionResult {
+        private var _noticeAlreadyEmitted: Boolean = false
+
+        override val noticeAlreadyEmitted: Boolean get() = _noticeAlreadyEmitted
+
+        internal fun withNoticeAlreadyEmitted(): Failed = Failed(reason).also {
+            it._noticeAlreadyEmitted = true
+        }
+    }
 
     /** Formats this outcome into a readable user-facing message while keeping [toString] structured for logs. */
     fun toUserMessage(): String = when (this) {
