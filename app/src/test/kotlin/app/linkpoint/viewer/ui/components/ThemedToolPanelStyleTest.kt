@@ -158,7 +158,7 @@ class ThemedToolPanelStyleTest {
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
 
                 val expectedTopStrip = when (layout.navChrome) {
-                    NavChrome.TOP_PIVOT -> 4.dp
+                    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
                     NavChrome.PIP_BOY -> 2.dp
                     else -> 0.dp
                 }

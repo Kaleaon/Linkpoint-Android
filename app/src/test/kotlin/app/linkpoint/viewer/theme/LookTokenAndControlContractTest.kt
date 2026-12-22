@@ -1217,7 +1217,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.MAC_AQUA_PINSTRIPE, resolvedByKey.getValue(LayoutPacks.MAC_AQUA.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
-        assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.STARGATE_COMMAND, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.ART_DECO_STEPPED, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
         val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
@@ -2159,6 +2159,79 @@ class LookTokenAndControlContractTest {
             "MAC_AQUA tileShape must be RoundedCornerShape",
             macAquaLook.tileShape is RoundedCornerShape,
         )
+    }
+
+    @Test
+    fun stargateResolvesChamferNavIndicatorAvatarClipElevatedDepthAndDedicatedPreviewChrome() {
+        val stargateNav = LookResolver.navIndicatorShapeFor(LayoutPacks.STARGATE)
+        assertTrue(
+            "Stargate navIndicatorShapeFor must return CutCornerShape",
+            stargateNav is CutCornerShape,
+        )
+        assertTrue(
+            "Cyberpunk CardStyle.CHAMFER navIndicatorShapeFor must return CutCornerShape",
+            LookResolver.navIndicatorShapeFor(LayoutPacks.CYBERPUNK) is CutCornerShape,
+        )
+        assertEquals(
+            "Stargate avatarClipShapeFor must return CutCornerShape(6.dp)",
+            CutCornerShape(6.dp),
+            LookResolver.avatarClipShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "Stargate previewCardChromeFor must return PreviewCardChrome.STARGATE_COMMAND",
+            PreviewCardChrome.STARGATE_COMMAND,
+            LookResolver.previewCardChromeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "Cyberpunk previewCardChromeFor must remain PreviewCardChrome.CYBERPUNK_CHAMFER",
+            PreviewCardChrome.CYBERPUNK_CHAMFER,
+            LookResolver.previewCardChromeFor(LayoutPacks.CYBERPUNK),
+        )
+
+        val root = loadSkinContractsRoot()
+        val previewCardChromeNames = root
+            .getValue("chromeEnums")
+            .jsonObject
+            .getValue("PreviewCardChrome")
+            .jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+            .toSet()
+        assertTrue(
+            "skin-contracts.v1.json must declare PreviewCardChrome.STARGATE_COMMAND",
+            PreviewCardChrome.STARGATE_COMMAND.name in previewCardChromeNames,
+        )
+
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(ShadowPolicy.ELEVATED, resolved.shadowPolicy)
+            assertTrue(
+                "${pack.key} CardStyle.CHAMFER under ShadowPolicy.ELEVATED must have non-zero cardElevation (was ${resolved.cardElevation})",
+                resolved.cardElevation > 0.dp,
+            )
+            assertEquals("${pack.key} cardElevation must resolve to 2.dp", 2.dp, resolved.cardElevation)
+        }
+
+        val stargateNoneShadow = LayoutPacks.STARGATE.copy(shadowPolicy = ShadowPolicy.NONE)
+        val stargateNoneScheme = buildLinkpointColorScheme(palette, stargateNoneShadow)
+        val stargateNoneExtra = buildLinkpointExtraColors(palette, stargateNoneShadow)
+        assertEquals(
+            "CardStyle.CHAMFER under ShadowPolicy.NONE must remain 0.dp",
+            0.dp,
+            LookResolver.resolve(stargateNoneShadow, stargateNoneScheme, stargateNoneExtra).cardElevation,
+        )
+
+        for (nonePack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.LCARS, LayoutPacks.METRO)) {
+            val scheme = buildLinkpointColorScheme(palette, nonePack)
+            val extra = buildLinkpointExtraColors(palette, nonePack)
+            assertEquals(
+                "${nonePack.key} ShadowPolicy.NONE pack must remain 0.dp cardElevation",
+                0.dp,
+                LookResolver.resolve(nonePack, scheme, extra).cardElevation,
+            )
+        }
     }
 
     @Test

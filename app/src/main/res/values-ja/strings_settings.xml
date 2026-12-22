@@ -2010,7 +2010,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター typing animation indicator</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>

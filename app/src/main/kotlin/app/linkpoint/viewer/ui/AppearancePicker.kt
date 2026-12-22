@@ -978,6 +978,7 @@ internal fun previewCardUsesShaderBackdrop(
     PreviewCardChrome.BRUTALIST_FRAME,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.LCARS_CAP,
     PreviewCardChrome.CRT_TERMINAL,
     PreviewCardChrome.METRO_FLAT,
@@ -1028,6 +1029,9 @@ internal fun previewCardBorder(
     -> previewLook.cardBorder
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
+
+    PreviewCardChrome.STARGATE_COMMAND ->
+        previewLook.borderStroke(previewLook.headerDividerColor, width = activeLayout.borderWidth.coerceAtLeast(1.5.dp))
 
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
@@ -1132,6 +1136,7 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.STARGATE_COMMAND,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1151,10 +1156,12 @@ private fun LiveDesignPreviewCard(
         glassEnabled = effectiveGlassEnabled,
     )
     val topRuleWidth = previewCardTopRuleWidth(previewLook)
-    val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-        previewLook.cardElevation
-    } else {
-        0.dp
+    val cardElevation = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.STARGATE_COMMAND,
+        -> previewLook.cardElevation
+
+        else -> 0.dp
     }
 
     MaterialTheme(
