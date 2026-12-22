@@ -240,6 +240,17 @@ class InventorySoundPreviewController internal constructor(
         }
     }
 
+    /**
+     * Immediately stops active inventory sound preview playback and releases tone preview focus
+     * when Android OS audio policy transitions to a blocked state (Silent, Vibrate, DND, or
+     * non-normal call mode).
+     */
+    fun onSystemAudioPolicyChanged() {
+        if (!policyGate.allowsTonePreview()) {
+            stop()
+        }
+    }
+
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
     fun stop() {
         val tokenToStop: Long?

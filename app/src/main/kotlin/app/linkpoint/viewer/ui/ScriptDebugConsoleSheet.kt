@@ -65,6 +65,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -199,8 +201,10 @@ fun ScriptDebugConsoleSheet(
 
     val codeFontSize = if (largeType) 16.sp else 13.sp
     val codeLineHeight = if (largeType) 22.sp else 19.sp
-    val timestampFontSize = if (largeType) 13.sp else 11.sp
-    val timestampLineHeight = if (largeType) 18.sp else 15.sp
+    val rawTimestampFontSize = if (largeType) 13.sp else 11.sp
+    val rawTimestampLineHeight = if (largeType) 18.sp else 15.sp
+    val timestampFontSize = metadataFontSize(rawTimestampFontSize)
+    val timestampLineHeight = metadataLineHeight(rawTimestampFontSize, rawTimestampLineHeight)
 
     ThemedToolPanel(
         title = stringResource(R.string.world_script_debug_title),
@@ -575,7 +579,10 @@ private fun ScriptDebugTabItem(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val largeType = LocalLargeTypeEnabled.current
-    val coordsSize = if (largeType) 13.sp else 11.sp
+    val rawCoordsSize = if (largeType) 13.sp else 11.sp
+    val rawCoordsLineHeight = if (largeType) 17.sp else 14.sp
+    val coordsSize = metadataFontSize(rawCoordsSize)
+    val coordsLineHeight = metadataLineHeight(rawCoordsSize, rawCoordsLineHeight)
     Column(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -619,7 +626,7 @@ private fun ScriptDebugTabItem(
                 text = subtitle,
                 fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontSize = coordsSize,
-                lineHeight = if (largeType) 17.sp else 14.sp,
+                lineHeight = coordsLineHeight,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
             )

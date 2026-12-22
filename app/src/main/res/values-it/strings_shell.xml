@@ -58,6 +58,9 @@
         <item quantity="many">RIPRENDI (+%1$d nuovi)</item>
         <item quantity="other">RIPRENDI (+%1$d nuovi)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERRORE</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVVISO</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro telemetria live (%1$d voce)</item>
         <item quantity="many">Registro telemetria live (%1$d voci)</item>
