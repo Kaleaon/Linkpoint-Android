@@ -99,6 +99,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -733,6 +734,7 @@ private fun PhototoolsCaptureTabContent(
                 )
             }
         }
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     Row(
         modifier = Modifier.fillMaxWidth(),

@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -103,6 +105,7 @@ internal fun BodyShapeStudioContent(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     compactHeader: Boolean = false,
+    manageAutoStandLifecycle: Boolean = true,
     onOpenLivePreview: (() -> Unit)? = null,
     saveAndSyncShapeAction: suspend (ByteArray, Boolean, String?) -> Boolean = { params, saveAsNew, newShapeName ->
         host.session.saveAndSyncShape(
@@ -159,6 +162,15 @@ internal fun BodyShapeStudioContent(
 
     LaunchedEffect(selfId) {
         host.appearanceDraft.bindSelfId(selfId, host.session.scene.avatarAppearance(selfId))
+    }
+
+    if (manageAutoStandLifecycle) {
+        DisposableEffect(host) {
+            host.onBodyShapeStudioOpened()
+            onDispose {
+                host.onBodyShapeStudioClosed()
+            }
+        }
     }
 
     LaunchedEffect(selfId, appearanceRevision) {
@@ -402,6 +414,11 @@ internal fun BodyShapeStudioContent(
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
                         )
+                        PoseStandControlCard(
+                            host = host,
+                            tagPrefix = "shape_studio",
+                            showAutoStandToggle = true,
+                        )
                         BodyShapeHistoryBar(
                             editorState = editorState,
                             isSyncInProgress = isSyncInProgress,
@@ -452,6 +469,11 @@ internal fun BodyShapeStudioContent(
                             null
                         },
                     ) {
+                        PoseStandControlCard(
+                            host = host,
+                            tagPrefix = "shape_studio",
+                            showAutoStandToggle = true,
+                        )
                         BodyShapeHistoryBar(
                             editorState = editorState,
                             isSyncInProgress = isSyncInProgress,
@@ -1143,6 +1165,12 @@ fun BodyShapeStudioSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
+    DisposableEffect(host) {
+        host.onBodyShapeStudioOpened()
+        onDispose {
+            host.onBodyShapeStudioClosed()
+        }
+    }
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
     val toggleExpanded: () -> Unit = {
@@ -1202,6 +1230,7 @@ fun BodyShapeStudioSheet(
         BodyShapeStudioContent(
             host = host,
             compactHeader = true,
+            manageAutoStandLifecycle = false,
             modifier = Modifier.weight(1f),
         )
     }
