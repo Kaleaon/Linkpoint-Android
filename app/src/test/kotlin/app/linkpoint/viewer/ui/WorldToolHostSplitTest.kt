@@ -30,6 +30,7 @@ class WorldToolHostSplitTest {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
                 File(file.parentFile, "WorldDockedOverlayBand.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldWornHudSheets.kt"),
