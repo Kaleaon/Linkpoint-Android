@@ -1405,6 +1405,7 @@ internal class InventoryUiState(
     var uploadTargetFolderId by mutableStateOf<UUID?>(null)
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
+    var showProtectedFoldersSheet by mutableStateOf(false)
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)

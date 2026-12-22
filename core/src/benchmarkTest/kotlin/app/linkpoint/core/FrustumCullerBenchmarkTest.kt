@@ -1,9 +1,11 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.Vec3
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -56,9 +58,13 @@ class FrustumCullerBenchmarkTest {
         }
 
         val culler = FrustumCuller.fromCamera(poses.first(), aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
-        // Warmup JIT
-        repeat(8) {
+        // Warmup JIT past HotSpot C2 compilation threshold (>10k calls) before timed samples.
+        val warmupPasses = 8
+        val warmupCameraBuilds = 2_000
+        repeat(warmupPasses) {
             var vis = 0
             for (i in 0 until objectCount) {
                 if (culler.intersectsSphere(sphereX[i], sphereY[i], sphereZ[i], sphereR[i])) vis++
@@ -75,8 +81,9 @@ class FrustumCullerBenchmarkTest {
                 }
             }
             assertTrue(vis > 0)
-            repeat(500) { idx ->
-                val _ = FrustumCuller.fromCamera(poses[idx % poseCount], aspect = 16f / 9f, near = 0.1f, far = 256f)
+            repeat(warmupCameraBuilds) { idx ->
+                val built = FrustumCuller.fromCamera(poses[idx % poseCount], aspect = 16f / 9f, near = 0.1f, far = 256f)
+                blackhole.consume(built)
             }
         }
 
@@ -97,9 +104,9 @@ class FrustumCullerBenchmarkTest {
 
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
-            var built = culler
             for (k in 0 until cameraBuildsPerSample) {
-                built = FrustumCuller.fromCamera(poses[k % poseCount], aspect = 16f / 9f, near = 0.1f, far = 256f)
+                val built = FrustumCuller.fromCamera(poses[k % poseCount], aspect = 16f / 9f, near = 0.1f, far = 256f)
+                blackhole.consume(built)
             }
             buildSamplesNs[s] = System.nanoTime() - t0
 
@@ -134,11 +141,12 @@ class FrustumCullerBenchmarkTest {
             }
             aabbSamplesNs[s] = (System.nanoTime() - t2) / intersectionPassesPerSample
             visibleAabbsTotal += visA
-
-            // Keep `built` live so JIT cannot eliminate the fromCamera loop.
-            if (built.intersectsSphere(128f, 128f, 25f, 1f)) visibleSpheresTotal++
         }
 
+        val expectedBuilds = (warmupPasses.toLong() * warmupCameraBuilds) + (samples.toLong() * cameraBuildsPerSample)
+        val flushedBlackhole = blackhole.flush()
+        assertEquals("Expected every fromCamera result to be consumed by blackhole", expectedBuilds, blackhole.consumedCount)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         assertTrue("Expected visible spheres across samples", visibleSpheresTotal > 0)
         assertTrue("Expected visible AABBs across samples", visibleAabbsTotal > 0)
 

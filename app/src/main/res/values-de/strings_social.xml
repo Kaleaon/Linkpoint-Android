@@ -410,6 +410,8 @@
     <string name="radar_action_freeze">Einfrieren</string>
     <string name="radar_action_moderation">Moderieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -431,9 +433,14 @@
     <string name="radar_filter_attachments">Anhänge</string>
     <string name="radar_filter_chat_range">Im Chat ≤20m</string>
     <string name="radar_filter_friends">Freunde</string>
+    <string name="radar_filter_heavy">Schwer</string>
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
     <string name="radar_filter_scripted">Skripte</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">%1$s als JellyDoll vereinfachen</string>
+    <string name="radar_jellydoll_toggle_restore">Wiederherstellen</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Volle Darstellung für %1$s wiederherstellen</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
     <string name="radar_moderation_object_header">OBJEKT — LANG DRÜCKEN</string>
@@ -465,6 +472,7 @@
     <string name="radar_search_objects_placeholder">Objekte suchen…</string>
     <string name="radar_sort_altitude">Höhe</string>
     <string name="radar_sort_chip_label">Sortieren: %1$s</string>
+    <string name="radar_sort_complexity">Komplexität (ARC)</string>
     <string name="radar_sort_distance">Entfernung</string>
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>

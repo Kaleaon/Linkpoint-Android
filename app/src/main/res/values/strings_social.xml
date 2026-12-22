@@ -412,6 +412,8 @@
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
@@ -434,9 +436,14 @@
     <string name="radar_filter_attachments">Attachments</string>
     <string name="radar_filter_chat_range">Chat ≤20m</string>
     <string name="radar_filter_friends">Friends</string>
+    <string name="radar_filter_heavy">Heavy</string>
     <string name="radar_filter_lights">Lights</string>
     <string name="radar_filter_same_altitude">Same Altitude</string>
     <string name="radar_filter_scripted">Scripted</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Simplify %1$s as JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Restore</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Restore full rendering for %1$s</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LONG PRESS</string>
     <string name="radar_moderation_no_land_permission">Requires parcel or estate moderation permission</string>
     <string name="radar_moderation_object_header">OBJECT — LONG PRESS</string>
@@ -468,6 +475,7 @@
     <string name="radar_search_objects_placeholder">Search objects…</string>
     <string name="radar_sort_altitude">Altitude</string>
     <string name="radar_sort_chip_label">Sort: %1$s</string>
+    <string name="radar_sort_complexity">Complexity (ARC)</string>
     <string name="radar_sort_distance">Distance</string>
     <string name="radar_sort_friends_first">Friends first</string>
     <string name="radar_sort_name">Name</string>

@@ -486,6 +486,8 @@
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>
@@ -515,9 +517,14 @@
     <string name="radar_filter_attachments">المرفقات</string>
     <string name="radar_filter_chat_range">الدردشة ≤20م</string>
     <string name="radar_filter_friends">الأصدقاء</string>
+    <string name="radar_filter_heavy">ثقيل</string>
     <string name="radar_filter_lights">الأضواء</string>
     <string name="radar_filter_same_altitude">نفس الارتفاع</string>
     <string name="radar_filter_scripted">مبرمجة</string>
+    <string name="radar_jellydoll_toggle_enable">جيلي دول</string>
+    <string name="radar_jellydoll_toggle_enable_cd">تبسيط %1$s كجيلي دول</string>
+    <string name="radar_jellydoll_toggle_restore">استعادة</string>
+    <string name="radar_jellydoll_toggle_restore_cd">استعادة العرض الكامل لـ %1$s</string>
     <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
     <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
     <string name="radar_moderation_object_header">الكائن — ضغط مطوّل</string>
@@ -557,6 +564,7 @@
     <string name="radar_search_objects_placeholder">البحث في الكائنات…</string>
     <string name="radar_sort_altitude">الارتفاع</string>
     <string name="radar_sort_chip_label">الفرز: %1$s</string>
+    <string name="radar_sort_complexity">التعقيد (ARC)</string>
     <string name="radar_sort_distance">المسافة</string>
     <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
     <string name="radar_sort_name">الاسم</string>
