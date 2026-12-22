@@ -2078,6 +2078,13 @@
     <string name="settings_tactile_haptic_feedback">촉각 햅틱 피드백</string>
     <string name="settings_tactile_haptics_disabled_summary">비활성화 — 3D 뷰포트나 설정 조작 시 진동 피드백 없음</string>
     <string name="settings_tactile_haptics_enabled_summary">활성화 — 3D 선택, HUD 탭, 이동 조작 및 설정 토글에 또렷한 촉각 피드백 제공 (시스템 햅틱 설정 따름)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">윤기 있는 젖은 유리 광택, 오로라 빛망울 및 Vista/7 발광 독</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero 오로라 글래스</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero 오로라, 미드나이트 글래스 위의 발광 Vista/7 오로라 시안과 봄잎 하이라이트</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, 하늘과 자연, 라이트 중심</string>
     <string name="settings_world_haptics_intensity_label">월드 햅틱 강도</string>
     <string name="settings_world_haptics_intensity_summary">월드 이벤트용 휴대전화 파형과 블루투스 게임패드 진동 강도를 조절합니다</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">꺼짐 — 월드 이벤트 진동이 강도 슬라이더와 방해 금지 상태를 따릅니다</string>
