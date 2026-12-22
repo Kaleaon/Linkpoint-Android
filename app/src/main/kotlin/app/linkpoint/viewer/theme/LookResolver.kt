@@ -432,6 +432,13 @@ data class ResolvedLook(
     val headerLetterSpacing: Float,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
+    // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
+    val paletteBlurEnabled: Boolean = false,
+    val paletteBlurRadius: Float = 0f,
+    val paletteOverlayEnabled: Boolean = false,
+    val paletteOverlayColor: Color = Color.Unspecified,
+    val paletteOverlayOpacity: Float = 0f,
+    val paletteOverlayBlendMode: String? = null,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
 ) {
     /**
@@ -1268,6 +1275,7 @@ object LookResolver {
         layout: LayoutPack,
         colorScheme: ColorScheme,
         extra: LinkpointColors,
+        paletteEffects: PaletteEffects? = null,
     ): ResolvedLook {
         val look = layout.look
         val cardShape = cardShapeFor(layout)
@@ -1615,6 +1623,19 @@ object LookResolver {
         )
 
         val densityTokens = densityTokensFor(layout)
+        val rawBlur = paletteEffects?.blur
+        val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
+        val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
+        val rawOverlay = paletteEffects?.overlays
+        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
+        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
+        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
+        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
+        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
+            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
 
         return ResolvedLook(
             look = look,
@@ -1706,6 +1727,12 @@ object LookResolver {
             headerLetterSpacing = layout.headerLetterSpacing,
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
+            paletteBlurEnabled = paletteBlurEnabled,
+            paletteBlurRadius = paletteBlurRadius,
+            paletteOverlayEnabled = paletteOverlayEnabled,
+            paletteOverlayColor = paletteOverlayColor,
+            paletteOverlayOpacity = paletteOverlayOpacity,
+            paletteOverlayBlendMode = paletteOverlayBlendMode,
             lcars = lcarsTokensFor(layout),
         )
     }
@@ -1750,6 +1777,6 @@ object LookResolver {
         val layout = LayoutPacks.DEFAULT
         val scheme = buildLinkpointColorScheme(palette, layout)
         val extra = buildLinkpointExtraColors(palette, layout)
-        return resolve(layout, scheme, extra)
+        return resolve(layout, scheme, extra, palette.effects)
     }
 }
