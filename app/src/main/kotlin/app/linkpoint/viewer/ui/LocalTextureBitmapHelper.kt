@@ -389,4 +389,83 @@ internal object LocalTextureBitmapHelper {
         val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray()
     }
+
+    /**
+     * Convert [source] into a square power-of-two RGBA8 bottom-up byte buffer (`v = 0` at row 0)
+     * bounded by [maxDimension] for on-device PBR map synthesis.
+     */
+    fun bitmapToSquarePotRgbaBottomUp(
+        source: Bitmap,
+        maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    ): Pair<Int, ByteArray> {
+        val square = cropSquareAndScalePot(source, rotationDegrees = 0, maxDimension = maxDimension)
+        try {
+            val size = square.width
+            val argb = IntArray(size * size)
+            square.getPixels(argb, 0, size, 0, 0, size, size)
+            val rgbaBottomUp = ByteArray(size * size * 4)
+            for (y in 0 until size) {
+                val srcRow = (size - 1 - y) * size
+                val dstRow = y * size
+                for (x in 0 until size) {
+                    val p = argb[srcRow + x]
+                    val outIdx = (dstRow + x) * 4
+                    rgbaBottomUp[outIdx] = ((p ushr 16) and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 1] = ((p ushr 8) and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 2] = (p and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 3] = ((p ushr 24) and 0xFF).toByte()
+                }
+            }
+            return size to rgbaBottomUp
+        } finally {
+            if (!square.isRecycled) square.recycle()
+        }
+    }
+
+    /**
+     * Rasterize one synthesized PBR channel (Base Color, Normal, Roughness grayscale, or Occlusion
+     * grayscale) into a displayable ARGB_8888 [Bitmap] on a background worker thread.
+     */
+    fun pbrChannelToPreviewBitmap(
+        maps: app.linkpoint.core.image.SynthesizedPbrMaps,
+        channel: PbrPreviewChannel,
+    ): Bitmap {
+        val size = maps.size
+        val argb = IntArray(size * size)
+        val src = when (channel) {
+            PbrPreviewChannel.BASE_COLOR -> maps.baseColorRgbaBottomUp
+            PbrPreviewChannel.NORMAL -> maps.normalRgbaBottomUp
+            PbrPreviewChannel.ROUGHNESS, PbrPreviewChannel.OCCLUSION -> maps.ormRgbaBottomUp
+        }
+        for (y in 0 until size) {
+            val srcRow = (size - 1 - y) * size * 4
+            val dstRow = y * size
+            for (x in 0 until size) {
+                val idx = srcRow + x * 4
+                val pixel = when (channel) {
+                    PbrPreviewChannel.BASE_COLOR, PbrPreviewChannel.NORMAL -> {
+                        val r = src[idx].toInt() and 0xFF
+                        val g = src[idx + 1].toInt() and 0xFF
+                        val b = src[idx + 2].toInt() and 0xFF
+                        val a = src[idx + 3].toInt() and 0xFF
+                        (a shl 24) or (r shl 16) or (g shl 8) or b
+                    }
+
+                    PbrPreviewChannel.ROUGHNESS -> {
+                        val g = src[idx + 1].toInt() and 0xFF
+                        (0xFF shl 24) or (g shl 16) or (g shl 8) or g
+                    }
+
+                    PbrPreviewChannel.OCCLUSION -> {
+                        val r = src[idx].toInt() and 0xFF
+                        (0xFF shl 24) or (r shl 16) or (r shl 8) or r
+                    }
+                }
+                argb[dstRow + x] = pixel
+            }
+        }
+        return createBitmap(size, size).apply {
+            setPixels(argb, 0, size, 0, 0, size, size)
+        }
+    }
 }

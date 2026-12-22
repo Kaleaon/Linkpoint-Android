@@ -1844,9 +1844,7 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
-        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SceneSync") {
-            updateSceneAndCamera(dt, frameTimeNanos)
-        }
+        updateSceneAndCamera(dt, frameTimeNanos)
         val _ = gpuTimerRing.beginFrameQuery()
         try {
             app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
@@ -1870,7 +1868,9 @@ class GlesWorldRenderer(
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
         val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
-            glContext.swapBuffersStatus(presentationTimeNanos)
+            glesTraceSection("Linkpoint.GpuSubmitSwap") {
+                glContext.swapBuffersStatus(presentationTimeNanos)
+            }
         }
         when (swapStatus) {
             GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
@@ -1963,72 +1963,50 @@ class GlesWorldRenderer(
                 } else {
                     0f
                 }
-            val snap = frameTelemetry.snapshot(frameTimeNanos)
-            val sim = session.simTelemetry.value
-            val circuit = session.currentCircuit
-            val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-            val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
-            val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
-            val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-                snap.trackedGpuMemoryMb
-            } else {
-                ((tex.textureBytesUsed + tex.mediaTextureBytesUsed) / (1024L * 1024L)).toInt()
-            }
-            stats =
-                stats.copy(
-                    fps = frames,
-                    vramUsedMb = trackedGpuMb,
-                    frameTimeMs = avgFrameMs,
-                    engineLabel = glContext.engineLabel,
-                    predictivePreloadedMips = tex.previewMipCount,
-                    predictiveUpgradedMips = tex.upgradedOnGpuCount,
-                    batterySaverActive = effectiveBatterySaver,
-                    maxRenderScalePercent = appliedRenderScalePercent(),
-                    vsyncStatus = decision.statusBadge,
-                    targetFps = decision.targetFps.roundToInt(),
-                    p50FrameMs = snap.p50FrameMs,
-                    p95FrameMs = snap.p95FrameMs,
-                    p99FrameMs = snap.p99FrameMs,
-                    cpuFrameMs = snap.cpuFrameMs,
-                    gpuFrameMs = snap.gpuFrameMs,
-                    jankFrames = snap.jankFrames,
-                    frameSampleCount = snap.sampleCount,
-                    jankPercent = snap.jankPercent,
-                    uiToSwapMs = snap.uiToSwapMs,
-                    frameMetricsActive = snap.frameMetricsActive,
-                    syncPhaseMs = snap.syncPhaseMs,
-                    avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
-                    uiPhaseMs = snap.uiPhaseMs,
-                    swapPhaseMs = snap.swapPhaseMs,
-                    drawCalls = snap.drawCalls,
-                    triangleCount = snap.triangleCount,
-                    textureMemoryMb = snap.textureMemoryMb,
-                    geometryMemoryMb = snap.geometryMemoryMb,
-                    shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
-                    trackedGpuMemoryMb = trackedGpuMb,
-                    nativePssMb = snap.nativePssMb,
-                    graphicsPssMb = snap.graphicsPssMb,
-                    totalPssMb = snap.totalPssMb,
-                    gpuDurationMeanMs = snap.gpuDurationMeanMs,
-                    gpuDurationP50Ms = snap.gpuDurationP50Ms,
-                    gpuDurationP95Ms = snap.gpuDurationP95Ms,
-                    gpuDurationSource = snap.gpuDurationSource,
-                    simFps = sim.simFps,
-                    timeDilation = sim.timeDilation,
-                    pingRttMs = liveRtt,
-                    packetLossRatio = liveLoss,
-                    eventQueueLatencyMs = session.eventQueueLatencyMs,
-                    j2kMeanDecodeMs = j2k.meanDecodeMs,
-                    textureCacheHitRate = textureFetcher.cacheHitRate,
-                    gpuTextureEvictions = tex.gpuTextureEvictions,
-                    gpuTextureEvictedBytes = tex.gpuTextureEvictedBytes,
-                    thermalGovernor = framePacing.buildThermalGovernorTelemetry(
-                        telemetry.powerState,
-                    ),
-                )
+            publishFrameTelemetryStats(
+                frameCount = frames,
+                avgFrameMs = avgFrameMs,
+                nowNanos = frameTimeNanos,
+                effectiveBatterySaver = effectiveBatterySaver,
+                vsyncStatus = decision.statusBadge,
+                targetFps = decision.targetFps.roundToInt(),
+                tex = tex,
+            )
             frames = 0
             fpsClock = frameTimeNanos
         }
+    }
+
+    internal fun publishFrameTelemetryStats(
+        frameCount: Int,
+        avgFrameMs: Float,
+        nowNanos: Long,
+        effectiveBatterySaver: Boolean = batterySaverEnabled,
+        vsyncStatus: String = currentVSyncDecision.statusBadge,
+        targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
+        tex: GlesTextureCache? = textures,
+    ) {
+        stats = buildGles1HzWorldStats(
+            currentStats = stats,
+            frameCount = frameCount,
+            avgFrameMs = avgFrameMs,
+            nowNanos = nowNanos,
+            engineLabel = glContext.engineLabel,
+            effectiveBatterySaver = effectiveBatterySaver,
+            maxRenderScalePercent = appliedRenderScalePercent(),
+            vsyncStatus = vsyncStatus,
+            targetFps = targetFps,
+            frameTelemetry = frameTelemetry,
+            framePacing = framePacing,
+            powerState = displayPowerMonitor.telemetry.value.powerState,
+            session = session,
+            textureFetcher = textureFetcher,
+            previewMipCount = tex?.previewMipCount ?: 0,
+            upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
+            texBytesUsed = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L),
+            gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
+            gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
+        )
     }
 
     private fun estimateShadowAndPassBufferBytes(): Long {
@@ -2315,92 +2293,96 @@ class GlesWorldRenderer(
                 structuralVer != lastStructuralVersion ||
                 nowNanos - lastSyncNanos > 200_000_000L
         hudStreamPollAllowed = shouldRunSceneSync
-        if (shouldRunSceneSync) {
-            lastStructuralVersion = structuralVer
-            lastSyncNanos = nowNanos
-            forceSync = false
-            syncSceneObjects(selfAv?.localId, nowNanos)
-            if (!frozen && patchActiveMovingTransforms(nowNanos)) {
-                sunShadowSceneMotionDirty = true
-                projectorShadowSceneMotionDirty = true
-            }
-            val hudSyncStartNs = System.nanoTime()
-            updateWornHuds()
-            frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-            syncLights(activePose.eye)
-            syncWaterPrims(nowNanos / 1_000_000L)
-        } else {
-            if (!frozen) {
-                if (motionBatch.localIds.isNotEmpty()) {
-                    if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+        glesTraceSection("Linkpoint.SceneSync") {
+            if (shouldRunSceneSync) {
+                lastStructuralVersion = structuralVer
+                lastSyncNanos = nowNanos
+                forceSync = false
+                syncSceneObjects(selfAv?.localId, nowNanos)
+                if (!frozen && patchActiveMovingTransforms(nowNanos)) {
+                    sunShadowSceneMotionDirty = true
+                    projectorShadowSceneMotionDirty = true
+                }
+                val hudSyncStartNs = System.nanoTime()
+                glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
+                frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
+                syncLights(activePose.eye)
+                syncWaterPrims(nowNanos / 1_000_000L)
+            } else {
+                if (!frozen) {
+                    if (motionBatch.localIds.isNotEmpty()) {
+                        if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+                            sunShadowSceneMotionDirty = true
+                            projectorShadowSceneMotionDirty = true
+                        }
+                    }
+                    if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                         sunShadowSceneMotionDirty = true
                         projectorShadowSceneMotionDirty = true
                     }
                 }
-                if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
-                    sunShadowSceneMotionDirty = true
-                    projectorShadowSceneMotionDirty = true
+                scheduleBackgroundCullingIfStale(selfAv?.localId)
+                if (!currentBudget.predictivePreloadsAllowed) {
+                    predictivePreloadCoordinator.clearAll()
+                } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+                    textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
                 }
-            }
-            scheduleBackgroundCullingIfStale(selfAv?.localId)
-            if (!currentBudget.predictivePreloadsAllowed) {
-                predictivePreloadCoordinator.clearAll()
-            } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
-                textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
         frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
         if (frameSkinDistances != null) {
             val dynGeoStartNs = System.nanoTime()
-            stepDynamicGeometry(simDt, nowNanos, frameSkinDistances)
+            glesTraceSection("Linkpoint.AvatarPoseSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
             frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
         val labelEffectsBudget = resolveEffectsBudget()
         lastSelfAvatarLocalId = selfAv?.localId
-        projectedLabels.update(
-            session = session,
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
-            selfLocalId = selfAv?.localId,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = nowNanos,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-            derenderedIds = assetBlacklist.objectAndAvatarIds,
-            hudHoverLabelsProvider = {
-                hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
-            },
-            avatarPoseProvider = { avatarTracker.poseFor(it) },
-            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
-            hideSelfHeadOnly = isMouselookNow &&
-                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
-            minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
-            maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
-            maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
-            maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
-            positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
-        )
-        gizmoController.updateFrame(
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = nowNanos,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-        )
+        glesTraceSection("Linkpoint.ProjectedLabels") {
+            projectedLabels.update(
+                session = session,
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = effectiveDrawDistanceMeters(),
+                selfLocalId = selfAv?.localId,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = nowNanos,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+                derenderedIds = assetBlacklist.objectAndAvatarIds,
+                hudHoverLabelsProvider = {
+                    hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
+                },
+                avatarPoseProvider = { avatarTracker.poseFor(it) },
+                hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+                hideSelfHeadOnly = isMouselookNow &&
+                    renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+                minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
+                maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
+                maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
+                maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
+                positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
+            )
+            gizmoController.updateFrame(
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = effectiveDrawDistanceMeters(),
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = nowNanos,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+            )
+        }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
 
@@ -4559,19 +4541,21 @@ class GlesWorldRenderer(
             }
             if (!pictureInPictureMode && session.rlva.canShowHud()) {
                 val hudDrawStartNs = System.nanoTime()
-                val hudChanged = hudPass?.syncAndDraw(
-                    program = lib[GlesShaderProgramId.HUD],
-                    visibleHudIds = effectiveVisibleHudIds,
-                    transformFor = ::hudTransformFor,
-                    elapsedSeconds = elapsedSeconds,
-                    nowNanos = animNowNanos,
-                    structuralVersion = session.scene.structuralVersion,
-                    hudStateRevision = multiHudState.stateRevision,
-                    materialCompletionVersion = matVersion,
-                    legacyMaterialCompletionVersion = legacyMatVersion,
-                    mediaFrameCreated = hudMediaFrameCreatedThisFrame,
-                    allowStreamPoll = hudStreamPollAllowed,
-                ) == true
+                val hudChanged = glesTraceSection("Linkpoint.HudRender") {
+                    hudPass?.syncAndDraw(
+                        program = lib[GlesShaderProgramId.HUD],
+                        visibleHudIds = effectiveVisibleHudIds,
+                        transformFor = ::hudTransformFor,
+                        elapsedSeconds = elapsedSeconds,
+                        nowNanos = animNowNanos,
+                        structuralVersion = session.scene.structuralVersion,
+                        hudStateRevision = multiHudState.stateRevision,
+                        materialCompletionVersion = matVersion,
+                        legacyMaterialCompletionVersion = legacyMatVersion,
+                        mediaFrameCreated = hudMediaFrameCreatedThisFrame,
+                        allowStreamPoll = hudStreamPollAllowed,
+                    ) == true
+                }
                 frameUiPhaseNs += (System.nanoTime() - hudDrawStartNs).coerceAtLeast(0L)
                 if (hudChanged) {
                     attachedSurface?.invalidateVirtualNodes()
