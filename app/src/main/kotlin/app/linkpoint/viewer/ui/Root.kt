@@ -148,6 +148,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -187,6 +188,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -545,7 +547,6 @@ private fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
-    val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -602,6 +603,12 @@ private fun Main(
         NavDestination.fromRouteName(req.second)?.let { target ->
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
+            if (target == NavDestination.MORE &&
+                destination != NavDestination.MORE &&
+                host.pendingTabReturnPreserve.value == req.first
+            ) {
+                returnDestination = destination
             }
             if (target != NavDestination.MORE) {
                 host.pendingMoreNavigation.value
@@ -757,9 +764,18 @@ private fun Main(
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val performHaptic = rememberHapticPerformer()
+    val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
         val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
-        val resolved = selectShellDestinationWithAudio(tapped, destination, splitPaneTab, splitCockpitOpen, currentPerformUiAudio)
+        val resolved = selectShellDestinationWithAudio(
+            tapped = tapped,
+            currentDestination = destination,
+            currentSplitPane = splitPaneTab,
+            isSplitCockpitOpen = splitCockpitOpen,
+            performUiAudio = currentPerformUiAudio,
+            performHaptic = currentPerformHaptic,
+        )
         destination = resolved.destination
         splitPaneTab = resolved.splitPaneTab
     }
@@ -787,7 +803,6 @@ private fun Main(
                 val currentPostureForKeys = LocalWindowPosture.current
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
-                    profileTarget != null ||
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
@@ -1054,6 +1069,13 @@ private fun Main(
                         remember(layoutState.packKey, activeLayout.key) {
                             LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
                         }
+                    val shellTelemetry =
+                        rememberShellTelemetrySummary(
+                            host = host,
+                            session = session,
+                            hideLocation = hideLocation,
+                            enabled = activeLayout.navChrome == NavChrome.CYBERPUNK && isWide,
+                        )
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1074,6 +1096,7 @@ private fun Main(
                             layout = LocalLinkpointLayout.current,
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
+                            telemetry = shellTelemetry,
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
@@ -1128,7 +1151,6 @@ private fun Main(
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
                 host = host,
-                profileTarget = profileTarget,
                 abuseReportTarget = abuseReportTarget,
                 inventoryShareTarget = inventoryShareTarget,
             )
@@ -1276,18 +1298,9 @@ private fun RootAutoPilotChipOverlay(
 @Composable
 private fun RootModalDialogs(
     host: ViewerHost,
-    profileTarget: Pair<java.util.UUID, String>?,
     abuseReportTarget: ViewerHost.AbuseReportTarget?,
     inventoryShareTarget: ViewerHost.InventoryShareTarget?,
 ) {
-    profileTarget?.let { (id, name) ->
-        ProfileDialog(
-            host = host,
-            id = id,
-            name = name,
-            onDismiss = host::dismissProfile,
-        )
-    }
     abuseReportTarget?.let { target ->
         ReportAbuseDialog(
             host = host,
@@ -1502,12 +1515,13 @@ private fun RootSplitCockpitContent(
     }
 }
 
-private fun selectShellDestinationWithAudio(
+internal fun selectShellDestinationWithAudio(
     tapped: NavDestination,
     currentDestination: NavDestination,
     currentSplitPane: SplitCockpitPane,
     isSplitCockpitOpen: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit = {},
 ): ShellDestinationSelectionResult {
     val resolved =
         resolveShellDestinationSelection(
@@ -1518,6 +1532,7 @@ private fun selectShellDestinationWithAudio(
         )
     if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
         performUiAudio(UiInteractionSound.TAB_SWITCH)
+        performHaptic(HapticEffect.SELECTION_TICK)
     }
     return resolved
 }
@@ -3328,7 +3343,6 @@ private fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val glassEnabled = LocalGlassEffectsEnabled.current
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3338,6 +3352,7 @@ private fun PolishedGlassShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val glassEnabled = LocalGlassEffectsEnabled.current
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
@@ -3533,7 +3548,6 @@ private fun TerminalWireframeShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -3607,12 +3621,20 @@ private fun TerminalWireframeShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surface),
+                    modifier =
+                    Modifier
+                        .background(cs.surface)
+                        .heightIn(min = packGeometry.toolbarHeightDp.dp),
                 ) {
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        titleText = "[ ${state.title} ]",
+                        titleText =
+                        if (state.layout.uppercaseHeaders) {
+                            "[ ${state.title.uppercase()} ]"
+                        } else {
+                            "[ ${state.title} ]"
+                        },
                         subtitleText =
                         if (state.subtitle.isNotBlank()) {
                             stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
@@ -3629,7 +3651,6 @@ private fun TerminalWireframeShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
@@ -3873,7 +3894,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -3901,7 +3922,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -4000,7 +4021,7 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
                                     color = fg,
                                     maxLines = 2,
@@ -4062,7 +4083,7 @@ private fun LcarsSplitFrameShell(
                                                 Text(
                                                     text = entry.shortLabel.uppercase(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Black,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
                                                     maxLines = 2,
                                                     softWrap = true,
@@ -4098,7 +4119,7 @@ private fun LcarsSplitFrameShell(
                             Text(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.SemiBold,
                                 color = cs.onTertiary,
                             )
                         }

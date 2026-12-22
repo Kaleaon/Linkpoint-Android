@@ -397,7 +397,14 @@ internal fun panelChromeStyle(
         else -> { s -> s }
     }
     val subtitleColor = when {
-        look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
+        pack.navChrome == NavChrome.WINAMP_CLASSIC -> ColorContrast.ensureMinContrastAgainstBoth(
+            colorScheme.secondary,
+            colorScheme.surfaceContainerHighest,
+            containerColor,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        look.card == CardStyle.CAP -> colorScheme.secondary
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
@@ -723,7 +730,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
 /**
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
- * falling back to [fallbackContainerColor] otherwise.
+ * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
+ * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -732,6 +740,8 @@ internal fun resolveChromeSurfaceContainerColor(
     glassEnabled: Boolean = true,
 ): Color = if (chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled)) {
     Color.Transparent
+} else if (!glassEnabled && !hasContainerColorOverride && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED) {
+    fallbackContainerColor.copy(alpha = 1f)
 } else {
     fallbackContainerColor
 }
@@ -743,9 +753,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
-    glassEnabled: Boolean = true,
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
+    glassEnabled: Boolean = true,
 ): Modifier {
     val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
         SurfaceTreatment.FROSTED -> if (containerColorOverride == null && glassEnabled) {
