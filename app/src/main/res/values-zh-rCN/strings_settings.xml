@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">开启 — 在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
+    <string name="settings_chat_translation_follow_app_language_summary">跟随应用语言 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
     <string name="settings_chat_translation_manage_packs_action">管理离线语言包</string>
@@ -991,7 +992,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">下载 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">已保存 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">正在下载 RAW 地形 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
@@ -1739,7 +1742,9 @@
     <string name="settings_outfits_group_clothing_layers">服装与图层</string>
     <string name="settings_outfits_hero_active_badge">当前</string>
     <string name="settings_outfits_hero_custom_look">自定义造型</string>
-    <string name="settings_outfits_hero_hud_count">%1$d 个 HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">%1$d 个 HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">重置骨骼</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">重置化身骨骼与姿态</string>
     <string name="settings_outfits_hero_reset_skeleton_status">已重置化身骨骼与姿态。</string>
@@ -2075,6 +2080,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">深邃宝石色调配金、银、铜与铂金</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高对比度遥测、荧光与霓虹深色主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">在第一人称视角下保持已穿戴的 HUD 可见且可交互（除非被 RLVa 限制）。</string>
+    <string name="settings_show_huds_in_mouselook_title">第一人称下显示 HUD</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">音乐流</string>

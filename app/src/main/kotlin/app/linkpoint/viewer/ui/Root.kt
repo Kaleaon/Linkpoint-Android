@@ -79,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -210,6 +211,7 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun LinkpointApp(
@@ -249,6 +251,17 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val windowDensity = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
+        with(windowDensity) {
+            classifyWindowLayout(
+                widthDp = windowContainerSize.width.toDp().value,
+                heightDp = windowContainerSize.height.toDp().value,
+                posture = windowPosture,
+            )
+        }
+    }
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -261,6 +274,7 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalWindowLayoutClass provides windowLayoutClass,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -538,13 +552,13 @@ private fun Main(
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowPosture = LocalWindowPosture.current
-    val windowWidthDp =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
+    val windowLayoutClass = LocalWindowLayoutClass.current
     val initialSplitEligible =
-        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+        resolveSplitCockpitMode(
+            availWidthDp = windowLayoutClass.widthDp,
+            posture = windowPosture,
+            availHeightDp = windowLayoutClass.heightDp,
+        ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -554,6 +568,7 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -812,8 +827,11 @@ private fun Main(
                     }
                 val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
                 val currentDensity = LocalDensity.current
-                val currentWindowInfo = LocalWindowInfo.current
                 val currentPostureForKeys = LocalWindowPosture.current
+                val currentWindowLayoutForKeys = LocalWindowLayoutClass.current
+                var activeContentWidthDp by remember {
+                    mutableFloatStateOf(currentWindowLayoutForKeys.widthDp)
+                }
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
                     inventoryShareTarget != null ||
@@ -827,15 +845,17 @@ private fun Main(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .onSizeChanged { size ->
+                            activeContentWidthDp = with(currentDensity) { size.width.toDp().value }
+                        }
                         .onPreviewKeyEvent { keyEvent ->
-                            val widthDp = with(currentDensity) {
-                                currentWindowInfo.containerSize.width.toDp().value
-                            }
-                            val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
-                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
-                            val persistentRadarMapVisible = nonWorldSplitActive &&
-                                sidePaneVisible &&
-                                !currentDestination.isDetailSplitDestination()
+                            val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
+                                destination = currentDestination,
+                                availWidthDp = activeContentWidthDp,
+                                posture = currentPostureForKeys,
+                                sidePaneVisible = sidePaneVisible,
+                                availHeightDp = currentWindowLayoutForKeys.heightDp,
+                            )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
@@ -845,7 +865,13 @@ private fun Main(
                                     isPersistentRadarMapVisible = persistentRadarMapVisible,
                                 )
                             ) {
-                                persistentSidePaneMode = persistentSidePaneMode.next()
+                                val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                    destination = currentDestination,
+                                    paneMode = persistentSidePaneMode,
+                                    hasExplicitModeForDestination = explicitSidePaneModeDestination == currentDestination,
+                                )
+                                persistentSidePaneMode = currentEffectiveMode.next()
+                                explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
                                 false
@@ -893,16 +919,18 @@ private fun Main(
                                     containerOriginInWindow = coords.positionInWindow()
                                 },
                         ) {
-                            val density = LocalDensity.current
                             val currentPosture = LocalWindowPosture.current
-                            val currentWindowWidthDp =
-                                with(density) {
-                                    LocalWindowInfo.current.containerSize.width
-                                        .toDp()
-                                }
-                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
-                            val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
+                            val currentWindowLayout = LocalWindowLayoutClass.current
+                            val effectiveViewportWidthDp = maxWidth
+                            val currentWindowHeightDp = currentWindowLayout.heightDp.dp
+                            val splitMode = resolveSplitCockpitMode(
+                                availWidthDp = effectiveViewportWidthDp.value,
+                                posture = currentPosture,
+                                availHeightDp = currentWindowLayout.heightDp,
+                            )
+                            val canSplit = splitMode != SplitCockpitMode.NONE ||
+                                isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(effectiveViewportWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
@@ -917,7 +945,7 @@ private fun Main(
                                     host = host,
                                     splitMode = splitMode,
                                     currentPosture = currentPosture,
-                                    currentWindowWidthDp = currentWindowWidthDp,
+                                    currentWindowWidthDp = effectiveViewportWidthDp,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
                                     containerMaxHeightPx = constraints.maxHeight.toFloat(),
@@ -938,7 +966,11 @@ private fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(currentWindowWidthDp.value, currentPosture)
+                                    resolveNonWorldSplitMode(
+                                        availWidthDp = effectiveViewportWidthDp.value,
+                                        posture = currentPosture,
+                                        availHeightDp = currentWindowLayout.heightDp,
+                                    )
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -972,10 +1004,23 @@ private fun Main(
                                         containerWidthPx = constraints.maxWidth.toFloat(),
                                         containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
-                                        onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
-                                        onSelectPaneMode = { persistentSidePaneMode = it },
+                                        onCyclePaneMode = {
+                                            val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                                destination = currentDestination,
+                                                paneMode = persistentSidePaneMode,
+                                                hasExplicitModeForDestination =
+                                                explicitSidePaneModeDestination == currentDestination,
+                                            )
+                                            persistentSidePaneMode = currentEffectiveMode.next()
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
+                                        onSelectPaneMode = {
+                                            persistentSidePaneMode = it
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
                                         primaryContent = destinationBody,
                                     )
                                 } else {
@@ -1291,9 +1336,14 @@ private fun BoxScope.RootModalAndStatusOverlays(
         host = host,
         modifier = Modifier.align(Alignment.TopCenter),
     )
+    val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = if (posture.isBook || posture.isTabletop) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.align(Alignment.BottomCenter)
+        },
         isZen = isZen,
         renderPaymentModal = { target ->
             LindenPaymentModal(
@@ -3370,6 +3420,7 @@ private fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3379,7 +3430,6 @@ private fun PolishedGlassShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
-    val glassEnabled = LocalGlassEffectsEnabled.current
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
@@ -3680,7 +3730,11 @@ private fun TerminalWireframeShell(
                     color = cs.surface,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
+                        thickness = chromeRuleWidth,
+                        color = cs.primary.copy(alpha = 0.65f),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4128,12 +4182,17 @@ private fun LcarsSplitFrameShell(
                                             .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                         verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                                     ) {
+                                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                                         subEntries.forEach { entry ->
                                             val isSubActive = entry.id == selectedSubId
                                             val segColors = lcarsColors.subViewBlockFor(isSubActive)
                                             val segBg = segColors.background
                                             val segFg = segColors.foreground
                                             val segCodeColor = segColors.codeColor
+                                            val fullLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
+                                            val shortLabel = (entry.shortLabelRes ?: entry.labelRes)
+                                                ?.let { stringResource(it) }
+                                                ?: entry.shortLabel
                                             Row(
                                                 modifier =
                                                 Modifier
@@ -4150,13 +4209,17 @@ private fun LcarsSplitFrameShell(
                                                             }
                                                             host.subViews.select(subViewKey, entry.id)
                                                         },
-                                                    ).padding(horizontal = 6.dp, vertical = 4.dp)
+                                                    )
+                                                    .semantics(mergeDescendants = true) {
+                                                        contentDescription = fullLabel
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = entry.shortLabel.uppercase(),
+                                                    text = shortLabel.uppercase(activeLocale),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
@@ -4876,6 +4939,16 @@ private fun PressEditorialShell(
 }
 
 /**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) subtitle foreground color for the Orbital HUD canopy bar
+ * against its `surfaceContainerHigh` backdrop across all canonical palettes.
+ */
+internal fun resolveOrbitalCanopySubtitleColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.primary,
+    bg = colorScheme.surfaceContainerHigh,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
+/**
  * Resolves the Orbital HUD canopy and dock capsule accent border color so [ColorScheme.primary]
  * meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against both [ColorScheme.surfaceContainerHigh]
  * and [ColorScheme.background].
@@ -5001,7 +5074,7 @@ private fun OrbitalHudShell(
                 modifier = Modifier.padding(start = 14.dp, end = 6.dp),
                 subtitleText = if (floatOverWorld && state.isWide) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
-                subtitleColor = cs.primary,
+                subtitleColor = resolveOrbitalCanopySubtitleColor(cs),
                 leadingContent = {
                     Box(
                         Modifier
@@ -5438,31 +5511,7 @@ internal fun SubViewBarHost(
         modifier = modifier,
         hideOnLcars = hideOnLcars && isHostedByLcarsRail,
         labelProvider = { entry ->
-            when (screenKey) {
-                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                    "local" -> stringResource(R.string.social_chat_local)
-                    "im" -> stringResource(R.string.social_chat_messages)
-                    else -> stringResource(R.string.social_chat_groups)
-                }
-
-                ScreenSubViewRegistry.SCREEN_INVENTORY -> when (entry.id) {
-                    "all" -> stringResource(R.string.inventory_tab_all)
-                    "recent" -> stringResource(R.string.inventory_tab_recent)
-                    "worn" -> stringResource(R.string.inventory_tab_worn)
-                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
-                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
-                    "library" -> stringResource(R.string.inventory_tab_library)
-                    else -> entry.label
-                }
-
-                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_worn)
-                    "saved" -> stringResource(R.string.settings_outfits_appearance_saved)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                }
-
-                else -> entry.label
-            }
+            entry.labelRes?.let { stringResource(it) } ?: entry.label
         },
         badgeCountProvider = { entry ->
             when (screenKey) {

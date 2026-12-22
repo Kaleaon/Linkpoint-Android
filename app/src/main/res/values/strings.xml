@@ -48,7 +48,10 @@
     <string name="chat_link_copy_link">Copy link</string>
     <string name="chat_link_copy_message">Copy message</string>
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Link actions</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="chat_link_open_link">Open link</string>
+    <string name="chat_link_open_specific_link">Open link: %1$s</string>
     <string name="chat_logs_channels_more_cd">More log channels (%1$d)</string>
     <string name="contacts_open_link_failed">No app is available to open this link.</string>
     <string name="core_appearance_bake_in_progress">Baking appearance…</string>
@@ -167,6 +170,7 @@
     <string name="core_login_tos_required">You must accept the grid\'s Terms of Service before logging in</string>
     <string name="core_login_update_required">This grid requires a newer viewer version</string>
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -367,6 +371,7 @@
     <string name="core_notice_teleport_failed">Teleport failed</string>
     <string name="core_notice_teleport_failed_detail">Teleport failed: %1$s</string>
     <string name="core_notice_teleport_timed_out">Teleport timed out</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Temporary attachments cannot be dropped onto land.</string>
     <string name="core_notice_trash_folder_cannot_remove">Cannot remove outfits while they are in Trash.</string>
     <string name="core_notice_trash_folder_cannot_update">Cannot update an outfit while it is in Trash.</string>
     <string name="core_notice_trash_folder_cannot_wear">Cannot wear an outfit while it is in Trash.</string>
@@ -378,6 +383,8 @@
         <item quantity="other">Outfit updated partially (%1$d saved, %2$d failed).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Use Move to Trash to place items in Trash.</string>
+    <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
+    <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
     <string name="core_recovery_custom_error">Recovery error (%1$s) after reaching the retry limit (%2$d)</string>
@@ -983,6 +990,21 @@
     <string name="inventory_properties_save_failed">Could not save item properties.</string>
     <string name="inventory_properties_saved">Saved properties for \"%1$s\".</string>
     <string name="inventory_properties_title">Item Properties</string>
+    <string name="inventory_protect_folder">Protect folder</string>
+    <string name="inventory_protected_badge">Protected folder</string>
+    <string name="inventory_protected_folder_lock_cd">Protected folder</string>
+    <string name="inventory_protected_folders_close_cd">Close Protected Folders</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d protected folder</item>
+        <item quantity="other">%1$d protected folders</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">No protected folders yet. Open any custom folder\'s actions menu and tap Protect folder to lock it.</string>
+    <string name="inventory_protected_folders_empty_search">No protected folders match your filter.</string>
+    <string name="inventory_protected_folders_helper">Tap a folder to open it in Inventory. Protected folders cannot be renamed, moved, or deleted.</string>
+    <string name="inventory_protected_folders_search_placeholder">Filter protected folders…</string>
+    <string name="inventory_protected_folders_title">Protected Folders</string>
+    <string name="inventory_protected_folders_unprotect">Unprotect</string>
+    <string name="inventory_protected_folders_unprotect_cd">Unprotect %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
@@ -1016,6 +1038,7 @@
     <string name="inventory_share_blocked_system_folder">System folders cannot be shared.</string>
     <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Protected folders cannot be shared. Unprotect the folder first.</string>
     <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
@@ -1062,6 +1085,7 @@
     <string name="inventory_tab_recent">Recent</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_takeoff_failed">Could not take off %1$s. Please try again.</string>
+    <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Cyclic link</string>
@@ -1282,7 +1306,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -1309,7 +1333,6 @@
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
     <string name="offline_grid_assets_search">Filter scene objects</string>
     <string name="offline_grid_cache_budget_announced">Offline cache budget updated to %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Clear All Grid Caches</string>
     <string name="offline_grid_cache_clear_bucket">Clear</string>
     <string name="offline_grid_cache_gauge_cd">Offline cache capacity usage</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1336,10 +1359,13 @@
     <string name="offline_grid_password">Password</string>
     <string name="offline_grid_recovery_attempt_badge">Attempt %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Attempting reconnection (%1$d of %2$d)…</string>
-    <string name="offline_grid_recovery_cancel_btn">CANCEL</string>
+    <string name="offline_grid_recovery_cancel_btn">Cancel</string>
     <string name="offline_grid_recovery_cancelled_notice">Automated recovery cancelled.</string>
     <string name="offline_grid_recovery_exhausted_badge">Exhausted</string>
-    <string name="offline_grid_recovery_exhausted_body">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Automatic reconnection stopped after %1$d attempt. Retry manually or restart the local server.</item>
+        <item quantity="other">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Automated recovery backoff progress</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% recovery progress</string>
     <string name="offline_grid_recovery_retry_btn">RETRY RECONNECTION NOW</string>
@@ -2041,7 +2067,10 @@
     <string name="world_eep_slider_cloud_coverage">Cloud Coverage</string>
     <string name="world_eep_slider_cloud_scale">Cloud Scale</string>
     <string name="world_eep_slider_day_length">Day Length</string>
-    <string name="world_eep_slider_day_length_hours">%1$d hrs</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d hr</item>
+        <item quantity="other">%1$d hrs</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Fog Density</string>
     <string name="world_eep_slider_fresnel_offset">Fresnel Offset</string>
     <string name="world_eep_slider_fresnel_scale">Fresnel Scale</string>

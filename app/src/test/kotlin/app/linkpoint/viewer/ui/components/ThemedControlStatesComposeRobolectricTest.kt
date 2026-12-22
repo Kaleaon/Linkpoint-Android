@@ -35,6 +35,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,6 +47,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -60,6 +64,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -992,5 +997,284 @@ class ThemedControlStatesComposeRobolectricTest {
         assertEquals(1, assistClicks)
         assertEquals(0, decorativeClicks)
         assertEquals(0, disabledClicks)
+    }
+
+    @Test
+    fun themedFilledButtonsAndBrutalistControlsEnforce1dpBoxBordersAndHonorOverrides() {
+        val boxPacks = listOf("terminal", "brutalist", "compact")
+        val nonBoxPacks = listOf("editorial", "cyberpunk", "liquid_glass", "win95")
+        val allPacks = boxPacks + nonBoxPacks
+        var activePackKey by mutableStateOf(allPacks.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedEnabledBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedDisabledBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedRetroBorder by mutableStateOf<BorderStroke?>(BorderStroke(2.dp, Color.Red))
+        var enabledClicks = 0
+        var disabledClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("noir"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
+                capturedTokens = tokens
+                capturedEnabledBorder = resolveThemedFilledButtonBorder(
+                    enabled = true,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = tokens,
+                )
+                capturedDisabledBorder = resolveThemedFilledButtonBorder(
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = tokens,
+                )
+                capturedRetroBorder = resolveThemedFilledButtonBorder(
+                    enabled = true,
+                    isRetroBevel = true,
+                    look = look,
+                    stateTokens = tokens,
+                )
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedButton(
+                        onClick = { enabledClicks++ },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_primary_enabled"),
+                    ) { Text("Box Primary") }
+                    ThemedButton(
+                        onClick = { disabledClicks++ },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        enabled = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_primary_disabled"),
+                    ) { Text("Box Primary Disabled") }
+                    ThemedButton(
+                        onClick = { enabledClicks++ },
+                        variant = ThemedButtonVariant.TONAL,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_tonal_enabled"),
+                    ) { Text("Box Tonal") }
+                    ThemedButton(
+                        onClick = { disabledClicks++ },
+                        variant = ThemedButtonVariant.TONAL,
+                        enabled = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_tonal_disabled"),
+                    ) { Text("Box Tonal Disabled") }
+                    ThemedButton(
+                        onClick = { enabledClicks++ },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        border = BorderStroke(3.dp, cs.secondary),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_primary_override"),
+                    ) { Text("Primary Override") }
+                    ThemedButton(
+                        onClick = { enabledClicks++ },
+                        variant = ThemedButtonVariant.TONAL,
+                        border = BorderStroke(3.dp, cs.tertiary),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("box_btn_tonal_override"),
+                    ) { Text("Tonal Override") }
+                    SkinCheckboxIndicator(
+                        checked = true,
+                        enabled = true,
+                    )
+                    SkinRadioIndicator(
+                        selected = true,
+                        enabled = true,
+                    )
+                }
+            }
+        }
+
+        for (packKey in allPacks) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+
+            assertNull("$packKey retro-bevel filled button border must remain null", capturedRetroBorder)
+
+            if (packKey in boxPacks) {
+                val enabledBorder = requireNotNull(capturedEnabledBorder) {
+                    "$packKey CardStyle.BOX enabled PRIMARY/TONAL button must resolve a default border"
+                }
+                val disabledBorder = requireNotNull(capturedDisabledBorder) {
+                    "$packKey CardStyle.BOX disabled PRIMARY/TONAL button must resolve a default border"
+                }
+                assertEquals("$packKey enabled border width", 1.dp, enabledBorder.width)
+                assertEquals("$packKey enabled border width matches controlBorderWidth", look.controlBorderWidth, enabledBorder.width)
+                assertEquals(
+                    "$packKey enabled border color",
+                    look.outlinedButtonBorder,
+                    (enabledBorder.brush as? SolidColor)?.value,
+                )
+                assertEquals("$packKey disabled border width", 1.dp, disabledBorder.width)
+                assertEquals(
+                    "$packKey disabled border color",
+                    tokens.buttonOutlinedDisabledBorderColor,
+                    (disabledBorder.brush as? SolidColor)?.value,
+                )
+            } else {
+                assertNull("$packKey non-box enabled filled button border must be null", capturedEnabledBorder)
+                assertNull("$packKey non-box disabled filled button border must be null", capturedDisabledBorder)
+            }
+
+            if (packKey == "brutalist") {
+                assertEquals("BRUTALIST control border width must be 1.dp", 1.dp, resolveBrutalistControlBorderWidth(look))
+                val _ = composeRule.onNodeWithTag("skin_checkbox_brutalist").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("skin_radio_brutalist").assertIsDisplayed()
+            }
+
+            val _ = composeRule.onNodeWithTag("box_btn_primary_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("box_btn_primary_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("box_btn_tonal_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("box_btn_tonal_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("box_btn_primary_override").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("box_btn_tonal_override").assertIsDisplayed().assertIsEnabled()
+        }
+
+        activePackKey = "brutalist"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("box_btn_primary_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("box_btn_tonal_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("box_btn_primary_override").performClick()
+        val _ = composeRule.onNodeWithTag("box_btn_tonal_override").performClick()
+        composeRule.waitForIdle()
+        assertEquals(4, enabledClicks)
+        assertEquals(0, disabledClicks)
+    }
+
+    @Test
+    fun skeuomorphRecessedControlsHonorCheckedUncheckedDisabledStatesAndTopLitLightingAcrossLightAndDarkPalettes() {
+        val paletteKeys = listOf("paper", "aero", "cyber_ice", "noir")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
+        var switchChecked by mutableStateOf(false)
+        var checkboxChecked by mutableStateOf(false)
+        var radioSelected by mutableStateOf(false)
+        var disabledInteractions = 0
+        var capturedLighting by mutableStateOf<SkeuomorphRecessedLighting?>(null)
+        var capturedTrackOn by mutableStateOf(Color.Transparent)
+        var capturedTrackOff by mutableStateOf(Color.Transparent)
+        var capturedSurfaceLowest by mutableStateOf(Color.Transparent)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey(activePaletteKey),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                capturedLighting = resolveSkeuomorphRecessedLighting(
+                    isLight = lp.isLight,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                )
+                capturedTrackOn = look.controlTrackOn
+                capturedTrackOff = look.controlTrackOff
+                capturedSurfaceLowest = cs.surfaceContainerLowest
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedSwitchRow(
+                        checked = switchChecked,
+                        onCheckedChange = { switchChecked = it },
+                        title = "Skeuomorph Switch",
+                        modifier = Modifier.testTag("skeuo_switch_row_enabled"),
+                    )
+                    ThemedSwitchRow(
+                        checked = true,
+                        onCheckedChange = { disabledInteractions++ },
+                        title = "Skeuomorph Switch Disabled",
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_switch_row_disabled"),
+                    )
+                    ThemedCheckboxRow(
+                        checked = checkboxChecked,
+                        onCheckedChange = { checkboxChecked = it },
+                        title = "Skeuomorph Checkbox",
+                        modifier = Modifier.testTag("skeuo_checkbox_row_enabled"),
+                    )
+                    ThemedCheckboxRow(
+                        checked = true,
+                        onCheckedChange = { disabledInteractions++ },
+                        title = "Skeuomorph Checkbox Disabled",
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_checkbox_row_disabled"),
+                    )
+                    ThemedRadioRow(
+                        selected = radioSelected,
+                        onClick = { radioSelected = !radioSelected },
+                        title = "Skeuomorph Radio",
+                        modifier = Modifier.testTag("skeuo_radio_row_enabled"),
+                    )
+                    ThemedRadioRow(
+                        selected = true,
+                        onClick = { disabledInteractions++ },
+                        title = "Skeuomorph Radio Disabled",
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_radio_row_disabled"),
+                    )
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        enabled = true,
+                        modifier = Modifier.fillMaxWidth().testTag("skeuo_slider_enabled"),
+                    )
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = { disabledInteractions++ },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().testTag("skeuo_slider_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (paletteKey in paletteKeys) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
+
+            val lighting = requireNotNull(capturedLighting)
+            assertTrue(
+                "$paletteKey top shadow must be darker than bottom catchlight",
+                lighting.topShadowColor.luminance() < lighting.bottomCatchlightColor.luminance(),
+            )
+            for (baseFill in listOf(capturedTrackOn, capturedTrackOff, capturedSurfaceLowest)) {
+                assertTrue(
+                    "$paletteKey top shadow composited over $baseFill must be darker than bottom catchlight",
+                    lighting.topShadowColor.compositeOver(baseFill).luminance() <
+                        lighting.bottomCatchlightColor.compositeOver(baseFill).luminance(),
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("skeuo_switch_row_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("skeuo_switch_row_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsOn()
+            val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsOn()
+            val _ = composeRule.onNodeWithTag("skeuo_radio_row_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("skeuo_radio_row_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsSelected()
+            val _ = composeRule.onNodeWithTag("skeuo_slider_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("skeuo_slider_disabled").assertIsDisplayed().assertIsNotEnabled()
+        }
+
+        val _ = composeRule.onNodeWithTag("skeuo_switch_row_enabled").assertIsOff().performClick()
+        val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_enabled").assertIsOff().performClick()
+        val _ = composeRule.onNodeWithTag("skeuo_radio_row_enabled").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("skeuo_switch_row_enabled").assertIsOn()
+        val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_enabled").assertIsOn()
+        val _ = composeRule.onNodeWithTag("skeuo_radio_row_enabled").assertIsSelected()
+        assertEquals("Disabled Skeuomorph controls must never emit interactions", 0, disabledInteractions)
     }
 }

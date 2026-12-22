@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Показать весь HUD</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -676,6 +675,11 @@
         <item quantity="many">ARC %1$d · %2$d вложений (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d вложения (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Около лимита</string>
+    <string name="world_action_arc_triage_over_limit">Выше лимита</string>
+    <string name="world_action_arc_triage_title">Сложность рендера (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">В пределах</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>
@@ -684,6 +688,7 @@
     <string name="world_action_creator_fallback">Создатель</string>
     <string name="world_action_derender_perm">Скрыть (пост.)</string>
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
+    <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
@@ -806,7 +811,12 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
     <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
-    <string name="world_ao_subtitle_off">Выкл. · %1$s (%2$d аним.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="few">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="many">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="other">Выкл. · %1$s (%2$d аним.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Уступлено скриптовой мебели</string>
@@ -815,12 +825,10 @@
     <string name="world_ao_transport_off">Клиентский AO выкл.</string>
     <string name="world_ao_yield_hud_summary">Приостанавливает клиентский AO, когда надетый скриптовый HUD анимирует аватар</string>
     <string name="world_ao_yield_hud_title">Уступать надетому HUD AO</string>
-    <string name="world_area_search_action_beacon">Маяк</string>
     <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
     <string name="world_area_search_action_derez">Удалить</string>
     <string name="world_area_search_action_deselect">Снять выбор</string>
     <string name="world_area_search_action_focus">Фокус</string>
-    <string name="world_area_search_action_inspect">Осмотреть объект</string>
     <string name="world_area_search_action_inspect_short">Осмотр</string>
     <string name="world_area_search_action_more">Ещё действия</string>
     <string name="world_area_search_action_owner_profile">Профиль владельца</string>
@@ -964,8 +972,18 @@
     <string name="world_area_search_inspector_subtitle_empty">Выберите объект из списка «Рядом» для осмотра</string>
     <string name="world_area_search_land_impact_short">ЛИ %1$d</string>
     <string name="world_area_search_lights">Источники света</string>
-    <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
-    <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d совпадение в регионе</item>
+        <item quantity="few">%1$d совпадения в регионе</item>
+        <item quantity="many">%1$d совпадений в регионе</item>
+        <item quantity="other">%1$d совпадения в регионе</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d совпадение в пределах %2$d м</item>
+        <item quantity="few">%1$d совпадения в пределах %2$d м</item>
+        <item quantity="many">%1$d совпадений в пределах %2$d м</item>
+        <item quantity="other">%1$d совпадения в пределах %2$d м</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Поблизости нет подходящих объектов или жителей.</string>
     <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
@@ -1415,6 +1433,7 @@
     <string name="world_build_studio_fullbright">Полная яркость</string>
     <string name="world_build_studio_glow">Свечение</string>
     <string name="world_build_studio_grid_decimal_precision_label">Знаков после запятой</string>
+    <string name="world_build_studio_grid_frame_cd">Система координат</string>
     <string name="world_build_studio_grid_frame_local">Локальная</string>
     <string name="world_build_studio_grid_frame_reference">Опорная</string>
     <string name="world_build_studio_grid_frame_title">Сетка и система</string>
@@ -2007,6 +2026,8 @@
     <string name="world_fire_button_state_firing">Стрельба</string>
     <string name="world_fire_button_state_ready">Готово</string>
     <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
+    <string name="world_focus_mode_hint_hud">Режим HUD · Меню для движения</string>
+    <string name="world_focus_mode_hint_move">Режим движения · Меню/Назад для HUD</string>
     <string name="world_gesture_editor_action_create">Создать</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
     <string name="world_gesture_editor_action_reload">Обновить</string>
@@ -2243,12 +2264,18 @@
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
+    <string name="world_hud_action_drop">Бросить</string>
     <string name="world_hud_action_front">Наверх</string>
     <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
+    <string name="world_hud_complexity_xray_cd">Переключить значки сложности ARC в реальном времени</string>
+    <string name="world_hud_complexity_xray_chip">ARC Рентген</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
+    <string name="world_hud_drop_confirm_action">Бросить HUD</string>
+    <string name="world_hud_drop_confirm_body">Бросить «%1$s» на землю? Вы сможете подобрать или снова прикрепить его в мире, если на участке разрешено строительство.</string>
+    <string name="world_hud_drop_confirm_title">Бросить HUD на землю?</string>
     <string name="world_hud_empty_attached">Сейчас нет прикреплённых HUD</string>
     <string name="world_hud_exit_stereo_chip">Выйти из стерео</string>
     <string name="world_hud_front_badge">Сверху</string>
@@ -2260,6 +2287,7 @@
     <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
     <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
+    <string name="world_hud_mouselook_hidden_notice">Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления.</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
     <string name="world_hud_pan_left_cd">Сдвинуть HUD влево</string>
     <string name="world_hud_pan_right_cd">Сдвинуть HUD вправо</string>
@@ -2282,8 +2310,14 @@
     <string name="world_hud_shown_badge">Показан</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d прикр.</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d упрощ.)</string>
-    <string name="world_hud_stats_particles">%1$d частиц</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d частица</item>
+        <item quantity="few">%1$d частицы</item>
+        <item quantity="many">%1$d частиц</item>
+        <item quantity="other">%1$d частицы</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
+    <string name="world_hud_status_drop_requested">Запрошен сброс для %1$s.</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
@@ -2540,6 +2574,7 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_title">Мини-карта · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
     <string name="world_map_offline_water_unavailable">Офлайн / вода (%1$d, %2$d) — телепорт недоступен</string>
@@ -2584,6 +2619,7 @@
         <item quantity="many">%1$d жителей</item>
         <item quantity="other">%1$d жителя</item>
     </plurals>
+    <string name="world_map_reticle_cd">Прицел выбора на карте</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
@@ -3702,6 +3738,12 @@
     <string name="world_world_up">Вверх</string>
     <string name="world_xr_head_track_off">Трекинг головы: Выкл.</string>
     <string name="world_xr_head_track_on">Трекинг головы: Вкл.</string>
+    <string name="world_xray_badge_arc_anon_cd">Житель рядом, ARC %1$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Житель рядом, ARC %1$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>

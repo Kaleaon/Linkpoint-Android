@@ -130,4 +130,80 @@ class PrefsChatTranslationTest {
         assertTrue("chat_translation_auto_threads" in registeredKeys)
         assertTrue("chat_translation_wifi_only" in registeredKeys)
     }
+
+    @Test
+    fun unsetTargetLanguageFollowsAppLanguageAndFallsBackToEnglishWhenUnsupported() {
+        val sp = ChatTranslationInMemoryPrefs()
+        val prefs = Prefs(sp)
+
+        assertTrue(prefs.isChatTranslationFollowingAppLanguage)
+        assertEquals(null, prefs.chatTranslationTargetLanguageOverride)
+
+        prefs.appLanguageTag = "ja"
+        assertEquals("ja", prefs.chatTranslationTargetLanguage)
+
+        prefs.appLanguageTag = "pt-BR"
+        assertEquals("pt", prefs.chatTranslationTargetLanguage)
+
+        // Pinning an explicit override stops following app language changes.
+        prefs.chatTranslationTargetLanguage = "es"
+        assertFalse(prefs.isChatTranslationFollowingAppLanguage)
+        assertEquals("es", prefs.chatTranslationTargetLanguageOverride)
+        prefs.appLanguageTag = "fr"
+        assertEquals("es", prefs.chatTranslationTargetLanguage)
+
+        // Clearing the override restores follow-app-language immediately.
+        prefs.clearChatTranslationTargetLanguageOverride()
+        assertTrue(prefs.isChatTranslationFollowingAppLanguage)
+        assertEquals(null, prefs.chatTranslationTargetLanguageOverride)
+        assertEquals("fr", prefs.chatTranslationTargetLanguage)
+
+        // Unsupported locale falls back to "en".
+        val previousDefault = java.util.Locale.getDefault()
+        try {
+            prefs.appLanguageTag = ""
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("zu-ZA"))
+            assertEquals("en", prefs.chatTranslationTargetLanguage)
+        } finally {
+            java.util.Locale.setDefault(previousDefault)
+        }
+    }
+
+    @Test
+    fun settingsBackupPreservesFollowAppLanguageVsPinnedOverride() {
+        val followSp = ChatTranslationInMemoryPrefs()
+        val followPrefs = Prefs(followSp)
+        followPrefs.appLanguageTag = "ja"
+        val followBackup = followPrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+        )
+        assertFalse(
+            "Follow-app-language export should omit chat_translation_target_lang",
+            "chat_translation_target_lang" in (followBackup.categories[SettingsCategory.SOCIAL_AO] ?: emptyMap()),
+        )
+
+        val pinnedSp = ChatTranslationInMemoryPrefs()
+        val pinnedPrefs = Prefs(pinnedSp)
+        pinnedPrefs.appLanguageTag = "de"
+        pinnedPrefs.chatTranslationTargetLanguage = "es"
+        assertFalse(pinnedPrefs.isChatTranslationFollowingAppLanguage)
+        assertEquals("es", pinnedPrefs.chatTranslationTargetLanguage)
+
+        // Restoring a follow-app-language backup clears the pinned override.
+        val _ = pinnedPrefs.importSettingsBackup(followBackup, setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(pinnedPrefs.isChatTranslationFollowingAppLanguage)
+        assertEquals("de", pinnedPrefs.chatTranslationTargetLanguage)
+
+        // Exporting a pinned override and importing into a follow-app-language store preserves the pin.
+        pinnedPrefs.chatTranslationTargetLanguage = "es"
+        val pinnedBackup = pinnedPrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+        )
+        val _ = followPrefs.importSettingsBackup(pinnedBackup, setOf(SettingsCategory.SOCIAL_AO))
+        assertFalse(followPrefs.isChatTranslationFollowingAppLanguage)
+        assertEquals("es", followPrefs.chatTranslationTargetLanguageOverride)
+        assertEquals("es", followPrefs.chatTranslationTargetLanguage)
+    }
 }

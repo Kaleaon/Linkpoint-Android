@@ -381,6 +381,8 @@
     <string name="radar_action_freeze">Einfrieren</string>
     <string name="radar_action_moderation">Moderieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -402,9 +404,14 @@
     <string name="radar_filter_attachments">Anhänge</string>
     <string name="radar_filter_chat_range">Im Chat ≤20m</string>
     <string name="radar_filter_friends">Freunde</string>
+    <string name="radar_filter_heavy">Schwer</string>
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
     <string name="radar_filter_scripted">Skripte</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">%1$s als JellyDoll vereinfachen</string>
+    <string name="radar_jellydoll_toggle_restore">Wiederherstellen</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Volle Darstellung für %1$s wiederherstellen</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
     <string name="radar_moderation_object_header">OBJEKT — LANG DRÜCKEN</string>
@@ -436,6 +443,7 @@
     <string name="radar_search_objects_placeholder">Objekte suchen…</string>
     <string name="radar_sort_altitude">Höhe</string>
     <string name="radar_sort_chip_label">Sortieren: %1$s</string>
+    <string name="radar_sort_complexity">Komplexität (ARC)</string>
     <string name="radar_sort_distance">Entfernung</string>
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>
@@ -579,7 +587,10 @@
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
     <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s erwähnen, %2$d Meter entfernt</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
+        <item quantity="other">%1$s erwähnen, %2$d Meter entfernt</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Nachrichtenaktionen</string>
     <string name="social_chat_messages">Nachrichten</string>
@@ -1088,6 +1099,13 @@
     <string name="social_profile_copy_name">Namen kopieren</string>
     <string name="social_profile_create_classified_ad">Kleinanzeige erstellen</string>
     <string name="social_profile_current_region">Aktuelle Region: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Kleinanzeige löschen</string>
+    <string name="social_profile_delete_classified_message">Kleinanzeige \"%1$s\" dauerhaft löschen? Dadurch wird der Eintrag aus deinem Profil und der Suche entfernt. Wöchentliche L$-Gebühren werden nicht erstattet.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Kleinanzeige \"%1$s\" (L$%2$d/Woche) dauerhaft löschen? Dadurch wird der Eintrag aus deinem Profil und der Suche entfernt. Wöchentliche L$-Gebühren werden nicht erstattet.</string>
+    <string name="social_profile_delete_classified_title">Kleinanzeige löschen?</string>
+    <string name="social_profile_delete_pick_confirm">Auswahl löschen</string>
+    <string name="social_profile_delete_pick_message">Auswahl \"%1$s\" dauerhaft löschen? Sie wird aus deinem Profil entfernt und kann nicht rückgängig gemacht werden.</string>
+    <string name="social_profile_delete_pick_title">Auswahl löschen?</string>
     <string name="social_profile_display_name_cooldown_hint">Mit Second Life können Sie Ihren Anzeigenamen einmal alle 7 Tage ändern.</string>
     <string name="social_profile_display_name_cooldown_until">Nächste Änderung verfügbar nach %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Bearbeiten des Anzeigenamens</string>
