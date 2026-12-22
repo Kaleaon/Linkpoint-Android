@@ -9,6 +9,16 @@
   "defaults": {
     "softThresholdPct": 20.0,
     "hardThresholdPct": 50.0,
+    "metricThresholds": {
+      "peakTotalPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      },
+      "peakNativeAndGraphicsPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      }
+    },
     "minDeltaAbs": {
       "peakTotalPssKb": 16384.0,
       "peakNativeAndGraphicsPssKb": 16384.0,
