@@ -3003,7 +3003,7 @@ fun ThemedLabeledSlider(
                 value = value,
                 formattedValue = formattedValue,
                 onValueChange = onValueChange,
-                sliderModifier = sliderModifier,
+                modifier = sliderModifier,
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
@@ -3109,7 +3109,7 @@ fun ThemedLabeledSlider(
                 value = value,
                 formattedValue = formattedValue,
                 onValueChange = onValueChange,
-                sliderModifier = sliderModifier,
+                modifier = sliderModifier,
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
@@ -3229,7 +3229,7 @@ private fun SteppedSkinSlider(
     value: Float,
     formattedValue: String,
     onValueChange: (Float) -> Unit,
-    sliderModifier: Modifier,
+    modifier: Modifier,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     enabled: Boolean,
@@ -3308,7 +3308,7 @@ private fun SteppedSkinSlider(
                 steps = steps,
                 enabled = enabled,
                 onValueChangeFinished = onValueChangeFinished,
-                modifier = sliderModifier
+                modifier = modifier
                     .weight(1f)
                     .semantics(
                         properties = AccessibleControlsDefaults.buildSliderSemantics(
@@ -3354,7 +3354,7 @@ private fun SteppedSkinSlider(
             steps = steps,
             enabled = enabled,
             onValueChangeFinished = onValueChangeFinished,
-            modifier = sliderModifier
+            modifier = modifier
                 .fillMaxWidth()
                 .semantics(
                     properties = AccessibleControlsDefaults.buildSliderSemantics(

@@ -272,4 +272,45 @@ class AvatarComplexityTest {
         )
         assertFalse("Unlimited (0) ceiling must release JellyDoll immediately", unlimitedReport.isJellyDoll)
     }
+
+    @Test
+    fun classifySeverityAndIsHeavyCoverAllTiersUnlimitedCeilingAndCrasherSpikes() {
+        val avId = UUID.randomUUID()
+        val maxArc = 100_000
+
+        val low = AvatarComplexityReport(avId, 1L, score = 40_000, attachmentCount = 2, triangleEstimate = 10_000, isJellyDoll = false)
+        assertEquals(AvatarComplexitySeverity.LOW, AvatarComplexity.classifySeverity(low, maxArc))
+        assertFalse(AvatarComplexity.isHeavy(low, maxArc))
+
+        val nearLimit = AvatarComplexityReport(avId, 1L, score = 75_000, attachmentCount = 4, triangleEstimate = 25_000, isJellyDoll = false)
+        assertEquals(AvatarComplexitySeverity.NEAR_LIMIT, AvatarComplexity.classifySeverity(nearLimit, maxArc))
+        assertFalse(AvatarComplexity.isHeavy(nearLimit, maxArc))
+
+        val overLimit = AvatarComplexityReport(avId, 1L, score = 120_000, attachmentCount = 6, triangleEstimate = 45_000, isJellyDoll = false)
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexity.classifySeverity(overLimit, maxArc))
+        assertTrue(AvatarComplexity.isHeavy(overLimit, maxArc))
+
+        val jellyDoll = AvatarComplexityReport(avId, 1L, score = 30_000, attachmentCount = 1, triangleEstimate = 5_000, isJellyDoll = true)
+        assertEquals(AvatarComplexitySeverity.JELLYDOLL, AvatarComplexity.classifySeverity(jellyDoll, maxArc))
+        assertFalse(AvatarComplexity.isHeavy(jellyDoll, maxArc))
+
+        val crasherUnderCeiling = AvatarComplexityReport(
+            avId,
+            1L,
+            score = 50_000,
+            attachmentCount = 3,
+            triangleEstimate = 20_000,
+            isJellyDoll = false,
+            isCrasherSpike = true,
+        )
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexity.classifySeverity(crasherUnderCeiling, maxArc))
+        assertTrue(AvatarComplexity.isHeavy(crasherUnderCeiling, maxArc))
+
+        // Unlimited ceiling (0): high score is LOW unless crasher spike or JellyDoll.
+        assertEquals(AvatarComplexitySeverity.LOW, AvatarComplexity.classifySeverity(overLimit, maxComplexity = 0))
+        assertFalse(AvatarComplexity.isHeavy(overLimit, maxComplexity = 0))
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexity.classifySeverity(crasherUnderCeiling, maxComplexity = 0))
+        assertTrue(AvatarComplexity.isHeavy(crasherUnderCeiling, maxComplexity = 0))
+        assertEquals(AvatarComplexitySeverity.JELLYDOLL, AvatarComplexity.classifySeverity(jellyDoll, maxComplexity = 0))
+    }
 }
