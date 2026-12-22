@@ -326,6 +326,20 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <string name="offline_build_shape_box">Box</string>
+    <string name="offline_build_shape_cylinder">Cylinder</string>
+    <string name="offline_build_shape_prism">Prism</string>
+    <string name="offline_build_shape_sphere">Sphere</string>
+    <string name="offline_build_shape_torus">Torus</string>
+    <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_create_prim">Create Prim</string>
+    <string name="offline_build_studio_delete">Delete</string>
+    <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
+    <string name="offline_build_studio_position_section">Position (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d selected</string>
+    <string name="offline_build_studio_select_all">Select All</string>
+    <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -440,6 +454,7 @@
         <item quantity="one">Offline mode · %1$d item queued for next login</item>
         <item quantity="other">Offline mode · %1$d items queued for next login</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Build Studio</string>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_journal">Travel Journal</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
@@ -1219,6 +1234,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Grid Login</string>
     <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
+    <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
     <string name="shell_login_overlay_developer_settings">Developer Settings</string>

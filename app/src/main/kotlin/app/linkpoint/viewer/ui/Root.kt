@@ -554,6 +554,7 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -831,11 +832,12 @@ private fun Main(
                             val widthDp = with(currentDensity) {
                                 currentWindowInfo.containerSize.width.toDp().value
                             }
-                            val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
-                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
-                            val persistentRadarMapVisible = nonWorldSplitActive &&
-                                sidePaneVisible &&
-                                !currentDestination.isDetailSplitDestination()
+                            val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
+                                destination = currentDestination,
+                                availWidthDp = widthDp,
+                                posture = currentPostureForKeys,
+                                sidePaneVisible = sidePaneVisible,
+                            )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
@@ -845,7 +847,13 @@ private fun Main(
                                     isPersistentRadarMapVisible = persistentRadarMapVisible,
                                 )
                             ) {
-                                persistentSidePaneMode = persistentSidePaneMode.next()
+                                val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                    destination = currentDestination,
+                                    paneMode = persistentSidePaneMode,
+                                    hasExplicitModeForDestination = explicitSidePaneModeDestination == currentDestination,
+                                )
+                                persistentSidePaneMode = currentEffectiveMode.next()
+                                explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
                                 false
@@ -972,10 +980,23 @@ private fun Main(
                                         containerWidthPx = constraints.maxWidth.toFloat(),
                                         containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
-                                        onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
-                                        onSelectPaneMode = { persistentSidePaneMode = it },
+                                        onCyclePaneMode = {
+                                            val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                                destination = currentDestination,
+                                                paneMode = persistentSidePaneMode,
+                                                hasExplicitModeForDestination =
+                                                explicitSidePaneModeDestination == currentDestination,
+                                            )
+                                            persistentSidePaneMode = currentEffectiveMode.next()
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
+                                        onSelectPaneMode = {
+                                            persistentSidePaneMode = it
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
                                         primaryContent = destinationBody,
                                     )
                                 } else {
@@ -1291,9 +1312,14 @@ private fun BoxScope.RootModalAndStatusOverlays(
         host = host,
         modifier = Modifier.align(Alignment.TopCenter),
     )
+    val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = if (posture.isBook || posture.isTabletop) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.align(Alignment.BottomCenter)
+        },
         isZen = isZen,
         renderPaymentModal = { target ->
             LindenPaymentModal(
@@ -3680,7 +3706,11 @@ private fun TerminalWireframeShell(
                     color = cs.surface,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
+                        thickness = chromeRuleWidth,
+                        color = cs.primary.copy(alpha = 0.65f),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),

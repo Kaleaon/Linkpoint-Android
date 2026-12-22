@@ -357,6 +357,20 @@
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
+    <string name="offline_build_shape_box">مكعب</string>
+    <string name="offline_build_shape_cylinder">أسطوانة</string>
+    <string name="offline_build_shape_prism">منشور</string>
+    <string name="offline_build_shape_sphere">كرة</string>
+    <string name="offline_build_shape_torus">حلقة</string>
+    <string name="offline_build_studio_alpha">الشفافية</string>
+    <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
+    <string name="offline_build_studio_delete">حذف</string>
+    <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
+    <string name="offline_build_studio_position_section">الموضع (م)</string>
+    <string name="offline_build_studio_prim_count">%1$d مجسمات · %2$d محددة</string>
+    <string name="offline_build_studio_select_all">تحديد الكل</string>
+    <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
+    <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_dressing_room_backend_fallback_banner">المعاينة ثلاثية الأبعاد غير متاحة على محرك الرسوميات هذا؛ يتم عرض الصورة المصغرة ثنائية الأبعاد بدلاً من ذلك.</string>
     <string name="offline_dressing_room_close_cd">إغلاق غرفة القياس</string>
     <string name="offline_dressing_room_light_neutral_daylight">ضوء النهار</string>
@@ -497,6 +511,7 @@
         <item quantity="many">وضع عدم الاتصال · %1$d عنصراً في قائمة الدخول التالي</item>
         <item quantity="other">وضع عدم الاتصال · %1$d عنصر في قائمة الدخول التالي</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">استوديو البناء</string>
     <string name="offline_hub_tab_chat_logs">سجلات الدردشة</string>
     <string name="offline_hub_tab_journal">سجل الرحلات</string>
     <string name="offline_hub_tab_landmarks">المعالم</string>
@@ -1349,6 +1364,7 @@
     <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
     <string name="shell_login_mode_offline">دون اتصال</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
+    <string name="shell_login_offline_build_studio">استوديو البناء دون اتصال</string>
     <string name="shell_login_orbital_cockpit_link">رابط قمرة القيادة المدارية</string>
     <string name="shell_login_overlay_controls">عناصر التحكم واختصارات المفاتيح</string>
     <string name="shell_login_overlay_developer_settings">إعدادات المطور</string>
