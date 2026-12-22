@@ -1001,7 +1001,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // LOCKED</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1483,6 +1483,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d of %2$d locked: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Armory</string>
+    <string name="shell_stargate_sector_cartography">Cartography</string>
+    <string name="shell_stargate_sector_command">Command</string>
+    <string name="shell_stargate_sector_comms">Comms</string>
+    <string name="shell_stargate_sector_contacts">Contacts</string>
+    <string name="shell_stargate_sector_gate_room">Gate Room</string>
+    <string name="shell_stargate_sector_operations">Operations</string>
     <string name="shell_state_off">OFF</string>
     <string name="shell_state_on">ON</string>
     <plurals name="shell_tab_unread_count">
