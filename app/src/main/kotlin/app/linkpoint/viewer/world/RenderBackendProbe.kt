@@ -741,6 +741,16 @@ object RenderBackendProbe {
         }
     }
 
+    /** Convenience latch writing [Prefs.vulkanAutoFallbackFingerprint] safely from [context]. */
+    fun recordVulkanAutoFallback(
+        context: Context,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ) {
+        val _ = runCatching {
+            recordVulkanAutoFallback(Prefs(context), currentFingerprint)
+        }
+    }
+
     /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback when the user explicitly retries Vulkan. */
     fun clearVulkanAutoFallback(prefs: Prefs) {
         if (prefs.vulkanAutoFallbackFingerprint.isNotEmpty()) {

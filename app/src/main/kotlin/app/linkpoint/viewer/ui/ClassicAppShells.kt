@@ -33,8 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -366,8 +364,6 @@ internal fun Win95ClassicShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
     Row(
@@ -518,15 +514,12 @@ internal fun Win95ClassicShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
+                    border = null,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                    containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
                     modifier = Modifier.testTag("shell_win95_taskbar"),
                 ) {
-                    if (chromeRuleWidth > 0.dp) {
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth)
-                    }
                     val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
                     AdaptiveCompactNavBar(
                         items = compactTaskbarItems,
@@ -722,8 +715,8 @@ internal fun FrutigerAeroShell(
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.86f else 1f),
-                        accent = cs.primary,
-                        highlight = lp.specularHighlight,
+                        accent = cs.secondary,
+                        highlight = cs.onSurface,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
@@ -763,8 +756,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = cs.primaryContainer.copy(alpha = 0.88f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.primary,
-                                            highlight = lp.specularHighlight,
+                                            accent = cs.secondary,
+                                            highlight = cs.onSurface,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
@@ -835,8 +828,8 @@ internal fun FrutigerAeroShell(
                                 .clip(headerContainerShape)
                                 .frutigerAeroGloss(
                                     base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                                    accent = cs.primary,
-                                    highlight = lp.specularHighlight,
+                                    accent = cs.secondary,
+                                    highlight = cs.onSurface,
                                     cornerRadius = layout.cornerMedium,
                                     glassEnabled = glassEnabled,
                                 )
@@ -856,8 +849,8 @@ internal fun FrutigerAeroShell(
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.88f else 1f),
-                            accent = cs.primary,
-                            highlight = lp.specularHighlight,
+                            accent = cs.secondary,
+                            highlight = cs.onSurface,
                             cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
@@ -883,8 +876,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = cs.primaryContainer.copy(alpha = 0.86f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.primary,
-                                            highlight = lp.specularHighlight,
+                                            accent = cs.secondary,
+                                            highlight = cs.onSurface,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
@@ -1089,16 +1082,20 @@ internal fun PspXmbShell(
             .background(cs.background)
             .testTag("shell_psp_xmb_root"),
     ) {
-        // Serene PSP XMB undulating silk wave ribbon atmosphere
-        XmbSilkWaveBackdrop(animate = glassEnabled)
+        // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
+        XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (state.isWide) {
-                ScrollableShellRail(
+                DecoratedScrollableShellRail(
+                    color = cs.surfaceContainerLow,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .testTag("shell_psp_xmb_rail"),
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    applySurfaceTreatment = true,
+                    glassAlpha = 0.82f,
+                    modifier = Modifier.testTag("shell_psp_xmb_rail"),
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1112,7 +1109,8 @@ internal fun PspXmbShell(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
                                 .shellTabSelectable(
                                     selected = active,
@@ -1120,35 +1118,36 @@ internal fun PspXmbShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .semantics {
-                                    if (!active) {
-                                        contentDescription = tabLabel
-                                    }
-                                }
                                 .padding(vertical = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                iconSize = if (active) 24.dp else 19.dp,
-                                active = active,
-                            )
-                            if (active) {
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.onBackground,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .size(if (active) 32.dp else 24.dp)
+                                    .clip(activeHaloShape)
+                                    .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    iconSize = if (active) 24.dp else 19.dp,
+                                    active = active,
                                 )
                             }
+                            Text(
+                                text = tabLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                                color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                softWrap = true,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -1161,17 +1160,27 @@ internal fun PspXmbShell(
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        applySurfaceTreatment = true,
+                        containerColor = cs.surfaceContainerLow,
+                        contentColor = cs.onSurface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        glassAlpha = 0.82f,
+                        modifier = Modifier.padding(
+                            horizontal = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp),
+                            vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        ),
                     ) {
                         ShellHeaderRow(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.Light,
-                            titleColor = cs.onBackground,
+                            titleColor = cs.onSurface,
                             subtitleColor = cs.primary,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
+                        Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, 6.dp)))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
                     }
                 },
                 bottomBar = {
@@ -1199,14 +1208,15 @@ internal fun PspXmbShell(
                             val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = itemModifier
-                                    .defaultMinSize(minHeight = 52.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                     .clip(navShape)
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 0.dp)
+                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -1230,7 +1240,7 @@ internal fun PspXmbShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                    color = if (active) cs.onBackground else cs.onSurfaceVariant,
+                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
