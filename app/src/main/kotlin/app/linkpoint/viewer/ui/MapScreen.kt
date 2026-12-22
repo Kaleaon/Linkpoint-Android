@@ -158,6 +158,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1735,9 +1736,7 @@ internal fun MapInspectorPeekHandle(
             }
             .draggable(
                 orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    dragDeltaPx += delta
-                },
+                state = rememberDraggableState { delta -> dragDeltaPx += delta },
                 onDragStarted = { dragDeltaPx = 0f },
                 onDragStopped = { velocity ->
                     when {
@@ -1755,8 +1754,7 @@ internal fun MapInspectorPeekHandle(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .width(32.dp)
-                .height(4.dp)
+                .size(width = 32.dp, height = 4.dp)
                 .clip(layout.dragHandleShape())
                 .background(cs.outline.copy(alpha = 0.6f)),
         )
@@ -1774,6 +1772,7 @@ internal fun MapInspectorPeekHandle(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 MapInspectorSubtitle(
                     selectedTarget = selectedTarget,
@@ -2827,6 +2826,7 @@ private fun MapInspectorTeleportHeader(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     MapInspectorSubtitle(
                         selectedTarget = sel,
