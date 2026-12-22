@@ -244,252 +244,6 @@ internal const val MAX_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_NA
 internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP
 
 /**
- * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
- * writers and UI readers never race on `LinkedHashMap` structural updates during `toMap()`.
- */
-internal class SynchronizedLruMap<K, V>(
-    maxEntries: Int,
-) {
-    private val lock = Any()
-
-    @Volatile
-    private var maxEntries: Int = maxEntries.coerceAtLeast(1)
-
-    private val map = object : LinkedHashMap<K, V>(minOf(64, this.maxEntries.coerceAtLeast(16)), 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > this@SynchronizedLruMap.maxEntries
-    }
-
-    val capacity: Int get() = maxEntries
-
-    /** Update the maximum entry count in place and immediately evict oldest entries over the new cap. */
-    fun updateMaxEntries(newMaxEntries: Int) {
-        val clamped = newMaxEntries.coerceAtLeast(1)
-        synchronized(lock) {
-            maxEntries = clamped
-            if (map.size > clamped) {
-                val it = map.entries.iterator()
-                while (map.size > clamped && it.hasNext()) {
-                    val _ = it.next()
-                    it.remove()
-                }
-            }
-        }
-    }
-
-    val size: Int get() = synchronized(lock) { map.size }
-
-    operator fun get(key: K): V? = synchronized(lock) { map[key] }
-
-    operator fun set(key: K, value: V) {
-        synchronized(lock) {
-            val _ = map.put(key, value)
-        }
-    }
-
-    fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
-
-    fun putIfAbsent(key: K, value: V): V? = synchronized(lock) { map.putIfAbsent(key, value) }
-
-    fun putAll(from: Map<out K, V>) {
-        synchronized(lock) { map.putAll(from) }
-    }
-
-    fun putAllIfChanged(from: Map<out K, V>): Boolean = synchronized(lock) {
-        var changed = false
-        for ((key, value) in from) {
-            if (map[key] != value) {
-                val _ = map.put(key, value)
-                changed = true
-            }
-        }
-        changed
-    }
-
-    fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
-
-    fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
-
-    fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
-
-    fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
-
-    fun removeWhere(predicate: (K, V) -> Boolean): Boolean = synchronized(lock) {
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (predicate(entry.key, entry.value)) {
-                iterator.remove()
-                removed = true
-            }
-        }
-        removed
-    }
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((K, V) -> Boolean)? = null,
-    ): Boolean = synchronized(lock) {
-        val safeTarget = targetMaxEntries.coerceAtLeast(0)
-        if (map.size <= safeTarget) return@synchronized false
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext() && map.size > safeTarget) {
-            val entry = iterator.next()
-            if (keepEntry != null && keepEntry(entry.key, entry.value)) continue
-            iterator.remove()
-            removed = true
-        }
-        removed
-    }
-
-    fun clear() {
-        synchronized(lock) { map.clear() }
-    }
-
-    fun firstValueOrNull(predicate: (V) -> Boolean): V? = synchronized(lock) {
-        map.values.firstOrNull(predicate)
-    }
-
-    fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
-}
-
-/**
- * Thread-safe access-ordered LRU set backed by a bounded [LinkedHashMap] with synchronized
- * snapshot export via [toSet].
- */
-internal class SynchronizedLruSet<E>(
-    maxEntries: Int,
-) {
-    private val lock = Any()
-
-    @Volatile
-    private var maxEntries: Int = maxEntries.coerceAtLeast(1)
-
-    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, this.maxEntries.coerceAtLeast(16)), 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > this@SynchronizedLruSet.maxEntries
-    }
-
-    val capacity: Int get() = maxEntries
-
-    /** Update the maximum entry count in place and immediately evict oldest entries over the new cap. */
-    fun updateMaxEntries(newMaxEntries: Int) {
-        val clamped = newMaxEntries.coerceAtLeast(1)
-        synchronized(lock) {
-            maxEntries = clamped
-            if (map.size > clamped) {
-                val it = map.entries.iterator()
-                while (map.size > clamped && it.hasNext()) {
-                    val _ = it.next()
-                    it.remove()
-                }
-            }
-        }
-    }
-
-    val size: Int get() = synchronized(lock) { map.size }
-
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
-
-    fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
-
-    operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
-
-    fun removeWhere(predicate: (E) -> Boolean): Boolean = synchronized(lock) {
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (predicate(entry.key)) {
-                iterator.remove()
-                removed = true
-            }
-        }
-        removed
-    }
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((E) -> Boolean)? = null,
-    ): Boolean = synchronized(lock) {
-        val safeTarget = targetMaxEntries.coerceAtLeast(0)
-        if (map.size <= safeTarget) return@synchronized false
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext() && map.size > safeTarget) {
-            val entry = iterator.next()
-            if (keepEntry != null && keepEntry(entry.key)) continue
-            iterator.remove()
-            removed = true
-        }
-        removed
-    }
-
-    fun clear() {
-        synchronized(lock) { map.clear() }
-    }
-
-    fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
-}
-
-/**
- * Thread-safe bounded LRU [MutableSet] backed by [SynchronizedLruSet] with snapshot iteration so
- * concurrent readers never observe `ConcurrentModificationException`.
- */
-internal class BoundedSynchronizedLruSet<E>(
-    maxEntries: Int,
-) : AbstractMutableSet<E>() {
-    private val backing = SynchronizedLruSet<E>(maxEntries)
-
-    val capacity: Int get() = backing.capacity
-
-    override val size: Int get() = backing.size
-
-    fun updateMaxEntries(newMaxEntries: Int) = backing.updateMaxEntries(newMaxEntries)
-
-    fun removeWhere(predicate: (E) -> Boolean): Boolean = backing.removeWhere(predicate)
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((E) -> Boolean)? = null,
-    ): Boolean = backing.trimToSize(targetMaxEntries, keepEntry)
-
-    override fun add(element: E): Boolean = backing.add(element)
-
-    override fun remove(element: E): Boolean = backing.remove(element)
-
-    override operator fun contains(element: E): Boolean = backing.contains(element)
-
-    override fun clear() = backing.clear()
-
-    override fun iterator(): MutableIterator<E> {
-        val snapshot = backing.toSet().iterator()
-        return object : MutableIterator<E> {
-            private var last: E? = null
-            private var hasLast = false
-
-            override fun hasNext(): Boolean = snapshot.hasNext()
-
-            override fun next(): E {
-                val next = snapshot.next()
-                last = next
-                hasLast = true
-                return next
-            }
-
-            override fun remove() {
-                check(hasLast) { "next() has not been called" }
-                val target = last
-                hasLast = false
-                if (target != null) {
-                    val _ = backing.remove(target)
-                }
-            }
-        }
-    }
-}
-
-/**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
  * (LLWorld::setSpaceTimeUSec) and dead-reckons it by real elapsed time between messages
@@ -591,7 +345,9 @@ class ViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
+    internal val eventQueueHttp: Http = http,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
+    initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -2471,9 +2227,78 @@ class ViewerSession(
         _typingPeers.value = emptySet()
     }
     private val outgoingTypingLock = Any()
-    private var localChatTypingActive = false
+    private var localTypingIndicatorSent = false
     private var activeTypingAnimationId: UUID? = null
     private val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    @Volatile
+    private var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
+
+    /** Current outgoing typing animation and indicator preferences (all enabled by default). */
+    val typingSettings: OutgoingTypingSettings
+        get() = typingSettingsBacking
+
+    /**
+     * Updates outgoing typing animation and indicator preferences. Disabling any option while
+     * typing is currently active immediately sends the matching stop packet (`AgentAnimation`,
+     * `ChatType.STOP_TYPING`, or `ImDialog.TYPING_STOP`) and clears lock-guarded state.
+     */
+    fun updateTypingSettings(
+        playTypingAnimation: Boolean = typingSettingsBacking.playTypingAnimation,
+        sendLocalTypingIndicators: Boolean = typingSettingsBacking.sendLocalTypingIndicators,
+        sendImTypingIndicators: Boolean = typingSettingsBacking.sendImTypingIndicators,
+    ) {
+        updateTypingSettings(
+            OutgoingTypingSettings(
+                playTypingAnimation = playTypingAnimation,
+                sendLocalTypingIndicators = sendLocalTypingIndicators,
+                sendImTypingIndicators = sendImTypingIndicators,
+            ),
+        )
+    }
+
+    /**
+     * Updates outgoing typing animation and indicator preferences using [settings]. Disabling any
+     * option while typing is currently active immediately sends the matching stop packet and clears
+     * lock-guarded state.
+     */
+    fun updateTypingSettings(settings: OutgoingTypingSettings) {
+        var sendStopLocalChat = false
+        var animToStop: Pair<UUID, Boolean>? = null
+        var imPeersToStop: List<UUID> = emptyList()
+        synchronized(outgoingTypingLock) {
+            typingSettingsBacking = settings
+            if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
+                localTypingIndicatorSent = false
+                sendStopLocalChat = true
+            }
+            if (!settings.playTypingAnimation) {
+                activeTypingAnimationId?.let { prevAnim ->
+                    activeTypingAnimationId = null
+                    animToStop = prevAnim to false
+                }
+            }
+            if (!settings.sendImTypingIndicators && outgoingImTypingPeers.isNotEmpty()) {
+                imPeersToStop = outgoingImTypingPeers.toList()
+                outgoingImTypingPeers.clear()
+            }
+        }
+        val c = circuit ?: return
+        if (sendStopLocalChat && rlva.canSendChat(0)) {
+            c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
+        }
+        animToStop?.let { anim ->
+            c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+        }
+        if (imPeersToStop.isNotEmpty()) {
+            val fromName = login?.fullName
+            if (fromName != null) {
+                for (peerId in imPeersToStop) {
+                    c.send(Messages.instantMessage(agentId, sessionId, fromName, peerId, "", dialog = ImDialog.TYPING_STOP))
+                }
+            }
+        }
+    }
 
     /**
      * Optional override provider returning a custom client AO typing animation UUID when the
@@ -2503,7 +2328,7 @@ class ViewerSession(
 
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
-            localChatTypingActive = false
+            localTypingIndicatorSent = false
             activeTypingAnimationId = null
             outgoingImTypingPeers.clear()
         }
@@ -3047,6 +2872,7 @@ class ViewerSession(
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
+    private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -3067,6 +2893,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskInventoryRefreshJobs() {
+        val jobs = taskInventoryRefreshJobs.values.toList()
+        taskInventoryRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -3074,6 +2908,7 @@ class ViewerSession(
             xfer.timeoutJob?.cancel()
         }
         cancelScriptRunningQueryJobs()
+        cancelTaskInventoryRefreshJobs()
     }
 
     /**
@@ -3125,15 +2960,6 @@ class ViewerSession(
     private fun putTaskInventoryState(taskId: UUID, state: TaskInventoryLoadState) {
         taskInventoryStatesBacking[taskId] = state
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-    }
-
-    private fun invalidateTaskInventoryCache(taskId: UUID) {
-        if (taskInventoriesBacking.remove(taskId) != null) {
-            _taskInventories.value = taskInventoriesBacking.toMap()
-        }
-        if (taskInventoryStatesBacking.remove(taskId) != null) {
-            _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-        }
     }
 
     private fun clearTaskInventoryCaches() {
@@ -6495,7 +6321,7 @@ class ViewerSession(
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         val seed = currentSeedCapability
         val existingCaps = _capabilities.value
         when {
@@ -7179,7 +7005,7 @@ class ViewerSession(
                     }
                     eventQueueStartedAt = monotonicClock()
                     val exit = EventQueue(
-                        http = http,
+                        http = eventQueueHttp,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
@@ -9464,7 +9290,6 @@ class ViewerSession(
             is Incoming.LeaveGroupReply -> {
                 if (m.success) {
                     if (_state.value == ConnectionState.CONNECTED) leaveGroupSession(m.groupId)
-                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     synchronized(groupProfilesLock) {
                         if (groupProfilesBacking.remove(m.groupId) != null) {
                             _groupProfiles.value = groupProfilesBacking.toMap()
@@ -9498,6 +9323,8 @@ class ViewerSession(
                     groupAdmin.clearGroup(m.groupId)
                     groupLandAccounting.clearGroup(m.groupId)
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
+                    // Publish group removal last so observers awaiting _groups never see stale dependent caches.
+                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     system("Left group")
                 } else {
                     _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
@@ -9507,8 +9334,9 @@ class ViewerSession(
             is Incoming.TerminateFriendship -> {
                 val exId = m.exFriendId
                 val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
-                _friends.update { list -> list.filterNot { it.id == exId } }
+                // Clear dependent tracking state before publishing friend removal.
                 _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
+                _friends.update { list -> list.filterNot { it.id == exId } }
                 system("Friendship with $exName ended")
             }
 
@@ -11113,7 +10941,7 @@ class ViewerSession(
         val c = circuit ?: run {
             if (!typing) {
                 synchronized(outgoingTypingLock) {
-                    localChatTypingActive = false
+                    localTypingIndicatorSent = false
                     activeTypingAnimationId = null
                 }
             }
@@ -11122,32 +10950,43 @@ class ViewerSession(
         if (!rlva.canSendChat(0)) {
             if (!typing) {
                 synchronized(outgoingTypingLock) {
-                    localChatTypingActive = false
+                    localTypingIndicatorSent = false
                     activeTypingAnimationId = null
                 }
             }
             return
         }
-        val animToSend: Pair<UUID, Boolean>? = synchronized(outgoingTypingLock) {
-            if (localChatTypingActive == typing) {
-                null
-            } else {
-                localChatTypingActive = typing
-                if (typing) {
+        var chatTypeToSend: Int? = null
+        var animToSend: Pair<UUID, Boolean>? = null
+        synchronized(outgoingTypingLock) {
+            if (typing) {
+                val settings = typingSettingsBacking
+                if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
+                    localTypingIndicatorSent = true
+                    chatTypeToSend = ChatType.START_TYPING
+                }
+                if (settings.playTypingAnimation && activeTypingAnimationId == null) {
                     val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
                     activeTypingAnimationId = targetAnim
-                    targetAnim to true
-                } else {
-                    val prevAnim = activeTypingAnimationId ?: AvatarAnimations.TYPE_ANIM_ID
+                    animToSend = targetAnim to true
+                }
+            } else {
+                if (localTypingIndicatorSent) {
+                    localTypingIndicatorSent = false
+                    chatTypeToSend = ChatType.STOP_TYPING
+                }
+                activeTypingAnimationId?.let { prevAnim ->
                     activeTypingAnimationId = null
-                    prevAnim to false
+                    animToSend = prevAnim to false
                 }
             }
         }
-        if (animToSend == null) return
-        val chatType = if (typing) ChatType.START_TYPING else ChatType.STOP_TYPING
-        c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
-        c.send(Messages.agentAnimations(agentId, sessionId, listOf(animToSend)))
+        chatTypeToSend?.let { chatType ->
+            c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
+        }
+        animToSend?.let { anim ->
+            c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+        }
     }
 
     // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
@@ -18861,7 +18700,7 @@ class ViewerSession(
                         emptyMap()
                     }
                     committedStackableOrder = buildStackableOrderBySlot(updated, setOf(slot))
-                    resetAppearanceEditingDirty()
+                    clearDirtyAppearanceSlots(setOf(slot))
                     WornWearablesStore.MutationDecision(updated, Unit, commit = true, transmit = true)
                 }
             },
@@ -18926,6 +18765,7 @@ class ViewerSession(
             } else {
                 val updated = LinkedHashMap(current)
                 updated.remove(wearableType)
+                clearDirtyAppearanceSlots(setOf(wearableType))
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
@@ -19012,6 +18852,12 @@ class ViewerSession(
             matchedSlot = slot
             matchedTargetWearable = targetWearable
             matchedStackableOrder = stackableOrderBySlot
+            val removedItemIds = if (slot.allowsMultipleLayers && remaining.isNotEmpty()) {
+                setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlots(setOf(slot), itemIds = removedItemIds)
             WornWearablesStore.MutationDecision(updated, true, commit = true, transmit = true)
         }
         noticeToEmit?.let { val _ = _notices.tryEmit(it) }
@@ -19069,6 +18915,12 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
+                val removedItemIds = if (slot.allowsMultipleLayers) {
+                    setOfNotNull(itemId, cofItem.id, cofItem.assetId, unwrappedId)
+                } else {
+                    emptySet()
+                }
+                clearDirtyAppearanceSlots(setOf(slot), itemIds = removedItemIds)
                 enqueueGuardedWearableLayerOrderMutation(
                     guardLayerOrder = slot.allowsMultipleLayers,
                     triggerSync = true,
@@ -19522,6 +19374,7 @@ class ViewerSession(
         val cofId = currentOutfitFolderId()
         val removedTargetIds = LinkedHashSet<UUID>()
         val cofLinkIdsToRemove = LinkedHashSet<UUID>()
+        val removedSlots = LinkedHashSet<WearableType>()
         var removedCount = 0
         var skippedRlvaCount = 0
 
@@ -19538,6 +19391,7 @@ class ViewerSession(
                     skippedRlvaCount += layers.size
                     continue
                 }
+                val _ = removedSlots.add(slot)
                 for (worn in layers) {
                     val _ = removedTargetIds.add(worn.itemId)
                     removedCount++
@@ -19558,6 +19412,7 @@ class ViewerSession(
                         skippedRlvaCount++
                         continue
                     }
+                    val _ = removedSlots.add(slot)
                     val _ = cofLinkIdsToRemove.add(item.id)
                     val _ = removedTargetIds.add(targetId)
                     removedCount++
@@ -19581,6 +19436,7 @@ class ViewerSession(
             }
             return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
         }
+        clearDirtyAppearanceSlots(removedSlots)
         val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
@@ -20775,7 +20631,11 @@ class ViewerSession(
                         val committedPlan = WearableLayerOrderPlanner.plan(snapshot)
                         stackableOrderDescriptions = committedPlan.descriptionsByTargetId
                         committedStackableOrder = committedPlan.orderedTargetIdsBySlot
-                        resetAppearanceEditingDirty()
+                        if (replace) {
+                            resetAppearanceEditingDirty()
+                        } else {
+                            clearDirtyAppearanceSlots(touchedWearableSlots)
+                        }
                     }
 
                     if (effectiveAttachmentItems.isNotEmpty()) {
@@ -20947,6 +20807,7 @@ class ViewerSession(
         val currentWearables = wornWearables.value
         val updatedWearables = LinkedHashMap<WearableType, List<WornWearable>>(currentWearables.size)
         val removedWearableTargetIds = LinkedHashSet<UUID>()
+        val removedWearableSlots = LinkedHashSet<WearableType>()
         val modifiedStackableSlots = LinkedHashSet<WearableType>()
         val mandatoryWearableTargetIds = HashSet<UUID>()
         val lockedWearableTargetIds = HashSet<UUID>()
@@ -20978,6 +20839,7 @@ class ViewerSession(
 
                     else -> {
                         removedWearableTargetIds += worn.itemId
+                        removedWearableSlots += slot
                         removedWearableCount++
                         removedFromSlot = true
                     }
@@ -21021,6 +20883,9 @@ class ViewerSession(
             }
             cofWearableLinkIds += item.id
             removedWearableTargetIds += targetId
+            if (slot != null) {
+                removedWearableSlots += slot
+            }
             removedWearableCount++
             if (slot != null && slot.allowsMultipleLayers && !updatedWearables[slot].isNullOrEmpty()) {
                 modifiedStackableSlots += slot
@@ -21219,7 +21084,15 @@ class ViewerSession(
                         merged
                     }
                     committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
-                    resetAppearanceEditingDirty()
+                }
+                if (removedWearableSlots.isNotEmpty()) {
+                    val fullyRemovedSlots = removedWearableSlots - modifiedStackableSlots
+                    if (fullyRemovedSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(fullyRemovedSlots)
+                    }
+                    if (modifiedStackableSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(modifiedStackableSlots, itemIds = removedWearableTargetIds)
+                    }
                 }
 
                 if (sceneLocalIdsToDetach.isNotEmpty()) {
@@ -21369,13 +21242,33 @@ class ViewerSession(
     /** True while the Appearance Editor holds unsaved local edits that must not be overwritten by incoming `AvatarAppearance` packets. */
     val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty.asStateFlow()
 
+    /**
+     * Slot-scoped appearance draft invalidation event emitted when individual wearable slots are
+     * worn, taken off, or partially updated without a full outfit replacement or session reset.
+     */
+    data class AppearanceSlotInvalidation(
+        val slots: Set<WearableType>,
+        val itemIds: Set<UUID> = emptySet(),
+    )
+
     private val _appearanceDraftResetRevision = MutableStateFlow(0L)
 
     /**
-     * Monotonically incremented whenever a session-level outfit/wearable wear or session
-     * lifecycle reset invalidates local unsaved appearance drafts.
+     * Monotonically incremented whenever a full outfit replacement or session lifecycle reset
+     * invalidates all local unsaved appearance drafts.
      */
     val appearanceDraftResetRevision: StateFlow<Long> = _appearanceDraftResetRevision
+
+    private val _appearanceDraftSlotInvalidations = MutableSharedFlow<AppearanceSlotInvalidation>(
+        extraBufferCapacity = 64,
+    )
+
+    /**
+     * Emits affected wearable slots (and removed item IDs for partially-modified stackable slots)
+     * whenever a slot-scoped wear, take-off, or partial outfit change invalidates those slots.
+     */
+    val appearanceDraftSlotInvalidations: SharedFlow<AppearanceSlotInvalidation> =
+        _appearanceDraftSlotInvalidations.asSharedFlow()
 
     private fun currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
         appearanceDirtyState
@@ -21414,6 +21307,25 @@ class ViewerSession(
             val nextSlots = appearanceDirtyState.slots - slot
             updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
         }
+    }
+
+    private fun clearDirtyAppearanceSlots(
+        slots: Set<WearableType>,
+        itemIds: Set<UUID> = emptySet(),
+    ) {
+        if (slots.isEmpty()) return
+        val normalizedSlots = slots.toSet()
+        val normalizedItemIds = itemIds.toSet()
+        synchronized(appearanceDirtyLock) {
+            val nextSlots = appearanceDirtyState.slots - normalizedSlots
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+        }
+        val _ = _appearanceDraftSlotInvalidations.tryEmit(
+            AppearanceSlotInvalidation(
+                slots = normalizedSlots,
+                itemIds = normalizedItemIds,
+            ),
+        )
     }
 
     private fun resetAppearanceEditingDirty() {
@@ -25222,13 +25134,19 @@ class ViewerSession(
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
         val expectedCircuit = circuit!!
-        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
-        scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
         markInventoryFolderStale(folderId)
-        // Refill the invalidated contents list once the simulator has had a
-        // chance to process MoveTaskInventory; an immediate request could race
-        // it and cache the pre-move contents.
-        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
+        // Refresh the contents list once the simulator has had a chance to process
+        // MoveTaskInventory; an immediate request could race it and cache pre-move
+        // contents, and debouncing coalesces rapid batch copies into one request.
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -29547,12 +29465,17 @@ class ViewerSession(
         reqSessionId: UUID = sessionId,
         delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
     ) {
-        scope.launch {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
             delay(delayMs)
             if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
                 expectedCircuit.send(Messages.requestTaskInventory(reqAgentId, reqSessionId, localId))
             }
         }
+        taskInventoryRefreshJobs.put(localId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskInventoryRefreshJobs.remove(localId, refreshJob)
+        }
+        val _ = refreshJob.start()
     }
 
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
@@ -31567,6 +31490,31 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129) or
+     * across every region in the estate (`EstateOwnerMessage("estateobjectreturn", ...)`).
+     */
+    fun returnEstateObjects(
+        targetId: UUID,
+        scriptedOnly: Boolean = false,
+        othersLandOnly: Boolean = false,
+        allEstateRegions: Boolean = false,
+    ) {
+        requireConnected()
+        var flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS
+        if (scriptedOnly) flags = flags or SimWideDeletesFlags.SCRIPTED_ONLY
+        if (othersLandOnly) flags = flags or SimWideDeletesFlags.OTHERS_LAND_ONLY
+        if (allEstateRegions) {
+            sendEstateOwnerMessage(
+                method = "estateobjectreturn",
+                params = listOf((flags.toLong() and 0xFFFFFFFFL).toString(), targetId.toString()),
+            )
+        } else {
+            circuit!!.send(Messages.simWideDeletes(agentId, sessionId, targetId, flags))
+            system("Requested sim-wide object return for $targetId")
+        }
+    }
+
     /** Kick a resident from the estate via `kickuser`. */
     fun kickEstateUser(targetId: UUID) {
         sendEstateOwnerMessage("kickuser", listOf(targetId.toString()))
@@ -32144,7 +32092,15 @@ class ViewerSession(
         val fromName = login?.fullName ?: return
         if (toId == agentId) return
         val shouldSend = synchronized(outgoingTypingLock) {
-            if (typing) outgoingImTypingPeers.add(toId) else outgoingImTypingPeers.remove(toId)
+            if (typing) {
+                if (!typingSettingsBacking.sendImTypingIndicators) {
+                    false
+                } else {
+                    outgoingImTypingPeers.add(toId)
+                }
+            } else {
+                outgoingImTypingPeers.remove(toId)
+            }
         }
         if (!shouldSend) return
         val dialog = if (typing) ImDialog.TYPING_START else ImDialog.TYPING_STOP
@@ -37431,11 +37387,18 @@ class ViewerSession(
         // Preserve single-use seed semantics and lastEventQueueAck across restarts without
         // refreshing lastEventQueueOkAt or resetting eventQueueRecoveryAttempts.
         eventQueueStartedAt = now
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         if (hasEventQueueCap) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
         } else if (needsInitialSeed) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = false)
+        }
+    }
+
+    private fun evictIdleHttpConnections() {
+        http.evictIdleConnections()
+        if (eventQueueHttp !== http) {
+            eventQueueHttp.evictIdleConnections()
         }
     }
 
