@@ -554,16 +554,18 @@ internal fun SoundRadarModeSelector(
 internal fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(host.soundController, lifecycleOwner) {
+    DisposableEffect(host.soundController, host.uiSounds, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 host.soundController.cancelStereoPanTest()
+                host.uiSounds.stop()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             host.soundController.cancelStereoPanTest()
+            host.uiSounds.stop()
         }
     }
 }
