@@ -471,7 +471,6 @@
     <string name="social_chat_announce_you_sender">あなた</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
-    <string name="social_chat_auto_translate_cd">受信メッセージを自動翻訳</string>
     <string name="social_chat_auto_translate_chip">自動翻訳</string>
     <string name="social_chat_auto_translate_pair">自動翻訳: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自動翻訳 -&gt; %1$s</string>

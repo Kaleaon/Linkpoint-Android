@@ -527,7 +527,6 @@
     <string name="social_chat_announce_you_sender">Tú</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Deshacer</string>
-    <string name="social_chat_auto_translate_cd">Traducir mensajes entrantes automáticamente</string>
     <string name="social_chat_auto_translate_chip">Traducir automáticamente</string>
     <string name="social_chat_auto_translate_pair">Traducción automática: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traducción automática -&gt; %1$s</string>

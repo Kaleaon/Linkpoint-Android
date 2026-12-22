@@ -471,7 +471,6 @@
     <string name="social_chat_announce_you_sender">나</string>
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
     <string name="social_chat_auto_replace_undo">실행 취소</string>
-    <string name="social_chat_auto_translate_cd">수신 메시지 자동 번역</string>
     <string name="social_chat_auto_translate_chip">자동 번역</string>
     <string name="social_chat_auto_translate_pair">자동 번역: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">자동 번역 -&gt; %1$s</string>

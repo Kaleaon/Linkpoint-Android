@@ -499,7 +499,6 @@
     <string name="social_chat_announce_you_sender">Du</string>
     <string name="social_chat_auto_replace_banner_summary">Erweitert „%1$s“ → „%2$s“</string>
     <string name="social_chat_auto_replace_undo">Rückgängig</string>
-    <string name="social_chat_auto_translate_cd">Eingehende Nachrichten automatisch übersetzen</string>
     <string name="social_chat_auto_translate_chip">Auto-Übersetzung</string>
     <string name="social_chat_auto_translate_pair">Auto-Übersetzung: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-Übersetzung -&gt; %1$s</string>
