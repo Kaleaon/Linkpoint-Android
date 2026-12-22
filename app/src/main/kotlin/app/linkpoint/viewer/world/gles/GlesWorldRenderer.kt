@@ -1839,9 +1839,7 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
-        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SceneSync") {
-            updateSceneAndCamera(dt, frameTimeNanos)
-        }
+        updateSceneAndCamera(dt, frameTimeNanos)
         val _ = gpuTimerRing.beginFrameQuery()
         try {
             app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
@@ -1865,7 +1863,9 @@ class GlesWorldRenderer(
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
         val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
-            glContext.swapBuffersStatus(presentationTimeNanos)
+            glesTraceSection("Linkpoint.GpuSubmitSwap") {
+                glContext.swapBuffersStatus(presentationTimeNanos)
+            }
         }
         when (swapStatus) {
             GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
@@ -1958,72 +1958,50 @@ class GlesWorldRenderer(
                 } else {
                     0f
                 }
-            val snap = frameTelemetry.snapshot(frameTimeNanos)
-            val sim = session.simTelemetry.value
-            val circuit = session.currentCircuit
-            val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-            val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
-            val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
-            val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-                snap.trackedGpuMemoryMb
-            } else {
-                ((tex.textureBytesUsed + tex.mediaTextureBytesUsed) / (1024L * 1024L)).toInt()
-            }
-            stats =
-                stats.copy(
-                    fps = frames,
-                    vramUsedMb = trackedGpuMb,
-                    frameTimeMs = avgFrameMs,
-                    engineLabel = glContext.engineLabel,
-                    predictivePreloadedMips = tex.previewMipCount,
-                    predictiveUpgradedMips = tex.upgradedOnGpuCount,
-                    batterySaverActive = effectiveBatterySaver,
-                    maxRenderScalePercent = appliedRenderScalePercent(),
-                    vsyncStatus = decision.statusBadge,
-                    targetFps = decision.targetFps.roundToInt(),
-                    p50FrameMs = snap.p50FrameMs,
-                    p95FrameMs = snap.p95FrameMs,
-                    p99FrameMs = snap.p99FrameMs,
-                    cpuFrameMs = snap.cpuFrameMs,
-                    gpuFrameMs = snap.gpuFrameMs,
-                    jankFrames = snap.jankFrames,
-                    frameSampleCount = snap.sampleCount,
-                    jankPercent = snap.jankPercent,
-                    uiToSwapMs = snap.uiToSwapMs,
-                    frameMetricsActive = snap.frameMetricsActive,
-                    syncPhaseMs = snap.syncPhaseMs,
-                    avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
-                    uiPhaseMs = snap.uiPhaseMs,
-                    swapPhaseMs = snap.swapPhaseMs,
-                    drawCalls = snap.drawCalls,
-                    triangleCount = snap.triangleCount,
-                    textureMemoryMb = snap.textureMemoryMb,
-                    geometryMemoryMb = snap.geometryMemoryMb,
-                    shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
-                    trackedGpuMemoryMb = trackedGpuMb,
-                    nativePssMb = snap.nativePssMb,
-                    graphicsPssMb = snap.graphicsPssMb,
-                    totalPssMb = snap.totalPssMb,
-                    gpuDurationMeanMs = snap.gpuDurationMeanMs,
-                    gpuDurationP50Ms = snap.gpuDurationP50Ms,
-                    gpuDurationP95Ms = snap.gpuDurationP95Ms,
-                    gpuDurationSource = snap.gpuDurationSource,
-                    simFps = sim.simFps,
-                    timeDilation = sim.timeDilation,
-                    pingRttMs = liveRtt,
-                    packetLossRatio = liveLoss,
-                    eventQueueLatencyMs = session.eventQueueLatencyMs,
-                    j2kMeanDecodeMs = j2k.meanDecodeMs,
-                    textureCacheHitRate = textureFetcher.cacheHitRate,
-                    gpuTextureEvictions = tex.gpuTextureEvictions,
-                    gpuTextureEvictedBytes = tex.gpuTextureEvictedBytes,
-                    thermalGovernor = framePacing.buildThermalGovernorTelemetry(
-                        telemetry.powerState,
-                    ),
-                )
+            publishFrameTelemetryStats(
+                frameCount = frames,
+                avgFrameMs = avgFrameMs,
+                nowNanos = frameTimeNanos,
+                effectiveBatterySaver = effectiveBatterySaver,
+                vsyncStatus = decision.statusBadge,
+                targetFps = decision.targetFps.roundToInt(),
+                tex = tex,
+            )
             frames = 0
             fpsClock = frameTimeNanos
         }
+    }
+
+    internal fun publishFrameTelemetryStats(
+        frameCount: Int,
+        avgFrameMs: Float,
+        nowNanos: Long,
+        effectiveBatterySaver: Boolean = batterySaverEnabled,
+        vsyncStatus: String = currentVSyncDecision.statusBadge,
+        targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
+        tex: GlesTextureCache? = textures,
+    ) {
+        stats = buildGles1HzWorldStats(
+            currentStats = stats,
+            frameCount = frameCount,
+            avgFrameMs = avgFrameMs,
+            nowNanos = nowNanos,
+            engineLabel = glContext.engineLabel,
+            effectiveBatterySaver = effectiveBatterySaver,
+            maxRenderScalePercent = appliedRenderScalePercent(),
+            vsyncStatus = vsyncStatus,
+            targetFps = targetFps,
+            frameTelemetry = frameTelemetry,
+            framePacing = framePacing,
+            powerState = displayPowerMonitor.telemetry.value.powerState,
+            session = session,
+            textureFetcher = textureFetcher,
+            previewMipCount = tex?.previewMipCount ?: 0,
+            upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
+            texBytesUsed = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L),
+            gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
+            gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
+        )
     }
 
     private fun estimateShadowAndPassBufferBytes(): Long {
@@ -2305,89 +2283,93 @@ class GlesWorldRenderer(
                 structuralVer != lastStructuralVersion ||
                 nowNanos - lastSyncNanos > 200_000_000L
         hudStreamPollAllowed = shouldRunSceneSync
-        if (shouldRunSceneSync) {
-            lastStructuralVersion = structuralVer
-            lastSyncNanos = nowNanos
-            forceSync = false
-            syncSceneObjects(selfAv?.localId, nowNanos)
-            if (!frozen && patchActiveMovingTransforms(nowNanos)) {
-                sunShadowSceneMotionDirty = true
-            }
-            val hudSyncStartNs = System.nanoTime()
-            updateWornHuds()
-            frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-            syncLights(activePose.eye)
-            syncWaterPrims(nowNanos / 1_000_000L)
-        } else {
-            if (!frozen) {
-                if (motionBatch.localIds.isNotEmpty()) {
-                    if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+        glesTraceSection("Linkpoint.SceneSync") {
+            if (shouldRunSceneSync) {
+                lastStructuralVersion = structuralVer
+                lastSyncNanos = nowNanos
+                forceSync = false
+                syncSceneObjects(selfAv?.localId, nowNanos)
+                if (!frozen && patchActiveMovingTransforms(nowNanos)) {
+                    sunShadowSceneMotionDirty = true
+                }
+                val hudSyncStartNs = System.nanoTime()
+                glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
+                frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
+                syncLights(activePose.eye)
+                syncWaterPrims(nowNanos / 1_000_000L)
+            } else {
+                if (!frozen) {
+                    if (motionBatch.localIds.isNotEmpty()) {
+                        if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+                            sunShadowSceneMotionDirty = true
+                        }
+                    }
+                    if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                         sunShadowSceneMotionDirty = true
                     }
                 }
-                if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
-                    sunShadowSceneMotionDirty = true
+                scheduleBackgroundCullingIfStale(selfAv?.localId)
+                if (!currentBudget.predictivePreloadsAllowed) {
+                    predictivePreloadCoordinator.clearAll()
+                } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+                    textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
                 }
-            }
-            scheduleBackgroundCullingIfStale(selfAv?.localId)
-            if (!currentBudget.predictivePreloadsAllowed) {
-                predictivePreloadCoordinator.clearAll()
-            } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
-                textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
         frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
         if (frameSkinDistances != null) {
             val dynGeoStartNs = System.nanoTime()
-            stepDynamicGeometry(simDt, nowNanos, frameSkinDistances)
+            glesTraceSection("Linkpoint.AvatarPoseSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
             frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
         val labelEffectsBudget = resolveEffectsBudget()
         lastSelfAvatarLocalId = selfAv?.localId
-        projectedLabels.update(
-            session = session,
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
-            selfLocalId = selfAv?.localId,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = nowNanos,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-            derenderedIds = assetBlacklist.objectAndAvatarIds,
-            hudHoverLabelsProvider = {
-                hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
-            },
-            avatarPoseProvider = { avatarTracker.poseFor(it) },
-            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
-            hideSelfHeadOnly = isMouselookNow &&
-                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
-            minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
-            maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
-            maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
-            maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
-            positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
-        )
-        gizmoController.updateFrame(
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = nowNanos,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-        )
+        glesTraceSection("Linkpoint.ProjectedLabels") {
+            projectedLabels.update(
+                session = session,
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = effectiveDrawDistanceMeters(),
+                selfLocalId = selfAv?.localId,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = nowNanos,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+                derenderedIds = assetBlacklist.objectAndAvatarIds,
+                hudHoverLabelsProvider = {
+                    hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
+                },
+                avatarPoseProvider = { avatarTracker.poseFor(it) },
+                hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+                hideSelfHeadOnly = isMouselookNow &&
+                    renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+                minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
+                maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
+                maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
+                maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
+                positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
+            )
+            gizmoController.updateFrame(
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = effectiveDrawDistanceMeters(),
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = nowNanos,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+            )
+        }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
 
@@ -2562,83 +2544,33 @@ class GlesWorldRenderer(
             fovDegrees = fovDegrees,
         )
         if (cullingParams.bypassBackgroundPrepCache) return
-        val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-        val drawDist = effectiveDrawDistanceMeters()
-        val sceneVersion = session.scene.structuralVersion
-        val blVer = blacklistVersion.get()
-        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
-            deviceTier = deviceTier,
-            thermalTier = framePacing.appliedThermalTier,
-            batterySaverEnabled = effectiveBatterySaver,
-        )
-        val vpHeight = cullingParams.viewportHeightPx
-        val currentFov = cullingParams.fovYDegrees
-        val exemptIds = selectedLocalIds
-        val meshDecodeVer = meshes.decodeCompletionVersion
-        val maxObjects = effectiveMaxDrawnObjects()
-        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            budget = currentBudget,
-        )
-        val jellyStateVer = avatarTracker.jellyDollStateVersion
-        val reflCuller = reflectionCulling.reflectionFrustumCuller
-        val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
-        if (bgPrepWorker.hasFreshOrInFlight(
-                sceneVersion = sceneVersion,
-                camPos = cullingParams.camPos,
-                drawDistanceMeters = drawDist,
-                isMouselook = isMouselook,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                blacklistVersion = blVer,
-                camForward = cullingParams.camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                meshDecodeVersion = meshDecodeVer,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-                reflectionEnabled = reflCuller != null,
-                waterHeight = reflWaterHeight,
-            )
-        ) {
-            return
-        }
-        val jellySnapshot = HashSet<Long>()
-        for (av in session.scene.avatars()) {
-            if (avatarTracker.isJellyDolled(av.localId)) jellySnapshot += av.localId
-        }
-        bgPrepWorker.schedule(
+        bgPrepWorker.scheduleIfStale(
+            cullingParams = cullingParams,
             scene = session.scene,
-            camPos = cullingParams.camPos,
-            drawDistanceMeters = drawDist,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
-            filter = filter,
+            filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId),
             selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             waterHiddenLocalIds = waterHiddenLocalIds,
-            isJellyDolledSnapshot = jellySnapshot,
+            isAvatarJellyDolled = avatarTracker::isJellyDolled,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             selfAvatarId = session.selfId,
-            blacklistVersion = blVer,
-            camForward = cullingParams.camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
+            blacklistVersion = blacklistVersion.get(),
+            minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+                deviceTier = deviceTier,
+                thermalTier = framePacing.appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+            ),
+            exemptLocalIds = selectedLocalIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshDecodeVer,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            jellyDollStateVersion = jellyStateVer,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            maxDrawnObjects = maxObjects,
-            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            reflectionCuller = reflCuller,
-            waterHeight = reflWaterHeight,
+            jellyDollStateVersion = avatarTracker.jellyDollStateVersion,
+            crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+            maxDrawnObjects = effectiveMaxDrawnObjects(),
+            reflectionCuller = reflectionCulling.reflectionFrustumCuller,
+            waterHeight = session.region.value?.waterHeight ?: lighting.waterHeight,
         )
     }
 
@@ -4500,19 +4432,21 @@ class GlesWorldRenderer(
             }
             if (!pictureInPictureMode && session.rlva.canShowHud()) {
                 val hudDrawStartNs = System.nanoTime()
-                val hudChanged = hudPass?.syncAndDraw(
-                    program = lib[GlesShaderProgramId.HUD],
-                    visibleHudIds = effectiveVisibleHudIds,
-                    transformFor = ::hudTransformFor,
-                    elapsedSeconds = elapsedSeconds,
-                    nowNanos = animNowNanos,
-                    structuralVersion = session.scene.structuralVersion,
-                    hudStateRevision = multiHudState.stateRevision,
-                    materialCompletionVersion = matVersion,
-                    legacyMaterialCompletionVersion = legacyMatVersion,
-                    mediaFrameCreated = hudMediaFrameCreatedThisFrame,
-                    allowStreamPoll = hudStreamPollAllowed,
-                ) == true
+                val hudChanged = glesTraceSection("Linkpoint.HudRender") {
+                    hudPass?.syncAndDraw(
+                        program = lib[GlesShaderProgramId.HUD],
+                        visibleHudIds = effectiveVisibleHudIds,
+                        transformFor = ::hudTransformFor,
+                        elapsedSeconds = elapsedSeconds,
+                        nowNanos = animNowNanos,
+                        structuralVersion = session.scene.structuralVersion,
+                        hudStateRevision = multiHudState.stateRevision,
+                        materialCompletionVersion = matVersion,
+                        legacyMaterialCompletionVersion = legacyMatVersion,
+                        mediaFrameCreated = hudMediaFrameCreatedThisFrame,
+                        allowStreamPoll = hudStreamPollAllowed,
+                    ) == true
+                }
                 frameUiPhaseNs += (System.nanoTime() - hudDrawStartNs).coerceAtLeast(0L)
                 if (hudChanged) {
                     attachedSurface?.invalidateVirtualNodes()
@@ -8139,93 +8073,3 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     }
     return mediaTextureCreatedOrReplaced
 }
-
-/**
- * Resolve the base-color [GlesTexture] for a world prim face.
- *
- * Synthetic media UUIDs from [SimObject.mediaTextureIds] are looked up via
- * [GlesTextureCache.getResidentMedia] and never call [GlesTextureCache.enqueuePriority] or trigger
- * network texture fetches when a media frame has not arrived yet.
- */
-internal fun resolveGlesFaceBaseTexture(
-    textures: GlesTextureCache,
-    effectiveTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    isInvisibleTex: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? {
-    if (isJelly || isInvisibleTex || effectiveTexId == null) return null
-    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID }
-    if (sanitizedMediaId != null && effectiveTexId == sanitizedMediaId) {
-        return textures.getResidentMedia(effectiveTexId, colorSpace)
-    }
-    val res =
-        textures.get(
-            id = effectiveTexId,
-            highPriority = highPriority,
-            targetMaxDimension = targetMaxDimension,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-    if (res == null || res.isPreviewMip) {
-        textures.enqueuePriority(
-            id = effectiveTexId,
-            priorityTier = priorityTier,
-            distanceSq = distanceSq,
-            targetMaxDimension = targetMaxDimension,
-            highPriority = highPriority,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-        onPendingTexture()
-    }
-    return res
-}
-
-/**
- * Resolve a non-base-color material slot [GlesTexture] (normal, metallic-roughness, or PBR
- * emissive) for a world prim face.
- *
- * When [slotTexId] matches the face's non-null, non-[FaceAppearance.NULL_ID] [mediaId] (for
- * example a PBR emissive slot overridden by `effectiveSlotTexture(..., TextureSlot.EMISSIVE,
- * mediaId)`), this resolves via [GlesTextureCache.getResidentMedia] and never enqueues a priority
- * asset fetch or marks pending textures.
- */
-internal fun resolveGlesFaceSlotTexture(
-    textures: GlesTextureCache,
-    slotTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? = resolveGlesFaceBaseTexture(
-    textures = textures,
-    effectiveTexId = slotTexId,
-    mediaId = mediaId,
-    isJelly = isJelly,
-    isInvisibleTex = false,
-    priorityTier = priorityTier,
-    distanceSq = distanceSq,
-    targetMaxDimension = targetMaxDimension,
-    highPriority = highPriority,
-    colorSpace = colorSpace,
-    allowCompactRgb565 = allowCompactRgb565,
-    usage = usage,
-    onPendingTexture = onPendingTexture,
-)
