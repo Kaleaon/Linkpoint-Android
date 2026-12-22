@@ -7534,15 +7534,6 @@ private fun InventoryDestinationFolderPickerDialog(
     }
 }
 
-private enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
@@ -7569,20 +7560,9 @@ fun GroupsScreen(host: ViewerHost) {
     val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
-    val pendingGroupLandNav by host.pendingGroupLandNavigation.collectAsStateWithLifecycle()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
-    var pendingInitialGroupTab by remember { mutableStateOf<GroupDetailTab?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    LaunchedEffect(pendingGroupLandNav, groups) {
-        val request = pendingGroupLandNav ?: return@LaunchedEffect
-        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
-        if (activeSubView != "groups") {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
-        }
-        selectedGroup = target
-        pendingInitialGroupTab = GroupDetailTab.LAND_AND_MONEY
-        host.consumeGroupLandNavigation(request.first)
-    }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -7718,11 +7698,8 @@ fun GroupsScreen(host: ViewerHost) {
             uiScope = uiScope,
             ctx = ctx,
             modals = modals,
-            initialTab = pendingInitialGroupTab ?: GroupDetailTab.OVERVIEW,
-            onBack = {
-                pendingInitialGroupTab = null
-                selectedGroup = null
-            },
+            initialTab = initialGroupTab,
+            onBack = { selectedGroup = null },
         )
     } else {
         GroupsListAndNoticesView(

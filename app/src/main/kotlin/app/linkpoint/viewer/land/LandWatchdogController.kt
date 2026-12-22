@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.land
 
 import android.content.Context
+import app.linkpoint.core.RentalNoticeSignalBus
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.DetectedRentalSignal
 import app.linkpoint.core.model.GroupInfo
@@ -28,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -108,6 +111,30 @@ class LandWatchdogController(
                     _leases.value = loaded
                 }
             }
+        }
+    }
+
+    /** Attaches rental signal and live parcel/group quota observers to [session]. */
+    fun attachToSession(session: ViewerSession) {
+        RentalNoticeSignalBus.register(session) { signal ->
+            val _ = onObjectRentalSignal(signal)
+        }
+        scope.launch {
+            combine(
+                session.parcel,
+                session.region,
+                session.groups,
+                session.groupParcels,
+                session.groupMembers,
+            ) { parcel, region, groups, groupParcels, groupMembers ->
+                val _ = evaluateSessionQuotas(
+                    parcel = parcel,
+                    regionName = region?.name.orEmpty(),
+                    groups = groups,
+                    groupParcels = groupParcels,
+                    groupMembers = groupMembers,
+                )
+            }.collect { }
         }
     }
 
