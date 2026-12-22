@@ -614,16 +614,27 @@ internal class GlesEnvironmentPasses(
     }
 
     /**
+     * Release ES 3.0 terrain PBR `GL_TEXTURE_2D_ARRAY` handles, staging buffers, CPU slices,
+     * layer state, and slice caches so live texture/material flushes drop stale PBR terrain
+     * data and re-upload fresh slices on the next [updateTerrain] pass. Safe no-op on ES 2.0 /
+     * software OpenGL ES where [useTerrainPbrArrays] is false.
+     */
+    fun resetTerrainPbrCaches() {
+        if (!useTerrainPbrArrays) return
+        releaseTerrainPbrArrayTextures()
+        terrainPbrUploader.trimStagingPool()
+        terrainPbrUploader.clearCpuSlices()
+        terrainPbrState.clearAll { textures.touch(it) }
+        terrainSliceCache.reset()
+    }
+
+    /**
      * Release terrain PBR texture arrays and reset layer/slice state on region change so stale
      * slices from the previous region are not retained across teleports.
      */
     fun resetTerrainForRegionChange() {
         releaseTerrainStagingBuffers()
-        if (useTerrainPbrArrays) {
-            releaseTerrainPbrArrayTextures()
-            terrainPbrState.clearAll { textures.touch(it) }
-            terrainSliceCache.reset()
-        }
+        resetTerrainPbrCaches()
         resetEs2TerrainDetailSlots(touchTextures = true)
         releaseWaterTerrainHeightTexture()
     }
@@ -1539,79 +1550,9 @@ internal class GlesEnvironmentPasses(
         if (shadowFbo != 0 && shadowDepthTex != 0 && shadowSize == targetSize) return true
         destroyShadowResources()
 
-        val texIds = IntArray(1)
-        GLES20.glGenTextures(1, texIds, 0)
-        val texId = texIds[0]
-        if (texId == 0) return false
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        val depthAllocated = allocateShadowDepthTextureWithFallback(
-            glNoError = GLES20.GL_NO_ERROR,
-            getError = GLES20::glGetError,
-            allocate24Bit = {
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    GLES30.GL_DEPTH_COMPONENT24,
-                    targetSize,
-                    targetSize,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT,
-                    GLES20.GL_UNSIGNED_INT,
-                    null,
-                )
-            },
-            allocate16Bit = {
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT16,
-                    targetSize,
-                    targetSize,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT,
-                    GLES20.GL_UNSIGNED_SHORT,
-                    null,
-                )
-            },
-        )
-        if (!depthAllocated) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES20.GL_NONE)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-
-        val fboIds = IntArray(1)
-        GLES20.glGenFramebuffers(1, fboIds, 0)
-        val fboId = fboIds[0]
-        if (fboId == 0) {
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_DEPTH_ATTACHMENT,
-            GLES20.GL_TEXTURE_2D,
-            texId,
-            0,
-        )
-        GLES30.glDrawBuffers(1, intArrayOf(GLES20.GL_NONE), 0)
-        GLES30.glReadBuffer(GLES20.GL_NONE)
-        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            GLES20.glDeleteFramebuffers(1, intArrayOf(fboId), 0)
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        shadowFbo = fboId
-        shadowDepthTex = texId
+        val target = createGlesShadowDepthTarget(targetSize) ?: return false
+        shadowFbo = target.fbo
+        shadowDepthTex = target.depthTex
         shadowSize = targetSize
         return true
     }
