@@ -67,6 +67,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
@@ -84,6 +85,7 @@ import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -246,6 +248,10 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private var skyIblManager: GlesSkyIblManager? = null
+    private var lastAppliedDynamicSkyIbl: Boolean? = null
+    private var enclosingLocalProbeObj: SimObject? = null
+    private val localProbeAmbiance = LocalReflectionProbeAmbiance()
     private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     private val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
@@ -1627,9 +1633,12 @@ class GlesWorldRenderer(
             }
         val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
         val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = es3Pipeline)
+        val skyIbl = if (es3Pipeline) GlesSkyIblManager().also { it.initGlResources() } else null
         textures = texCache
         shaders = lib
         envPasses = env
+        skyIblManager = skyIbl
+        lastAppliedDynamicSkyIbl = null
         hudPass = hud
         postBloomPass = post
         waterReflectionPass = waterRefl
@@ -1670,6 +1679,11 @@ class GlesWorldRenderer(
         textures?.onBeforeDestroyTexture = null
         legacyBumpCache.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
+        skyIblManager?.handleContextLost()
+        skyIblManager = null
+        lastAppliedDynamicSkyIbl = null
+        enclosingLocalProbeObj = null
+        localProbeAmbiance.reset()
         hudPass?.handleContextLost()
         hudPass = null
         hudStreamPollAllowed = false
@@ -2159,16 +2173,36 @@ class GlesWorldRenderer(
 
         val region = session.region.value
         val waterHeight = region?.waterHeight ?: 20f
+        val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
+            session.scene,
+            camPos[0],
+            camPos[1],
+            camPos[2],
+            includeMirrors = false,
+            previousProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+        )
+        enclosingLocalProbeObj = enclosingProbe
+        val _ = localProbeAmbiance.update(enclosingProbe, dt)
+
         val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
         val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing && isGlesOptionalPostAllowed(effectiveBatterySaver, deviceTier, currentBudget.allowOptionalPostFx, framePacing.isGpuOverloaded)
         val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoPreviewEnabled, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
         reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, aspect.coerceAtLeast(0.1f), CAMERA_NEAR, effectiveDrawDistanceMeters(), waterHeight)
-        if (nowNanos - lastEnvSyncNanos > 500_000_000L) {
+
+        val envSynced = nowNanos - lastEnvSyncNanos > 500_000_000L
+        if (envSynced) {
             lastEnvSyncNanos = nowNanos
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
         }
+        val dynamicIblFlag = dynamicSkyIbl
+        if (envSynced || lastAppliedDynamicSkyIbl != dynamicIblFlag) {
+            lastAppliedDynamicSkyIbl = dynamicIblFlag
+            skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicIblFlag)
+        }
+        val _ = skyIblManager?.pollAndUpload()
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
         }
@@ -4681,6 +4715,8 @@ class GlesWorldRenderer(
                         lightColorInt = lightColorIntBuf,
                         projectors = activeProjectors,
                         projectorBuffers = projectorUniformBuffers,
+                        skyIbl = skyIblManager,
+                        iblAmbiance = localProbeAmbiance.currentAmbiance,
                         waterClipZ = reflectionClipZ,
                     )
                 }
@@ -4772,6 +4808,8 @@ class GlesWorldRenderer(
                 lightColorInt = lightColorIntBuf,
                 projectors = activeProjectors,
                 projectorBuffers = projectorUniformBuffers,
+                skyIbl = skyIblManager,
+                iblAmbiance = localProbeAmbiance.currentAmbiance,
             )
         }
 
@@ -6179,6 +6217,26 @@ class GlesWorldRenderer(
                             }
                         },
                     )
+                    val skyIbl = skyIblManager
+                    if (skyIbl != null) {
+                        skyIbl.bindForProgram(
+                            program = prog,
+                            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                            ambiance = localProbeAmbiance.currentAmbiance,
+                            activateTextureUnit = { unit ->
+                                if (drawShadowState.shouldActivateTextureUnit(unit)) {
+                                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                                }
+                            },
+                        )
+                    } else {
+                        val iblParamsLoc = prog.uniform("uIblParams")
+                        if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
+                        if (drawShadowState.shouldActivateTextureUnit(0)) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        }
+                    }
                 }
                 if (!prog.usesFrameUbo || !uboReady) {
                     val vpLoc = prog.uniform("uViewProj")
@@ -7020,6 +7078,8 @@ class GlesWorldRenderer(
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
         envPasses?.resetTerrainForRegionChange()
+        enclosingLocalProbeObj = null
+        localProbeAmbiance.reset()
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
@@ -7138,6 +7198,11 @@ class GlesWorldRenderer(
             legacyBumpCache.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
+            skyIblManager?.destroy()
+            skyIblManager = null
+            lastAppliedDynamicSkyIbl = null
+            enclosingLocalProbeObj = null
+            localProbeAmbiance.reset()
             textures?.destroy()
             textures = null
             legacyBumpCache.destroy()

@@ -390,6 +390,11 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
 
+            pack.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = pack.headerLetterSpacing.sp,
+            )
+
             else -> typography.titleMedium
         }
     }
@@ -1555,7 +1560,7 @@ internal fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
 ): Boolean = when {
     navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    navChrome == NavChrome.FRUTIGER_AERO -> true
     navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
@@ -1746,11 +1751,13 @@ fun ThemedHudChip(
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive ->
+        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
+            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
             Modifier.frutigerAeroGloss(
                 cornerRadius = 24.dp,
-                tint = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainerHigh.copy(alpha = 0.38f),
+                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
             )
+        }
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
             Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)

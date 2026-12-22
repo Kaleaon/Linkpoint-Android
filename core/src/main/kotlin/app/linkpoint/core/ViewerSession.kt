@@ -345,6 +345,7 @@ class ViewerSession(
     internal val eventQueueHttp: Http = http,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
+    val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -587,6 +588,11 @@ class ViewerSession(
 
         val localTextureBudget = app.linkpoint.core.image.LocalTextureRegistry.budgetForTier(newTier)
         val _ = localTextures.updateBudget(
+            maxDimension = localTextureBudget.maxDimension,
+            maxEntries = localTextureBudget.maxEntries,
+            maxTotalBytes = localTextureBudget.maxTotalBytes,
+        )
+        val _ = studioLocalAssets?.updateBudget(
             maxDimension = localTextureBudget.maxDimension,
             maxEntries = localTextureBudget.maxEntries,
             maxTotalBytes = localTextureBudget.maxTotalBytes,
@@ -930,6 +936,8 @@ class ViewerSession(
     val unreadGroupNoticeCounts: StateFlow<Map<UUID, Int>> = _unreadGroupNoticeCounts
     internal val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val friends: StateFlow<List<Friend>> = _friends
+    internal val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
+    val outgoingFriendRequests: StateFlow<Set<UUID>> = _outgoingFriendRequests
     internal val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
     private val radarPresenceTracker = RadarPresenceTracker()
@@ -3642,6 +3650,7 @@ class ViewerSession(
             InventoryState()
         }
         _friends.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _groups.value = emptyList()
         names.clear()
         requestedNames.clear()
@@ -4833,6 +4842,7 @@ class ViewerSession(
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
         onEvictedPbrFaces = ::restoreLocalPbrFaces,
     )
 
@@ -5066,6 +5076,7 @@ class ViewerSession(
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
         _offers.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _dialogs.value = emptyList()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
@@ -9955,6 +9966,7 @@ class ViewerSession(
         require(toId != agentId) { "You cannot befriend yourself" }
         // The transaction id of a friendship offer is carried in the IM session id field.
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, message.trim(), dialog = 38, sessionIdForIm = UUID.randomUUID()))
+        _outgoingFriendRequests.update { it + toId }
         system("Friend request sent")
     }
 
@@ -15304,6 +15316,10 @@ class ViewerSession(
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
 
+    private fun resolveSitTargetWorldPosition(targetId: UUID, sitPosition: Vec3): Vec3? = scene.findByFullId(targetId)
+        ?.let { scene.worldTransform(it) }
+        ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(sitPosition) }
+
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
@@ -15316,9 +15332,7 @@ class ViewerSession(
             return
         }
         if (m.autoPilot) {
-            val targetPos = scene.findByFullId(m.targetId)
-                ?.let { scene.worldTransform(it) }
-                ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
+            val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorRequest = pendingSitRequest
@@ -28967,6 +28981,7 @@ class ViewerSession(
      */
     fun removeLocalTexture(localTextureId: UUID) {
         val restores = localTextures.removeTexture(localTextureId)
+        val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
     }
 
@@ -28980,7 +28995,12 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
-        return result.evictedTextureIds
+        val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
+        return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
+            result.evictedTextureIds
+        } else {
+            (result.evictedTextureIds + studioResult.evictedTextureIds).distinct()
+        }
     }
 
     /**
@@ -29135,6 +29155,12 @@ class ViewerSession(
         }
         return updatedObjects
     }
+
+    /**
+     * Clear only transient online prim-face local texture bindings without deleting persisted
+     * [studioLocalAssets] files on disk.
+     */
+    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> = localTextures.clear()
@@ -30289,6 +30315,14 @@ class ViewerSession(
                     ),
                 )
             }
+            formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)?.let { skippedLibraryNote ->
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Info(
+                        text = skippedLibraryNote,
+                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                    ),
+                )
+            }
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
             _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
@@ -30308,15 +30342,27 @@ class ViewerSession(
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        if (skippedNote != null) {
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
                 ),
             )
-            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNote)")
+        }
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                ),
+            )
+        }
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        if (skippedNotes.isNotEmpty()) {
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNotes)")
         } else {
             system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
         }
@@ -30327,6 +30373,7 @@ class ViewerSession(
             unconfirmedItemCount = linkOutcome.unconfirmedCount,
             cofUpdated = cofUpdated,
             skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+            skippedLibraryItemCount = plan.skippedLibraryItemCount,
         )
     }
 
@@ -30545,17 +30592,27 @@ class ViewerSession(
             }
         }
         val totalLinked = desiredLinksByTarget.size
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        val detail = if (skippedNote != null) {
-            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNote)"
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        val detail = if (skippedNotes.isNotEmpty()) {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
         } else {
             "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
         }
-        if (skippedNote != null) {
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+        }
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
                 ),
             )
         }
@@ -30567,6 +30624,12 @@ class ViewerSession(
         null
     } else {
         "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
+    }
+
+    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = if (skippedCount <= 0) {
+        null
+    } else {
+        "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
@@ -35291,9 +35354,23 @@ class ViewerSession(
             val tz: Float?
             when (ap) {
                 is AutoPilotState.WalkingTo -> {
-                    tx = ap.targetX
-                    ty = ap.targetY
-                    tz = ap.targetZ
+                    val sitResp = activeSitWalk?.response
+                    if (sitResp != null) {
+                        val liveTargetPos = resolveSitTargetWorldPosition(activeSitWalk.targetId, sitResp.sitPosition)
+                        if (liveTargetPos == null) {
+                            if (initialState != null) _autoPilot.value = initialState
+                            stopAutoPilot()
+                            systemMessage = "${ap.label} is no longer nearby"
+                            return@synchronized
+                        }
+                        tx = liveTargetPos.x.coerceIn(0f, 256f)
+                        ty = liveTargetPos.y.coerceIn(0f, 256f)
+                        tz = liveTargetPos.z.coerceIn(0f, 4096f)
+                    } else {
+                        tx = ap.targetX
+                        ty = ap.targetY
+                        tz = ap.targetZ
+                    }
                 }
 
                 is AutoPilotState.Following -> {
@@ -35342,7 +35419,12 @@ class ViewerSession(
                             }
                             return@synchronized
                         }
-                        ap.copy(distanceMeters = totalDist)
+                        ap.copy(
+                            targetX = tx,
+                            targetY = ty,
+                            targetZ = tz,
+                            distanceMeters = totalDist,
+                        )
                     }
 
                     is AutoPilotState.Following -> {
@@ -35519,7 +35601,14 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
-            val _ = localTextures.clear()
+            // Logout clears only transient online face bindings (and transient session-only
+            // entries when no persistent studio store is attached), never deleting persisted
+            // StudioLocalAssetStore files on disk.
+            val _ = if (studioLocalAssets != null) {
+                localTextures.clearFaceBindings()
+            } else {
+                localTextures.clear()
+            }
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null
             val drainedSessionJobs = drainSessionJobs()
