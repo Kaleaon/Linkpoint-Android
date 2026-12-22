@@ -284,6 +284,11 @@
     <string name="core_notice_library_item_move_trash">No se pueden mover elementos de la Biblioteca a la Papelera.</string>
     <string name="core_notice_library_item_rename">No se pueden renombrar elementos en la Biblioteca.</string>
     <string name="core_notice_library_item_share">No se pueden compartir elementos directamente desde la Biblioteca.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Se omitió %1$d elemento de la Biblioteca que no se puede enlazar en un atuendo.</item>
+        <item quantity="many">Se omitieron %1$d elementos de la Biblioteca que no se pueden enlazar en un atuendo.</item>
+        <item quantity="other">Se omitieron %1$d elementos de la Biblioteca que no se pueden enlazar en un atuendo.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">No se pudo cargar el elemento enlazado %1$s.</string>
     <string name="core_notice_max_worn_wearables">Se alcanzó el límite máximo de prendas puestas (%1$d).</string>
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
@@ -953,6 +958,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Existencias sincronizadas para \"%1$s\" (%2$d en existencias).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Sin ID de anuncio · %1$d carpeta de versión</item>
+        <item quantity="many">Sin ID de anuncio · %1$d carpetas de versión</item>
         <item quantity="other">Sin ID de anuncio · %1$d carpetas de versión</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">¿Retirar \"%1$s\" (ID #%2$d) de Second Life Marketplace? No aparecerá a la venta hasta que vuelva a activarse.</string>

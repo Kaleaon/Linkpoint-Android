@@ -70,6 +70,8 @@ internal object BenchmarkConfig {
     const val TAG_WORLD_SURFACE_VIEW = "world_surface_view"
     const val TAG_UPDATE_AVAILABLE_DIALOG = "update_available_dialog"
     const val TAG_UPDATE_LATER_BUTTON = "update_later_button"
+    const val TAG_CRASH_DETECTED_DIALOG = "crash_detected_dialog"
+    const val TAG_CRASH_DIALOG_DISMISS = "crash_dialog_dismiss"
 
     const val AGNI_GRID_LABEL = "Second Life"
     const val LOCAL_GRID_LABEL = "On-device Local Region"
@@ -237,6 +239,25 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Defensively dismisses the in-app "Previous Crash Detected" modal dialog if an earlier
+     * crash or ANR on the shared emulator left an unacknowledged crash prompt on screen.
+     */
+    fun dismissCrashDialogIfPresent(device: UiDevice) {
+        val crashDialogVisible =
+            device.hasObject(By.res(TAG_CRASH_DETECTED_DIALOG)) ||
+                device.hasObject(By.text("Previous Crash Detected"))
+        if (!crashDialogVisible) return
+        val dismissButton =
+            device.findObject(By.res(TAG_CRASH_DIALOG_DISMISS))
+                ?: device.findObject(By.text("Not now"))
+        if (dismissButton != null) {
+            dismissButton.click()
+            val _ = device.wait(Until.gone(By.text("Previous Crash Detected")), 2_000L)
+            device.waitForIdle()
+        }
+    }
+
+    /**
      * Waits until the Linkpoint login screen is rendered and ready for interaction.
      */
     fun waitForLoginScreen(device: UiDevice, timeoutMs: Long = UI_WAIT_TIMEOUT_MS): Boolean {
@@ -250,6 +271,7 @@ internal object BenchmarkConfig {
         while (System.currentTimeMillis() < deadlineMs) {
             dismissPermissionDialogIfPresent(device)
             dismissUpdateDialogIfPresent(device)
+            dismissCrashDialogIfPresent(device)
             if (device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
                 device.hasObject(By.res(TAG_LOGIN_NAME_INPUT))
             ) {
@@ -264,6 +286,7 @@ internal object BenchmarkConfig {
         }
         dismissPermissionDialogIfPresent(device)
         dismissUpdateDialogIfPresent(device)
+        dismissCrashDialogIfPresent(device)
         val found = device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
             device.wait(Until.hasObject(By.res(TAG_LOGIN_NAME_INPUT)), 2_000L)
         if (!found) {
@@ -474,6 +497,7 @@ internal object BenchmarkConfig {
         while (System.currentTimeMillis() < deadlineMs) {
             dismissPermissionDialogIfPresent(device)
             dismissUpdateDialogIfPresent(device)
+            dismissCrashDialogIfPresent(device)
             if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
                 return true
             }
@@ -503,6 +527,7 @@ internal object BenchmarkConfig {
 
     private fun ensureLocalGridSelected(device: UiDevice) {
         dismissUpdateDialogIfPresent(device)
+        dismissCrashDialogIfPresent(device)
         var gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
         repeat(3) {
             if (gridSelector != null && isObjectVisiblyClickable(device, gridSelector)) {
@@ -566,6 +591,7 @@ internal object BenchmarkConfig {
         setTextSafely(device, TAG_LOGIN_PASSWORD_INPUT, resolveAvatarPassword())
         dismissImeIfOpen(device)
         dismissUpdateDialogIfPresent(device)
+        dismissCrashDialogIfPresent(device)
 
         var submitButton = scrollToSubmitButton(device)
         val hasBlocker = device.hasObject(By.res(TAG_LOGIN_SUBMIT_BLOCKER_REASON))

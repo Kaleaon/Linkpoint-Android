@@ -394,6 +394,141 @@ class ChatScreenRecompositionTest {
     }
 
     @Test
+    fun scopedChatTabCollectorsIsolateRecompositionAcrossChatKinds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val peerA = UUID(0L, 100L)
+        val chatFlow = MutableStateFlow(
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = peerA,
+                    fromName = "Alice",
+                    text = "Initial local",
+                    timestampMs = 1_000L,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Alice",
+                    text = "Initial IM",
+                    sessionId = peerA,
+                    timestampMs = 1_100L,
+                ),
+            ),
+        )
+
+        var rootCompositions = 0
+        var localContentCompositions = 0
+        var imContentCompositions = 0
+        var groupTabCompositions = 0
+        var latestLocal: List<ChatEntry> = emptyList()
+        var latestIms: List<ChatEntry> = emptyList()
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    rootCompositions++
+                    ScopedChatStreamCollector(
+                        chatFlow = chatFlow,
+                        filter = ::filterLocalChatEntries,
+                    ) { localLines ->
+                        localContentCompositions++
+                        latestLocal = localLines
+                    }
+                    ScopedChatStreamCollector(
+                        chatFlow = chatFlow,
+                        filter = ::filterImChatEntries,
+                    ) { imLines ->
+                        imContentCompositions++
+                        latestIms = imLines
+                    }
+                    // Group tab does not collect host.session.chat at all.
+                    groupTabCompositions++
+                }
+            }
+            flushCompose()
+
+            assertEquals(1, rootCompositions)
+            assertEquals(1, localContentCompositions)
+            assertEquals(1, imContentCompositions)
+            assertEquals(1, groupTabCompositions)
+            assertEquals(1, latestLocal.size)
+            assertEquals(1, latestIms.size)
+
+            // Emit LOCAL, OBJECT_IM, and SYSTEM entries: only Local tab recomposes.
+            chatFlow.value = chatFlow.value + ChatEntry(
+                id = 3L,
+                kind = ChatKind.LOCAL,
+                fromId = peerA,
+                fromName = "Alice",
+                text = "Nearby chatter",
+                timestampMs = 2_000L,
+            )
+            flushCompose()
+            chatFlow.value = chatFlow.value + ChatEntry(
+                id = 4L,
+                kind = ChatKind.OBJECT_IM,
+                fromId = peerA,
+                fromName = "Greeter",
+                text = "Welcome!",
+                timestampMs = 2_100L,
+            )
+            flushCompose()
+            chatFlow.value = chatFlow.value + ChatEntry(
+                id = 5L,
+                kind = ChatKind.SYSTEM,
+                fromId = null,
+                fromName = "System",
+                text = "Region notice",
+                timestampMs = 2_200L,
+            )
+            flushCompose()
+
+            assertEquals("Root must not recompose on chat emissions", 1, rootCompositions)
+            assertEquals("Local tab must recompose for LOCAL/OBJECT_IM/SYSTEM", 4, localContentCompositions)
+            assertEquals("IM tab must record 0 recompositions on local/object/system chat", 1, imContentCompositions)
+            assertEquals("Group tab must record 0 recompositions on local/object/system chat", 1, groupTabCompositions)
+            assertEquals(4, latestLocal.size)
+            assertEquals(1, latestIms.size)
+
+            // Emit IM entry: only IM tab recomposes.
+            chatFlow.value = chatFlow.value + ChatEntry(
+                id = 6L,
+                kind = ChatKind.IM,
+                fromId = peerA,
+                fromName = "Alice",
+                text = "Direct IM",
+                sessionId = peerA,
+                timestampMs = 3_000L,
+            )
+            flushCompose()
+
+            assertEquals("Root must not recompose on IM emission", 1, rootCompositions)
+            assertEquals("Local tab must record 0 recompositions on IM chat", 4, localContentCompositions)
+            assertEquals("IM tab must recompose once for new IM", 2, imContentCompositions)
+            assertEquals("Group tab must record 0 recompositions on IM chat", 1, groupTabCompositions)
+            assertEquals(4, latestLocal.size)
+            assertEquals(2, latestIms.size)
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun chatScreenSourceEnforcesMemoizedFiltersAndScopedNearbyCollection() {
         val src = readChatScreenSource()
 
@@ -412,30 +547,28 @@ class ChatScreenRecompositionTest {
 
         val chatScreenBody = src.substring(chatScreenStart, bubblePanelStart)
         assertTrue(
-            "ChatScreen local branch must memoize chat.filter with remember(chat)",
-            chatScreenBody.contains("val localLines = remember(chat)"),
+            "ChatScreen root must not collect host.session.chat or pass unmemoized chat.filter",
+            listOf("host.session.chat.collectAsState", "lines = chat.filter", "ims = chat.filter")
+                .none { chatScreenBody.contains(it) },
         )
         assertTrue(
-            "ChatScreen im branch must memoize chat.filter with remember(chat)",
-            chatScreenBody.contains("val imLines = remember(chat)"),
-        )
-        assertFalse(
-            "ChatScreen must not pass unmemoized lines = chat.filter directly",
-            chatScreenBody.contains("lines = chat.filter"),
-        )
-        assertFalse(
-            "ChatScreen must not pass unmemoized ims = chat.filter directly",
-            chatScreenBody.contains("ims = chat.filter"),
+            "ChatScreen must delegate root announcements and scoped local/im streams",
+            listOf(
+                "ChatRootLiveRegionAnnouncer(",
+                "filter = ::filterLocalChatEntries",
+                "filter = ::filterImChatEntries",
+            ).all { chatScreenBody.contains(it) },
         )
 
         val bubblePanelBody = src.substring(bubblePanelStart, localChatStart)
-        assertTrue(
-            "BubbleChatPanel IM branch must memoize chat.filter with remember(chat)",
-            bubblePanelBody.contains("val imLines = remember(chat)"),
-        )
         assertFalse(
-            "BubbleChatPanel must not pass unmemoized ims = chat.filter directly",
-            bubblePanelBody.contains("ims = chat.filter"),
+            "BubbleChatPanel root must not collect host.session.chat directly",
+            bubblePanelBody.contains("host.session.chat.collectAsState"),
+        )
+        assertTrue(
+            "BubbleChatPanel IM branch must scope collection via ScopedChatStreamCollector",
+            listOf("ScopedChatStreamCollector(", "filter = ::filterImChatEntries")
+                .all { bubblePanelBody.contains(it) },
         )
 
         val messagesBody = src.substring(messagesStart, groupsChatStart)
@@ -448,35 +581,29 @@ class ChatScreenRecompositionTest {
             messagesBody.contains("ims.filter { it.sessionId =="),
         )
         assertTrue(
-            "Messages inbox must look up imsBySession[sessionKey]",
-            messagesBody.contains("imsBySession[sessionKey].orEmpty()"),
-        )
-        assertTrue(
-            "Messages conversation view must look up imsBySession[imSessionKey] with sid fallback to id",
-            listOf("val imSessionKey = sid ?: id", "imsBySession[imSessionKey].orEmpty()")
-                .all { messagesBody.contains(it) },
+            "Messages inbox and conversation views must look up imsBySession",
+            listOf(
+                "imsBySession[sessionKey].orEmpty()",
+                "val imSessionKey = sid ?: id",
+                "imsBySession[imSessionKey].orEmpty()",
+            ).all { messagesBody.contains(it) },
         )
 
         val groupsChatBody = src.substring(groupsChatStart, liveRosterStart)
-        assertFalse(
-            "GroupsChat must not collect host.session.nearby at top level",
-            groupsChatBody.contains("host.session.nearby.collectAsState()"),
-        )
-        assertFalse(
-            "GroupsChat must not collect host.session.friends at top level",
-            groupsChatBody.contains("host.session.friends.collectAsState()"),
-        )
-        assertFalse(
-            "GroupsChat must not collect host.contacts at top level",
-            groupsChatBody.contains("host.contacts.collectAsState()"),
-        )
-        assertFalse(
-            "GroupsChat must not compute buildGroupRosterParticipants in main group session scope",
-            groupsChatBody.contains("buildGroupRosterParticipants("),
+        assertTrue(
+            "GroupsChat must not flatten/sort groupChat.values or collect roster flows at top level",
+            listOf(
+                "groupChat.values.flatten().sortedBy",
+                "host.session.nearby.collectAsState",
+                "host.session.friends.collectAsState",
+                "host.contacts.collectAsState",
+                "buildGroupRosterParticipants(",
+            ).none { groupsChatBody.contains(it) },
         )
         assertTrue(
-            "GroupsChat must delegate roster rendering to LiveGroupRosterPanel",
-            groupsChatBody.contains("LiveGroupRosterPanel("),
+            "GroupsChat must delegate group announcements and roster rendering to isolated composables",
+            listOf("GroupChatLiveRegionAnnouncer(", "LiveGroupRosterPanel(")
+                .all { groupsChatBody.contains(it) },
         )
     }
 }
