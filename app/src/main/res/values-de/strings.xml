@@ -3572,6 +3572,16 @@
     <string name="phototools_camera_rail_section">Kamerafahrt</string>
     <string name="phototools_camera_rail_selected_count">%1$d / 8 Keyframes ausgewählt</string>
     <string name="phototools_camera_rail_stop">Fahrt stoppen</string>
+    <string name="phototools_clear_reference_a">A lösen</string>
+    <string name="phototools_clear_reference_a_cd">Angehefteten Referenz-Look A entfernen</string>
+    <string name="phototools_compare_after_badge">Nachher</string>
+    <string name="phototools_compare_before_badge">Vorher</string>
+    <string name="phototools_compare_divider_cd">Trennlinie für Split-Vergleich</string>
+    <string name="phototools_compare_divider_state">%1$d%% Vorher</string>
+    <string name="phototools_compare_hold">Vergleichen</string>
+    <string name="phototools_compare_hold_active_state">Vorher-Look wird angezeigt</string>
+    <string name="phototools_compare_hold_cd">Gedrückt halten, um die Originalszene zu vergleichen</string>
+    <string name="phototools_compare_hold_inactive_state">Aktiver Look wird angezeigt</string>
     <string name="phototools_dof_summary">Real-Time-Linse Blur für Porträts</string>
     <string name="phototools_error_unknown">Unbekannter Fehler</string>
     <string name="phototools_frame_mask_label">Rahmenmaske</string>
@@ -3595,6 +3605,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_pin_reference_a">A anheften</string>
+    <string name="phototools_pin_reference_a_cd">Aktuellen Look als Referenz A für den A/B-Vergleich anheften</string>
+    <string name="phototools_split_compare">Teilen</string>
+    <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
+    <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_gles">Live-Split-Wipe erfordert Filament; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_stereo">Live-Split-Wipe in der Stereo-Vorschau nicht verfügbar; Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_thermal">Live-Split-Wipe beim Abkühlen pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="phototools_status_capturing_2d">2D-Snapshot aufnehmen…</string>
     <string name="phototools_status_saved_2d">Speicherte %1$s in Bilder / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
@@ -3955,6 +3973,8 @@
     <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>
+    <string name="render_auto_reason_init_failure_latched">Der Automatikmodus hat auf OpenGL ES umgestellt, nachdem Vulkan auf dieser Betriebssystem- und App-Version nicht initialisiert werden konnte (%1$s). Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Der Automatikmodus hat auf OpenGL ES umgestellt, nachdem Vulkan auf dieser Betriebssystem- und App-Version nicht initialisiert werden konnte. Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
     <string name="render_auto_reason_runtime_crash_latched">Der Automatikmodus hat nach einem vorherigen nativen Vulkan-Absturz auf diesem System-Build auf OpenGL ES umgestellt. Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
     <string name="render_auto_reason_sdk_too_old">Der Automatikmodus hat OpenGL ES gewählt, da automatisches Vulkan Android API %1$d+ erfordert (Gerät nutzt API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Der Automatikmodus hat OpenGL ES gewählt, da auf diesem Gerät keine Vulkan-1.1+-Hardwareunterstützung verfügbar ist.</string>
@@ -6203,6 +6223,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d gespeicherte Berichte · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Datei-Protokollexport</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Kompakte untere Tab-Navigation und SoftKeyBar werden erzwungen</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Deaktiviert — folgt automatisch der Touchscreen-, Steuerkreuz- und 12-Tasten-Konfiguration.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Aktiviert — simuliert ein Klapphandy ohne Touchscreen mit kompakten unteren Tabs und Softkey-Hinweisen.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Automatische Hardware-Erkennung</string>
+    <string name="shell_dev_keypad_mode_switch_title">Tastatur- / Klapphandy-Modus erzwingen</string>
+    <string name="shell_dev_keypad_mode_title">Tastatur- / Klapphandy-Vorschau</string>
     <string name="shell_dev_manual_export">Manueller Export</string>
     <string name="shell_dev_overlays_logging_subtitle">3D-Szenendiagnose, Datei-Protokollexport und Live-Leistungstelemetrie aktivieren</string>
     <string name="shell_dev_overlays_logging_title">Entwickler-Overlays &amp; Protokollierung</string>
@@ -6636,6 +6662,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Webvorschau konnte nicht geladen werden</string>
     <string name="shell_slurl_webview_preview_unavailable">Webvorschau nicht verfügbar</string>
     <string name="shell_slurl_webview_renderer_closed">Renderer der Webvorschau geschlossen — tippe auf Neu laden oder Im Browser öffnen.</string>
+    <string name="shell_soft_key_back">Zurück</string>
+    <string name="shell_soft_key_close">Schließen</string>
+    <string name="shell_soft_key_options">Optionen</string>
+    <string name="shell_soft_key_select">Auswählen</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
@@ -6832,6 +6862,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_split_compare_cd">Vorher-Nachher-Trennvorhang umschalten</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B-Split</string>
     <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>
     <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
     <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>

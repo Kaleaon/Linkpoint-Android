@@ -739,13 +739,13 @@ internal fun resolveThemedCardSurfacePolicy(
     useDefaultBorder = useDefaultBorder,
     tonalElevation = resolveThemedSurfaceTonalElevation(
         look = look,
-        styleElevation = look.cardElevation,
+        styleElevation = look.cardTonalElevation,
         tonalElevation = tonalElevation,
         useShaderBackdrop = false,
     ),
     shadowElevation = resolveThemedSurfaceShadowElevation(
         look = look,
-        styleElevation = look.cardElevation,
+        styleElevation = look.cardShadowElevation,
         shadowElevation = shadowElevation,
         useShaderBackdrop = false,
     ),
@@ -775,7 +775,8 @@ internal fun resolveThemedSurfacePolicy(
         contentColor = contentColor,
         border = effectiveBorder,
         useDefaultBorder = useDefaultBorder,
-        elevation = tonalElevation ?: shadowElevation,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
     )
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
@@ -783,13 +784,13 @@ internal fun resolveThemedSurfacePolicy(
     }
     val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(
         look = look,
-        styleElevation = style.elevation,
+        styleElevation = style.tonalElevation,
         tonalElevation = tonalElevation,
         useShaderBackdrop = false,
     )
     val resolvedShadowElevation = resolveThemedSurfaceShadowElevation(
         look = look,
-        styleElevation = style.elevation,
+        styleElevation = style.shadowElevation,
         shadowElevation = shadowElevation,
         useShaderBackdrop = false,
     )

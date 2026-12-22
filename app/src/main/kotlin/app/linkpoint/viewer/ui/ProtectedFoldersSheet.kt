@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -87,6 +88,7 @@ internal fun ProtectedFoldersSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.inventory_protected_folders_title),
         sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("protected_folders_sheet"),
     ) {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
@@ -1184,6 +1185,19 @@
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
+    <string name="desktop_camera_hud_close_cd">Close camera controls HUD</string>
+    <string name="desktop_camera_hud_mode_look">LOOK</string>
+    <string name="desktop_camera_hud_mode_orb">ORB</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Toggle orbit and mouselook camera mode</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Orbit camera down</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Orbit camera left</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Orbit camera right</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Orbit camera up</string>
+    <string name="desktop_camera_hud_reset_cd">Reset camera to default view</string>
+    <string name="desktop_camera_hud_title">Camera Controls</string>
+    <string name="desktop_floater_resize_handle_cd">Resize floater window</string>
+    <string name="desktop_taskbar_cam_hud">CAM HUD</string>
+    <string name="desktop_taskbar_cam_hud_cd">Toggle floating camera controls HUD</string>
     <string name="dest_grid_console_all_count">ALL: %1$d</string>
     <string name="dest_grid_console_clear">CLEAR</string>
     <string name="dest_grid_console_clear_filter">CLEAR FILTER</string>
@@ -3690,6 +3704,16 @@
     <string name="phototools_camera_rail_section">Camera Rail</string>
     <string name="phototools_camera_rail_selected_count">%1$d / 8 keyframes selected</string>
     <string name="phototools_camera_rail_stop">Stop Rail</string>
+    <string name="phototools_clear_reference_a">Clear A</string>
+    <string name="phototools_clear_reference_a_cd">Clear pinned reference A look</string>
+    <string name="phototools_compare_after_badge">After</string>
+    <string name="phototools_compare_before_badge">Before</string>
+    <string name="phototools_compare_divider_cd">Split compare divider</string>
+    <string name="phototools_compare_divider_state">%1$d%% before</string>
+    <string name="phototools_compare_hold">Compare</string>
+    <string name="phototools_compare_hold_active_state">Showing before look</string>
+    <string name="phototools_compare_hold_cd">Press and hold to compare original scene</string>
+    <string name="phototools_compare_hold_inactive_state">Showing active look</string>
     <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
     <string name="phototools_error_unknown">Unknown error</string>
     <string name="phototools_frame_mask_label">Frame Mask</string>
@@ -3713,6 +3737,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh are paused while Battery Saver is enabled. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading and bokeh require OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_pin_reference_a">Pin A</string>
+    <string name="phototools_pin_reference_a_cd">Pin current look as reference A for A/B comparison</string>
+    <string name="phototools_split_compare">Split</string>
+    <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
+    <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_gles">Live split-wipe requires Filament; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_stereo">Live split-wipe unavailable in stereo preview; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_thermal">Live split-wipe paused while cooling down; press and hold Compare to preview.</string>
     <string name="phototools_status_capturing_2d">Capturing 2D snapshot…</string>
     <string name="phototools_status_saved_2d">Saved %1$s to Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot failed</string>
@@ -4076,6 +4108,8 @@
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_init_failure_latched">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version (%1$s). Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
@@ -6328,6 +6362,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d stored reports · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">File Log Export</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forcing compact bottom-tab navigation and SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Automatic hardware detection</string>
+    <string name="shell_dev_keypad_mode_switch_title">Force Keypad / Flip-Phone Mode</string>
+    <string name="shell_dev_keypad_mode_title">Keypad / Flip-Phone Preview</string>
     <string name="shell_dev_manual_export">Manual export</string>
     <string name="shell_dev_overlays_logging_subtitle">Activate 3D scene diagnostics, file log export, and live performance telemetry</string>
     <string name="shell_dev_overlays_logging_title">Developer Overlays &amp; Logging</string>
@@ -6764,6 +6804,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Unable to load web preview</string>
     <string name="shell_slurl_webview_preview_unavailable">Web preview unavailable</string>
     <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
+    <string name="shell_soft_key_back">Back</string>
+    <string name="shell_soft_key_close">Close</string>
+    <string name="shell_soft_key_options">Options</string>
+    <string name="shell_soft_key_select">Select</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
@@ -6963,6 +7007,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
     <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
     <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
+    <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Could not export transparent WebP sticker</string>
     <string name="snapshot_preview_sticker_webp_format">Sticker WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Sticker WebP (512×512)</string>
@@ -11002,11 +11048,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
+    <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>

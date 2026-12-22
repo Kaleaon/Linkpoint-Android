@@ -1,0 +1,717 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookComparisonState
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
+import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.clearPinnedReferenceLook
+import app.linkpoint.viewer.pinCurrentLookAsReference
+import app.linkpoint.viewer.setCinematicLookBypass
+import app.linkpoint.viewer.setCinematicLookSplitRatio
+import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFramingMode
+import kotlin.math.roundToInt
+
+private const val SPLIT_KEYBOARD_STEP = 0.05f
+
+/**
+ * Compact A/B comparison controls placed beside `Reset Look` in `PhototoolsDrawer`'s Look tab:
+ * - Press-and-hold `Compare` (instant neutral/reference A bypass without altering sliders).
+ * - `Split` toggle for live dual-viewport split-wipe (auto-disabled with an explanatory note
+ *   under battery saver, thermal throttling, stereo preview, or GLES fallback).
+ * - `Pin A` / `Clear A` to compare two look presets side by side.
+ */
+@Composable
+internal fun PhototoolsLookCompareBar(
+    comparison: CinematicLookComparisonState,
+    compareEnabled: Boolean,
+    liveSplitAvailability: LiveSplitWipeAvailability,
+    onBypassChange: (Boolean) -> Unit,
+    onSplitWipeToggle: (Boolean) -> Unit,
+    onTogglePinReference: () -> Unit,
+    onResetLook: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val currentBypass by rememberUpdatedState(comparison.bypassActive)
+    val currentOnBypassChange by rememberUpdatedState(onBypassChange)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (currentBypass) {
+                currentOnBypassChange(false)
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        ThemedFlowActionRow(
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+        ) {
+            PressAndHoldCompareChip(
+                active = comparison.bypassActive,
+                enabled = compareEnabled,
+                onBypassChange = onBypassChange,
+                modifier = Modifier.testTag("phototools_compare_hold"),
+            )
+            val splitActive = liveSplitAvailability.available && comparison.splitWipeEnabled
+            ThemedHudChip(
+                label = stringResource(R.string.phototools_split_compare),
+                icon = Icons.Filled.Compare,
+                checked = splitActive,
+                enabled = liveSplitAvailability.available,
+                contentDescription = stringResource(R.string.phototools_split_compare_cd),
+                onClick = { onSplitWipeToggle(!comparison.splitWipeEnabled) },
+                modifier = Modifier.testTag("phototools_split_compare"),
+            )
+            val hasPinnedReference = comparison.referenceLook != null
+            ThemedHudChip(
+                label = stringResource(
+                    if (hasPinnedReference) {
+                        R.string.phototools_clear_reference_a
+                    } else {
+                        R.string.phototools_pin_reference_a
+                    },
+                ),
+                icon = Icons.Filled.PushPin,
+                checked = hasPinnedReference,
+                enabled = compareEnabled,
+                contentDescription = stringResource(
+                    if (hasPinnedReference) {
+                        R.string.phototools_clear_reference_a_cd
+                    } else {
+                        R.string.phototools_pin_reference_a_cd
+                    },
+                ),
+                onClick = onTogglePinReference,
+                modifier = Modifier.testTag("phototools_pin_reference_a"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_phototools_reset_look),
+                icon = Icons.Filled.RestartAlt,
+                onClick = onResetLook,
+                modifier = Modifier.testTag("phototools_reset_cinematic"),
+            )
+        }
+
+        val fallbackNote = when (liveSplitAvailability.fallbackReason) {
+            LiveSplitWipeFallbackReason.BATTERY_SAVER -> {
+                stringResource(R.string.phototools_split_fallback_battery)
+            }
+
+            LiveSplitWipeFallbackReason.THERMAL_THROTTLING -> {
+                stringResource(R.string.phototools_split_fallback_thermal)
+            }
+
+            LiveSplitWipeFallbackReason.STEREO_PREVIEW -> {
+                stringResource(R.string.phototools_split_fallback_stereo)
+            }
+
+            LiveSplitWipeFallbackReason.GLES_BACKEND -> {
+                stringResource(R.string.phototools_split_fallback_gles)
+            }
+
+            LiveSplitWipeFallbackReason.PANORAMA_CAPTURE,
+            null,
+            -> null
+        }
+        if (fallbackNote != null) {
+            Text(
+                text = fallbackNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_split_fallback_note"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PressAndHoldCompareChip(
+    active: Boolean,
+    enabled: Boolean,
+    onBypassChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val shape = look.chipShape
+    val label = stringResource(R.string.phototools_compare_hold)
+    val cd = stringResource(R.string.phototools_compare_hold_cd)
+    val stateDesc = stringResource(
+        if (active) {
+            R.string.phototools_compare_hold_active_state
+        } else {
+            R.string.phototools_compare_hold_inactive_state
+        },
+    )
+    val currentActive by rememberUpdatedState(active)
+    val currentOnBypassChange by rememberUpdatedState(onBypassChange)
+
+    val bgColor = when {
+        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
+        active -> cs.primaryContainer
+        else -> cs.surfaceContainerHigh
+    }
+    val fgColor = when {
+        !enabled -> cs.onSurfaceVariant.copy(alpha = 0.5f)
+        active -> cs.onPrimaryContainer
+        else -> cs.onSurface
+    }
+    val borderColor = if (active && enabled) cs.primary else cs.outlineVariant.copy(alpha = 0.7f)
+
+    ThemedSurface(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .focusable(enabled = enabled)
+            .onKeyEvent { event ->
+                if (!enabled) return@onKeyEvent false
+                if (event.key == Key.Spacebar || event.key == Key.Enter) {
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            currentOnBypassChange(true)
+                            true
+                        }
+
+                        KeyEventType.KeyUp -> {
+                            currentOnBypassChange(false)
+                            true
+                        }
+
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        currentOnBypassChange(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            currentOnBypassChange(false)
+                        }
+                    },
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = cd
+                stateDescription = stateDesc
+                if (enabled) {
+                    onClick(label = cd) {
+                        currentOnBypassChange(!currentActive)
+                        true
+                    }
+                }
+            },
+        shape = shape,
+        containerColor = bgColor,
+        contentColor = fgColor,
+        borderColor = borderColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Visibility,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = fgColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Non-destructive live split-wipe divider overlay drawn over `WorldSurfaceView`.
+ * Only the `48.dp` handle strip intercepts horizontal drags so camera orbit and pinch-to-zoom
+ * gestures keep working everywhere else on the 3D viewport.
+ */
+@Composable
+internal fun ViewportLookCompareOverlay(
+    visible: Boolean,
+    splitRatio: Float,
+    beforeLabel: String?,
+    onSplitRatioChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible) return
+    SplitWipeDividerChrome(
+        splitRatio = splitRatio,
+        beforeLabel = beforeLabel ?: stringResource(R.string.phototools_compare_before_badge),
+        afterLabel = stringResource(R.string.phototools_compare_after_badge),
+        onSplitRatioChange = onSplitRatioChange,
+        overlayTestTag = "viewport_look_compare_overlay",
+        handleTestTag = "viewport_look_compare_handle",
+        beforeBadgeTestTag = "viewport_look_compare_before_badge",
+        afterBadgeTestTag = "viewport_look_compare_after_badge",
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+/**
+ * Interactive before/after split-wipe curtain for `SnapshotPreviewSheet`.
+ * Renders [afterBitmap] across the full card and clips [beforeBitmap] to the left of [splitRatio].
+ * Exported files always use [afterBitmap] (the graded snapshot).
+ */
+@Composable
+internal fun SnapshotPreviewSplitCurtain(
+    beforeBitmap: Bitmap,
+    afterBitmap: Bitmap,
+    contentScale: ContentScale,
+    splitRatio: Float,
+    beforeLabel: String?,
+    onSplitRatioChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            bitmap = afterBitmap.asImageBitmap(),
+            contentDescription = stringResource(R.string.snapshot_preview_image_cd),
+            contentScale = contentScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("snapshot_preview_image"),
+        )
+        Image(
+            bitmap = beforeBitmap.asImageBitmap(),
+            contentDescription = null,
+            contentScale = contentScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val splitPx = (size.width * clampedRatio).coerceIn(0f, size.width)
+                    clipRect(left = 0f, top = 0f, right = splitPx, bottom = size.height) {
+                        this@drawWithContent.drawContent()
+                    }
+                }
+                .testTag("snapshot_preview_before_image"),
+        )
+        SplitWipeDividerChrome(
+            splitRatio = clampedRatio,
+            beforeLabel = beforeLabel ?: stringResource(R.string.phototools_compare_before_badge),
+            afterLabel = stringResource(R.string.phototools_compare_after_badge),
+            onSplitRatioChange = onSplitRatioChange,
+            overlayTestTag = "snapshot_preview_split_overlay",
+            handleTestTag = "snapshot_preview_split_handle",
+            beforeBadgeTestTag = "snapshot_preview_before_badge",
+            afterBadgeTestTag = "snapshot_preview_after_badge",
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun SplitWipeDividerChrome(
+    splitRatio: Float,
+    beforeLabel: String,
+    afterLabel: String,
+    onSplitRatioChange: (Float) -> Unit,
+    overlayTestTag: String,
+    handleTestTag: String,
+    beforeBadgeTestTag: String,
+    afterBadgeTestTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalDensity.current
+    val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
+    val currentRatio by rememberUpdatedState(clampedRatio)
+    val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+    val dividerCd = stringResource(R.string.phototools_compare_divider_cd)
+    val percentBefore = (clampedRatio * 100f).roundToInt()
+    val dividerState = stringResource(R.string.phototools_compare_divider_state, percentBefore)
+
+    BoxWithConstraints(
+        modifier = modifier.testTag(overlayTestTag),
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val splitXPx = (widthPx * clampedRatio).roundToInt()
+        val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
+        val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
+
+        // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
+        // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
+        SplitBadgePill(
+            text = beforeLabel,
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .padding(8.dp)
+                .testTag(beforeBadgeTestTag),
+        )
+        SplitBadgePill(
+            text = afterLabel,
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopRight)
+                .padding(8.dp)
+                .testTag(afterBadgeTestTag),
+        )
+
+        // Vertical divider line with subtle scrim halo for legibility over bright skies.
+        Box(
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .fillMaxHeight()
+                .width(4.dp)
+                .absoluteOffset { IntOffset(splitXPx - scrimHalfWidthPx, 0) }
+                .background(cs.scrim.copy(alpha = 0.45f)),
+        )
+        Box(
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .fillMaxHeight()
+                .width(2.dp)
+                .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
+                .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
+        )
+
+        // Dedicated 48dp touch strip centered on the split line so drags move the seam
+        // without blocking camera orbit or pinch-to-zoom outside the strip.
+        Box(
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .fillMaxHeight()
+                .width(48.dp)
+                .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
+                .focusable()
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
+                            true
+                        }
+
+                        Key.DirectionRight -> {
+                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
+                .pointerInput(widthPx) {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                        change.consume()
+                        val next = CinematicLook.clampSplitRatio(currentRatio + dragAmount / widthPx)
+                        currentOnSplitRatioChange(next)
+                    }
+                }
+                .semantics {
+                    contentDescription = dividerCd
+                    stateDescription = dividerState
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = clampedRatio,
+                        range = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO,
+                    )
+                    setProgress { target ->
+                        currentOnSplitRatioChange(CinematicLook.clampSplitRatio(target))
+                        true
+                    }
+                }
+                .testTag(handleTestTag),
+            contentAlignment = Alignment.Center,
+        ) {
+            ThemedSurface(
+                modifier = Modifier.size(32.dp),
+                shape = look.badgeShape,
+                containerColor = cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                contentColor = cs.primary,
+                borderColor = cs.primary,
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Compare,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitBadgePill(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = LocalLinkpointLook.current.badgeShape
+    ThemedSurface(
+        modifier = modifier,
+        shape = shape,
+        containerColor = cs.surfaceContainerLowest.copy(alpha = 0.82f),
+        contentColor = cs.onSurface,
+        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberPhototoolsLiveSplitAvailability(
+    host: ViewerHost,
+    effectiveBatterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+    renderBackendStatus: RenderBackendStatus,
+): LiveSplitWipeAvailability {
+    val stereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
+    return remember(effectiveBatterySaver, thermalProtectionActive, stereoPreviewEnabled, renderBackendStatus) {
+        CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = thermalProtectionActive,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+            capturingPanorama = false,
+        )
+    }
+}
+
+@Composable
+internal fun PhototoolsLookCompareBarHost(
+    host: ViewerHost,
+    backendCapability: PhototoolsBackendCapability,
+    liveSplitAvailability: LiveSplitWipeAvailability,
+    currentFilterLabel: String,
+) {
+    val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    PhototoolsLookCompareBar(
+        comparison = comparison,
+        compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
+        liveSplitAvailability = liveSplitAvailability,
+        onBypassChange = { host.setCinematicLookBypass(it) },
+        onSplitWipeToggle = { host.setCinematicLookSplitWipeEnabled(it) },
+        onTogglePinReference = {
+            if (comparison.referenceLook != null) {
+                host.clearPinnedReferenceLook()
+            } else {
+                host.pinCurrentLookAsReference(label = currentFilterLabel)
+            }
+        },
+        onResetLook = {
+            host.setCinematicLookBypass(false)
+            host.resetCinematicLook()
+        },
+    )
+}
+
+@Composable
+internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
+    val liveComparison by state.host.cinematicLookComparison.collectAsStateWithLifecycle()
+    val liveTelemetry by state.host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val liveBackendStatus by state.host.renderBackendStatus.collectAsStateWithLifecycle()
+    val liveSplitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
+        batterySaverEnabled = state.batterySaver || liveTelemetry.powerState.osPowerSaveMode,
+        thermalThrottling = liveTelemetry.powerState.isThermalProtectionActive,
+        stereoPreviewEnabled = state.stereoEnabled,
+        isFilamentBackend = liveBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+        capturingPanorama = state.capturing360,
+    )
+    ViewportLookCompareOverlay(
+        visible = liveSplitAvailability.available &&
+            liveComparison.splitWipeEnabled &&
+            !liveComparison.bypassActive &&
+            !state.capturingPhoto &&
+            !state.capturing360 &&
+            !state.showSnapshotPreview &&
+            !state.isInPip,
+        splitRatio = liveComparison.splitRatio,
+        beforeLabel = liveComparison.referenceLabel,
+        onSplitRatioChange = { state.host.setCinematicLookSplitRatio(it) },
+    )
+}
+
+@Composable
+internal fun RecycleBitmapOnDispose(bitmap: Bitmap?) {
+    DisposableEffect(bitmap) {
+        onDispose {
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberFramedSnapshotBeforeBitmap(
+    beforeBitmap: Bitmap?,
+    vararg keys: Any?,
+    buildFramed: suspend (Bitmap) -> Bitmap?,
+): Bitmap? {
+    var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(beforeBitmap, *keys) {
+        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+            buildFramed(beforeBitmap)
+        } else {
+            null
+        }
+    }
+    DisposableEffect(framedBeforeBitmap, beforeBitmap) {
+        val current = framedBeforeBitmap
+        onDispose {
+            if (current != null && current !== beforeBitmap && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    return framedBeforeBitmap
+}
+
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAfterImage(
+    displayBmp: Bitmap,
+    beforeBmp: Bitmap?,
+    beforeLabel: String?,
+    retaking: Boolean,
+    framingMode: SnapshotFramingMode,
+    splitCurtainEnabled: Boolean,
+    splitRatio: Float,
+    onSplitCurtainEnabledChange: (Boolean) -> Unit,
+    onSplitRatioChange: (Float) -> Unit,
+) {
+    val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
+    val imageScale = if (framingMode == SnapshotFramingMode.CROP) {
+        ContentScale.Crop
+    } else {
+        ContentScale.Fit
+    }
+    if (validBeforeBmp != null && splitCurtainEnabled) {
+        SnapshotPreviewSplitCurtain(
+            beforeBitmap = validBeforeBmp,
+            afterBitmap = displayBmp,
+            contentScale = imageScale,
+            splitRatio = splitRatio,
+            beforeLabel = beforeLabel,
+            onSplitRatioChange = onSplitRatioChange,
+        )
+    } else {
+        Image(
+            bitmap = displayBmp.asImageBitmap(),
+            contentDescription = stringResource(R.string.snapshot_preview_image_cd),
+            contentScale = imageScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("snapshot_preview_image"),
+        )
+    }
+    if (validBeforeBmp != null && !retaking) {
+        ThemedHudChip(
+            label = stringResource(R.string.snapshot_preview_split_compare_toggle),
+            checked = splitCurtainEnabled,
+            contentDescription = stringResource(R.string.snapshot_preview_split_compare_cd),
+            onClick = { onSplitCurtainEnabledChange(!splitCurtainEnabled) },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+                .testTag("snapshot_preview_split_compare_toggle"),
+        )
+    }
+}

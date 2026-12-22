@@ -3468,6 +3468,16 @@
     <string name="phototools_camera_rail_section">相机轨道</string>
     <string name="phototools_camera_rail_selected_count">已选择 %1$d / 8 个关键帧</string>
     <string name="phototools_camera_rail_stop">停止轨道</string>
+    <string name="phototools_clear_reference_a">清除 A</string>
+    <string name="phototools_clear_reference_a_cd">清除已固定的参考 A</string>
+    <string name="phototools_compare_after_badge">调整后</string>
+    <string name="phototools_compare_before_badge">调整前</string>
+    <string name="phototools_compare_divider_cd">分屏对比分隔线</string>
+    <string name="phototools_compare_divider_state">调整前 %1$d%%</string>
+    <string name="phototools_compare_hold">对比</string>
+    <string name="phototools_compare_hold_active_state">正在显示调整前效果</string>
+    <string name="phototools_compare_hold_cd">按住以对比原始画面</string>
+    <string name="phototools_compare_hold_inactive_state">正在显示当前效果</string>
     <string name="phototools_dof_summary">肖像画的实时镜头模糊</string>
     <string name="phototools_error_unknown">未知错误</string>
     <string name="phototools_frame_mask_label">画幅遮罩</string>
@@ -3491,6 +3501,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">彩色分级和bokeh在启用电池保护器时被暂停。 Studio背景、avatar隔离和动态天气仍然活跃 。</string>
     <string name="phototools_offscreen_disabled_es2">彩色分级和bokeh需要OpenGL ES 3.0+. 工作室背景,相声隔离,动态天气仍然活跃.</string>
     <string name="phototools_offscreen_disabled_thermal">温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
+    <string name="phototools_pin_reference_a">固定 A</string>
+    <string name="phototools_pin_reference_a_cd">将当前调色固定为 A/B 对比参考 A</string>
+    <string name="phototools_split_compare">分屏</string>
+    <string name="phototools_split_compare_cd">切换实时分屏对比</string>
+    <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_gles">实时分屏需要 Filament 渲染器；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_stereo">立体预览模式下不支持实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_thermal">降温保护期间已暂停实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_status_capturing_2d">抓取 2D 快照…</string>
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
@@ -3841,6 +3859,8 @@
     <string name="render_auto_reason_driver_denylisted">由于此 GPU 驱动（%1$s）位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">由于此设备的 GPU 驱动位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_gpu_unverified">由于尚未能验证 GPU 驱动名称，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_init_failure_latched">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES（%1$s）。点按“重试 Vulkan”可再次测试。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_runtime_crash_latched">由于此前在此系统版本上发生过 Vulkan 原生崩溃，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_sdk_too_old">由于自动 Vulkan 需要 Android API %1$d 及以上版本（当前设备为 API %2$d），自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_vulkan_unavailable">由于此设备不支持 Vulkan 1.1+ 硬件加速，自动模式已选择 OpenGL ES。</string>
@@ -6024,6 +6044,12 @@
         <item quantity="other">已存报告 %1$d 份 · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">文件日志导出</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">强制使用紧凑底部标签导航和 SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">已禁用 — 自动遵循硬件触摸屏、方向键和 12 键键盘配置。</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">已启用 — 模拟无触摸屏翻盖手机，强制显示紧凑底部标签和底部软键提示。</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">自动硬件检测</string>
+    <string name="shell_dev_keypad_mode_switch_title">强制按键 / 翻盖手机模式</string>
+    <string name="shell_dev_keypad_mode_title">按键 / 翻盖手机预览</string>
     <string name="shell_dev_manual_export">手动导出</string>
     <string name="shell_dev_overlays_logging_subtitle">启用 3D 场景诊断、文件日志导出与实时性能遥测</string>
     <string name="shell_dev_overlays_logging_title">开发者浮层与日志</string>
@@ -6448,6 +6474,10 @@
     <string name="shell_slurl_webview_preview_load_failed">无法加载网页预览</string>
     <string name="shell_slurl_webview_preview_unavailable">网页预览不可用</string>
     <string name="shell_slurl_webview_renderer_closed">网页预览渲染器已关闭 — 点按重新加载或在浏览器中打开。</string>
+    <string name="shell_soft_key_back">返回</string>
+    <string name="shell_soft_key_close">关闭</string>
+    <string name="shell_soft_key_options">选项</string>
+    <string name="shell_soft_key_select">选择</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
@@ -6642,6 +6672,8 @@
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
     <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
     <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_split_compare_cd">切换调整前后分屏对比幕帘</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B 分屏</string>
     <string name="snapshot_preview_sticker_webp_failed">无法导出透明 WebP 贴纸</string>
     <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>

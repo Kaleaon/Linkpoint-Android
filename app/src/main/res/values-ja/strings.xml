@@ -3468,6 +3468,16 @@
     <string name="phototools_camera_rail_section">カメラレール</string>
     <string name="phototools_camera_rail_selected_count">%1$d / 8 キーフレーム選択中</string>
     <string name="phototools_camera_rail_stop">レール停止</string>
+    <string name="phototools_clear_reference_a">Aを解除</string>
+    <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
+    <string name="phototools_compare_after_badge">変更後</string>
+    <string name="phototools_compare_before_badge">変更前</string>
+    <string name="phototools_compare_divider_cd">分割比較の仕切り線</string>
+    <string name="phototools_compare_divider_state">変更前 %1$d%%</string>
+    <string name="phototools_compare_hold">比較</string>
+    <string name="phototools_compare_hold_active_state">適用前のルックを表示中</string>
+    <string name="phototools_compare_hold_cd">長押しして元のシーンと比較</string>
+    <string name="phototools_compare_hold_inactive_state">現在のルックを表示中</string>
     <string name="phototools_dof_summary">ポートレート用リアルタイムレンズブラー</string>
     <string name="phototools_error_unknown">未知のエラー</string>
     <string name="phototools_frame_mask_label">フレームマスク</string>
@@ -3491,6 +3501,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
+    <string name="phototools_pin_reference_a">Aを固定</string>
+    <string name="phototools_pin_reference_a_cd">現在のルックをA/B比較の基準Aとして固定</string>
+    <string name="phototools_split_compare">分割</string>
+    <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
+    <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_gles">ライブ分割にはFilamentが必要です。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_stereo">ステレオプレビュー中はライブ分割を利用できません。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_thermal">冷却中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
@@ -3841,6 +3859,8 @@
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>
+    <string name="render_auto_reason_init_failure_latched">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました (%1$s)。再度試すには「Vulkan を再試行」をタップしてください。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_runtime_crash_latched">この OS ビルドで以前の Vulkan ネイティブクラッシュが検出されたため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_sdk_too_old">自動 Vulkan には Android API %1$d 以上が必要なため（この端末は API %2$d）、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_vulkan_unavailable">この端末では Vulkan 1.1 以上のハードウェアサポートが利用できないため、自動モードは OpenGL ES を選択しました。</string>
@@ -6024,6 +6044,12 @@
         <item quantity="other">保存済みレポート%1$d件 · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">ファイルログ書き出し</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">コンパクト下部タブナビゲーションとSoftKeyBarを強制表示</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">無効 — タッチ画面、十字キー、テンキーのハードウェア構成に自動で従います。</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">有効 — 非タッチ折りたたみ端末をシミュレートし、コンパクト下部タブとソフトキー表示を強制します。</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">ハードウェア自動検出</string>
+    <string name="shell_dev_keypad_mode_switch_title">キーパッド／折りたたみ端末モードを強制</string>
+    <string name="shell_dev_keypad_mode_title">キーパッド／折りたたみ端末プレビュー</string>
     <string name="shell_dev_manual_export">手動書き出し</string>
     <string name="shell_dev_overlays_logging_subtitle">3Dシーン診断、ファイルログ出力、リアルタイム性能テレメトリを有効化</string>
     <string name="shell_dev_overlays_logging_title">開発者オーバーレイとログ</string>
@@ -6448,6 +6474,10 @@
     <string name="shell_slurl_webview_preview_load_failed">ウェブプレビューを読み込めません</string>
     <string name="shell_slurl_webview_preview_unavailable">ウェブプレビューは利用できません</string>
     <string name="shell_slurl_webview_renderer_closed">ウェブプレビューのレンダラーが閉じました — 再読み込みまたはブラウザで開くをタップしてください。</string>
+    <string name="shell_soft_key_back">戻る</string>
+    <string name="shell_soft_key_close">閉じる</string>
+    <string name="shell_soft_key_options">オプション</string>
+    <string name="shell_soft_key_select">選択</string>
     <string name="shell_split_cockpit_pane_search">検索</string>
     <string name="shell_split_cockpit_pane_sound">サウンド</string>
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
@@ -6642,6 +6672,8 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_split_compare_cd">変更前後の分割カーテンを切り替え</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B分割</string>
     <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
     <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>

@@ -3676,6 +3676,16 @@
     <string name="phototools_camera_rail_section">Rail de caméra</string>
     <string name="phototools_camera_rail_selected_count">%1$d / 8 images clés sélectionnées</string>
     <string name="phototools_camera_rail_stop">Arrêter le rail</string>
+    <string name="phototools_clear_reference_a">Effacer A</string>
+    <string name="phototools_clear_reference_a_cd">Effacer la référence A épinglée</string>
+    <string name="phototools_compare_after_badge">Après</string>
+    <string name="phototools_compare_before_badge">Avant</string>
+    <string name="phototools_compare_divider_cd">Séparateur de comparaison divisée</string>
+    <string name="phototools_compare_divider_state">%1$d%% avant</string>
+    <string name="phototools_compare_hold">Comparer</string>
+    <string name="phototools_compare_hold_active_state">Affichage du rendu précédent</string>
+    <string name="phototools_compare_hold_cd">Maintenir appuyé pour comparer avec la scène d\'origine</string>
+    <string name="phototools_compare_hold_inactive_state">Affichage du rendu actif</string>
     <string name="phototools_dof_summary">flou de l\'objectif en temps réel pour les portraits</string>
     <string name="phototools_error_unknown">Erreur inconnue</string>
     <string name="phototools_frame_mask_label">Masque de cadre</string>
@@ -3699,6 +3709,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">Le classement des couleurs et le bokeh sont interrompus pendant que l\'option Batterie Saver est activée. Les fonds de studio, l\'isolement avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_es2">Le classement des couleurs et le bokeh nécessitent OpenGL ES 3.0+. Les fonds de studio, l\'isolation avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_thermal">L\'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
+    <string name="phototools_pin_reference_a">Épingler A</string>
+    <string name="phototools_pin_reference_a_cd">Épingler le rendu actuel comme référence A pour la comparaison A/B</string>
+    <string name="phototools_split_compare">Diviser</string>
+    <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
+    <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_gles">La comparaison divisée requiert Filament ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_stereo">Comparaison divisée indisponible en aperçu stéréo ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_thermal">Comparaison divisée en pause pendant le refroidissement ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_status_capturing_2d">Capturer un instantané 2D…</string>
     <string name="phototools_status_saved_2d">Enregistré %1$s sur Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Le snapshot a échoué</string>
@@ -4069,6 +4087,8 @@
     <string name="render_auto_reason_driver_denylisted">Le mode automatique a choisi OpenGL ES car ce pilote GPU (%1$s) figure sur la liste d\'exclusion de stabilité Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Le mode automatique a choisi OpenGL ES car le pilote GPU de cet appareil figure sur la liste d\'exclusion de stabilité Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Le mode automatique a choisi OpenGL ES car le nom du pilote GPU n\'a pas encore pu être vérifié.</string>
+    <string name="render_auto_reason_init_failure_latched">Le mode automatique est passé à OpenGL ES après un échec d\'initialisation de Vulkan sur cette version du système et de l\'application (%1$s). Touchez Réessayer Vulkan pour tester à nouveau.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Le mode automatique est passé à OpenGL ES après un échec d\'initialisation de Vulkan sur cette version du système et de l\'application. Touchez Réessayer Vulkan pour tester à nouveau.</string>
     <string name="render_auto_reason_runtime_crash_latched">Le mode automatique est passé à OpenGL ES après un plantage natif Vulkan précédent sur cette version du système. Touchez Réessayer Vulkan pour tester à nouveau.</string>
     <string name="render_auto_reason_sdk_too_old">Le mode automatique a choisi OpenGL ES car Vulkan automatique requiert Android API %1$d+ (cet appareil utilise API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Le mode automatique a choisi OpenGL ES car la prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil.</string>
@@ -6382,6 +6402,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d rapports stockés · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Export des journaux en fichier</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Navigation par onglets inférieurs compacts et SoftKeyBar forcés</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Désactivé — suit automatiquement la configuration tactile, croix directionnelle et clavier 12 touches.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Activé — simule un téléphone à clapet non tactile avec onglets inférieurs compacts et indications de touches contextuelles.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Détection matérielle automatique</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forcer le mode clavier / téléphone à clapet</string>
+    <string name="shell_dev_keypad_mode_title">Aperçu clavier / téléphone à clapet</string>
     <string name="shell_dev_manual_export">Export manuel</string>
     <string name="shell_dev_overlays_logging_subtitle">Activez les diagnostics de scène 3D, l\'export de journaux et la télémétrie en direct</string>
     <string name="shell_dev_overlays_logging_title">Superpositions et journaux développeur</string>
@@ -6824,6 +6850,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_slurl_webview_preview_load_failed">Impossible de charger l\'aperçu web</string>
     <string name="shell_slurl_webview_preview_unavailable">Aperçu web indisponible</string>
     <string name="shell_slurl_webview_renderer_closed">Le moteur de l\'aperçu web s\'est fermé — touchez Recharger ou Ouvrir dans le navigateur.</string>
+    <string name="shell_soft_key_back">Retour</string>
+    <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_options">Options</string>
+    <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
     <string name="shell_split_cockpit_pane_sound">Son</string>
     <string name="shell_split_cockpit_pane_voice">Voix</string>
@@ -7022,6 +7052,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
     <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
     <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_split_compare_cd">Basculer le rideau de comparaison avant/après</string>
+    <string name="snapshot_preview_split_compare_toggle">Division A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Impossible d’exporter le sticker WebP transparent</string>
     <string name="snapshot_preview_sticker_webp_format">Autocollant WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Autocollant WebP (512×512)</string>

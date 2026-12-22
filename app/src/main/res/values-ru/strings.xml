@@ -3780,6 +3780,16 @@
     <string name="phototools_camera_rail_section">Рельс камеры</string>
     <string name="phototools_camera_rail_selected_count">Выбрано %1$d / 8 ключевых кадров</string>
     <string name="phototools_camera_rail_stop">Остановить рельс</string>
+    <string name="phototools_clear_reference_a">Сбросить A</string>
+    <string name="phototools_clear_reference_a_cd">Сбросить закреплённый эталон A</string>
+    <string name="phototools_compare_after_badge">После</string>
+    <string name="phototools_compare_before_badge">До</string>
+    <string name="phototools_compare_divider_cd">Разделитель сравнения со шторкой</string>
+    <string name="phototools_compare_divider_state">До: %1$d%%</string>
+    <string name="phototools_compare_hold">Сравнить</string>
+    <string name="phototools_compare_hold_active_state">Показан исходный вид</string>
+    <string name="phototools_compare_hold_cd">Удерживайте для сравнения с исходной сценой</string>
+    <string name="phototools_compare_hold_inactive_state">Показан текущий вид</string>
     <string name="phototools_dof_summary">Размытие объектива в реальном времени для портретов</string>
     <string name="phototools_error_unknown">Неизвестная ошибка</string>
     <string name="phototools_frame_mask_label">Маска кадра</string>
@@ -3803,6 +3813,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_pin_reference_a">Закрепить A</string>
+    <string name="phototools_pin_reference_a_cd">Закрепить текущий стиль как эталон A для сравнения A/B</string>
+    <string name="phototools_split_compare">Шторка</string>
+    <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
+    <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_gles">Для живой шторки требуется Filament; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_stereo">Живая шторка недоступна в стереорежиме; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_thermal">Живая шторка приостановлена при охлаждении; удерживайте «Сравнить» для предпросмотра.</string>
     <string name="phototools_status_capturing_2d">Съёмка 2D-снимка…</string>
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
@@ -4183,6 +4201,8 @@
     <string name="render_auto_reason_driver_denylisted">Авторежим выбрал OpenGL ES, так как этот драйвер GPU (%1$s) находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Авторежим выбрал OpenGL ES, так как драйвер GPU этого устройства находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Авторежим выбрал OpenGL ES, так как имя драйвера GPU пока не удалось проверить.</string>
+    <string name="render_auto_reason_init_failure_latched">Авторежим переключился на OpenGL ES после ошибки инициализации Vulkan в этой версии ОС и приложения (%1$s). Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Авторежим переключился на OpenGL ES после ошибки инициализации Vulkan в этой версии ОС и приложения. Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
     <string name="render_auto_reason_runtime_crash_latched">Авторежим переключился на OpenGL ES после предыдущего нативного сбоя Vulkan в этой сборке ОС. Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
     <string name="render_auto_reason_sdk_too_old">Авторежим выбрал OpenGL ES, так как для автоматического Vulkan требуется Android API %1$d+ (на устройстве API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Авторежим выбрал OpenGL ES, так как аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве.</string>
@@ -6561,6 +6581,12 @@
         <item quantity="other">Сохранено отчётов: %1$d · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Экспорт журналов в файл</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Принудительная компактная нижняя навигация и SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Отключено — автоматически следует конфигурации сенсорного экрана, крестовины и 12-кнопочной клавиатуры.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Включено — имитирует кнопочный телефон-раскладушку без сенсорного экрана с компактными нижними вкладками и подсказками софт-клавиш.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Автоматическое определение оборудования</string>
+    <string name="shell_dev_keypad_mode_switch_title">Принудительный режим клавиатуры / раскладушки</string>
+    <string name="shell_dev_keypad_mode_title">Предпросмотр режима клавиатуры / раскладушки</string>
     <string name="shell_dev_manual_export">Ручной экспорт</string>
     <string name="shell_dev_overlays_logging_subtitle">Включите диагностику 3D-сцены, экспорт журналов и телеметрию производительности</string>
     <string name="shell_dev_overlays_logging_title">Оверлеи разработчика и журналы</string>
@@ -7012,6 +7038,10 @@
     <string name="shell_slurl_webview_preview_load_failed">Не удалось загрузить веб-предпросмотр</string>
     <string name="shell_slurl_webview_preview_unavailable">Веб-предпросмотр недоступен</string>
     <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Перезагрузить» или «Открыть в браузере».</string>
+    <string name="shell_soft_key_back">Назад</string>
+    <string name="shell_soft_key_close">Закрыть</string>
+    <string name="shell_soft_key_options">Опции</string>
+    <string name="shell_soft_key_select">Выбрать</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>
@@ -7212,6 +7242,8 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_split_compare_cd">Переключить шторку сравнения «до и после»</string>
+    <string name="snapshot_preview_split_compare_toggle">Шторка A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>

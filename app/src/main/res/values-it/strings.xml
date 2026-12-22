@@ -3676,6 +3676,16 @@
     <string name="phototools_camera_rail_section">Binario camera</string>
     <string name="phototools_camera_rail_selected_count">%1$d / 8 fotogrammi chiave selezionati</string>
     <string name="phototools_camera_rail_stop">Ferma binario</string>
+    <string name="phototools_clear_reference_a">Rimuovi A</string>
+    <string name="phototools_clear_reference_a_cd">Rimuovi il riferimento A fissato</string>
+    <string name="phototools_compare_after_badge">Dopo</string>
+    <string name="phototools_compare_before_badge">Prima</string>
+    <string name="phototools_compare_divider_cd">Divisore confronto diviso</string>
+    <string name="phototools_compare_divider_state">%1$d%% prima</string>
+    <string name="phototools_compare_hold">Confronta</string>
+    <string name="phototools_compare_hold_active_state">Visualizzazione stile precedente</string>
+    <string name="phototools_compare_hold_cd">Tieni premuto per confrontare con la scena originale</string>
+    <string name="phototools_compare_hold_inactive_state">Visualizzazione stile attivo</string>
     <string name="phototools_dof_summary">Sfocatura lente in tempo reale per ritratti</string>
     <string name="phototools_error_unknown">Errore sconosciuto</string>
     <string name="phototools_frame_mask_label">Maschera cornice</string>
@@ -3699,6 +3709,14 @@
     <string name="phototools_offscreen_disabled_battery_saver">Color grading e bokeh sono in pausa con il Risparmio energetico attivo. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading e bokeh richiedono OpenGL ES 3.0+. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading e bokeh sono in pausa mentre la protezione termica è attiva. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_pin_reference_a">Fissa A</string>
+    <string name="phototools_pin_reference_a_cd">Fissa lo stile attuale come riferimento A per il confronto A/B</string>
+    <string name="phototools_split_compare">Dividi</string>
+    <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
+    <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_gles">La divisione live richiede Filament; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_stereo">Divisione live non disponibile in anteprima stereo; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_thermal">Divisione live in pausa durante il raffreddamento; tieni premuto Confronta per l\'anteprima.</string>
     <string name="phototools_status_capturing_2d">Acquisizione istantanea 2D…</string>
     <string name="phototools_status_saved_2d">%1$s salvata in Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>
@@ -4069,6 +4087,8 @@
     <string name="render_auto_reason_driver_denylisted">La modalità automatica ha selezionato OpenGL ES perché questo driver GPU (%1$s) è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">La modalità automatica ha selezionato OpenGL ES perché il driver GPU di questo dispositivo è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">La modalità automatica ha selezionato OpenGL ES perché il nome del driver GPU non è stato ancora verificato.</string>
+    <string name="render_auto_reason_init_failure_latched">La modalità automatica è passata a OpenGL ES dopo un errore di inizializzazione di Vulkan su questa versione del sistema e dell\'app (%1$s). Tocca Riprova Vulkan per testarlo di nuovo.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">La modalità automatica è passata a OpenGL ES dopo un errore di inizializzazione di Vulkan su questa versione del sistema e dell\'app. Tocca Riprova Vulkan per testarlo di nuovo.</string>
     <string name="render_auto_reason_runtime_crash_latched">La modalità automatica è passata a OpenGL ES dopo un precedente arresto nativo di Vulkan su questa build del sistema. Tocca Riprova Vulkan per testarlo di nuovo.</string>
     <string name="render_auto_reason_sdk_too_old">La modalità automatica ha selezionato OpenGL ES perché Vulkan automatico richiede Android API %1$d+ (il dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">La modalità automatica ha selezionato OpenGL ES perché il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo.</string>
@@ -6382,6 +6402,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d report salvati · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Esportazione file di log</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forzatura della navigazione a schede inferiori compatte e SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Disattivato — segue automaticamente la configurazione di touchscreen, D-pad e tastierino a 12 tasti.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Attivato — simula un telefono a conchiglia non touch con schede inferiori compatte e suggerimenti soft-key.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Rilevamento hardware automatico</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forza modalità tastierino / telefono a conchiglia</string>
+    <string name="shell_dev_keypad_mode_title">Anteprima tastierino / telefono a conchiglia</string>
     <string name="shell_dev_manual_export">Esportazione manuale</string>
     <string name="shell_dev_overlays_logging_subtitle">Attiva diagnostica scena 3D, esportazione log e telemetria prestazioni in tempo reale</string>
     <string name="shell_dev_overlays_logging_title">Overlay e log sviluppatore</string>
@@ -6824,6 +6850,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Impossibile caricare l\'anteprima web</string>
     <string name="shell_slurl_webview_preview_unavailable">Anteprima web non disponibile</string>
     <string name="shell_slurl_webview_renderer_closed">Il renderer dell\'anteprima web si è chiuso: tocca Ricarica o Apri nel browser.</string>
+    <string name="shell_soft_key_back">Indietro</string>
+    <string name="shell_soft_key_close">Chiudi</string>
+    <string name="shell_soft_key_options">Opzioni</string>
+    <string name="shell_soft_key_select">Seleziona</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
     <string name="shell_split_cockpit_pane_sound">Suono</string>
     <string name="shell_split_cockpit_pane_voice">Voce</string>
@@ -7022,6 +7052,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_share_chooser_title">Condividi istantanea</string>
     <string name="snapshot_preview_share_failed">Impossibile preparare l\'istantanea per la condivisione.</string>
     <string name="snapshot_preview_sharing">Condivisione…</string>
+    <string name="snapshot_preview_split_compare_cd">Attiva o disattiva la tendina di confronto prima e dopo</string>
+    <string name="snapshot_preview_split_compare_toggle">Dividi A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Impossibile esportare lo sticker WebP trasparente</string>
     <string name="snapshot_preview_sticker_webp_format">Adesivo WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Adesivo WebP (512×512)</string>
