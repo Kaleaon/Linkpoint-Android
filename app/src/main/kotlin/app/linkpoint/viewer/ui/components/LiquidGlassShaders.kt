@@ -1049,7 +1049,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth = strokeWidth,
 )
 
-private data class Bevel3DFrameElement(
+internal data class Bevel3DFrameElement(
     val sunken: Boolean,
     val lightEdge: Color?,
     val darkEdge: Color?,
@@ -1127,7 +1127,7 @@ internal fun resolveBevel3DColors(
     )
 }
 
-private class Bevel3DFrameNode(
+internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
     private var darkEdge: Color?,
@@ -2044,11 +2044,15 @@ internal fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    isSharpBevel: Boolean = false,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
     return when {
         resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
+            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             drawBehind {

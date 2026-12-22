@@ -283,9 +283,6 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
