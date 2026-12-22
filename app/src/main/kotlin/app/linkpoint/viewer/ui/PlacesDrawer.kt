@@ -114,8 +114,10 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -3056,14 +3058,12 @@ private fun PlacesTabChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val borderColor = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
     ThemedClickableSurface(
         onClick = onClick,
         shape = look.chipShape,
-        color = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh,
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
+        color = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
+        border = BorderStroke(look.controlBorderWidth, borderColor),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Box(

@@ -89,6 +89,25 @@ class FilamentEngineArenaBudgetTest {
         assertTrue(dressingRoom.perRenderPassArenaSizeMB >= dressingRoom.perFrameCommandsSizeMB)
         assertTrue(dressingRoom.commandBufferSizeMB >= FilamentEngineArenaBudget.MIN_COMMAND_BUFFER_MB)
         assertTrue(dressingRoom.perFrameCommandsSizeMB >= FilamentEngineArenaBudget.MIN_PER_FRAME_COMMANDS_MB)
+
+        val buildStudio = FilamentEngineArenaBudget.resolve(
+            deviceTier = DeviceTier.CONSTRAINED,
+            workload = FilamentEngineWorkload.BUILD_STUDIO,
+        )
+        assertFalse(buildStudio.useFilamentDefaults)
+        assertEquals(FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO, buildStudio)
+        assertEquals(20L, buildStudio.estimatedTotalArenaMB)
+        assertTrue(
+            "Constrained BUILD_STUDIO arena (${buildStudio.estimatedTotalArenaMB} MiB) must be <= 25% of default ($defaultTotal MiB)",
+            buildStudio.estimatedTotalArenaMB * 4L <= defaultTotal,
+        )
+        assertTrue(
+            "Constrained BUILD_STUDIO arena (${buildStudio.estimatedTotalArenaMB} MiB) must be strictly smaller than WORLD (${world.estimatedTotalArenaMB} MiB)",
+            buildStudio.estimatedTotalArenaMB < world.estimatedTotalArenaMB,
+        )
+        assertTrue(buildStudio.perRenderPassArenaSizeMB >= buildStudio.perFrameCommandsSizeMB)
+        assertTrue(buildStudio.commandBufferSizeMB >= FilamentEngineArenaBudget.MIN_COMMAND_BUFFER_MB)
+        assertTrue(buildStudio.perFrameCommandsSizeMB >= FilamentEngineArenaBudget.MIN_PER_FRAME_COMMANDS_MB)
     }
 
     @Test
@@ -129,6 +148,17 @@ class FilamentEngineArenaBudgetTest {
             )
             assertEquals(FilamentEngineArenaBudget.CONSTRAINED_DRESSING_ROOM, dressingRoom)
             assertTrue(dressingRoom.estimatedTotalArenaMB < world.estimatedTotalArenaMB)
+
+            val buildStudio = FilamentEngineArenaBudget.resolve(
+                deviceTier = DeviceTier.STANDARD,
+                workload = FilamentEngineWorkload.BUILD_STUDIO,
+                isLowRamDevice = lowRam,
+                totalDeviceRamBytes = totalRam,
+                maxHeapBytes = maxHeap,
+            )
+            assertEquals(FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO, buildStudio)
+            assertEquals(20L, buildStudio.estimatedTotalArenaMB)
+            assertTrue(buildStudio.estimatedTotalArenaMB < world.estimatedTotalArenaMB)
         }
     }
 }
