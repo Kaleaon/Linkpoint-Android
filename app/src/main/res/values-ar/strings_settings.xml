@@ -945,6 +945,8 @@
     <string name="settings_controls_settings_binding_conflict">النزاع الملزم</string>
     <string name="settings_controls_settings_camera_look_sensitivity">حساسية حركة الكاميرا: %1$s</string>
     <string name="settings_controls_settings_clear_binding">تطهير</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s محجوز لاختصار سطح المكتب «%2$s» وسيعترضه عندما يكون التركيز على منفذ العرض ثلاثي الأبعاد. هل تريد التعيين على أي حال؟</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">يتعارض مع اختصار سطح المكتب: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">وحدة تحكم الألعاب (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">لوحة مفاتيح البرمجيات الصلبة (مقياس SL)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">عكس محور الرؤية X (الالتفاف)</string>
