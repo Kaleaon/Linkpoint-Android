@@ -141,6 +141,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/opensim/live.py",
             "tools/opensim/report_junit.py",
             "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/opensim_live_latency_baseline.json",
             "tools/ci/report_benchmarks.py",
             "tools/ci/report_junit.py",
             "tools/ci/detect_ci_changes.py",
@@ -1015,12 +1016,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 )
 
     def test_opensim_workload_baseline_and_report_benchmarks_trigger_opensim(self) -> None:
-        baseline_flags = detector.classify_changed_files(["tools/ci/opensim_workload_baseline.json"])
-        self.assertTrue(baseline_flags["opensim"], baseline_flags)
-        self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
-        self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
-        self.assertFalse(baseline_flags["core"], baseline_flags)
-        self.assertFalse(baseline_flags["app"], baseline_flags)
+        for baseline_path in (
+            "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/opensim_live_latency_baseline.json",
+        ):
+            with self.subTest(baseline_path=baseline_path):
+                baseline_flags = detector.classify_changed_files([baseline_path])
+                self.assertTrue(baseline_flags["opensim"], baseline_flags)
+                self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+                self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
+                self.assertFalse(baseline_flags["core"], baseline_flags)
+                self.assertFalse(baseline_flags["app"], baseline_flags)
 
         reporter_flags = detector.classify_changed_files(["tools/ci/report_benchmarks.py"])
         self.assertTrue(reporter_flags["opensim"], reporter_flags)
@@ -3038,14 +3044,40 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-macrobenchmark has a blocking AAR metadata/assembly check plus managed-device tests;
+        # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        expected_no_daemon_counts = {
+            "app-macrobenchmark": 2,
+            "benchmarks": 2,
+        }
         for job_id, count in gradle_no_daemon_by_job.items():
-            # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
-            expected_count = 2 if job_id == "benchmarks" else 1
+            expected_count = expected_no_daemon_counts.get(job_id, 1)
             self.assertEqual(
                 count,
                 expected_count,
                 f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
             )
+
+        macrobenchmark_steps_by_id = {
+            str(step.get("id") or ""): step
+            for step in jobs["app-macrobenchmark"].get("steps", [])
+            if step.get("id")
+        }
+        self.assertIn("app-macrobenchmark-check", macrobenchmark_steps_by_id)
+        self.assertIn("app-macrobenchmark-tests", macrobenchmark_steps_by_id)
+
+        macrobenchmark_check_step = macrobenchmark_steps_by_id["app-macrobenchmark-check"]
+        macrobenchmark_check_run = str(macrobenchmark_check_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_check_run)
+        self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_check_run)
+        self.assertIn("--no-daemon", macrobenchmark_check_run)
+        self.assertNotIn("always()", str(macrobenchmark_check_step.get("if") or ""))
+
+        macrobenchmark_tests_step = macrobenchmark_steps_by_id["app-macrobenchmark-tests"]
+        macrobenchmark_tests_run = str(macrobenchmark_tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macrobenchmark_tests_run)
+        self.assertIn("--no-daemon", macrobenchmark_tests_run)
+        self.assertNotIn("always()", str(macrobenchmark_tests_step.get("if") or ""))
 
         app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_test_runs)
