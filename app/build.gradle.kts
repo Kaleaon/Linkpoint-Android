@@ -1355,12 +1355,154 @@ internal object DesignTokenCodegen {
         return if (d == d.toLong().toDouble()) "${d.toLong()}.dp" else "$d.dp"
     }
 
+    private fun formatSp(value: Number): String {
+        val d = value.toDouble()
+        return if (d == d.toLong().toDouble()) "${d.toLong()}.sp" else "$d.sp"
+    }
+
     private fun formatFloat(value: Number): String {
         val d = value.toDouble()
         return "${d}f"
     }
 
     private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
+    private val validDesktopHeaderStyles =
+        setOf("STANDARD", "GEOMETRIC_STEPPED", "RULE", "GLASS", "TERMINAL_BAR", "LCARS_ELBOW", "FLAT", "EDITORIAL")
+    private val validDesktopCornerStyles = setOf("ROUNDED", "SHARP", "PILL", "QUIET")
+    private val validDesktopTextTransforms = setOf("UPPERCASE", "NONE", "LOWERCASE")
+    private val validDesktopDockAlignments = setOf("LEFT", "CENTER", "RIGHT")
+    private val validDesktopAccentBands = setOf("PRIMARY", "SECONDARY")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendDesktopShadow(
+        indent: String,
+        fieldName: String,
+        shadow: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        val enabled =
+            requireNotNull(shadow["enabled"] as? Boolean) {
+                "Missing boolean '$ownerLabel.$fieldName.enabled' in canonical-tokens.json"
+            }
+        val offsetX =
+            formatDp(
+                requireNotNull(shadow["offsetXDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.offsetXDp' in canonical-tokens.json"
+                },
+            )
+        val offsetY =
+            formatDp(
+                requireNotNull(shadow["offsetYDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.offsetYDp' in canonical-tokens.json"
+                },
+            )
+        val blurRadius =
+            formatDp(
+                requireNotNull(shadow["blurRadiusDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.blurRadiusDp' in canonical-tokens.json"
+                },
+            )
+        val colorHex =
+            requireNotNull(shadow["color"] as? String) {
+                "Missing string '$ownerLabel.$fieldName.color' in canonical-tokens.json"
+            }
+        appendLine("$indent$fieldName = DesktopShadowSpec(")
+        appendLine("$indent    enabled = $enabled,")
+        appendLine("$indent    offsetX = $offsetX,")
+        appendLine("$indent    offsetY = $offsetY,")
+        appendLine("$indent    blurRadius = $blurRadius,")
+        appendLine("$indent    color = Color(${hexAlphaToKotlinLong(colorHex)}),")
+        appendLine("$indent),")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendDesktopAdaptation(
+        indent: String,
+        da: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        val wc =
+            requireNotNull(da["windowChrome"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.windowChrome' in canonical-tokens.json"
+            }
+        val mb =
+            requireNotNull(da["menuBar"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.menuBar' in canonical-tokens.json"
+            }
+        val tb =
+            requireNotNull(da["taskbar"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.taskbar' in canonical-tokens.json"
+            }
+        val ch =
+            requireNotNull(da["cameraHud"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.cameraHud' in canonical-tokens.json"
+            }
+        val sw =
+            requireNotNull(da["sweep"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.sweep' in canonical-tokens.json"
+            }
+
+        val headerStyle = wc["headerStyle"] as? String
+        require(headerStyle in validDesktopHeaderStyles) {
+            "Invalid '$ownerLabel.windowChrome.headerStyle'='$headerStyle'"
+        }
+        val cornerStyle = wc["cornerStyle"] as? String
+        require(cornerStyle in validDesktopCornerStyles) {
+            "Invalid '$ownerLabel.windowChrome.cornerStyle'='$cornerStyle'"
+        }
+        val textTransform = mb["textTransform"] as? String
+        require(textTransform in validDesktopTextTransforms) {
+            "Invalid '$ownerLabel.menuBar.textTransform'='$textTransform'"
+        }
+        val dockAlignment = tb["dockAlignment"] as? String
+        require(dockAlignment in validDesktopDockAlignments) {
+            "Invalid '$ownerLabel.taskbar.dockAlignment'='$dockAlignment'"
+        }
+        val accentBand = sw["accentBand"] as? String
+        require(accentBand in validDesktopAccentBands) {
+            "Invalid '$ownerLabel.sweep.accentBand'='$accentBand'"
+        }
+
+        appendLine("${indent}windowChrome = DesktopWindowChromeTokens(")
+        appendLine("$indent    titleBarHeight = ${formatDp(wc["titleBarHeightDp"] as Number)},")
+        appendLine("$indent    headerStyle = DesktopHeaderStyle.$headerStyle,")
+        appendLine("$indent    cornerStyle = DesktopCornerStyle.$cornerStyle,")
+        appendLine("$indent    panelRadius = ${formatDp(wc["panelRadiusDp"] as Number)},")
+        appendLine("$indent    controlRadius = ${formatDp(wc["controlRadiusDp"] as Number)},")
+        appendLine("$indent    borderWidth = ${formatDp(wc["borderWidthDp"] as Number)},")
+        appendDesktopShadow("$indent    ", "shadow", wc["shadow"] as Map<String, Any?>, "$ownerLabel.windowChrome")
+        appendLine("$indent),")
+        appendLine("${indent}menuBar = DesktopMenuBarTokens(")
+        appendLine("$indent    height = ${formatDp(mb["heightDp"] as Number)},")
+        appendLine("$indent    fontSize = ${formatSp(mb["fontSizeSp"] as Number)},")
+        appendLine("$indent    letterSpacingEm = ${formatFloat(mb["letterSpacingEm"] as Number)},")
+        appendLine("$indent    textTransform = DesktopTextTransform.$textTransform,")
+        appendLine("$indent    dropdownRadius = ${formatDp(mb["dropdownRadiusDp"] as Number)},")
+        appendDesktopShadow(
+            "$indent    ",
+            "dropdownShadow",
+            mb["dropdownShadow"] as Map<String, Any?>,
+            "$ownerLabel.menuBar",
+        )
+        appendLine("$indent),")
+        appendLine("${indent}taskbar = DesktopTaskbarTokens(")
+        appendLine("$indent    height = ${formatDp(tb["heightDp"] as Number)},")
+        appendLine("$indent    buttonRadius = ${formatDp(tb["buttonRadiusDp"] as Number)},")
+        appendLine("$indent    dockAlignment = DesktopDockAlignment.$dockAlignment,")
+        appendLine("$indent    quickChatBorderRadius = ${formatDp(tb["quickChatBorderRadiusDp"] as Number)},")
+        appendLine("$indent),")
+        appendLine("${indent}cameraHud = DesktopCameraHudTokens(")
+        appendLine("$indent    panelRadius = ${formatDp(ch["panelRadiusDp"] as Number)},")
+        appendLine("$indent    buttonRadius = ${formatDp(ch["buttonRadiusDp"] as Number)},")
+        appendDesktopShadow("$indent    ", "shadow", ch["shadow"] as Map<String, Any?>, "$ownerLabel.cameraHud")
+        appendLine("$indent),")
+        appendLine("${indent}sweep = DesktopSweepTokens(")
+        appendLine("$indent    elbowWidth = ${formatDp(sw["elbowWidthDp"] as Number)},")
+        appendLine("$indent    titleCapRadius = ${formatDp(sw["titleCapRadiusDp"] as Number)},")
+        appendLine("$indent    accentBand = DesktopAccentBand.$accentBand,")
+        appendLine("$indent    showElbowBar = ${sw["showElbowBar"] as Boolean},")
+        appendLine("$indent),")
+    }
 
     private val validFontTokens =
         setOf(
@@ -1390,18 +1532,23 @@ internal object DesignTokenCodegen {
                 is Long -> rawSchemaVersion.toInt()
                 else -> null
             }
-        require(schemaVersion == 5) {
-            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 5). " +
+        require(schemaVersion == 6) {
+            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 6). " +
                 "Re-export canonical-tokens.json using linkpoint-design/scripts/export-android-tokens.mjs " +
-                "(schema v5)."
+                "(schema v6)."
         }
+        val defaultDesktopAdaptation =
+            requireNotNull(parsed["desktopAdaptation"] as? Map<String, Any?>) {
+                "Missing required top-level 'desktopAdaptation' block in canonical-tokens.json (schema v6)."
+            }
         val layouts = parsed["layouts"] as List<Map<String, Any?>>
         val palettes = parsed["palettes"] as List<Map<String, Any?>>
         val layoutAliases = parsed["layoutAliases"] as Map<String, String>
         val paletteAliases = parsed["paletteAliases"] as Map<String, String>
 
         return mapOf(
-            "GeneratedCanonicalLayoutPacks.kt" to renderLayoutPacks(layouts, layoutAliases, onWarning),
+            "GeneratedCanonicalLayoutPacks.kt" to
+                renderLayoutPacks(layouts, layoutAliases, defaultDesktopAdaptation, onWarning),
             "GeneratedCanonicalPalettes.kt" to renderPalettes(palettes, paletteAliases),
         )
     }
@@ -1410,6 +1557,7 @@ internal object DesignTokenCodegen {
     private fun renderLayoutPacks(
         layouts: List<Map<String, Any?>>,
         aliases: Map<String, String>,
+        defaultDesktopAdaptation: Map<String, Any?>,
         onWarning: (String) -> Unit,
     ): String = buildString {
         appendLine(
@@ -1419,10 +1567,16 @@ internal object DesignTokenCodegen {
         appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
         appendLine("package app.linkpoint.viewer.theme")
         appendLine()
+        appendLine("import androidx.compose.ui.graphics.Color")
         appendLine("import androidx.compose.ui.unit.dp")
+        appendLine("import androidx.compose.ui.unit.sp")
         appendLine()
         appendLine("/** Immutable canonical layout packs generated from linkpoint-design layouts.js. */")
         appendLine("object CanonicalLayoutPacks {")
+        appendLine("    val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation(")
+        appendDesktopAdaptation("        ", defaultDesktopAdaptation, "desktopAdaptation")
+        appendLine("    )")
+        appendLine()
         for (layout in layouts) {
             val constName = layout["constName"] as String
             val androidKey = escapeKotlinString(layout["androidKey"] as String)
@@ -1530,6 +1684,7 @@ internal object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
+            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
             appendLine("    )")
             appendLine()
         }
@@ -1654,6 +1809,10 @@ internal object DesignTokenCodegen {
         appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
         appendLine("package app.linkpoint.viewer.theme")
         appendLine()
+        appendLine("import androidx.compose.ui.graphics.Color")
+        appendLine("import androidx.compose.ui.unit.dp")
+        appendLine("import androidx.compose.ui.unit.sp")
+        appendLine()
         appendLine("/** Immutable canonical colour palettes generated from linkpoint-design palettes.js. */")
         appendLine("object CanonicalPalettes {")
         appendLine("    val ALL: List<PaletteDef> = listOf(")
@@ -1690,6 +1849,10 @@ internal object DesignTokenCodegen {
             val colors = palette["colors"] as Map<String, String>
             val surfaceTokens = palette["surfaceTokens"] as Map<String, String>
             val effects = palette["effects"] as? Map<String, Any?>
+            val paletteDesktopAdaptation =
+                requireNotNull(palette["desktopAdaptation"] as? Map<String, Any?>) {
+                    "Missing required 'desktopAdaptation' block on palette '$androidKey' in canonical-tokens.json."
+                }
 
             appendLine()
             appendLine("private fun $fnName(): PaletteDef =")
@@ -1715,6 +1878,9 @@ internal object DesignTokenCodegen {
             if (effects != null) {
                 appendPaletteEffects(effects)
             }
+            appendLine("            desktopAdaptation = DesktopAdaptation(")
+            appendDesktopAdaptation("                ", paletteDesktopAdaptation, "palettes.$androidKey.desktopAdaptation")
+            appendLine("            ),")
             appendLine("        )")
         }
     }
