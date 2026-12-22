@@ -76,7 +76,12 @@ class OutfitsSearchSaveAndQuickStripTest {
         flags = flags,
     )
 
-    private fun testLogin(sim: FakeSim, sessionId: UUID = UUID.randomUUID()) = LoginResult(
+    private fun testLogin(
+        sim: FakeSim,
+        sessionId: UUID = UUID.randomUUID(),
+        libraryRootId: String? = null,
+        librarySkeleton: List<InventoryFolder> = emptyList(),
+    ) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = sessionId.toString(),
         secureSessionId = "",
@@ -97,6 +102,8 @@ class OutfitsSearchSaveAndQuickStripTest {
             InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
             InventoryFolder(activeOutfitId, myOutfitsId, "Formal Evening", 47, 1),
         ),
+        libraryRootId = libraryRootId,
+        librarySkeleton = librarySkeleton,
         mfaHash = null,
         raw = emptyMap(),
     )
@@ -1954,6 +1961,174 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertEquals(
                     SessionNoticeReason.BrokenOutfitLinksSkipped(4),
                     infoNotice.typedReason,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultSkipsLibraryWearablesAndAttachmentsAndReportsSkippedCount(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
+                val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+                val libraryClothingId = UUID.fromString("00000000-0000-4000-8000-000000000098")
+                val personalShirtId = UUID.randomUUID()
+                val libraryShapeId = UUID.randomUUID()
+                val libraryHairId = UUID.randomUUID()
+
+                val libraryItems = listOf(
+                    testItem(id = libraryShapeId, parentId = libraryClothingId, name = "Starter Shape", assetType = 13, invType = 18),
+                    testItem(id = libraryHairId, parentId = libraryClothingId, name = "Starter Hair", assetType = 6, invType = 6),
+                )
+                val cofItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Personal Shirt", assetType = 24, invType = 18, assetId = personalShirtId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Shape", assetType = 24, invType = 18, assetId = libraryShapeId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Starter Hair", assetType = 24, invType = 6, assetId = libraryHairId),
+                )
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to cofItems,
+                        libraryClothingId to libraryItems,
+                    ),
+                    createdFolderId = newFolderId,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(
+                    testLogin(
+                        sim = sim,
+                        libraryRootId = libraryRootId.toString(),
+                        librarySkeleton = listOf(
+                            InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                            InventoryFolder(libraryClothingId, libraryRootId, "Clothing", 5, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(libraryClothingId)
+
+                val result = session.saveCurrentOutfitResult("Starter Mix")
+
+                assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(newFolderId, success.folderId)
+                assertEquals(1, success.linkedItemCount)
+                assertEquals(0, success.skippedBrokenLinkCount)
+                assertEquals(2, success.skippedLibraryItemCount)
+
+                val linkPosts = calls.filter {
+                    it.method == "POST" &&
+                        it.url.startsWith("https://sim.test/ais/category/$newFolderId") &&
+                        it.body?.contains("<key>links</key>") == true
+                }
+                assertEquals(1, linkPosts.size)
+                val postedBody = linkPosts.single().body.orEmpty()
+                assertTrue(postedBody.contains(personalShirtId.toString()))
+                assertFalse(postedBody.contains(libraryShapeId.toString()))
+                assertFalse(postedBody.contains(libraryHairId.toString()))
+
+                val infoNotice = notices.awaitStateValue(what = "LibraryOutfitItemsSkipped info notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.LibraryOutfitItemsSkipped }
+                }
+                assertEquals(
+                    SessionNoticeReason.LibraryOutfitItemsSkipped(2),
+                    infoNotice.typedReason,
+                )
+                assertTrue(
+                    "Should not emit ViewerNotice.Error on clean save with skipped Library items: ${notices.value}",
+                    notices.value.none { it is ViewerNotice.Error },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceSkipsLibraryAttachmentAndEmitsInfoNotice(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+                val libraryObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000097")
+                val keptShirtId = UUID.randomUUID()
+                val newPantsId = UUID.randomUUID()
+                val libraryAttachmentId = UUID.randomUUID()
+
+                val cofItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Kept Shirt", assetType = 24, invType = 18, assetId = keptShirtId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "New Pants", assetType = 24, invType = 18, assetId = newPantsId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Library Watch", assetType = 24, invType = 6, assetId = libraryAttachmentId),
+                )
+                val existingOutfitItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = activeOutfitId, name = "Kept Shirt", assetType = 24, invType = 18, assetId = keptShirtId),
+                )
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to cofItems,
+                        activeOutfitId to existingOutfitItems,
+                        libraryObjectsId to listOf(
+                            testItem(id = libraryAttachmentId, parentId = libraryObjectsId, name = "Library Watch", assetType = 6, invType = 6),
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(
+                    testLogin(
+                        sim = sim,
+                        libraryRootId = libraryRootId.toString(),
+                        librarySkeleton = listOf(
+                            InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                            InventoryFolder(libraryObjectsId, libraryRootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(libraryObjectsId)
+
+                val result = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected OutfitActionResult.Success, got $result", result is OutfitActionResult.Success)
+                val success = result as OutfitActionResult.Success
+                assertEquals(2, success.itemCount)
+                assertTrue(
+                    "Expected skipped Library item note in update detail, got: ${success.detail}",
+                    success.detail?.contains("Skipped 1 Library item") == true,
+                )
+
+                val linkPosts = calls.filter {
+                    it.method == "POST" &&
+                        it.url.startsWith("https://sim.test/ais/category/$activeOutfitId") &&
+                        it.body?.contains("<key>links</key>") == true
+                }
+                assertEquals(1, linkPosts.size)
+                val postedBody = linkPosts.single().body.orEmpty()
+                assertTrue(postedBody.contains(newPantsId.toString()))
+                assertFalse(postedBody.contains(libraryAttachmentId.toString()))
+
+                val infoNotice = notices.awaitStateValue(what = "LibraryOutfitItemsSkipped info notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.LibraryOutfitItemsSkipped }
+                }
+                assertEquals(
+                    SessionNoticeReason.LibraryOutfitItemsSkipped(1),
+                    infoNotice.typedReason,
+                )
+                assertTrue(
+                    "Should not emit ViewerNotice.Error on clean update with skipped Library item: ${notices.value}",
+                    notices.value.none { it is ViewerNotice.Error },
                 )
             } finally {
                 scope.cancel()

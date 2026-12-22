@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Аукцион</string>
     <string name="commerce_grid_search_badge_for_sale">Продаётся</string>
     <string name="commerce_grid_search_badge_member">Участник</string>
+    <string name="commerce_grid_search_badge_offered">Отправлено</string>
     <string name="commerce_grid_search_cancel">Отмена</string>
     <string name="commerce_grid_search_category_any">Любая</string>
     <string name="commerce_grid_search_category_chip">Категория: %1$s</string>
