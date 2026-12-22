@@ -174,6 +174,7 @@ enum class PreviewCardChrome {
     BEVEL_3D,
     FRUTIGER_AERO_GLOSS,
     SWISS_HAIRLINE,
+    ART_DECO_STEPPED,
     BRUTALIST_FRAME,
     SKEUOMORPH_TACTILE,
     CYBERPUNK_CHAMFER,
@@ -941,7 +942,7 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
 
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(3.dp)
+        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
@@ -1211,7 +1212,9 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
+
+        NavChrome.LEFT_RAIL -> PreviewCardChrome.ART_DECO_STEPPED
 
         NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
 
@@ -1228,7 +1231,6 @@ object LookResolver {
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
         NavChrome.BOTTOM_DOCK,
-        NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
@@ -1336,11 +1338,24 @@ object LookResolver {
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
-        val cardContentColor = ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val cardContentColor = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = cardContrastSurface,
+                highlight = glossHighlight,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurface,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         val borderWidth = layout.borderWidth.coerceAtLeast(
             if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
@@ -1354,11 +1369,20 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT -> if (layout.uppercaseHeaders) colorScheme.primary else colorScheme.outlineVariant
             else -> colorScheme.outlineVariant
         }
-        val safeBorderColor = ColorContrast.ensureMinContrast(
-            rawBorderColor,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_CHROME,
-        )
+        val safeBorderColor = if (isGloss) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                rawBorderColor,
+                cardContrastSurface,
+                ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight),
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                rawBorderColor,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
 
@@ -1409,11 +1433,10 @@ object LookResolver {
                 CardStyle.FROSTED -> 6.dp
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+                CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
                 else -> 0.dp
             }
         }
-        val surfaceTreatment = surfaceTreatmentFor(layout)
-
         val (headerFg, headerBg) = headerColorsFor(layout, colorScheme.primary, colorScheme, extra)
         val headerDividerColor = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.BOX || look.card == CardStyle.CRT || look.card == CardStyle.CHAMFER) {
@@ -1425,11 +1448,31 @@ object LookResolver {
             ColorContrast.WCAG_AA_CHROME,
         )
 
-        // Button colors (WCAG 2.2 AA verified)
+        // Button colors (WCAG 2.2 AA verified, including peak gloss compositing on GLOSS skins)
         val primaryBtnBg = colorScheme.primary
-        val primaryBtnFg = ColorContrast.bestOnColor(primaryBtnBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        val primaryBtnFg = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = primaryBtnBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(primaryBtnBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        }
         val tonalBtnBg = colorScheme.secondaryContainer
-        val tonalBtnFg = ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        val tonalBtnFg = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = tonalBtnBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onSecondaryContainer,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        }
         val outlinedBtnBorder = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outline,
             cardContrastSurface,

@@ -16,10 +16,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,16 @@ class SkinControlProfileComposeRobolectricTest {
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
+
+        // FRUTIGER_AERO, MAC_AQUA, and LIQUID_GLASS share AQUA_GEL indicators.
+        val sharedGlassTags = listOf(
+            "skin_switch_glass",
+            "skin_checkbox_glass",
+            "skin_radio_glass",
+        )
+        for (tag in sharedGlassTags) {
+            composeRule.onAllNodesWithTag(tag).assertCountEquals(3)
+        }
     }
 
     @Test
@@ -108,6 +120,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )
         app.host.setLayout(packToTag.first().first)

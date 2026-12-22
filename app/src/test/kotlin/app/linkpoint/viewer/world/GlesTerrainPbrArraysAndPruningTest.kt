@@ -194,7 +194,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(fs.contains("precision mediump sampler2DArray;"))
 
         val samplers = samplerDeclarations(fs)
-        assertTrue("ES 3.0 terrain must bind <= 8 sampler units (6 terrain/shadow + 2 projectors), got $samplers", samplers.size <= 8)
+        assertTrue("ES 3.0 terrain must bind <= 9 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow), got $samplers", samplers.size <= 9)
         assertEquals(
             setOf(
                 "uComposition",
@@ -205,6 +205,7 @@ class GlesTerrainPbrArraysAndPruningTest {
                 "uShadowMap",
                 "uProjMap0",
                 "uProjMap1",
+                "uProjShadowMap",
             ),
             samplers.toSet(),
         )
@@ -729,6 +730,129 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertTrue("Lightweight 4-sampler2D fallback must still track active detail UUID", active.contains(detail0))
         } finally {
             harness.close()
+        }
+    }
+
+    @Test
+    fun resetTerrainPbrCachesDeletesEs3ArraysClearsSlicesAndReuploadsFreshData() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+
+            // Safe no-op before any array texture is allocated.
+            env.resetTerrainPbrCaches()
+            assertTrue("resetTerrainPbrCaches before allocation must not delete GL textures", glOps.deleted.isEmpty())
+
+            val matId = UUID.randomUUID()
+            val baseId = UUID.randomUUID()
+            val normalId = UUID.randomUUID()
+            harness.pool.putTexture(baseId, solidRgba(8, 40, 80, 120))
+            harness.pool.putTexture(normalId, solidRgba(8, 128, 128, 255))
+            val material = GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseId,
+                    TextureSlot.NORMAL to normalId,
+                ),
+            )
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+
+            env.updateTerrain(
+                h = Heightmap(),
+                info = region,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+                peekMaterial = { if (it == matId) material else null },
+                requestMaterial = {},
+            )
+            assertEquals("Expected baseColor and normal array textures to be created", 2, glOps.created.size)
+            val firstHandles = glOps.created.map { it.first }.toSet()
+            assertTrue("Expected terrain PBR state to mark detail slot 0 applied", env.terrainPbrState.detailApplied[0])
+            assertTrue("Expected terrain PBR state to mark normal slot 0 applied", env.terrainPbrState.normalApplied[0])
+
+            // Reset PBR caches as triggered by GPU texture flush.
+            env.resetTerrainPbrCaches()
+            assertTrue(
+                "resetTerrainPbrCaches must delete all allocated ES 3.0 array handles",
+                glOps.deleted.toSet().containsAll(firstHandles),
+            )
+            assertFalse("resetTerrainPbrCaches must clear detailApplied", env.terrainPbrState.detailApplied[0])
+            assertFalse("resetTerrainPbrCaches must clear normalApplied", env.terrainPbrState.normalApplied[0])
+            assertEquals("resetTerrainPbrCaches must clear cached slices", 0, env.terrainSliceCache.readyCount)
+            assertEquals(
+                "resetTerrainPbrCaches must trim staging pool",
+                0L,
+                env.terrainPbrUploader.stagingPool.pooledBytes,
+            )
+
+            // Replace underlying texture bytes in the shared pool and verify fresh data is re-uploaded.
+            val uploadsBeforeFlushReupload = glOps.uploads.size
+            harness.pool.putTexture(baseId, solidRgba(8, 210, 150, 30))
+            env.updateTerrain(
+                h = Heightmap(),
+                info = region,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 2_000_000L,
+                peekMaterial = { if (it == matId) material else null },
+                requestMaterial = {},
+            )
+            assertEquals("Next updateTerrain must allocate fresh array handles", 4, glOps.created.size)
+            val reuploadedBaseHandle = glOps.created[2].first
+            val freshBaseUpload = glOps.uploads.drop(uploadsBeforeFlushReupload)
+                .lastOrNull { it.handle == reuploadedBaseHandle && it.layer == 0 }
+            assertTrue("Expected fresh baseColor slice upload after resetTerrainPbrCaches", freshBaseUpload != null)
+            assertEquals(210.toByte(), freshBaseUpload!!.bytes[0])
+            assertEquals(150.toByte(), freshBaseUpload.bytes[1])
+            assertEquals(30.toByte(), freshBaseUpload.bytes[2])
+
+            // Calling resetTerrainPbrCaches after EGL context loss must not issue invalid GL deletes.
+            val deletesBeforeContextLoss = glOps.deleted.size
+            env.handleContextLost()
+            env.resetTerrainPbrCaches()
+            assertEquals(
+                "resetTerrainPbrCaches after handleContextLost must not delete GL textures",
+                deletesBeforeContextLoss,
+                glOps.deleted.size,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun resetTerrainPbrCachesIsNoOpOnEs2AndSoftwareGles() {
+        val es2Harness = createCacheHarness(isEs3 = false)
+        val es2GlOps = FakeTerrainArrayGlOps()
+        val swHarness = createCacheHarness(isEs3 = true)
+        val swGlOps = FakeTerrainArrayGlOps()
+        try {
+            val es2Env = GlesEnvironmentPasses(
+                textures = es2Harness.cache,
+                isEs3 = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = es2GlOps,
+            )
+            val swEnv = GlesEnvironmentPasses(
+                textures = swHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = swGlOps,
+                allowTerrainPbrArrays = false,
+            )
+            es2Env.resetTerrainPbrCaches()
+            swEnv.resetTerrainPbrCaches()
+            assertTrue("ES 2.0 resetTerrainPbrCaches must not delete GL textures", es2GlOps.deleted.isEmpty())
+            assertTrue("Software GLES resetTerrainPbrCaches must not delete GL textures", swGlOps.deleted.isEmpty())
+        } finally {
+            es2Harness.close()
+            swHarness.close()
         }
     }
 }
