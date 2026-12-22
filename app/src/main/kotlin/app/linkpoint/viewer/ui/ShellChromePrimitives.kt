@@ -47,7 +47,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -116,7 +115,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1133,21 +1131,21 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
-internal data class DecoratedChromeSurfaceSpec(
-    val usesShaderBackdrop: Boolean,
+internal data class DecoratedChromeSurfaceStyle(
     val containerColor: Color,
     val tonalElevation: Dp,
     val shadowElevation: Dp,
+    val usesShaderBackdrop: Boolean,
 )
 
-internal fun resolveDecoratedChromeSurfaceSpec(
+internal fun resolveDecoratedChromeSurfaceStyle(
     pack: LayoutPack,
     color: Color,
     tonalElevation: Dp,
     shadowElevation: Dp,
     applySurfaceTreatment: Boolean,
     glassEnabled: Boolean = true,
-): DecoratedChromeSurfaceSpec {
+): DecoratedChromeSurfaceStyle {
     val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
     val effectiveColor = if (applySurfaceTreatment) {
         resolveChromeSurfaceContainerColor(
@@ -1158,11 +1156,11 @@ internal fun resolveDecoratedChromeSurfaceSpec(
     } else {
         color
     }
-    return DecoratedChromeSurfaceSpec(
-        usesShaderBackdrop = usesShaderBackdrop,
+    return DecoratedChromeSurfaceStyle(
         containerColor = effectiveColor,
         tonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation,
         shadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation,
+        usesShaderBackdrop = usesShaderBackdrop,
     )
 }
 
@@ -1183,7 +1181,7 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val spec = resolveDecoratedChromeSurfaceSpec(
+    val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
         pack = pack,
         color = color,
         tonalElevation = tonalElevation,
@@ -1194,7 +1192,7 @@ private fun DecoratedChromeSurface(
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
-                .then(if (spec.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
+                .then(if (surfaceStyle.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .themedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,
@@ -1209,12 +1207,12 @@ private fun DecoratedChromeSurface(
         },
     )
     Surface(
-        color = spec.containerColor,
+        color = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
-        tonalElevation = spec.tonalElevation,
-        shadowElevation = spec.shadowElevation,
+        tonalElevation = surfaceStyle.tonalElevation,
+        shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
         content = content,
     )
@@ -1492,12 +1490,6 @@ internal fun ShellTabSurface(
         }
     }
 }
-
-internal fun orbitalCanopySubtitleColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
-    fg = colorScheme.primary,
-    bg = colorScheme.surfaceContainerHigh,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
-)
 
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 

@@ -50,12 +50,12 @@ import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
-import app.linkpoint.viewer.ui.orbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardBorder
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -1660,13 +1660,13 @@ class LookTokenAndControlContractTest {
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
                 assertEquals(
-                    "${pack.key} frosted decoration must fall back to STANDARD when glassEnabled = false",
+                    "${pack.key} frosted decoration must fall back to STANDARD when glass is disabled",
                     ChromeSurfaceDecorationKind.STANDARD,
                     resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
                 )
             } else {
                 assertEquals(
-                    "${pack.key} non-frosted decoration must remain unchanged when glassEnabled = false",
+                    "${pack.key} ($expected) decoration must remain unchanged when glass is disabled",
                     expected,
                     resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
                 )
@@ -1698,7 +1698,7 @@ class LookTokenAndControlContractTest {
         var checkedRegressions = 0
         for (palette in Palettes.ALL) {
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
-            val subtitleColor = orbitalCanopySubtitleColor(scheme)
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(scheme)
             assertMinContrast(
                 "${palette.key} orbital canopy subtitle vs surfaceContainerHigh",
                 subtitleColor,
@@ -3049,6 +3049,29 @@ class LookTokenAndControlContractTest {
             assertTrue("$entryName must describe 1dp borders: '$description'", "1dp" in normalized)
             assertFalse("$entryName must not describe thick borders: '$description'", "thick" in normalized)
             assertFalse("$entryName must not describe heavy borders: '$description'", "heavy" in normalized)
+        }
+    }
+
+    @Test
+    fun brutalistTypographyKeepsBodyStylesOnSansSerifInStandardAndLargeTypeModes() {
+        assertEquals(PackFontRegistry.MONOSPACE, LayoutPacks.BRUTALIST.displayFontFamily)
+        assertEquals(PackFontRegistry.SANS_SERIF, LayoutPacks.BRUTALIST.bodyFontFamily)
+        assertEquals(0.0f, LayoutPacks.BRUTALIST.headerLetterSpacing, 0.0f)
+
+        for (largeType in listOf(false, true)) {
+            val typography = LayoutPacks.typographyFor(
+                pack = LayoutPacks.BRUTALIST,
+                largeTypeEnabled = largeType,
+            )
+            assertEquals("BRUTALIST bodyLarge (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyLarge.fontFamily)
+            assertEquals("BRUTALIST bodyMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyMedium.fontFamily)
+            assertEquals("BRUTALIST bodySmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodySmall.fontFamily)
+            assertEquals("BRUTALIST labelMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelMedium.fontFamily)
+            assertEquals("BRUTALIST labelSmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelSmall.fontFamily)
+
+            assertEquals("BRUTALIST displayLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.displayLarge.fontFamily)
+            assertEquals("BRUTALIST titleMedium (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.titleMedium.fontFamily)
+            assertEquals("BRUTALIST labelLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.labelLarge.fontFamily)
         }
     }
 

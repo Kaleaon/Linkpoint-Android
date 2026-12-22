@@ -57,7 +57,6 @@ import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -66,7 +65,6 @@ import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
@@ -145,10 +143,10 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
+import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
@@ -173,13 +171,14 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.PoseRetargetResult
+import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
-import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -287,7 +286,6 @@ import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
@@ -672,7 +670,7 @@ class ScreenSubViewRegistry(
         if (current != null && (entries.isEmpty() || entries.any { it.id == current })) {
             return current
         }
-        return entries.firstOrNull()?.id.orEmpty()
+        return defaultSelectionFor(key, entries).orEmpty()
     }
 
     fun select(screenKey: String, subViewId: String) {
@@ -1253,10 +1251,20 @@ class ScreenSubViewRegistry(
             ),
         )
 
+        private fun defaultSelectionFor(
+            screen: String,
+            entries: List<SubViewEntry>,
+        ): String? {
+            if (screen == SCREEN_CACHE && entries.any { it.id == "cache" }) {
+                return "cache"
+            }
+            return entries.firstOrNull()?.id
+        }
+
         private fun defaultSelections(
             definitions: Map<String, List<SubViewEntry>>,
         ): Map<String, String> = definitions.mapNotNull { (screen, entries) ->
-            entries.firstOrNull()?.let { screen to it.id }
+            defaultSelectionFor(screen, entries)?.let { screen to it }
         }.toMap()
     }
 }
@@ -4699,6 +4707,7 @@ class ViewerHost(
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
+    val avatarPoseTimelineState = MutableStateFlow(AvatarPoseTimelineState.EMPTY)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
 
     /** Floating 3D Mini-Map HUD & active waypoint state. */
@@ -4985,6 +4994,7 @@ class ViewerHost(
             session.state.collect { state ->
                 if (state == ConnectionState.CONNECTED) {
                     syncFavoriteLandmarkOrderFromPrefs()
+                    syncUserProtectedFoldersFromPrefs()
                 } else {
                     inventorySoundPreview.stop()
                     spokenReadout.clearQueue()
@@ -5060,6 +5070,7 @@ class ViewerHost(
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         syncFavoriteLandmarkOrderFromPrefs()
+        syncUserProtectedFoldersFromPrefs()
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
@@ -7648,6 +7659,7 @@ class ViewerHost(
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         syncFavoriteLandmarkOrderFromPrefs()
+        syncUserProtectedFoldersFromPrefs()
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
@@ -7660,6 +7672,7 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
+        session.setUserProtectedFolderIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -11416,7 +11429,7 @@ class ViewerHost(
 
     fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
 
-    fun setAvatarPoseBonePosition(boneName: String, offset: app.linkpoint.core.scene.BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
+    fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
 
     fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
@@ -11449,6 +11462,37 @@ class ViewerHost(
         frame: FaceCaptureFrame,
         options: FaceRetargetOptions = FaceRetargetOptions(),
     ): FaceRetargetResult = avatarPoserController.applyCapturedFaceFrame(frame, options)
+
+    fun addTimelineKeyframe(
+        timeSec: Float? = null,
+        label: String? = null,
+    ): PoseTimelineKeyframe = avatarPoserController.addTimelineKeyframe(timeSec, label)
+
+    fun duplicateSelectedTimelineKeyframe(
+        offsetSec: Float = AvatarPoseTimelineState.DEFAULT_KEYFRAME_STEP_SEC,
+    ): PoseTimelineKeyframe? = avatarPoserController.duplicateSelectedTimelineKeyframe(offsetSec)
+
+    fun moveTimelineKeyframe(keyframeId: String, newTimeSec: Float) = avatarPoserController.moveTimelineKeyframe(keyframeId, newTimeSec)
+
+    fun deleteTimelineKeyframe(keyframeId: String) = avatarPoserController.deleteTimelineKeyframe(keyframeId)
+
+    fun selectTimelineKeyframe(keyframeId: String) = avatarPoserController.selectTimelineKeyframe(keyframeId)
+
+    fun scrubTimeline(timeSec: Float) = avatarPoserController.scrubTimeline(timeSec)
+
+    fun setTimelinePlaying(playing: Boolean) = avatarPoserController.setTimelinePlaying(playing)
+
+    fun stepTimelinePlayback(deltaSec: Float) = avatarPoserController.stepTimelinePlayback(deltaSec)
+
+    fun setTimelineLoopEnabled(enabled: Boolean) = avatarPoserController.setTimelineLoopEnabled(enabled)
+
+    fun setTimelineSeamlessLoopBlend(enabled: Boolean) = avatarPoserController.setTimelineSeamlessLoopBlend(enabled)
+
+    fun setTimelineLoopBounds(loopInSec: Float, loopOutSec: Float) = avatarPoserController.setTimelineLoopBounds(loopInSec, loopOutSec)
+
+    fun clearTimeline() = avatarPoserController.clearTimeline()
+
+    fun applyProcessedMocapClip(result: MocapProcessResult) = avatarPoserController.applyProcessedMocapClip(result)
 
     suspend fun requestPoseAnimationUploadQuote(
         name: String,
@@ -13553,6 +13597,55 @@ class ViewerHost(
         val (grid, name) = activeGridAndResident()
         val persisted = prefs.loadFavoriteLandmarkOrder(grid, name)
         session.setFavoriteLandmarkOrder(persisted)
+    }
+
+    /** Load and apply the persisted user-protected inventory folders for the active account. */
+    fun syncUserProtectedFoldersFromPrefs() {
+        val accountScope = activeAccountKey()
+        val persisted = prefs.loadProtectedFolderIds(accountScope)
+        val inv = session.inventory.value
+        val pruned = if (inv.folders.isNotEmpty()) {
+            val existing = persisted.filterTo(LinkedHashSet()) { id ->
+                id in inv.folders && !inv.isSystemProtectedFolder(id)
+            }
+            if (existing.size != persisted.size) {
+                prefs.saveProtectedFolderIds(accountScope, existing)
+            }
+            existing
+        } else {
+            persisted
+        }
+        session.setUserProtectedFolderIds(pruned)
+    }
+
+    /**
+     * Protect or unprotect a personal custom inventory folder for the active account,
+     * persisting immediately and updating [ViewerSession.inventory] in real time.
+     * Returns `true` when [folderId] is protected after the update.
+     */
+    fun setFolderProtected(folderId: UUID, protected: Boolean): Boolean {
+        val inv = session.inventory.value
+        if (protected && !inv.canToggleUserProtection(folderId)) {
+            return inv.isUserProtectedFolder(folderId)
+        }
+        val accountScope = activeAccountKey()
+        val current = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
+        current.addAll(inv.userProtectedFolderIds)
+        if (protected) {
+            val _ = current.add(folderId)
+        } else {
+            val _ = current.remove(folderId)
+        }
+        val normalized = if (inv.folders.isNotEmpty()) {
+            current.filterTo(LinkedHashSet()) { id ->
+                id in inv.folders && !inv.isSystemProtectedFolder(id)
+            }
+        } else {
+            current
+        }
+        prefs.saveProtectedFolderIds(accountScope, normalized)
+        session.setUserProtectedFolderIds(normalized)
+        return folderId in normalized
     }
 
     /** Persist and apply a custom ordered list of Favorite landmark item UUIDs. */
