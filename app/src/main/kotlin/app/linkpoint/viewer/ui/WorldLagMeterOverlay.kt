@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -55,6 +56,7 @@ import app.linkpoint.core.model.SimStatId
 import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -96,6 +98,8 @@ internal fun WorldLagMeterOverlay(
     nowMsOverride: Long? = null,
     circuitPingRttMs: Long? = null,
     circuitPacketLossRatio: Float? = null,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxHeight: Dp = Dp.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -144,7 +148,18 @@ internal fun WorldLagMeterOverlay(
     }
 
     val accentColor = lagSeverityColor(assessment.overallSeverity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
-    val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, HUD_PERF_OVERLAY_MAX_WIDTH)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
+        .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
+    val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
+    val headerReserveDp = maxOf(58.dp, (56f * clampedScale).dp)
+    val bodyMaxHeight = if (maxHeight != Dp.Unspecified) {
+        (maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET) - headerReserveDp).coerceAtLeast(0.dp)
+    } else {
+        420.dp
+    }
+    val scaledCardPadding = (density.cardPadding.value * clampedScale).dp
+    val scaledListSpacing = (density.listSpacing.value * clampedScale).dp
 
     ThemedHudSurface(
         modifier = modifier
@@ -161,29 +176,32 @@ internal fun WorldLagMeterOverlay(
                 expanded = expanded,
                 onToggleExpanded = { expanded = !expanded },
                 onClose = onDisableOverlay,
+                scale = clampedScale,
             )
             if (expanded) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                        .heightIn(max = bodyMaxHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = density.cardPadding, vertical = density.listSpacing)
+                        .padding(horizontal = scaledCardPadding, vertical = scaledListSpacing)
                         .testTag("world_lag_meter_expanded_body"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(scaledListSpacing),
                 ) {
                     LagMeterCauseSection(
                         assessment = assessment,
                         simTelemetry = simTelemetry,
                         nowMs = effectiveNowMs,
                         regionName = regionName,
+                        scale = clampedScale,
                     )
                     LagMeterClientSection(
                         worldStats = worldStats,
                         trackedGpuMb = trackedGpuMb,
                         expanded = clientExpanded,
                         onToggle = { clientExpanded = !clientExpanded },
+                        scale = clampedScale,
                     )
                     LagMeterNetworkSection(
                         simTelemetry = simTelemetry,
@@ -191,12 +209,14 @@ internal fun WorldLagMeterOverlay(
                         nowMs = effectiveNowMs,
                         expanded = networkExpanded,
                         onToggle = { networkExpanded = !networkExpanded },
+                        scale = clampedScale,
                     )
                     LagMeterSimulatorSection(
                         simTelemetry = simTelemetry,
                         assessment = assessment,
                         expanded = simulatorExpanded,
                         onToggle = { simulatorExpanded = !simulatorExpanded },
+                        scale = clampedScale,
                     )
                 }
             }
@@ -212,10 +232,14 @@ private fun LagMeterHeaderRow(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onClose: () -> Unit,
+    scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
+    val indicatorTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+    ).scaledForHudOverlay(scale)
     val clientColor = lagSeverityColor(assessment.client.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val networkColor = lagSeverityColor(assessment.network.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val serverColor = lagSeverityColor(assessment.server.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
@@ -242,14 +266,19 @@ private fun LagMeterHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            .padding(
+                start = (10f * scale).dp,
+                end = (2f * scale).dp,
+                top = (4f * scale).dp,
+                bottom = (4f * scale).dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+        horizontalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
     ) {
         FlowRow(
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
                 .audioClickable(role = Role.Button, onClick = onToggleExpanded)
                 .linkpointExpandableState(
                     expanded = expanded,
@@ -257,8 +286,8 @@ private fun LagMeterHeaderRow(
                     collapsedStateLabel = collapsedStateLabel,
                 )
                 .testTag("world_lag_meter_pill"),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            horizontalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale).dp),
+            verticalArrangement = Arrangement.spacedBy((2f * scale).dp, Alignment.CenterVertically),
         ) {
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_client_chip, clientMetric),
@@ -270,6 +299,8 @@ private fun LagMeterHeaderRow(
                 },
                 testTag = "world_lag_meter_client_indicator",
                 severityLabel = localizedLagSeverityLabel(assessment.client.severity),
+                textStyle = indicatorTextStyle,
+                scale = scale,
             )
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_network_chip, pingMetric),
@@ -283,6 +314,8 @@ private fun LagMeterHeaderRow(
                 },
                 testTag = "world_lag_meter_network_indicator",
                 severityLabel = localizedLagSeverityLabel(assessment.network.severity),
+                textStyle = indicatorTextStyle,
+                scale = scale,
             )
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_server_chip, simFpsMetric),
@@ -296,6 +329,8 @@ private fun LagMeterHeaderRow(
                 },
                 testTag = "world_lag_meter_server_indicator",
                 severityLabel = localizedLagSeverityLabel(assessment.server.severity),
+                textStyle = indicatorTextStyle,
+                scale = scale,
             )
         }
         ThemedIconButton(
@@ -306,7 +341,7 @@ private fun LagMeterHeaderRow(
                 collapsedStateLabel
             },
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .testTag("world_lag_meter_expand_button"),
         ) {
             Icon(
@@ -319,7 +354,7 @@ private fun LagMeterHeaderRow(
         ThemedIconButton(
             onClick = onClose,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .testTag("world_lag_meter_close_button"),
         ) {
             Icon(
@@ -339,6 +374,8 @@ private fun LagStatusIndicator(
     textColor: Color,
     testTag: String,
     severityLabel: String,
+    textStyle: TextStyle,
+    scale: Float,
 ) {
     val badgeShape = LocalLinkpointLook.current.badgeShape
     Row(
@@ -346,17 +383,17 @@ private fun LagStatusIndicator(
             .semantics(mergeDescendants = true) { stateDescription = severityLabel }
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy((4f * scale).dp),
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size((8f * scale).dp)
                 .clip(badgeShape)
                 .background(lampColor),
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = textStyle,
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -370,6 +407,7 @@ private fun LagMeterCauseSection(
     simTelemetry: SimTelemetry,
     nowMs: Long,
     regionName: String?,
+    scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -448,25 +486,25 @@ private fun LagMeterCauseSection(
             .clip(MaterialTheme.shapes.small)
             .background(bgColor)
             .border(width = borderWidth, color = borderColor, shape = MaterialTheme.shapes.small)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = (10f * scale).dp, vertical = (8f * scale).dp)
             .testTag("world_lag_meter_causes_section"),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
         ) {
             if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) {
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size((14f * scale).dp),
                 )
             }
             Text(
                 text = stringResource(R.string.world_lag_meter_section_causes),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale),
                 fontWeight = FontWeight.SemiBold,
                 color = headingColor,
                 modifier = Modifier.semantics { heading() },
@@ -474,7 +512,7 @@ private fun LagMeterCauseSection(
         }
         Text(
             text = causeText,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.scaledForHudOverlay(scale),
             color = bodyTextColor,
             modifier = Modifier.testTag("world_lag_meter_cause_text"),
         )
@@ -487,8 +525,12 @@ private fun LagMeterClientSection(
     trackedGpuMb: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
+    scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoSmall = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+    ).scaledForHudOverlay(scale)
     val fpsText = if (worldStats.fps > 0) "${worldStats.fps}" else "—"
     val frameTimeText = if (worldStats.frameTimeMs > 0f && worldStats.fps > 0) {
         LocaleFormatters.formatMilliseconds(worldStats.frameTimeMs)
@@ -515,6 +557,7 @@ private fun LagMeterClientSection(
         onToggle = onToggle,
         sectionTag = "world_lag_meter_client_section",
         headerTag = "world_lag_meter_client_header",
+        scale = scale,
     ) {
         Text(
             text = stringResource(
@@ -524,7 +567,7 @@ private fun LagMeterClientSection(
                 worldStats.drawn,
                 worldStats.objectsInRegion,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = cs.onSurfaceVariant,
         )
         Text(
@@ -534,7 +577,7 @@ private fun LagMeterClientSection(
                 p95Text,
                 worldStats.avatars,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = cs.onSurfaceVariant,
         )
         if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
@@ -545,7 +588,7 @@ private fun LagMeterClientSection(
                     worldStats.meshesPending,
                     worldStats.texturesPending,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                style = monoSmall,
                 color = cs.onSurfaceVariant,
             )
         }
@@ -559,9 +602,13 @@ private fun LagMeterNetworkSection(
     nowMs: Long,
     expanded: Boolean,
     onToggle: () -> Unit,
+    scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val monoSmall = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+    ).scaledForHudOverlay(scale)
     val pingText = simTelemetry.pingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
     val lossText = if (simTelemetry.hasLiveSample) {
         "${LocaleFormatters.formatDecimal((simTelemetry.packetLossRatio * 100f).coerceIn(0f, 100f), decimals = 1)}%"
@@ -586,15 +633,16 @@ private fun LagMeterNetworkSection(
         onToggle = onToggle,
         sectionTag = "world_lag_meter_network_section",
         headerTag = "world_lag_meter_network_header",
+        scale = scale,
     ) {
         Text(
             text = stringResource(R.string.world_lag_meter_network_summary, pingText, lossText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = cs.onSurface,
         )
         Text(
             text = freshnessLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = freshnessColor,
             modifier = Modifier.testTag("world_lag_meter_freshness_label"),
         )
@@ -607,10 +655,14 @@ private fun LagMeterSimulatorSection(
     assessment: LagMeterAssessment,
     expanded: Boolean,
     onToggle: () -> Unit,
+    scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
+    val monoSmall = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+    ).scaledForHudOverlay(scale)
     val simFpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val physicsFpsText = simTelemetry.physicsFps?.let {
@@ -628,28 +680,30 @@ private fun LagMeterSimulatorSection(
         onToggle = onToggle,
         sectionTag = "world_lag_meter_simulator_section",
         headerTag = "world_lag_meter_simulator_header",
+        scale = scale,
     ) {
         Text(
             text = stringResource(R.string.world_lag_meter_sim_summary, simFpsText, dilationText, physicsFpsText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = cs.onSurface,
         )
         Text(
             text = stringResource(R.string.world_lag_meter_sim_counts, agentsText, scriptsText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            style = monoSmall,
             color = cs.onSurfaceVariant,
         )
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+        Column(verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
             ) {
                 LagSubsystemTile(
                     label = stringResource(R.string.world_lag_meter_sub_scripts),
                     valueMs = simTelemetry.scriptsTimeMs,
                     highlighted = dominant == ServerSubsystem.SCRIPTS,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_scripts"),
                 )
                 LagSubsystemTile(
@@ -657,18 +711,20 @@ private fun LagMeterSimulatorSection(
                     valueMs = simTelemetry.physicsTimeMs,
                     highlighted = dominant == ServerSubsystem.PHYSICS,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_physics"),
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
             ) {
                 LagSubsystemTile(
                     label = stringResource(R.string.world_lag_meter_sub_agent),
                     valueMs = simTelemetry.agentTimeMs,
                     highlighted = dominant == ServerSubsystem.AGENT,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_agent"),
                 )
                 LagSubsystemTile(
@@ -676,18 +732,20 @@ private fun LagMeterSimulatorSection(
                     valueMs = simTelemetry.netTimeMs,
                     highlighted = dominant == ServerSubsystem.NET,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_net"),
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
             ) {
                 LagSubsystemTile(
                     label = stringResource(R.string.world_lag_meter_sub_image),
                     valueMs = simTelemetry.imageTimeMs,
                     highlighted = dominant == ServerSubsystem.IMAGE,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_image"),
                 )
                 LagSubsystemTile(
@@ -695,6 +753,7 @@ private fun LagMeterSimulatorSection(
                     valueMs = simTelemetry.frameTimeMs,
                     highlighted = false,
                     highlightColor = highlightColor,
+                    scale = scale,
                     modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_frame"),
                 )
             }
@@ -708,11 +767,13 @@ private fun LagSubsystemTile(
     valueMs: Float?,
     highlighted: Boolean,
     highlightColor: Color,
+    scale: Float,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
+    val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(scale)
     val valueText = valueMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val highlightedColors = if (highlighted) {
         AccessibleControlsDefaults.resolveTintedSurfaceColors(
@@ -744,11 +805,11 @@ private fun LagSubsystemTile(
                 stateDescription = bottleneckStateLabel
             }
         }
-        .padding(horizontal = 6.dp, vertical = 4.dp)
+        .padding(horizontal = (6f * scale).dp, vertical = (4f * scale).dp)
 
     Column(
         modifier = tileModifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -757,7 +818,7 @@ private fun LagSubsystemTile(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = labelSmallScaled,
                 color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -765,7 +826,7 @@ private fun LagSubsystemTile(
             )
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelSmall.copy(
+                style = labelSmallScaled.copy(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
                 ),
@@ -776,17 +837,17 @@ private fun LagSubsystemTile(
         if (highlighted) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
                     tint = highlightedColors?.iconTint ?: highlightColor,
-                    modifier = Modifier.size(11.dp),
+                    modifier = Modifier.size((11f * scale).dp),
                 )
                 Text(
                     text = stringResource(R.string.world_lag_meter_bottleneck_badge),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = labelSmallScaled,
                     fontWeight = FontWeight.SemiBold,
                     color = highlightedColors?.textTint ?: cs.onSurface,
                     maxLines = 1,
@@ -805,6 +866,7 @@ private fun LagMeterCollapsibleSection(
     onToggle: () -> Unit,
     sectionTag: String,
     headerTag: String,
+    scale: Float,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -829,25 +891,25 @@ private fun LagMeterCollapsibleSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
                 .audioClickable(role = Role.Button, onClick = onToggle)
                 .linkpointExpandableState(
                     expanded = expanded,
                     expandedStateLabel = expandedStateLabel,
                     collapsedStateLabel = collapsedStateLabel,
                 )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = (10f * scale).dp, vertical = (6f * scale).dp)
                 .testTag(headerTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(
-                modifier = Modifier.weight(1f).padding(end = 6.dp),
+                modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     modifier = Modifier.semantics { heading() },
@@ -855,7 +917,9 @@ private fun LagMeterCollapsibleSection(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        ).scaledForHudOverlay(scale),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -873,8 +937,8 @@ private fun LagMeterCollapsibleSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                    .padding(start = (10f * scale).dp, end = (10f * scale).dp, bottom = (8f * scale).dp),
+                verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
             ) {
                 content()
             }
