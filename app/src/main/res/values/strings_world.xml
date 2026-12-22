@@ -413,9 +413,27 @@
     <string name="outfits_remove_folder_failed_fallback">Could not remove %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Removed %1$s</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$ds)</string>
+    <string name="phototools_clear_reference_a">Clear A</string>
+    <string name="phototools_clear_reference_a_cd">Clear pinned reference A look</string>
+    <string name="phototools_compare_after_badge">After</string>
+    <string name="phototools_compare_before_badge">Before</string>
+    <string name="phototools_compare_divider_cd">Split compare divider</string>
+    <string name="phototools_compare_divider_state">%1$d%% before</string>
+    <string name="phototools_compare_hold">Compare</string>
+    <string name="phototools_compare_hold_active_state">Showing before look</string>
+    <string name="phototools_compare_hold_cd">Press and hold to compare original scene</string>
+    <string name="phototools_compare_hold_inactive_state">Showing active look</string>
     <string name="phototools_lens_caption">Frame any sign, poster, or QR code in the viewport to extract text, open links safely, or translate offline.</string>
     <string name="phototools_lens_capture">Frame &amp; Scan Viewport</string>
     <string name="phototools_mode_lens">Lens</string>
+    <string name="phototools_pin_reference_a">Pin A</string>
+    <string name="phototools_pin_reference_a_cd">Pin current look as reference A for A/B comparison</string>
+    <string name="phototools_split_compare">Split</string>
+    <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
+    <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_gles">Live split-wipe requires Filament; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_stereo">Live split-wipe unavailable in stereo preview; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_thermal">Live split-wipe paused while cooling down; press and hold Compare to preview.</string>
     <string name="planet_action_backward_cd">Move backward</string>
     <string name="planet_action_fly">Fly</string>
     <string name="planet_action_fly_active">Fly ✓</string>
@@ -478,6 +496,8 @@
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_init_failure_latched">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version (%1$s). Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
@@ -492,6 +512,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
+    <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Minimal Editorial</string>
     <string name="sound_audio_profile_neutral">Neutral</string>
@@ -2701,11 +2723,13 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
+    <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>

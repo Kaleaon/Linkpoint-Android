@@ -66,6 +66,52 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 
+internal data class XmbSwitchColors(
+    val trackLine: Color,
+    val thumbFill: Color,
+    val thumbBorder: Color,
+)
+
+internal data class XmbCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class XmbRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class XmbSliderOrbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveXmbSwitchColors(resolved: ResolvedLook, checked: Boolean): XmbSwitchColors = XmbSwitchColors(
+    trackLine = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumbBorder = if (checked) resolved.controlThumbOn else resolved.controlBorder,
+)
+
+internal fun resolveXmbCheckboxColors(resolved: ResolvedLook, checked: Boolean): XmbCheckboxColors = XmbCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveXmbRadioColors(resolved: ResolvedLook, selected: Boolean): XmbRadioColors = XmbRadioColors(
+    ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder,
+    dotFill = resolved.controlTrackOn,
+)
+
+internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColors = XmbSliderOrbColors(
+    fill = resolved.controlTrackOn,
+    border = resolved.controlThumbOn,
+)
+
+internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
+
 internal fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
     checked: Boolean,
@@ -393,6 +439,7 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.XMB_LINE -> {
+            val colors = resolveXmbSwitchColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -404,15 +451,15 @@ fun SkinSwitchIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
-                        .background(if (checked) cs.primary else stateTokens.switchUncheckedTrackColor),
+                        .background(colors.trackLine),
                 )
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(if (checked) cs.primary else cs.surfaceContainerHighest)
-                        .border(1.5.dp, lp.specularHighlight.copy(alpha = if (checked) 0.9f else 0.45f), CircleShape),
+                        .background(colors.thumbFill)
+                        .border(1.5.dp, colors.thumbBorder, CircleShape),
                 )
             }
         }
@@ -915,18 +962,24 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.XMB_GLOW -> {
+            val colors = resolveXmbCheckboxColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(if (checked) cs.primary.copy(alpha = 0.25f) else Color.Transparent)
-                    .border(1.5.dp, if (checked) cs.primary else cs.outlineVariant, RoundedCornerShape(5.dp))
+                    .background(colors.boxFill)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(5.dp))
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = colors.checkTint,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }
@@ -1340,17 +1393,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.XMB_RING -> {
+            val colors = resolveXmbRadioColors(resolved, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.outlineVariant, CircleShape)
+                    .border(1.5.dp, colors.ringBorder, CircleShape)
                     .testTag("skin_radio_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors.dotFill))
                 }
             }
         }
@@ -1728,13 +1782,14 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.XMB_ORB -> {
+                            val colors = resolveXmbSliderOrbColors(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(cs.primary)
-                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, CircleShape),
                             )
                         }
 
@@ -1959,8 +2014,6 @@ fun SkinSlider(
                         SliderTrackStyle.SHARP -> {
                             val h = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
                                 8.dp.toPx()
-                            } else if (profile.sliderThumbStyle == SliderThumbStyle.XMB_ORB) {
-                                5.dp.toPx()
                             } else {
                                 6.dp.toPx()
                             }
@@ -2103,7 +2156,7 @@ fun SkinSlider(
                         }
 
                         SliderTrackStyle.ROUNDED -> {
-                            val h = 8.dp.toPx()
+                            val h = resolveRoundedSliderTrackHeight(profile.sliderThumbStyle).toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
                             drawRoundRect(
                                 color = lp.trackFill,

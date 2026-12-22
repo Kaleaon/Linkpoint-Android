@@ -822,7 +822,10 @@ class InventoryLinkManagerUiTest {
         // Source card shows the resolved target folder name and parent breadcrumb
         val _ = composeRule.onNodeWithTag("link_manager_source_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Summer Casual Outfit", substring = true).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("My Outfits", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNode(
+            androidx.compose.ui.test.hasText("My Outfits", substring = true) and
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("link_manager_source_card")),
+        ).assertIsDisplayed()
 
         // Replacement picker and Replace CTA are disabled while deleteLinksOnly is false
         val _ = composeRule.onNodeWithTag("link_manager_change_replacement").assertIsNotEnabled()
