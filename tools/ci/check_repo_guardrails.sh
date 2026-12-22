@@ -1457,6 +1457,8 @@ else
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
           gradle/signing.gradle.kts
+          app/build.gradle.kts
+          world/build.gradle.kts
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
@@ -3193,15 +3195,39 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts aligns unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts and world/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-wear_gradle = repo_root / "wear" / "build.gradle.kts"
-if not wear_gradle.is_file():
-    print("[check_repo_guardrails] OK: wear/build.gradle.kts not present; skipping :wear unit test guardrail.")
-    sys.exit(0)
+module_specs = (
+    (
+        ":wear",
+        "wear/build.gradle.kts",
+        "linkpoint.wearTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
+            ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":world",
+        "world/build.gradle.kts",
+        "linkpoint.worldTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
+            ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+)
 
 SINGLE_QUOTE = chr(39)
 
@@ -3304,44 +3330,51 @@ def find_do_first_spans(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-raw = wear_gradle.read_text(encoding="utf-8")
-stripped = strip_gradle_comments(raw)
 errors: list[str] = []
+verified_modules: list[tuple[str, str]] = []
+skipped_modules: list[tuple[str, str]] = []
 
-hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
-if hardcoded_2g:
-    line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
-    errors.append(
-        f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.wearTestMaxHeapSize with 1536m default."
-    )
+for module_name, rel_path, heap_prop, required_tokens in module_specs:
+    gradle_file = repo_root / rel_path
+    if not gradle_file.is_file():
+        skipped_modules.append((module_name, rel_path))
+        continue
 
-do_first_spans = find_do_first_spans(stripped)
-for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
-    pos = match.start()
-    if not any(start <= pos < end for start, end in do_first_spans):
-        line_no = stripped.count("\n", 0, pos) + 1
+    raw = gradle_file.read_text(encoding="utf-8")
+    stripped = strip_gradle_comments(raw)
+
+    hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
+    if hardcoded_2g:
+        line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
         errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            f"check_repo_guardrails error: {rel_path}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use {heap_prop} with 1536m default."
         )
 
-required_tokens = (
-    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-    ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
-    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
-    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-    ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
-    ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
-)
-for token, label in required_tokens:
-    if f"\"{token}\"" not in stripped:
-        errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts: missing required {label}."
-        )
+    do_first_spans = find_do_first_spans(stripped)
+    for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
+        pos = match.start()
+        if not any(start <= pos < end for start, end in do_first_spans):
+            line_no = stripped.count("\n", 0, pos) + 1
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            )
+
+    for token, label in required_tokens:
+        if f"\"{token}\"" not in stripped:
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}: missing required {label}."
+            )
+
+    verified_modules.append((module_name, rel_path))
 
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
-print("[check_repo_guardrails] OK: wear/build.gradle.kts unit test memory, GC flags, and doFirst fork caps verified.")
+for module_name, rel_path in skipped_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} not present; skipping {module_name} unit test guardrail.")
+
+for module_name, rel_path in verified_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} ({module_name}) unit test memory, GC flags, and doFirst fork caps verified.")
 ' "$REPO_ROOT"
