@@ -923,7 +923,7 @@
     <string name="shell_crystal_logo_content_description">Linkpointクリスタルロゴ</string>
     <string name="shell_design_pack_chevron">シェブロン %1$s・%2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s・%2$s // ロック</string>
-    <string name="shell_design_pack_link">リンクについて</string>
+    <string name="shell_design_pack_link">リンク</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
