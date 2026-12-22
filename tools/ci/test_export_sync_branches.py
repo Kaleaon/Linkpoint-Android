@@ -1156,6 +1156,25 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn(":app:assembleDebug", verify_section)
         self.assertIn(":app:assembleRelease", verify_section)
         self.assertIn("--dependency-verification=strict", verify_section)
+        self.assertIn("cache-read-only: true", verify_section)
+        self.assertIn("gradle-home-cache-excludes: caches/build-cache-1", verify_section)
+        self.assertIn("actions/cache/restore@", verify_section)
+        self.assertIn(
+            "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+            verify_section,
+        )
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-build-", verify_section)
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-core-", verify_section)
+        self.assertNotIn("actions/cache@", text)
+        self.assertNotIn("actions/cache/save@", text)
+        self.assertNotIn("import-build-sync", text)
+        self.assertEqual(
+            verify_section.count(
+                '--init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts"'
+            ),
+            2,
+            msg="both :app:assembleDebug and :app:assembleRelease must pass gradle-cache-retention.init.gradle.kts",
+        )
         self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
         self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
         self.assertIn("assets/materials/", verify_section)
