@@ -760,7 +760,7 @@ private fun OfflineBuildTexturePanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedLabeledSlider(
-                    label = stringResource(R.string.world_build_studio_red),
+                    label = stringResource(R.string.world_build_studio_pbr_red),
                     value = face.color.getOrElse(0) { 1f },
                     valueRange = 0f..1f,
                     unit = SliderValueUnit.PERCENT,
@@ -772,7 +772,7 @@ private fun OfflineBuildTexturePanel(
                     testTagPrefix = "offline_build_tint_r",
                 )
                 ThemedLabeledSlider(
-                    label = stringResource(R.string.world_build_studio_green),
+                    label = stringResource(R.string.world_build_studio_pbr_green),
                     value = face.color.getOrElse(1) { 1f },
                     valueRange = 0f..1f,
                     unit = SliderValueUnit.PERCENT,
@@ -784,7 +784,7 @@ private fun OfflineBuildTexturePanel(
                     testTagPrefix = "offline_build_tint_g",
                 )
                 ThemedLabeledSlider(
-                    label = stringResource(R.string.world_build_studio_blue),
+                    label = stringResource(R.string.world_build_studio_pbr_blue),
                     value = face.color.getOrElse(2) { 1f },
                     valueRange = 0f..1f,
                     unit = SliderValueUnit.PERCENT,
