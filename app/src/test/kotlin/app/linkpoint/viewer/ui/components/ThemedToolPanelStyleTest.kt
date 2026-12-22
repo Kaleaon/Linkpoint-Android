@@ -349,11 +349,11 @@ class ThemedToolPanelStyleTest {
         val aeroLook = LookResolver.resolve(aeroPack, aeroCs, aeroExtra)
 
         // Inactive FRUTIGER_AERO chip delegates fill to frutigerAeroGloss (no opaque Modifier.background)
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = false))
+        assertTrue(hudChipUsesShaderBackdrop(aeroPack, isActive = false))
         assertEquals(
             Color.Transparent,
             hudChipBackgroundColor(
-                navChrome = NavChrome.FRUTIGER_AERO,
+                pack = aeroPack,
                 isActive = false,
                 enabled = true,
                 activeBaseBg = aeroCs.primary,
@@ -364,7 +364,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(
             Color.Transparent,
             hudChipBackgroundColor(
-                navChrome = NavChrome.FRUTIGER_AERO,
+                pack = aeroPack,
                 isActive = false,
                 enabled = false,
                 activeBaseBg = aeroCs.primary,
@@ -374,9 +374,9 @@ class ThemedToolPanelStyleTest {
         )
 
         // Active FRUTIGER_AERO chip still paints active background and dims when disabled
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        assertFalse(hudChipUsesShaderBackdrop(aeroPack, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
-            navChrome = NavChrome.FRUTIGER_AERO,
+            pack = aeroPack,
             isActive = true,
             enabled = true,
             activeBaseBg = aeroCs.primary,
@@ -384,7 +384,7 @@ class ThemedToolPanelStyleTest {
             colorScheme = aeroCs,
         )
         val activeDisabledBg = hudChipBackgroundColor(
-            navChrome = NavChrome.FRUTIGER_AERO,
+            pack = aeroPack,
             isActive = true,
             enabled = false,
             activeBaseBg = aeroCs.primary,
@@ -394,18 +394,80 @@ class ThemedToolPanelStyleTest {
         assertEquals(aeroCs.primary, activeEnabledBg)
         assertEquals(aeroCs.primary.alpha * 0.38f, activeDisabledBg.alpha, 0.001f)
 
-        // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.MAC_AQUA, isActive = true))
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.MAC_AQUA, isActive = false))
+        // Every SurfaceTreatment.FROSTED pack (ORBITAL_HUD, LIQUID_GLASS, BOTTOM_DOCK, PSP_XMB)
+        // delegates inactive chip fill to themedLiquidGlass and keeps active chips opaque.
+        val frostedPacks = listOf(
+            LayoutPacks.ORBITAL,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.PSP_XMB,
+        )
+        for (frostedPack in frostedPacks) {
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(frostedPack))
+            val cs = buildLinkpointColorScheme(palette, frostedPack)
+            val extra = buildLinkpointExtraColors(palette, frostedPack)
+            val look = LookResolver.resolve(frostedPack, cs, extra)
+            assertTrue(
+                "${frostedPack.key} inactive chip must use frosted shader backdrop",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must return Color.Transparent behind shader",
+                Color.Transparent,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must still return Color.Transparent behind shader",
+                Color.Transparent,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                ),
+            )
+            assertFalse(
+                "${frostedPack.key} active chip must not use frosted shader backdrop",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = true),
+            )
+            val frostedActiveBg = hudChipBackgroundColor(
+                pack = frostedPack,
+                isActive = true,
+                enabled = true,
+                activeBaseBg = cs.primary,
+                resolvedLook = look,
+                colorScheme = cs,
+            )
+            assertEquals(cs.primary, frostedActiveBg)
+        }
+        assertEquals(0.74f, hudChipFrostedGlassAlpha(enabled = true), 0.001f)
+        assertEquals(0.74f * 0.38f, hudChipFrostedGlassAlpha(enabled = false), 0.001f)
 
-        // Non-shader pack preserves opaque inactive fill and disabled dimming
-        val standardPack = LayoutPacks.POLISHED
+        // MAC_AQUA active delegates to gel shader; WINAMP and WIN95 keep non-shader bevel treatment
+        assertTrue(hudChipUsesShaderBackdrop(LayoutPacks.MAC_AQUA, isActive = true))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.MAC_AQUA, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.WINAMP, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.WIN95, isActive = false))
+
+        // SurfaceTreatment.STANDARD pack preserves opaque inactive fill and disabled dimming
+        val standardPack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(SurfaceTreatment.STANDARD, LookResolver.surfaceTreatmentFor(standardPack))
+        assertFalse(hudChipUsesShaderBackdrop(standardPack, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(standardPack, isActive = true))
         val standardCs = buildLinkpointColorScheme(palette, standardPack)
         val standardExtra = buildLinkpointExtraColors(palette, standardPack)
         val standardLook = LookResolver.resolve(standardPack, standardCs, standardExtra)
         val inactiveEnabled = hudChipBackgroundColor(
-            navChrome = standardPack.navChrome,
+            pack = standardPack,
             isActive = false,
             enabled = true,
             activeBaseBg = standardCs.primary,
@@ -413,7 +475,7 @@ class ThemedToolPanelStyleTest {
             colorScheme = standardCs,
         )
         val inactiveDisabled = hudChipBackgroundColor(
-            navChrome = standardPack.navChrome,
+            pack = standardPack,
             isActive = false,
             enabled = false,
             activeBaseBg = standardCs.primary,

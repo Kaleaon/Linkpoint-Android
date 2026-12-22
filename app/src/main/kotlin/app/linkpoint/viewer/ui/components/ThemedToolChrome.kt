@@ -1458,24 +1458,26 @@ internal fun resolveHudFloatingButtonBorderColor(
 
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 internal fun hudChipUsesShaderBackdrop(
-    navChrome: NavChrome,
+    pack: LayoutPack,
     isActive: Boolean,
 ): Boolean = when {
-    navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
-    navChrome == NavChrome.MAC_AQUA && isActive -> true
+    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> true
+    pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
 
+internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+
 internal fun hudChipBackgroundColor(
-    navChrome: NavChrome,
+    pack: LayoutPack,
     isActive: Boolean,
     enabled: Boolean,
     activeBaseBg: Color,
     resolvedLook: ResolvedLook,
     colorScheme: ColorScheme,
 ): Color {
-    if (hudChipUsesShaderBackdrop(navChrome, isActive)) return Color.Transparent
+    if (hudChipUsesShaderBackdrop(pack, isActive)) return Color.Transparent
     val bg = when {
         isActive -> activeBaseBg
         resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = 0.85f)
@@ -1524,7 +1526,7 @@ fun ThemedHudChip(
         extra = lp,
     )
     val effectiveBg = hudChipBackgroundColor(
-        navChrome = pack.navChrome,
+        pack = pack,
         isActive = isActive,
         enabled = enabled,
         activeBaseBg = baseBg,
@@ -1644,10 +1646,11 @@ fun ThemedHudChip(
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skinSurfaceModifier = when {
-        pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
-            alpha = 0.74f,
+            alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
+            borderColor = if (enabled) null else chipBorderColor.copy(alpha = chipBorderColor.alpha * 0.38f),
         )
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
