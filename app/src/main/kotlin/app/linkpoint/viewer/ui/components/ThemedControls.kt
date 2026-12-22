@@ -312,15 +312,22 @@ fun ThemedButton(
             }
 
             SurfaceTreatment.FROSTED -> if (glassEnabled && variant == ThemedButtonVariant.OUTLINED) {
+                val frostedButtonTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                    highlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                )
                 Modifier
                     .clip(resolvedShape)
                     .liquidGlassSurface(
-                        tint = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        tint = frostedButtonTint,
                         accent = cs.primary,
-                        highlight = highlightColor,
+                        highlight = lp.specularHighlight,
                         cornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
                         isLight = lp.isLight,
-                        refractionStrength = 0.65f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
                         glassEnabled = true,
                         borderColor = outlinedBorderPolicy?.frostedRimBorderColor ?: look.outlinedButtonBorder,
                         rimWidth = outlinedBorderPolicy?.frostedRimBorderWidth ?: look.controlBorderWidth,
@@ -382,7 +389,12 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = resolvedColors,
-                border = border,
+                border = border ?: resolveThemedFilledButtonBorder(
+                    enabled = enabled,
+                    isRetroBevel = isRetroBevel,
+                    look = look,
+                    stateTokens = stateTokens,
+                ),
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -394,7 +406,12 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = resolvedColors,
-                border = border,
+                border = border ?: resolveThemedFilledButtonBorder(
+                    enabled = enabled,
+                    isRetroBevel = isRetroBevel,
+                    look = look,
+                    stateTokens = stateTokens,
+                ),
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,

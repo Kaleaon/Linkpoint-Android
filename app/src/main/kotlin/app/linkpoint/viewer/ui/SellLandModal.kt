@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -299,10 +300,9 @@ fun SellLandModal(
 
             // 3. Authorized Buyer scope chips
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_sell_land_authorized_buyer),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.settings_sell_land_authorized_buyer),
+                    fillMaxWidth = true,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
