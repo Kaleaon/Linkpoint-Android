@@ -404,7 +404,8 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(waterEs2.fragmentSource.contains("uRefractionColorMap"))
         assertFalse(waterEs2.fragmentSource.contains("texture("))
 
-        // Opaque ES 3.0 shaders discard below uWaterClipZ; ES 2.0 counterparts stay clean.
+        // Opaque ES 3.0 shaders discard below uWaterClipZ after derivatives/texture lookups; ES 2.0 counterparts stay clean.
+        val waterClipStmt = "if (vWorldPos.z < uWaterClipZ) discard;"
         for (id in listOf(
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
@@ -413,8 +414,42 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         )) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
             val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
-            assertTrue("${id.name} ES3 must discard below uWaterClipZ", es3Fs.contains("if (vWorldPos.z < uWaterClipZ) discard;"))
+            val waterClipIdx = es3Fs.indexOf(waterClipStmt)
+            assertTrue("${id.name} ES3 must discard below uWaterClipZ", waterClipIdx >= 0)
             assertFalse("${id.name} ES2 must not reference uWaterClipZ", es2Fs.contains("uWaterClipZ"))
+
+            when (id) {
+                GlesShaderProgramId.PRIM_LIT,
+                GlesShaderProgramId.RIGGED_MESH,
+                -> {
+                    val mainIdx = es3Fs.indexOf("void main()")
+                    assertTrue("${id.name} ES3 must define main()", mainIdx >= 0)
+                    val baseTexIdx = es3Fs.indexOf("texture(uTex,", startIndex = mainIdx)
+                    val normalTexIdx = es3Fs.indexOf("texture(uNormalMap,", startIndex = mainIdx)
+                    val cotangentIdx = es3Fs.indexOf("cotangentFrame(", startIndex = mainIdx)
+                    val emissiveTexIdx = es3Fs.indexOf("texture(uEmissiveMap,", startIndex = mainIdx)
+                    val lastMrTexIdx = es3Fs.lastIndexOf("texture(uMetallicRoughnessMap,")
+                    val alphaDiscardIdx = es3Fs.indexOf("if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;", startIndex = mainIdx)
+                    val shadowPcfIdx = es3Fs.indexOf("sampleShadowPcf(", startIndex = mainIdx)
+
+                    assertTrue("${id.name} ES3 water clip must occur after base texture() sample", baseTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after normal texture() sample", normalTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after cotangentFrame()", cotangentIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after emissive texture() sample", emissiveTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after metallic-roughness texture() samples", lastMrTexIdx in (mainIdx + 1) until waterClipIdx)
+                    assertTrue("${id.name} ES3 alpha cutoff discard must occur after cotangentFrame()", alphaDiscardIdx > cotangentIdx)
+                    assertTrue("${id.name} ES3 water clip must occur before sampleShadowPcf()", shadowPcfIdx > waterClipIdx)
+                }
+
+                GlesShaderProgramId.PRIM_UNLIT -> {
+                    val mainIdx = es3Fs.indexOf("void main()")
+                    assertTrue("${id.name} ES3 must define main()", mainIdx >= 0)
+                    val texIdx = es3Fs.indexOf("texture(uTex,", startIndex = mainIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after texture() sample", texIdx in 0 until waterClipIdx)
+                }
+
+                else -> Unit
+            }
         }
 
         // FrameUniforms UBO packs waterClipZ into slot 39 (uLightDirPad.w).

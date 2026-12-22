@@ -1971,9 +1971,9 @@ object GlesShaderCatalog {
                 ${acesFilmSnippet("                ")}
                 $unlitColorHelpers
                 void main() {
-                    ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
+                    ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     $unlitColorBody
@@ -3284,12 +3284,10 @@ object GlesShaderCatalog {
             ${spotProjectorPbrHelperSnippet("            ")}
 
             void main() {
-                if (vWorldPos.z < uWaterClipZ) discard;
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * uColor;
-                if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
@@ -3307,13 +3305,6 @@ object GlesShaderCatalog {
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
-                vec3 lDir = normalize(uLightDir);
-                highp vec3 toCam = uCameraPos - vWorldPos;
-                highp float dist = length(toCam);
-                vec3 viewDir = toCam / max(dist, 0.001);
-                float ndl = max(dot(n, lDir), 0.0);
-                float shadow = sampleShadowPcf(vWorldPos, ndl);
-                float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 emissive = uEmissiveFactor;
                 if (uPbrMapFlags.z > 0.5) {
@@ -3322,6 +3313,23 @@ object GlesShaderCatalog {
                     vec3 emTex = ${d.texFn}(uEmissiveMap, emSampleUv).rgb;
                     emissive *= (uColorTexLinear.y > 0.5) ? srgbToLinear(emTex) : emTex;
                 }
+                vec4 mr = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uPbrMapFlags.y > 0.5) {
+                    vec2 mrUv = (uLegacySpecularMode > 0.5)
+                        ? teUv(vRawUv, uKhrMrXform.zw, uKhrMrXform.xy, uKhrMrRot)
+                        : khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                    vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                    mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv);
+                }
+                if (vWorldPos.z < uWaterClipZ) discard;
+                if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
+                vec3 lDir = normalize(uLightDir);
+                highp vec3 toCam = uCameraPos - vWorldPos;
+                highp float dist = length(toCam);
+                vec3 viewDir = toCam / max(dist, 0.001);
+                float ndl = max(dot(n, lDir), 0.0);
+                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 fogLin = srgbToLinear(uFogColor);
                 vec3 fogInscatterLin = srgbToLinear(uFogInscatterColor);
@@ -3335,16 +3343,10 @@ object GlesShaderCatalog {
                     vec3 albedoLin = texLin * uColor.rgb;
                     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
-                        vec4 specSample = vec4(1.0);
-                        if (uPbrMapFlags.y > 0.5) {
-                            vec2 specUv = teUv(vRawUv, uKhrMrXform.zw, uKhrMrXform.xy, uKhrMrRot);
-                            vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uPbrMapFlipY.y));
-                            specSample = ${d.texFn}(uMetallicRoughnessMap, specSampleUv);
-                        }
-                        vec3 specTint = specSample.rgb * uSpecColor;
+                        vec3 specTint = mr.rgb * uSpecColor;
                         float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
                         float gloss = clamp(uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
-                        float env = clamp(uEnvIntensity * specSample.a, 0.0, 1.0);
+                        float env = clamp(uEnvIntensity * mr.a, 0.0, 1.0);
                         roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
                         metallic = 0.0;
                         float reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
@@ -3352,9 +3354,6 @@ object GlesShaderCatalog {
                         vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
                         F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
                     } else if (uPbrMapFlags.y > 0.5) {
-                        vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                        vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
-                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
                         ao = mix(1.0, mr.r, uOcclusionStrength);
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
