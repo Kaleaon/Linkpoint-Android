@@ -167,7 +167,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1203,11 +1203,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
-    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
-    val activeHistory = selectedObjectId?.let { id ->
-        historyByObject.getOrPut(id) { EditHistoryStack() }
-    }
+    val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
+    val activeHistory = selectedObjectId?.let { id -> undoState.historyByObject.getOrCreate(id) }
     val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
@@ -1270,7 +1267,7 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val historyUiState = remember(activeHistory, historyRevision) {
+    val historyUiState = remember(activeHistory, historyRevision, undoState.hydrationRevision) {
         resolveBuildHistoryUiState(activeHistory)
     }
     val canUndoBuild = historyUiState.canUndo
@@ -1305,7 +1302,11 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
-            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
+            onRecorded = { pre, post ->
+                if (undoState.isLocalGridSession) {
+                    selectedObjectId?.let { id -> undoState.journal.enqueueTransition(scope, id, pre, post) }
+                }
+            },
         )
         lastEditWasBatch = false
     }
@@ -4509,6 +4510,9 @@ internal fun BuildStudioContentsTab(
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
+    var showRecompileSheet by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
     val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
@@ -4692,6 +4696,27 @@ internal fun BuildStudioContentsTab(
                             modifier = Modifier.padding(end = 6.dp),
                         )
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else if (!isConnected) {
+                                onStatus(disconnectedMsg, true)
+                            } else {
+                                showRecompileSheet = true
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_recompile_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
                     }
                 }
             }
@@ -5159,6 +5184,18 @@ internal fun BuildStudioContentsTab(
         disconnectedMsg = disconnectedMsg,
         onStatus = onStatus,
     )
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+        BuildStudioBulkScriptRecompileSheet(
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            session = session,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+            onDismiss = { showRecompileSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -5403,7 +5440,22 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -6045,6 +6097,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {

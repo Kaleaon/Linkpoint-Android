@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">앱 전용 외부 저장소에 캐시 저장</string>
     <string name="settings_cache_shared_appsearch_index_label">레거시 검색 인덱스</string>
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
+    <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -1564,6 +1565,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">마우스룩에서 머리, 눈, 머리 부위 부착물만 숨기고 몸체와 손에 든 부착물은 표시합니다.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">마우스룩에서 아바타 몸체와 모든 부착물을 표시합니다.</string>
     <string name="settings_mouselook_self_visibility_title">마우스룩 내 아바타 표시</string>
+    <string name="settings_music_beat_haptics_intensity_label">비트 햅틱 강도</string>
+    <string name="settings_music_beat_haptics_intensity_summary">휴대전화 또는 블루투스 게임패드의 저음 리듬 진동 세기를 조절합니다</string>
+    <string name="settings_music_beat_haptics_summary_off">꺼짐 — 구획 음악 스트림이 리듬 진동을 발생시키지 않습니다</string>
+    <string name="settings_music_beat_haptics_summary_on">켜짐 — 포그라운드에서 재생 중인 구획 음악의 저음 비트에 맞춰 진동합니다</string>
+    <string name="settings_music_beat_haptics_title">비트 반응형 음악 햅틱</string>
     <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
     <string name="settings_notifications_allow_button">알림 허용</string>
@@ -1882,6 +1888,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">프림: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">소유자: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">구획 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel 미디어 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 음악 스트림 URL</string>
     <string name="settings_parcel_admin_parcel_name">파스텔 이름</string>
@@ -2077,6 +2084,13 @@
     <string name="settings_tactile_haptic_feedback">촉각 햅틱 피드백</string>
     <string name="settings_tactile_haptics_disabled_summary">비활성화 — 3D 뷰포트나 설정 조작 시 진동 피드백 없음</string>
     <string name="settings_tactile_haptics_enabled_summary">활성화 — 3D 선택, HUD 탭, 이동 조작 및 설정 토글에 또렷한 촉각 피드백 제공 (시스템 햅틱 설정 따름)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">윤기 있는 젖은 유리 광택, 오로라 빛망울 및 Vista/7 발광 독</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero 오로라 글래스</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero 오로라, 미드나이트 글래스 위의 발광 Vista/7 오로라 시안과 봄잎 하이라이트</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, 하늘과 자연, 라이트 중심</string>
     <string name="settings_world_haptics_intensity_label">월드 햅틱 강도</string>
     <string name="settings_world_haptics_intensity_summary">월드 이벤트용 휴대전화 파형과 블루투스 게임패드 진동 강도를 조절합니다</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">꺼짐 — 월드 이벤트 진동이 강도 슬라이더와 방해 금지 상태를 따릅니다</string>
