@@ -4229,15 +4229,18 @@ class WorldRenderer(
                     false
                 }
                 var endFrameSucceeded = false
-                Trace.beginSection("Linkpoint.GpuSubmitSwap")
                 try {
-                    renderer.endFrame()
-                    endFrameSucceeded = true
+                    Trace.beginSection("Linkpoint.GpuSubmitSwap")
+                    try {
+                        renderer.endFrame()
+                        endFrameSucceeded = true
+                    } finally {
+                        Trace.endSection()
+                    }
                 } finally {
                     if (submissionRecorded && !endFrameSucceeded) {
                         val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
                     }
-                    Trace.endSection()
                 }
                 val submitEndNs = System.nanoTime()
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
