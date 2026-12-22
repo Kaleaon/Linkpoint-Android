@@ -167,6 +167,7 @@ internal enum class PanelLeadingBadge {
     MAC_AQUA_TRAFFIC_LIGHTS,
     M3_PILL,
     PSP_DOT,
+    CYBERPUNK_BRACKET,
 }
 
 internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL }
@@ -282,9 +283,6 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
@@ -316,6 +314,7 @@ internal fun panelChromeStyle(
         NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
         NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
         NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+        NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
@@ -802,10 +801,10 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceTreatment.STANDARD -> this
     }
-    return if (pack.navChrome == NavChrome.PIP_BOY) {
-        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
-    } else {
-        treatmentModifier
+    return when (pack.navChrome) {
+        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.CYBERPUNK -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        else -> treatmentModifier
     }
 }
 
@@ -860,6 +859,24 @@ internal fun PanelLeadingDecoration(
                     .background(accentColor),
             )
             Spacer(Modifier.width(8.dp))
+        }
+
+        PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
+            modifier = Modifier.clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 4.dp, height = 14.dp)
+                    .clip(ChamferedCornerShape(1.5.dp))
+                    .background(accentColor),
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                Modifier
+                    .size(width = 6.dp, height = 2.dp)
+                    .background(accentColor.copy(alpha = 0.85f)),
+            )
         }
     }
 }
@@ -1453,6 +1470,11 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerLow
         }
 
+        NavChrome.CYBERPUNK -> {
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerLow
+        }
+
         else -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -1939,6 +1961,14 @@ fun ThemedSectionTitle(
                         .clip(LocalLinkpointLook.current.badgeShape)
                         .background(cs.primary)
                         .testTag("section_title_m3_expressive_pill"),
+                )
+
+                NavChrome.CYBERPUNK -> Box(
+                    Modifier
+                        .size(width = 12.dp, height = 8.dp)
+                        .clip(ChamferedCornerShape(2.dp))
+                        .background(cs.primary)
+                        .clearAndSetSemantics {},
                 )
 
                 else -> Unit

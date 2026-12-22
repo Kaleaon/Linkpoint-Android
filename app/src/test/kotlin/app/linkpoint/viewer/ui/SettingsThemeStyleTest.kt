@@ -75,4 +75,27 @@ class SettingsThemeStyleTest {
         assertTrue(styleSrc.contains("Icons.Filled.ExpandLess"))
         assertTrue(styleSrc.contains("Icons.Filled.ExpandMore"))
     }
+
+    @Test
+    fun `cyberpunk layout pack formats uppercase telemetry headers with contrast-safe accents across all palettes`() {
+        val cyberpunk = LayoutPacks.CYBERPUNK
+        assertTrue("CYBERPUNK must use uppercase headers", cyberpunk.uppercaseHeaders)
+        assertTrue("CYBERPUNK must specify positive header letter spacing", cyberpunk.headerLetterSpacing > 0f)
+        assertEquals("TERMINAL NEON", SettingsThemeStyle.formatTitle("Terminal Neon", cyberpunk))
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, cyberpunk)
+            val extra = buildLinkpointExtraColors(palette, cyberpunk)
+            for (family in PaletteFamily.entries) {
+                val accent = SettingsThemeStyle.presetGroupAccent(family, cs, extra)
+                val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
+                val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
+                val ratio = ColorContrast.contrastRatio(fg, bg)
+                assertTrue(
+                    "Cyberpunk group badge contrast failed for ${palette.key} × $family ($ratio)",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
 }
