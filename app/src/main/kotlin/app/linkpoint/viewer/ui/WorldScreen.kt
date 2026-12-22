@@ -3589,18 +3589,16 @@ private fun WorldScreenState.WorldHudTopOverlay(
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         with(metrics) {
+            val topEssentialsCustom = !zenMode && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val topEssentialsCustom = hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
                 val perfLagCustom = hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode) {
                     DisposableEffect(Unit) {
                         onDispose {
                             topEssentialsHeightPx = 0
-                            if (!perfLagActive || perfLagCustom) {
-                                topHudHeightPx = 0
-                            }
+                            topHudHeightPx = topEndHudHeightPx
                         }
                     }
                     Hud2dClusterSlotBox(
@@ -3615,9 +3613,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         modifier = Modifier
                             .onSizeChanged {
                                 topEssentialsHeightPx = it.height
-                                if (perfLagCustom || !perfLagActive) {
-                                    topHudHeightPx = it.height
-                                }
+                                topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else it.height, topEndHudHeightPx)
                             }
                             .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -3634,20 +3630,42 @@ private fun WorldScreenState.WorldHudTopOverlay(
 
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            if (!topEssentialsCustom && !perfLagCustom) {
-                                topHudHeightPx = topEssentialsHeightPx
-                            }
-                        }
-                    }
-                    val topEssentialsBottomDp = if (topEssentialsHeightPx > 0) {
-                        with(density) { topEssentialsHeightPx.toDp() }
-                    } else if (hudVisibility.showTopEssentialsBar) {
-                        56.dp + extraHudPadTop
+                    val startPad = 8.dp + extraHudPadH
+                    val perfLagBelowTopEnd = shouldOffsetPerfLagBelowTopEnd(
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        viewportWidthDp = maxWidth,
+                        topStartEndPadding = topStartEndPadding,
+                        startPadding = startPad,
+                    )
+                    val perfLagTopOffsetDp = computePerfLagTopOffsetDp(
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                        measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
+                        viewportWidthDp = maxWidth,
+                        topStartEndPadding = topStartEndPadding,
+                        startPadding = startPad,
+                        extraHudPadTop = extraHudPadTop,
+                    )
+                    val perfLagEndPadding = if (perfLagBelowTopEnd) {
+                        maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
                     } else {
-                        2.dp + extraHudPadTop
+                        topStartEndPadding
                     }
+                    val perfLagAvailableWidth = if (perfLagBelowTopEnd) {
+                        computeTopStartAvailableWidth(
+                            viewportWidthDp = maxWidth,
+                            topStartEndPadding = perfLagEndPadding,
+                            startPadding = startPad,
+                            perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+                        )
+                    } else {
+                        topStartAvailableWidth
+                    }
+                    val perfLagMaxHeightDp = computePerfOverlayMaxHeightDp(
+                        viewportHeightDp = maxHeight,
+                        topOffsetDp = if (perfLagCustom) 8.dp + extraHudPadTop else perfLagTopOffsetDp,
+                        bottomClearanceDp = hudBottomClearance,
+                    )
                     Hud2dClusterSlotBox(
                         clusterId = Hud2dClusterId.PERF_LAG,
                         editMode = hud2dEditLayoutMode,
@@ -3659,15 +3677,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         defaultAlignment = Alignment.TopStart,
                         modifier = Modifier
                             .padding(
-                                start = 8.dp + extraHudPadH,
-                                top = topEssentialsBottomDp + 6.dp,
-                                end = topStartEndPadding,
-                            )
-                            .onSizeChanged {
-                                if (!topEssentialsCustom && !perfLagCustom) {
-                                    topHudHeightPx = topEssentialsHeightPx + it.height + with(density) { 6.dp.roundToPx() }
-                                }
-                            },
+                                start = startPad,
+                                top = perfLagTopOffsetDp,
+                                end = perfLagEndPadding,
+                            ),
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -3682,7 +3695,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     vramBudgetMb = vramBudgetMb,
                                     developerMode = developerMode,
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
-                                    maxOverlayWidth = topStartAvailableWidth,
+                                    maxOverlayWidth = perfLagAvailableWidth,
                                     showLagMeter = showLagMeter,
                                     simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
@@ -3692,6 +3705,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
+                                    perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+                                    maxOverlayHeight = perfLagMaxHeightDp,
                                 )
                             }
                         } else {
@@ -3708,6 +3723,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     .onSizeChanged {
                         topEndHudWidthPx = it.width
                         topEndHudHeightPx = it.height
+                        topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                     }
                     .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -6066,7 +6082,14 @@ internal fun WorldStatsAndPerformanceOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
+    val perOverlayMaxHeight = if (showLagMeter && perfMonitorEnabled && maxOverlayHeight != Dp.Unspecified) {
+        ((maxOverlayHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        maxOverlayHeight
+    }
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
@@ -6078,6 +6101,8 @@ internal fun WorldStatsAndPerformanceOverlay(
             maxOverlayWidth = maxOverlayWidth,
             circuitPingRttMsProvider = circuitPingRttMsProvider,
             circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
+            perfOverlayScale = perfOverlayScale,
+            maxOverlayHeight = perOverlayMaxHeight,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -6095,10 +6120,14 @@ internal fun WorldStatsAndPerformanceOverlay(
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
             simTelemetryFlow = simTelemetryFlow,
+            perfOverlayScale = perfOverlayScale,
+            maxOverlayHeight = perOverlayMaxHeight,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale)
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
@@ -6115,7 +6144,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                 .widthIn(max = maxOverlayWidth)
                 .testTag("world_render_stats_overlay"),
         ) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
                 val syncSuffix = when {
                     stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
@@ -6133,7 +6162,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                         syncSuffix,
                         stats.vramUsedMb,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = scaledStatsStyle,
                 )
                 val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
                 val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
@@ -6150,7 +6179,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                         particlesLabel,
                         shadowSuffix,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = scaledStatsStyle,
                 )
                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
                     Text(
@@ -6159,7 +6188,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                             stats.meshesPending,
                             stats.texturesPending,
                         ),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = scaledStatsStyle,
                         color = cs.onSurfaceVariant,
                     )
                 }
@@ -6181,6 +6210,8 @@ private fun WorldScopedPerformanceMonitorOverlay(
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -6199,6 +6230,8 @@ private fun WorldScopedPerformanceMonitorOverlay(
         streamerStats = streamerStats,
         networkTelemetry = networkTelemetry,
         simTelemetry = simTelemetry,
+        scale = perfOverlayScale,
+        maxHeight = maxOverlayHeight,
     )
 }
 
@@ -6213,6 +6246,8 @@ private fun WorldScopedLagMeterOverlay(
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     circuitPingRttMsProvider: () -> Long? = { null },
     circuitPacketLossRatioProvider: () -> Float? = { null },
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -6226,6 +6261,8 @@ private fun WorldScopedLagMeterOverlay(
         maxWidth = maxOverlayWidth,
         circuitPingRttMs = circuitPingRttMsProvider(),
         circuitPacketLossRatio = circuitPacketLossRatioProvider(),
+        scale = perfOverlayScale,
+        maxHeight = maxOverlayHeight,
     )
 }
 
