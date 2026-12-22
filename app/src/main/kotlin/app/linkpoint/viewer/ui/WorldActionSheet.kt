@@ -456,6 +456,7 @@ fun WorldActionSheet(
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
     val overrides by host.avatarOverrides.collectAsStateWithLifecycle()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
@@ -849,49 +850,21 @@ fun WorldActionSheet(
                 }
 
                 if (targetId != null) {
-                    val arcLabel =
-                        avatarComplexity?.let {
-                            pluralStringResource(
-                                if (it.isJellyDoll) {
-                                    R.plurals.world_action_arc_label_jellydoll
-                                } else {
-                                    R.plurals.world_action_arc_label
-                                },
-                                it.attachmentCount,
-                                it.score,
-                                it.attachmentCount,
-                            )
-                        } ?: stringResource(R.string.world_action_section_render_override)
-                    WorldActionAccordionSection(
-                        title = arcLabel,
-                        icon = Icons.Filled.Tune,
-                        count = 3,
-                        expanded = showRenderOverride,
-                        onToggle = { showRenderOverride = !showRenderOverride },
-                        modifier = Modifier.testTag("world_action_accordion_render_override"),
-                    ) {
-                        val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = 6.dp,
-                            verticalSpacing = 6.dp,
-                        ) {
-                            for ((ov, lblRes) in listOf(
-                                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
-                                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
-                                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
-                            )) {
-                                ThemedChip(
-                                    selected = curOverride == ov,
-                                    onClick = { host.setAvatarOverride(targetId, ov) },
-                                    label = { Text(stringResource(lblRes)) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("avatar_override_${ov.name.lowercase()}"),
-                                )
+                    WorldActionAvatarComplexitySection(
+                        targetId = targetId,
+                        isSelf = targetId == session.selfId,
+                        avatarComplexity = avatarComplexity,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                        currentOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO,
+                        showRenderOverride = showRenderOverride,
+                        onToggleRenderOverride = { showRenderOverride = !showRenderOverride },
+                        onSelectOverride = { ov -> host.setAvatarOverride(targetId, ov) },
+                        onDerenderTemporary = {
+                            if (host.derenderTemporary(targetId, displayName, AssetBlacklistType.AVATAR)) {
+                                onDismiss()
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             } else {
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_action_touch_fallback)
@@ -2336,6 +2309,72 @@ private fun WorldDetailsProfileButtons(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.world_world_action_creator_profile))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldActionAvatarComplexitySection(
+    targetId: UUID,
+    isSelf: Boolean,
+    avatarComplexity: AvatarComplexityReport?,
+    maxAvatarComplexity: Int,
+    currentOverride: AvatarRenderOverride,
+    showRenderOverride: Boolean,
+    onToggleRenderOverride: () -> Unit,
+    onSelectOverride: (AvatarRenderOverride) -> Unit,
+    onDerenderTemporary: () -> Unit,
+) {
+    if (!isSelf && avatarComplexity != null) {
+        AvatarComplexityTriageSection(
+            report = avatarComplexity,
+            maxAvatarComplexity = maxAvatarComplexity,
+            currentOverride = currentOverride,
+            onSelectOverride = onSelectOverride,
+            onTempDerender = onDerenderTemporary,
+        )
+        return
+    }
+    val arcLabel =
+        avatarComplexity?.let {
+            pluralStringResource(
+                if (it.isJellyDoll) {
+                    R.plurals.world_action_arc_label_jellydoll
+                } else {
+                    R.plurals.world_action_arc_label
+                },
+                it.attachmentCount,
+                it.score,
+                it.attachmentCount,
+            )
+        } ?: stringResource(R.string.world_action_section_render_override)
+    WorldActionAccordionSection(
+        title = arcLabel,
+        icon = Icons.Filled.Tune,
+        count = 3,
+        expanded = showRenderOverride,
+        onToggle = onToggleRenderOverride,
+        modifier = Modifier.testTag("world_action_accordion_render_override"),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            for ((ov, lblRes) in listOf(
+                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
+                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
+                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
+            )) {
+                ThemedChip(
+                    selected = currentOverride == ov,
+                    onClick = { onSelectOverride(ov) },
+                    label = { Text(stringResource(lblRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("avatar_override_${ov.name.lowercase()}"),
+                )
             }
         }
     }

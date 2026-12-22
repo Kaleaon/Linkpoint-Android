@@ -251,6 +251,79 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveSplitCockpitMode_blocksWideSplitOnCompactHeightLandscapePhones() {
+        // Landscape phones: wide width but compact height (< 480dp) stay single-pane.
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(640f, WindowPostureState.FLAT, 360f))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(800f, WindowPostureState.FLAT, 360f))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(844f, WindowPostureState.FLAT, 384f))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(915f, WindowPostureState.FLAT, 412f))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(960f, WindowPostureState.FLAT, 479.9f))
+
+        // Tablet / desktop heights (>= 480dp) preserve WIDE_HORIZONTAL split at >= 840dp width.
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(840f, WindowPostureState.FLAT, 480f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(1024f, WindowPostureState.FLAT, 768f))
+
+        // Separating foldable postures remain enabled regardless of the flat-screen 480dp guard.
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(0, 400, 1200, 400),
+            isSeparating = true,
+        )
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(600, 0, 600, 800),
+            isSeparating = true,
+        )
+        assertEquals(SplitCockpitMode.TABLETOP, resolveSplitCockpitMode(600f, tabletop, 412f))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveSplitCockpitMode(960f, tabletop, 412f))
+        assertEquals(SplitCockpitMode.BOOK, resolveSplitCockpitMode(600f, book, 412f))
+        assertEquals(SplitCockpitMode.BOOK, resolveSplitCockpitMode(960f, book, 412f))
+    }
+
+    @Test
+    fun classifyWindowLayout_classifiesLandscapePhonesTabletsAndFoldables() {
+        val phonePortrait = WindowLayoutClass.DEFAULT
+        assertFalse(phonePortrait.isCompactHeight)
+        assertFalse(phonePortrait.supportsTwoPane)
+        assertFalse(phonePortrait.supportsWideSplit)
+        assertFalse(phonePortrait.supportsSideSheet)
+
+        for ((width, height) in listOf(640f to 360f, 800f to 360f, 915f to 412f)) {
+            val landscapePhone = classifyWindowLayout(width, height, WindowPostureState.FLAT)
+            assertTrue("Expected compact height for ${width}x$height", landscapePhone.isCompactHeight)
+            assertFalse("Expected single-pane for ${width}x$height", landscapePhone.supportsTwoPane)
+            assertFalse("Expected no wide split for ${width}x$height", landscapePhone.supportsWideSplit)
+            assertFalse("Expected no side sheet for ${width}x$height", landscapePhone.supportsSideSheet)
+        }
+
+        val smallTablet = classifyWindowLayout(600f, 480f, WindowPostureState.FLAT)
+        assertFalse(smallTablet.isCompactHeight)
+        assertTrue(smallTablet.supportsTwoPane)
+        assertFalse(smallTablet.supportsWideSplit)
+        assertTrue(smallTablet.supportsSideSheet)
+
+        val wideTablet = classifyWindowLayout(840f, 480f, WindowPostureState.FLAT)
+        assertFalse(wideTablet.isCompactHeight)
+        assertTrue(wideTablet.supportsTwoPane)
+        assertTrue(wideTablet.supportsWideSplit)
+        assertTrue(wideTablet.supportsSideSheet)
+
+        val largeTablet = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
+        assertFalse(largeTablet.isCompactHeight)
+        assertTrue(largeTablet.supportsTwoPane)
+        assertTrue(largeTablet.supportsWideSplit)
+        assertTrue(largeTablet.supportsSideSheet)
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(600, 0, 600, 1200),
+            isSeparating = true,
+        )
+        val foldableBook = classifyWindowLayout(600f, 900f, bookPosture)
+        assertTrue(foldableBook.supportsWideSplit)
+    }
+
+    @Test
     fun computeHingeSplitGeometry_expandsZeroCreaseAndRespectsPhysicalHingeAndContainerOffset() {
         // Flexible crease (0px) in a container offset by a 160px top bar.
         val crease =
