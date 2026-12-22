@@ -1286,7 +1286,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -1339,7 +1339,7 @@
     <string name="offline_grid_password">Password</string>
     <string name="offline_grid_recovery_attempt_badge">Attempt %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Attempting reconnection (%1$d of %2$d)…</string>
-    <string name="offline_grid_recovery_cancel_btn">CANCEL</string>
+    <string name="offline_grid_recovery_cancel_btn">Cancel</string>
     <string name="offline_grid_recovery_cancelled_notice">Automated recovery cancelled.</string>
     <string name="offline_grid_recovery_exhausted_badge">Exhausted</string>
     <plurals name="offline_grid_recovery_exhausted_body">

@@ -2121,16 +2121,21 @@ class WorldRenderer(
     private var planarMirrorFramesSinceRedraw: Int = 0
     private var planarMirrorLastStructuralVersion: Long = -1L
     private var planarMirrorLastMatrix: FloatArray? = null
-    private var activeBoundProjector: SpotProjector? = null
-    private var activeProjectorFrustum: FrustumCuller? = null
+    private var activeBoundProjectors: List<SpotProjector> = emptyList()
+    private var activeProjectorFrustums: List<FrustumCuller> = emptyList()
+    private var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
     private var projectorShadowEnabledThisFrame: Boolean = false
     private var projectorShadowTargetValid: Boolean = false
     private var projectorShadowWasActive: Boolean = false
-    private var projectorShadowLastProjector: SpotProjector? = null
+    private var projectorShadowLastProjectors: List<SpotProjector> = emptyList()
     private var projectorShadowFramesSinceRedraw: Int = 0
     private var projectorShadowLastStructuralVersion: Long = -1L
     private var projectorShadowSceneMotionDirty: Boolean = false
     private var projectorShadowAvatarMoved: Boolean = false
+    private val scopedProjectorNativeHandlesScratch = HashSet<Long>()
+    private val boundProjectorIdsScratch = HashSet<Long>()
+    private val boundProjectorTexturesScratch = ArrayList<Texture?>(ProjectorShadowPass.MAX_ATLAS_SLOTS)
+    private val boundProjectorSrgbScratch = ArrayList<Boolean>(ProjectorShadowPass.MAX_ATLAS_SLOTS)
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -3698,7 +3703,7 @@ class WorldRenderer(
             rebindParticleBatchTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
             if (replacement == null) {
                 invalidateEvictedTexture(textureId)
-                if (activeBoundProjector?.texture == textureId) {
+                if (activeBoundProjectors.any { it.texture == textureId }) {
                     lightSyncGate.invalidate()
                 }
             }
@@ -3870,6 +3875,19 @@ class WorldRenderer(
         return if (isAvatarOrAnimesh) maxOf(r, 2.5f) else maxOf(r, 0.5f)
     }
 
+    private fun anyProjectorFrustumIntersects(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        radius: Float,
+    ): Boolean {
+        val frustums = activeProjectorFrustums
+        for (i in frustums.indices) {
+            if (frustums[i].intersectsSphere(cx, cy, cz, radius)) return true
+        }
+        return false
+    }
+
     private fun markProjectorShadowDirtyIfInFrustum(
         cx: Float,
         cy: Float,
@@ -3877,8 +3895,7 @@ class WorldRenderer(
         radius: Float,
         isAvatar: Boolean,
     ) {
-        val frustum = activeProjectorFrustum ?: return
-        if (!frustum.intersectsSphere(cx, cy, cz, radius)) return
+        if (!anyProjectorFrustumIntersects(cx, cy, cz, radius)) return
         if (isAvatar) {
             projectorShadowAvatarMoved = true
         } else {
@@ -3906,16 +3923,52 @@ class WorldRenderer(
         val prevZ = d.worldCenterPos.z
         val prevR = drawnBoundRadius(d, isAvatarOrAnimeshBounds)
         if (!applyTransformIfChanged(d, px, py, pz, qx, qy, qz, qw, sx, sy, sz)) return
-        val frustum = activeProjectorFrustum ?: return
+        if (activeProjectorFrustums.isEmpty()) return
         val newR = drawnBoundRadius(d, isAvatarOrAnimeshBounds)
-        if (frustum.intersectsSphere(prevX, prevY, prevZ, prevR) ||
-            frustum.intersectsSphere(px, py, pz, newR)
+        if (anyProjectorFrustumIntersects(prevX, prevY, prevZ, prevR) ||
+            anyProjectorFrustumIntersects(px, py, pz, newR)
         ) {
             if (isAvatar) {
                 projectorShadowAvatarMoved = true
             } else {
                 projectorShadowSceneMotionDirty = true
             }
+        }
+    }
+
+    private fun collectScopedProjectorNativeHandles(
+        projectors: List<SpotProjector>,
+        out: MutableSet<Long>,
+    ) {
+        out.clear()
+        if (projectors.isEmpty()) return
+        val rm = engine.renderableManager
+        for (d in drawn.values) {
+            val radius = drawnBoundRadius(d, d.isAnimesh || d.isRiggedAttachment || d.ownerAvatarLocalId != null)
+            if (!intersectsAnyProjectorInfluenceSphere(
+                    projectors = projectors,
+                    cx = d.worldCenterPos.x,
+                    cy = d.worldCenterPos.y,
+                    cz = d.worldCenterPos.z,
+                    radius = radius,
+                )
+            ) {
+                continue
+            }
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                val ri = rm.getInstance(ent)
+                if (ri == 0) return@forEachEntity
+                val primCount = rm.getPrimitiveCount(ri)
+                for (i in 0 until primCount) {
+                    val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                    if (handle != 0L) out.add(handle)
+                }
+            }
+        }
+        staticInstancePool.collectScopedProjectorMaterialHandles(projectors, out)
+        materials.terrainMaterialInstance?.let { mi ->
+            val handle = safeMaterialNativeObject(mi)
+            if (handle != 0L) out.add(handle)
         }
     }
 
@@ -4341,32 +4394,47 @@ class WorldRenderer(
         ) {
             applyReadyReflections(renderer)
         }
-        val boundProjector = activeBoundProjector
-        if (projectorShadowEnabledThisFrame && boundProjector != null) {
+        val boundProjectors = activeBoundProjectors
+        if (projectorShadowEnabledThisFrame && boundProjectors.isNotEmpty()) {
+            val targetSlotSize = activeProjectorShadowSlotSize
+            if (projectorShadowPass.needsResize(targetSlotSize)) {
+                materials.bindProjectorShadowMap(null, null)
+                projectorShadowPass.releaseTargets()
+                projectorShadowTargetValid = false
+            }
+            collectScopedProjectorNativeHandles(boundProjectors, scopedProjectorNativeHandlesScratch)
             val structuralVer = session.scene.structuralVersion
             val redrawShadow = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow,
                 wasActivePreviousFrame = projectorShadowWasActive,
                 framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
-                previousProjector = projectorShadowLastProjector,
-                currentProjector = boundProjector,
+                previousProjectors = projectorShadowLastProjectors,
+                currentProjectors = boundProjectors,
                 structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
                 hasSceneMotion = projectorShadowSceneMotionDirty,
                 avatarMoved = projectorShadowAvatarMoved,
                 moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
             )
             if (redrawShadow) {
-                // Ping-pong depth targets render into the inactive back buffer while lit
+                // Ping-pong depth atlas targets render into the inactive back buffer while lit
                 // materials sample the front depth texture, eliminating the pre-render unbind.
-                val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
-                materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                val atlasResult = projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                materials.bindProjectorShadowMap(
+                    shadowTexture = projectorShadowPass.depthTexture,
+                    lightSpaceMatrix = atlasResult.lightSpaceMatrix0,
+                    lightSpaceMatrix1 = atlasResult.lightSpaceMatrix1,
+                    activeSlotCount = atlasResult.activeSlotCount,
+                    atlasSlotSize = atlasResult.slotSize,
+                    scopedNativeHandles = scopedProjectorNativeHandlesScratch,
+                )
                 projectorShadowTargetValid = projectorShadowPass.isReady
-                projectorShadowLastProjector = boundProjector
+                projectorShadowLastProjectors = boundProjectors
                 projectorShadowFramesSinceRedraw = 0
                 projectorShadowLastStructuralVersion = structuralVer
                 projectorShadowSceneMotionDirty = false
                 projectorShadowAvatarMoved = false
             } else {
+                materials.syncScopedProjectorShadowInstances(scopedProjectorNativeHandlesScratch)
                 projectorShadowFramesSinceRedraw++
             }
             projectorShadowWasActive = true
@@ -4375,7 +4443,7 @@ class WorldRenderer(
             projectorShadowPass.releaseTargets()
             projectorShadowTargetValid = false
             projectorShadowWasActive = false
-            projectorShadowLastProjector = null
+            projectorShadowLastProjectors = emptyList()
             projectorShadowFramesSinceRedraw = 0
             projectorShadowSceneMotionDirty = false
             projectorShadowAvatarMoved = false
@@ -8542,7 +8610,7 @@ class WorldRenderer(
         if (!session.scene.hasLights &&
             lightEntities.isEmpty() &&
             !lightFader.hasActiveFades &&
-            activeBoundProjector == null &&
+            activeBoundProjectors.isEmpty() &&
             !projectorShadowEnabledThisFrame
         ) {
             lightSyncGate.invalidate()
@@ -8594,7 +8662,9 @@ class WorldRenderer(
                 spotShadowMapSize = spotShadowMapSize,
             )
         ) {
-            activeBoundProjector?.texture?.let { gpuTextures.touch(it) }
+            for (i in activeBoundProjectors.indices) {
+                gpuTextures.touch(activeBoundProjectors[i].texture)
+            }
             return
         }
         val cam = Vec3(camX, camY, camZ)
@@ -8677,20 +8747,41 @@ class WorldRenderer(
             val (rotation, scale, image) = projectorInputs[spec.localId] ?: continue
             projectorCandidates += ProjectorCandidate(spec, image, rotation, scale)
         }
-        val projector = selectBoundProjector(projectorCandidates) { residentProjectorTextures[it]?.width }
-        val projectorGpuTexture = projector?.let { gpuTextures.peekResident(it.texture, TextureColorSpace.SRGB, allowCompactRgb565 = false) }
-        val projectorTexture = projectorGpuTexture?.texture
-        val projectorRequiresShaderSrgbDecode = projectorGpuTexture?.requiresShaderSrgbDecode == true
+        val maxBoundProjectors = resolveMaxBoundProjectors(
+            deviceTier = deviceTier,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
+        val selectedProjectors = selectBoundProjectors(
+            candidates = projectorCandidates,
+            maxProjectors = maxBoundProjectors,
+            textureWidth = { residentProjectorTextures[it]?.width },
+        )
+        val boundProjectorIds = boundProjectorIdsScratch
+        boundProjectorIds.clear()
+        val boundProjectorTextures = boundProjectorTexturesScratch
+        boundProjectorTextures.clear()
+        val boundProjectorSrgb = boundProjectorSrgbScratch
+        boundProjectorSrgb.clear()
+        val activeProjectorsList = ArrayList<SpotProjector>(selectedProjectors.size)
+        for (i in selectedProjectors.indices) {
+            val proj = selectedProjectors[i]
+            val gpuTex = gpuTextures.peekResident(proj.texture, TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            val tex = gpuTex?.texture ?: continue
+            activeProjectorsList += proj
+            boundProjectorIds += proj.localId
+            boundProjectorTextures += tex
+            boundProjectorSrgb += gpuTex.requiresShaderSrgbDecode
+        }
         // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
         val shadowCandidateSpecs = shadowCandidateSpecsScratch
         shadowCandidateSpecs.clear()
-        val projectorLocalId = projector?.localId
         for (i in 0 until specs.size) {
             val spec = specs[i]
-            if (spec.localId != projectorLocalId) {
+            if (spec.localId !in boundProjectorIds) {
                 shadowCandidateSpecs += spec
             }
         }
@@ -8710,12 +8801,12 @@ class WorldRenderer(
         keep.clear()
         for (i in 0 until specs.size) {
             val spec = specs[i]
-            // Suppressed: the bound projector's light is the material-side
+            // Suppressed: each bound projector's light is the material-side
             // `postLighting` term, not a Filament entity — keeping the entity
             // would double-count it, and dropping the term would leave the
             // spot dark. Skipping it here also leaves it out of `keep`, so
             // the stale sweep below destroys any entity it had.
-            if (spec.localId == projectorLocalId) continue
+            if (spec.localId in boundProjectorIds) continue
             keep += spec.localId
             val visibility = visibilityById.getValue(spec.localId)
             val castsShadow = spec.localId in shadowWinners
@@ -8815,23 +8906,23 @@ class WorldRenderer(
             if (localId !in keep) stale += localId
         }
         for (i in 0 until stale.size) destroyLightEntity(stale[i])
-        // Bind (or unbind) the projector into every lit material instance —
-        // null when no textured spot is resident, which clears the term.
-        val activeProjector = if (projector != null && projectorTexture != null) projector else null
-        if (activeProjector != activeBoundProjector) {
-            activeBoundProjector = activeProjector
-            activeProjectorFrustum = activeProjector?.let { FrustumCuller.fromSpotProjector(it) }
+        // Bind (or unbind) up to two projectors into every lit material instance —
+        // empty list when no textured spot is resident, which clears both terms.
+        activeProjectorShadowSlotSize = spotShadowMapSize
+        if (activeProjectorsList != activeBoundProjectors) {
+            activeBoundProjectors = activeProjectorsList
+            activeProjectorFrustums = activeProjectorsList.map { FrustumCuller.fromSpotProjector(it) }
         }
         projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
-            hasBoundProjector = activeProjector != null,
+            hasBoundProjector = activeProjectorsList.isNotEmpty(),
             effectiveSpotShadowDetail = effectiveSpotShadowDetail,
             batterySaverEnabled = effectiveBatterySaver,
             gpuOverloaded = gpuOverloaded,
         )
         materials.reproject(
-            projector = projector,
-            texture = projectorTexture,
-            requiresShaderSrgbDecode = projectorRequiresShaderSrgbDecode,
+            projectors = activeProjectorsList,
+            textures = boundProjectorTextures,
+            requiresShaderSrgbDecode = boundProjectorSrgb,
         )
         if (stats.lights != lightEntities.size) {
             stats = stats.copy(lights = lightEntities.size)
@@ -10382,7 +10473,7 @@ class WorldRenderer(
             sceneAddBatch.clear()
             sceneRemoveBatch.clear()
             var batchIntersectsProjector = false
-            val projFrustum = if (!projectorShadowSceneMotionDirty) activeProjectorFrustum else null
+            val checkProjectorFrustums = !projectorShadowSceneMotionDirty && activeProjectorFrustums.isNotEmpty()
 
             val result = stickyPool.syncBatches(
                 groups = groups,
@@ -10408,9 +10499,9 @@ class WorldRenderer(
                 scaleYOf = { abs(it.candidate.obj.scale.y) },
                 scaleZOf = { abs(it.candidate.obj.scale.z) },
                 onMemberTransformOrMembershipChanged = { prevX, prevY, prevZ, prevR, hasPrev, newX, newY, newZ, newR, hasNew ->
-                    if (projFrustum != null && !batchIntersectsProjector) {
-                        if ((hasPrev && projFrustum.intersectsSphere(prevX, prevY, prevZ, prevR)) ||
-                            (hasNew && projFrustum.intersectsSphere(newX, newY, newZ, newR))
+                    if (checkProjectorFrustums && !batchIntersectsProjector) {
+                        if ((hasPrev && anyProjectorFrustumIntersects(prevX, prevY, prevZ, prevR)) ||
+                            (hasNew && anyProjectorFrustumIntersects(newX, newY, newZ, newR))
                         ) {
                             batchIntersectsProjector = true
                         }
@@ -10558,11 +10649,10 @@ class WorldRenderer(
                 return false
             }
             val newR = batch.memberBoundRadii[idx]
-            val projFrustum = activeProjectorFrustum
-            if (projFrustum != null &&
+            if (activeProjectorFrustums.isNotEmpty() &&
                 (
-                    projFrustum.intersectsSphere(prevX, prevY, prevZ, prevR) ||
-                        projFrustum.intersectsSphere(pos.x, pos.y, pos.z, newR)
+                    anyProjectorFrustumIntersects(prevX, prevY, prevZ, prevR) ||
+                        anyProjectorFrustumIntersects(pos.x, pos.y, pos.z, newR)
                     )
             ) {
                 projectorShadowSceneMotionDirty = true
@@ -10625,6 +10715,40 @@ class WorldRenderer(
                     val primCount = renderableManager.getPrimitiveCount(ri)
                     for (i in 0 until primCount) {
                         val handle = safeMaterialNativeObject(renderableManager.getMaterialInstanceAt(ri, i))
+                        if (handle != 0L) {
+                            val _ = out.add(handle)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun collectScopedProjectorMaterialHandles(
+            projectors: List<SpotProjector>,
+            out: MutableSet<Long>,
+        ) {
+            stickyPool.forEachBatch { batch ->
+                val count = batch.memberIds.size
+                var intersects = false
+                for (i in 0 until count) {
+                    if (batch.memberIds[i] == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
+                    val base = i * 16
+                    if (intersectsAnyProjectorInfluenceSphere(
+                            projectors = projectors,
+                            cx = batch.transforms[base + 12],
+                            cy = batch.transforms[base + 13],
+                            cz = batch.transforms[base + 14],
+                            radius = batch.memberBoundRadii[i],
+                        )
+                    ) {
+                        intersects = true
+                        break
+                    }
+                }
+                if (intersects) {
+                    val mats = batch.materialInstances
+                    for (i in mats.indices) {
+                        val handle = safeMaterialNativeObject(mats[i])
                         if (handle != 0L) {
                             val _ = out.add(handle)
                         }
@@ -13906,7 +14030,7 @@ class WorldRenderer(
                     materials.bindProjectorShadowMap(null, null)
                     projectorShadowTargetValid = false
                     projectorShadowWasActive = false
-                    projectorShadowLastProjector = null
+                    projectorShadowLastProjectors = emptyList()
                     projectorShadowFramesSinceRedraw = 0
                     projectorShadowSceneMotionDirty = false
                     projectorShadowAvatarMoved = false
@@ -14228,7 +14352,9 @@ class WorldRenderer(
                 active += slot.textureId
             }
         }
-        activeBoundProjector?.texture?.let { active += it }
+        for (i in activeBoundProjectors.indices) {
+            active += activeBoundProjectors[i].texture
+        }
         return active
     }
 

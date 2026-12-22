@@ -334,6 +334,63 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun artDecoHeadersAndSectionTitlesRenderWithin360DpAtDefaultAnd130PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first()
+        var currentFontScale by mutableFloatStateOf(1.0f)
+
+        app.host.setLayout(LayoutPacks.RULE_RAIL.key)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    LinkpointTheme(palette = palette, layout = LayoutPacks.RULE_RAIL) {
+                        ThemedSectionTitle(
+                            title = "Editorial Section",
+                            fillMaxWidth = true,
+                            modifier = Modifier.testTag("artdeco_section_title"),
+                        )
+                    }
+                    LinkpointApp(app.host)
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.3f)) {
+            composeRule.runOnUiThread {
+                currentFontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val sectionNode = composeRule.onNodeWithTag("artdeco_section_title")
+            val _ = sectionNode.assertExists()
+            val sectionBounds = sectionNode.getBoundsInRoot()
+            assertTrue(
+                "Art Deco section title width should be positive at ${scale}x",
+                (sectionBounds.right - sectionBounds.left) > 0.dp,
+            )
+            assertTrue(
+                "Art Deco section title should fit within 360.dp at ${scale}x (right=${sectionBounds.right})",
+                sectionBounds.right <= 360.dp,
+            )
+
+            val headerNode = composeRule.onNodeWithTag("login_header_artdeco")
+            val _ = headerNode.assertExists()
+            val headerBounds = headerNode.getBoundsInRoot()
+            assertTrue(
+                "Art Deco login header width should be positive at ${scale}x",
+                (headerBounds.right - headerBounds.left) > 0.dp,
+            )
+            assertTrue(
+                "Art Deco login header should fit within 360.dp at ${scale}x (right=${headerBounds.right})",
+                headerBounds.right <= 360.dp,
+            )
+        }
+    }
+
+    @Test
     fun winampRadioBevelWellAndSharpBeveledSliderGrooveRenderAcrossStatesAndWidths() {
         val palette = Palettes.ALL.first()
         val winampProfile = LookResolver.controlProfileFor(LayoutPacks.WINAMP)
