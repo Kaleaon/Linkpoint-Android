@@ -1189,11 +1189,13 @@ object McpUiAutomation {
         }
         return when {
             result == PixelCopy.SUCCESS -> bitmap
+
             result == null -> {
                 // Timeout: PixelCopy may still write into the bitmap, so do not
                 // recycle here; the listener above recycles when it fires.
                 null
             }
+
             else -> {
                 // Failure code: the listener already fired, so recycling is safe.
                 recycleOnce()
