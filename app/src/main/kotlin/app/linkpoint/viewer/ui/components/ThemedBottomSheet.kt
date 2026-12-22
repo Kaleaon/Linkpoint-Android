@@ -212,7 +212,7 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
         RectangleShape
     } else {
         RoundedCornerShape(
@@ -279,7 +279,7 @@ internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
         RectangleShape
     } else {
         RoundedCornerShape(

@@ -1032,8 +1032,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         ccache_restores = [
             s for s in steps
             if isinstance(s, dict)
-            and s.get("uses") == f"actions/cache/restore@{expected_sha}"
-            and s.get("with", {}).get("path") == "~/.cache/ccache"
+            and s.get("uses") == "./.github/actions/setup-ccache"
         ]
         ccache_saves = [
             s for s in steps
@@ -1041,18 +1040,18 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("uses") == f"actions/cache/save@{expected_sha}"
             and s.get("with", {}).get("path") == "~/.cache/ccache"
         ]
-        self.assertEqual(len(ccache_restores), 1, "Expected exactly one ccache restore step")
+        self.assertEqual(len(ccache_restores), 1, "Expected exactly one setup-ccache step")
         self.assertEqual(len(ccache_saves), 1, "Expected exactly one ccache save step")
         expected_ccache_key = (
-            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
+            "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
             "${{ hashFiles('app/src/main/cpp/**') }}"
         )
         self.assertEqual(ccache_restores[0].get("id"), "restore-ccache")
         self.assertEqual(ccache_restores[0]["with"]["key"], expected_ccache_key)
         self.assertEqual(ccache_saves[0]["with"]["key"], expected_ccache_key)
         self.assertIn(
-            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
-            str(ccache_restores[0]["with"].get("restore-keys") or ""),
+            "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
+            str(ccache_restores[0]["with"].get("restore_keys") or ""),
         )
         ccache_save_if = str(ccache_saves[0].get("if") or "")
         self.assertIn("success()", ccache_save_if)
@@ -1060,12 +1059,6 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outcome == 'success'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", ccache_save_if)
-
-        setup_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")]
-        self.assertEqual(len(setup_runs), 1)
-        self.assertIn("CCACHE_DIR=", setup_runs[0])
-        self.assertIn("CCACHE_MAXSIZE=", setup_runs[0])
-        self.assertIn("CCACHE_COMPRESS=1", setup_runs[0])
 
         gradle_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
         self.assertEqual(len(gradle_runs), 1)

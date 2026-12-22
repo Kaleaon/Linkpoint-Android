@@ -375,7 +375,7 @@ class BackgroundAssetCacheEngine(
                 if (overrides != null) {
                     for (override in overrides.values) {
                         override.textures.forEachIndexed { idx, rawId ->
-                            if (rawId == null || TextureSlot.entries.getOrNull(idx) == null) return@forEachIndexed
+                            if (rawId == null || app.linkpoint.core.scene.wireOverrideSlot(idx) == null) return@forEachIndexed
                             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appearance, avatar.textures)
                             if (!resolved.isInvisible) {
                                 warmTexture(resolved.textureId)
