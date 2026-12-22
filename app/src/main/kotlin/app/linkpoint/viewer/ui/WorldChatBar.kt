@@ -1509,8 +1509,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
-        isLiquidGlassActive -> null
-        navChrome == NavChrome.BOTTOM_DOCK && glassEnabled -> null
+        isLiquidGlassActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
         else -> defaultBorder
     }
