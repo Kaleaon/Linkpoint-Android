@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -169,6 +170,11 @@ data class GlesDrawItem<T>(
     val emissiveB: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
+    val ior: Float = GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
@@ -1642,6 +1648,11 @@ internal data class GlesResolvedFaceMaterial(
     val emissiveB: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
+    val ior: Float = app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -1706,6 +1717,11 @@ internal fun resolveGlesFaceMaterial(
         emissiveB = resolvedEmissive?.get(2) ?: 0f,
         normalScale = effectivePbr?.normalScale ?: 1f,
         occlusionStrength = effectivePbr?.occlusionStrength ?: 0f,
+        ior = effectivePbr?.ior ?: app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+        specularFactor = effectivePbr?.specularFactor ?: 1f,
+        specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
+        specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
+        specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),
