@@ -38,6 +38,7 @@ enum class SwitchControlStyle {
     WINAMP_LED,
     WIN95_BEVEL,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     XMB_LINE,
     SWISS_HAIRLINE,
@@ -63,6 +64,7 @@ enum class CheckboxControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_GLOW,
@@ -88,6 +90,7 @@ enum class RadioControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_RING,
@@ -113,6 +116,7 @@ enum class SliderThumbStyle {
     WINAMP_FADER,
     WIN95_BEVEL,
     AQUA_ORB,
+    FROSTED_GLASS,
     XMB_ORB,
     ART_DECO_DIAMOND,
     EDITORIAL_MARKER,
@@ -339,6 +343,90 @@ data class LcarsChromeTokens(
 )
 
 /**
+ * Titlebar action button chrome grammar for desktop floaters, matching
+ * `linkpoint-design/docs/react/src/components/FloaterWindow.jsx:L162-L253`.
+ */
+enum class FloaterActionButtonStyle {
+    /** 28dp square 0dp-radius raised bevel buttons (`HeadStyle.TITLEBAR`, Win95). */
+    BEVEL,
+
+    /** 24dp pill-rounded outlined buttons (`HeadStyle.SWEEP`, LCARS). */
+    PILL,
+
+    /** 24dp outlined buttons using `layout.cornerSmall` radius (standard layouts). */
+    OUTLINED,
+}
+
+/**
+ * LCARS sweep elbow badge styling for desktop floater titlebars (`LCARS` when active, `SYS` when inactive),
+ * matching `linkpoint-design/docs/react/src/components/FloaterWindow.jsx:L124-L147`.
+ */
+@Immutable
+data class FloaterElbowBadgeTokens(
+    val visible: Boolean,
+    val label: String,
+    val background: Color,
+    val foreground: Color,
+    val shape: Shape,
+    val letterSpacingEm: Float,
+)
+
+/**
+ * Pure, WCAG 2.2 AA contrast-verified desktop floater window chrome tokens resolved for a specific
+ * `(isActive, isShaded)` state, mirroring `floaterWindowChromeStyle()` in
+ * `linkpoint-design/docs/shared/look.js:L577-L625` and `FloaterWindow.jsx:L90-L253`.
+ */
+@Immutable
+data class ResolvedFloaterChrome(
+    val isActive: Boolean,
+    val isShaded: Boolean,
+    val isSweepDesk: Boolean,
+    val isTitlebarChrome: Boolean,
+    val isBevelFrame: Boolean,
+    val shadowPolicy: ShadowPolicy,
+    val shape: Shape,
+    val border: BorderStroke?,
+    val borderWidth: Dp,
+    val elevation: Dp,
+    val shadow: DesktopShadowSpec,
+    val windowSurface: Color,
+    val titleBarHeight: Dp,
+    val titleBarBackground: Color,
+    val titleBarForeground: Color,
+    val titleBarGap: Dp,
+    val titleBarPadding: PaddingValues,
+    val titleLetterSpacingEm: Float,
+    val elbowBadge: FloaterElbowBadgeTokens,
+    val actionButtonStyle: FloaterActionButtonStyle,
+    val actionButtonSize: Dp,
+    val actionButtonShape: Shape,
+    val actionButtonBackground: Color,
+    val actionButtonForeground: Color,
+    val actionButtonBorderWidth: Dp,
+    val actionButtonUseBevel: Boolean,
+    val actionButtonAlpha: Float,
+)
+
+/**
+ * Precomputed four-state desktop floater chrome lookup table stored on [ResolvedLook]
+ * so [ResolvedLook.resolveFloaterChrome] executes in O(1) with zero per-frame allocations.
+ */
+@Immutable
+data class ResolvedFloaterChromeStates(
+    val activeExpanded: ResolvedFloaterChrome,
+    val activeShaded: ResolvedFloaterChrome,
+    val inactiveExpanded: ResolvedFloaterChrome,
+    val inactiveShaded: ResolvedFloaterChrome,
+) {
+    fun get(isActive: Boolean, isShaded: Boolean): ResolvedFloaterChrome = when {
+        isActive && isShaded -> activeShaded
+        isActive -> activeExpanded
+        isShaded -> inactiveShaded
+        else -> inactiveExpanded
+    }
+}
+
+/**
  * Resolved, WCAG 2.2 AA contrast-verified visual tokens computed from a [LayoutPack]'s
  * [LayoutLook] and the active [ColorScheme] / [LinkpointColors].
  *
@@ -465,6 +553,8 @@ data class ResolvedLook(
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
+    val floaterChromeStates: ResolvedFloaterChromeStates? = null,
 ) {
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
@@ -480,6 +570,23 @@ data class ResolvedLook(
         color: Color = controlBorder,
         width: Dp = controlBorderWidth,
     ): BorderStroke = BorderStroke(width, color)
+
+    /**
+     * Resolves desktop floater window chrome for the requested [isActive] and [isShaded] state,
+     * mirroring `floaterWindowChromeStyle()` in `linkpoint-design/docs/shared/look.js:L577-L625`
+     * and `FloaterWindow.jsx:L90-L253`.
+     */
+    fun resolveFloaterChrome(
+        isActive: Boolean,
+        isShaded: Boolean,
+    ): ResolvedFloaterChrome = floaterChromeStates?.get(isActive = isActive, isShaded = isShaded)
+        ?: LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.byKey(layoutKey),
+            colorScheme = buildLinkpointColorScheme(Palettes.ALL.first(), LayoutPacks.byKey(layoutKey)),
+            isActive = isActive,
+            isShaded = isShaded,
+            desktopAdaptation = desktopAdaptation,
+        )
 }
 
 /**
@@ -1222,11 +1329,19 @@ object LookResolver {
                 sliderTrackStyle = trackStyle,
             )
 
-            NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
+            NavChrome.MAC_AQUA -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.AQUA_GEL,
                 checkboxStyle = CheckboxControlStyle.AQUA_GEL,
                 radioStyle = RadioControlStyle.AQUA_GEL,
                 sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.LIQUID_GLASS -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.FROSTED_GLASS,
+                checkboxStyle = CheckboxControlStyle.FROSTED_GLASS,
+                radioStyle = RadioControlStyle.FROSTED_GLASS,
+                sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
                 sliderTrackStyle = trackStyle,
             )
 
@@ -1347,7 +1462,10 @@ object LookResolver {
 
     /** Resolves semantic profile & Appearance Studio preview card chrome for a [LayoutPack]. */
     fun previewCardChromeFor(layout: LayoutPack): PreviewCardChrome = when (layout.navChrome) {
-        NavChrome.LIQUID_GLASS, NavChrome.BOTTOM_DOCK -> PreviewCardChrome.LIQUID_GLASS
+        NavChrome.LIQUID_GLASS,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        -> PreviewCardChrome.LIQUID_GLASS
 
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> PreviewCardChrome.BEVEL_3D
 
@@ -1378,10 +1496,242 @@ object LookResolver {
 
         NavChrome.PSP_XMB -> PreviewCardChrome.PSP_XMB_FROSTED
 
-        NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         -> PreviewCardChrome.STANDARD
+    }
+
+    /**
+     * Pure, JVM-testable desktop floater chrome resolver mirroring `floaterWindowChromeStyle()` in
+     * `linkpoint-design/docs/shared/look.js:L577-L625` and `FloaterWindow.jsx:L90-L253`.
+     *
+     * Enforces WCAG 2.2 AA contrast (`>= 4.5:1` for titlebar, elbow badge, and action button text;
+     * `>= 3.0:1` for active/inactive window borders) with zero Android framework dependencies.
+     */
+    fun resolveFloaterChrome(
+        layout: LayoutPack,
+        colorScheme: ColorScheme,
+        isActive: Boolean,
+        isShaded: Boolean,
+        desktopAdaptation: DesktopAdaptation = layout.desktopAdaptation,
+    ): ResolvedFloaterChrome {
+        val isSweepDesk = layout.look.head == HeadStyle.SWEEP && layout.look.card != CardStyle.CHAMFER
+        val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
+        val shadowPolicy = layout.shadowPolicy
+        val windowSurface = colorScheme.surface
+        val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+
+        val shape: Shape = when {
+            isBevelFrame -> RectangleShape
+
+            isSweepDesk -> if (isShaded) {
+                RoundedCornerShape(22.dp)
+            } else {
+                RoundedCornerShape(
+                    topStart = 22.dp,
+                    topEnd = 22.dp,
+                    bottomEnd = 14.dp,
+                    bottomStart = 14.dp,
+                )
+            }
+
+            else -> {
+                val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
+                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+            }
+        }
+
+        val borderWidth: Dp = when {
+            isBevelFrame -> 2.dp
+            isSweepDesk -> 2.dp
+            else -> 1.dp
+        }
+        val border: BorderStroke? = if (isBevelFrame) {
+            null
+        } else {
+            val rawBorderColor = if (isActive) colorScheme.primary else colorScheme.outlineVariant
+            val safeBorderColor = ColorContrast.ensureMinContrast(
+                fg = rawBorderColor,
+                bg = windowSurface,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(borderWidth, safeBorderColor)
+        }
+
+        val elevation: Dp = when (shadowPolicy) {
+            ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
+            ShadowPolicy.ELEVATED -> if (isActive) 12.dp else 4.dp
+        }
+        val shadow: DesktopShadowSpec = when (shadowPolicy) {
+            ShadowPolicy.BEVEL -> if (isActive) {
+                DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 3.dp,
+                    offsetY = 3.dp,
+                    blurRadius = 0.dp,
+                    color = Color(0x73000000),
+                )
+            } else {
+                DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 2.dp,
+                    offsetY = 2.dp,
+                    blurRadius = 0.dp,
+                    color = Color(0x52000000),
+                )
+            }
+
+            ShadowPolicy.NONE -> DesktopShadowSpec.NONE
+
+            ShadowPolicy.ELEVATED -> if (isActive) {
+                DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 18.dp,
+                    blurRadius = 48.dp,
+                    color = Color(0xA6000000),
+                )
+            } else {
+                DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 6.dp,
+                    blurRadius = 18.dp,
+                    color = Color(0x57000000),
+                )
+            }
+        }
+
+        val titleBarBackground: Color = when {
+            isActive -> colorScheme.primary
+            isTitlebarChrome -> colorScheme.secondary
+            else -> colorScheme.surfaceContainerHigh
+        }
+        val titleBarForeground: Color = when {
+            isActive -> ColorContrast.bestOnColor(
+                container = titleBarBackground,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+
+            isTitlebarChrome -> ColorContrast.bestOnColor(
+                container = titleBarBackground,
+                preferred = colorScheme.onSecondary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+
+            else -> ColorContrast.bestOnColor(
+                container = titleBarBackground,
+                preferred = colorScheme.onSurfaceVariant,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val titleBarGap = if (isTitlebarChrome) 4.dp else 7.dp
+        val titleBarPadding = when {
+            isSweepDesk -> PaddingValues(start = 0.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
+            isTitlebarChrome -> PaddingValues(start = 8.dp, top = 0.dp, end = 3.dp, bottom = 0.dp)
+            else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
+        }
+        val titleLetterSpacingEm = if (isTitlebarChrome) 0.04f else 0.14f
+
+        val elbowBadgeBackground = if (isActive) colorScheme.secondary else colorScheme.tertiary
+        val elbowBadgeForeground = if (isActive) {
+            ColorContrast.bestOnColor(
+                container = elbowBadgeBackground,
+                preferred = colorScheme.onSecondary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(
+                container = elbowBadgeBackground,
+                preferred = colorScheme.onTertiary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val elbowBadge = FloaterElbowBadgeTokens(
+            visible = isSweepDesk,
+            label = if (isActive) "LCARS" else "SYS",
+            background = elbowBadgeBackground,
+            foreground = elbowBadgeForeground,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 0.dp,
+            ),
+            letterSpacingEm = 0.10f,
+        )
+
+        val actionButtonStyle = when {
+            isTitlebarChrome -> FloaterActionButtonStyle.BEVEL
+            isSweepDesk -> FloaterActionButtonStyle.PILL
+            else -> FloaterActionButtonStyle.OUTLINED
+        }
+        val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
+        val actionButtonShape = when {
+            isTitlebarChrome -> RectangleShape
+            isSweepDesk -> RoundedCornerShape(999.dp)
+            layout.cornerSmall == 0.dp -> RectangleShape
+            else -> RoundedCornerShape(layout.cornerSmall)
+        }
+        val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
+        val actionButtonForeground = if (isTitlebarChrome) {
+            ColorContrast.bestOnColor(
+                container = windowSurface,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            titleBarForeground
+        }
+        val actionButtonBorderWidth = if (isTitlebarChrome) 0.dp else 1.dp
+        val actionButtonUseBevel = isTitlebarChrome
+        val actionButtonAlpha = if (isTitlebarChrome) {
+            1f
+        } else {
+            resolveActionButtonAlpha(
+                foreground = actionButtonForeground,
+                background = titleBarBackground,
+                preferredAlpha = 0.85f,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        return ResolvedFloaterChrome(
+            isActive = isActive,
+            isShaded = isShaded,
+            isSweepDesk = isSweepDesk,
+            isTitlebarChrome = isTitlebarChrome,
+            isBevelFrame = isBevelFrame,
+            shadowPolicy = shadowPolicy,
+            shape = shape,
+            border = border,
+            borderWidth = borderWidth,
+            elevation = elevation,
+            shadow = shadow,
+            windowSurface = windowSurface,
+            titleBarHeight = desktopAdaptation.windowChrome.titleBarHeight,
+            titleBarBackground = titleBarBackground,
+            titleBarForeground = titleBarForeground,
+            titleBarGap = titleBarGap,
+            titleBarPadding = titleBarPadding,
+            titleLetterSpacingEm = titleLetterSpacingEm,
+            elbowBadge = elbowBadge,
+            actionButtonStyle = actionButtonStyle,
+            actionButtonSize = actionButtonSize,
+            actionButtonShape = actionButtonShape,
+            actionButtonBackground = actionButtonBackground,
+            actionButtonForeground = actionButtonForeground,
+            actionButtonBorderWidth = actionButtonBorderWidth,
+            actionButtonUseBevel = actionButtonUseBevel,
+            actionButtonAlpha = actionButtonAlpha,
+        )
     }
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */
@@ -1390,7 +1740,39 @@ object LookResolver {
         colorScheme: ColorScheme,
         extra: LinkpointColors,
         paletteEffects: PaletteEffects? = null,
+        paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
+        val resolvedDesktopAdaptation = paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val floaterChromeStates = ResolvedFloaterChromeStates(
+            activeExpanded = resolveFloaterChrome(
+                layout = layout,
+                colorScheme = colorScheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = resolvedDesktopAdaptation,
+            ),
+            activeShaded = resolveFloaterChrome(
+                layout = layout,
+                colorScheme = colorScheme,
+                isActive = true,
+                isShaded = true,
+                desktopAdaptation = resolvedDesktopAdaptation,
+            ),
+            inactiveExpanded = resolveFloaterChrome(
+                layout = layout,
+                colorScheme = colorScheme,
+                isActive = false,
+                isShaded = false,
+                desktopAdaptation = resolvedDesktopAdaptation,
+            ),
+            inactiveShaded = resolveFloaterChrome(
+                layout = layout,
+                colorScheme = colorScheme,
+                isActive = false,
+                isShaded = true,
+                desktopAdaptation = resolvedDesktopAdaptation,
+            ),
+        )
         val look = layout.look
         val cardShape = cardShapeFor(layout)
         val panelShape = panelShapeFor(layout)
@@ -1454,7 +1836,7 @@ object LookResolver {
         }
         val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
         val tileSurface = when (look.card) {
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
+            CardStyle.BOX -> if (layout.cornerSmall == 0.dp || !layout.uppercaseHeaders) colorScheme.surfaceContainer else colorScheme.background
             CardStyle.CRT -> colorScheme.background
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
             CardStyle.SOFT -> colorScheme.surfaceContainerLow
@@ -1467,22 +1849,43 @@ object LookResolver {
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
         }
         val sectionSurface = when (look.card) {
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
+            CardStyle.BOX -> when {
+                layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer
+                !layout.uppercaseHeaders -> colorScheme.surfaceContainerLow
+                else -> colorScheme.background
+            }
+
             CardStyle.CRT -> colorScheme.background
+
             CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED -> colorScheme.surfaceContainerLow
+
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
             CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
-            CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer.copy(alpha = 0.97f) else colorScheme.background.copy(alpha = 0.95f)
+
+            CardStyle.BOX -> when {
+                layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
+                !layout.uppercaseHeaders -> colorScheme.surfaceContainer.copy(alpha = 0.95f)
+                else -> colorScheme.background.copy(alpha = 0.95f)
+            }
+
             CardStyle.CRT -> colorScheme.background.copy(alpha = 0.95f)
+
             CardStyle.FLAT -> colorScheme.surface.copy(alpha = 0.97f)
+
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+
             CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+
             CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+
             CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
@@ -1625,6 +2028,7 @@ object LookResolver {
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
                 CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
+                CardStyle.BOX -> if (shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
                 else -> 0.dp
             }
         }
@@ -1800,7 +2204,8 @@ object LookResolver {
         val chipActiveFg = ColorContrast.bestOnColor(chipActiveBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
         val chipInactiveBg = when (look.card) {
             CardStyle.CAP -> colorScheme.surfaceContainerHigh
-            CardStyle.BOX, CardStyle.CRT -> colorScheme.background
+            CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
+            CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
         val chipInactiveFg = ColorContrast.ensureMinContrast(
@@ -1840,7 +2245,8 @@ object LookResolver {
         // Input field tokens
         val inputContainer = when (look.card) {
             CardStyle.CAP -> colorScheme.surfaceContainerLow
-            CardStyle.BOX, CardStyle.CRT -> colorScheme.background
+            CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerLow else colorScheme.background
+            CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerLowest
         }
         val inputFocusedBorder = ColorContrast.ensureMinContrast(
@@ -2013,6 +2419,8 @@ object LookResolver {
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
             lcars = lcarsTokensFor(layout),
+            desktopAdaptation = resolvedDesktopAdaptation,
+            floaterChromeStates = floaterChromeStates,
         )
     }
 
@@ -2050,12 +2458,46 @@ object LookResolver {
         return ring to halo
     }
 
+    /**
+     * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action
+     * buttons such that [foreground] composited over [background] meets WCAG 2.2 AA [minRatio]
+     * (`>= 4.5:1`), keeping [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
+     */
+    private fun resolveActionButtonAlpha(
+        foreground: Color,
+        background: Color,
+        preferredAlpha: Float = 0.85f,
+        minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    ): Float {
+        val opaqueBg = background.copy(alpha = 1f)
+        val opaqueFg = foreground.copy(alpha = 1f)
+        val baseAlpha = preferredAlpha.coerceIn(0f, 1f)
+        fun compositedContrast(alpha: Float): Double = ColorContrast.contrastRatio(
+            ColorContrast.compositeOver(opaqueFg.copy(alpha = alpha), opaqueBg),
+            opaqueBg,
+        )
+        if (compositedContrast(baseAlpha) >= minRatio) {
+            return baseAlpha
+        }
+        var lo = baseAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (compositedContrast(mid) >= minRatio) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return hi
+    }
+
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */
     fun default(): ResolvedLook {
         val palette = Palettes.ALL.first()
         val layout = LayoutPacks.DEFAULT
         val scheme = buildLinkpointColorScheme(palette, layout)
         val extra = buildLinkpointExtraColors(palette, layout)
-        return resolve(layout, scheme, extra, palette.effects)
+        return resolve(layout, scheme, extra, palette.effects, palette.desktopAdaptation)
     }
 }

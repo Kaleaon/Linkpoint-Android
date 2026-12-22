@@ -1,20 +1,31 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -140,24 +151,65 @@ class ResponsiveLayoutsVisualSnapshotTest {
             kind = DevicePostureKind.BOOK,
             hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
             isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
         )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    NonWorldSplitHost(
-                        host = app.host,
-                        destination = NavDestination.INVENTORY,
-                        splitMode = SplitCockpitMode.BOOK,
-                        posture = bookPosture,
-                        containerOriginInWindow = Offset.Zero,
-                        containerWidthPx = 720f,
-                        containerHeightPx = 900f,
-                        paneMode = PersistentSidePaneMode.BOTH,
-                        onCyclePaneMode = {},
-                        onSelectPaneMode = {},
-                    ) {
-                        Text("Inventory Primary")
+                    val snack = remember { SnackbarHostState() }
+                    val activeLayout = LocalLinkpointLayout.current
+                    val activeLook = LocalLinkpointLook.current
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isWide = shouldUseWideNavChrome(
+                            availWidthDp = maxWidth.value,
+                            posture = bookPosture,
+                        )
+                        val chromeState = ShellChromeState(
+                            title = "Inventory",
+                            subtitle = "Resident",
+                            balance = "L$ 0",
+                            isWide = isWide,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.INVENTORY,
+                            onSelectDestination = {},
+                            layout = activeLayout,
+                            look = activeLook,
+                        )
+                        LinkpointNavChromeShell(
+                            navChrome = activeLayout.navChrome,
+                            state = chromeState,
+                        ) {
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                    },
+                            ) {
+                                NonWorldSplitHost(
+                                    host = app.host,
+                                    destination = NavDestination.INVENTORY,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = bookPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = constraints.maxWidth.toFloat(),
+                                    containerHeightPx = constraints.maxHeight.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    Text("Inventory Primary")
+                                }
+                            }
+                        }
                     }
                 }
             }

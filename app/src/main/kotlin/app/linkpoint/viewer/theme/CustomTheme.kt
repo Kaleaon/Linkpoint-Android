@@ -813,6 +813,7 @@ object CustomThemeCodec {
                 ?: base.surfaceContainerHighest,
             surfaceBright = derived["surfaceBright"]?.let(::parseHexToArgbLong) ?: base.surfaceBright,
             effects = base.effects,
+            desktopAdaptation = base.desktopAdaptation,
         )
     }
 

@@ -5041,16 +5041,16 @@ class WorldRenderer(
 
     @Volatile private var destroyed = false
 
-    @Volatile internal var teardownAbandoned: Boolean = false
+    @Volatile var teardownAbandoned: Boolean = false
         private set
 
-    @Volatile internal var renderedFrameCount: Long = 0L
+    @Volatile var renderedFrameCount: Long = 0L
         private set
 
-    @Volatile internal var skippedBeginFrameCount: Long = 0L
+    @Volatile var skippedBeginFrameCount: Long = 0L
         private set
 
-    @Volatile internal var consecutiveSkippedBeginFrames: Long = 0L
+    @Volatile var consecutiveSkippedBeginFrames: Long = 0L
         private set
 
     private val beginFrameBackoff = FilamentBeginFrameBackoff()
@@ -14066,7 +14066,7 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
-    internal fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
+    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
         if (destroyed) {
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
@@ -14850,7 +14850,7 @@ class WorldRenderer(
     }
 
     @androidx.annotation.VisibleForTesting
-    internal fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
+    fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
         displayPowerMonitor.setThermalOverrideForTesting(override)
         vsyncDirty = true
     }

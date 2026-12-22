@@ -337,7 +337,7 @@ internal fun BuildStudioGridOptionsDialog(
         settings = settings,
         onDismiss = onDismiss,
         onSave = onSave,
-        textInputFocusModifier = Modifier.worldTextInputFocus(host.worldInput),
+        modifier = Modifier.worldTextInputFocus(host.worldInput),
     )
 }
 
@@ -349,7 +349,7 @@ internal fun BuildStudioGridOptionsDialog(
     settings: BuildGridSettings,
     onDismiss: () -> Unit,
     onSave: (BuildGridSettings) -> Unit,
-    textInputFocusModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var unitsText by remember(settings) {
         mutableStateOf(
@@ -440,7 +440,7 @@ internal fun BuildStudioGridOptionsDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(textInputFocusModifier)
+                    .then(modifier)
                     .testTag("build_grid_opt_units"),
             )
 
@@ -464,7 +464,7 @@ internal fun BuildStudioGridOptionsDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(textInputFocusModifier)
+                    .then(modifier)
                     .testTag("build_grid_opt_rotation_step"),
             )
 

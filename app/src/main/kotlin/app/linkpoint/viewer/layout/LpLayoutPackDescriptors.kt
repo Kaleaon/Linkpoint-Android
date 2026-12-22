@@ -443,4 +443,17 @@ object LpLayoutPackDescriptors {
     fun buildGeometryMap(): Map<String, LpPackGeometry> = ALL.associate { descriptor ->
         descriptor.key to deriveGeometry(descriptor)
     }
+
+    /**
+     * Resolves the structural descriptor for [packKey] (accepting canonical aliases),
+     * falling back to the default `polished` descriptor for unknown keys.
+     */
+    fun descriptorForKey(packKey: String): LpLayoutPackDescriptor {
+        val normalized = packKey.trim().lowercase()
+        val canonical = ALIASES[normalized] ?: normalized
+        return ALL.firstOrNull { it.key == canonical } ?: ALL.first()
+    }
+
+    /** Returns `true` when [packKey] maps to [LpNavModel.TILES] (such as Metro). */
+    fun isTileNavPack(packKey: String): Boolean = descriptorForKey(packKey).navModel == LpNavModel.TILES
 }

@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,15 +52,19 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val isLiquidGlassActive = navChrome == NavChrome.LIQUID_GLASS && glassEnabled
+    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val shape = when {
+        worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+        navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+        else -> look.inputShape
+    }
     val containerColor = when {
-        isLiquidGlassActive -> Color.Transparent
+        isFrostedGlassBarActive -> Color.Transparent
         navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
         else -> look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
-        isLiquidGlassActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
+        isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
@@ -106,7 +111,6 @@ internal fun resolveWorldChatBarTonalElevation(
     look: ResolvedLook,
 ): Dp = if (
     pack.navChrome == NavChrome.BOTTOM_DOCK ||
-    pack.navChrome == NavChrome.ORBITAL_HUD ||
     pack.navChrome == NavChrome.M3_EXPRESSIVE ||
     pack.navChrome == NavChrome.SKEUOMORPH
 ) {

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
@@ -50,7 +49,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -142,7 +140,6 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -152,9 +149,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
@@ -2325,204 +2320,6 @@ private class BuildStudioTransformFields(
 }
 
 @Composable
-internal fun BuildStudioCreateTab(
-    session: ViewerSession,
-    selectedObject: SimObject?,
-    isConnected: Boolean,
-    rlvaAllowsRez: Boolean = true,
-    disconnectedMsg: String,
-    multiSelectEnabled: Boolean,
-    canLink: Boolean,
-    effectiveSelectedIds: List<Long>,
-    rootLocalId: Long?,
-    onToggleMultiSelect: (Boolean) -> Unit,
-    onClearMultiSelect: () -> Unit,
-    onLinkSelected: () -> Unit,
-    onRequestDelete: () -> Unit,
-    onOpenRezStudioPlan: () -> Unit = {},
-    onStatus: (String, Boolean) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
-    val canRez = isConnected && rlvaAllowsRez
-    if (!rlvaAllowsRez) {
-        ThemedInlineStatusBanner(
-            message = stringResource(R.string.core_notice_rlva_rez_restricted),
-            tone = StatusBadgeTone.WARNING,
-            modifier = Modifier.testTag("build_rlva_rez_restricted_banner"),
-        )
-    }
-    ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        for (preset in PrimPreset.entries) {
-            val presetLabel = stringResource(preset.labelRes())
-            ThemedHudChip(
-                label = presetLabel,
-                icon = Icons.Filled.AddBox,
-                enabled = canRez,
-                onClick = {
-                    var rezzed = false
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            rezzed = session.rezPrim(preset)
-                        } && rezzed
-                    ) {
-                        onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, presetLabel), false)
-                    }
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minHeight = 48.dp,
-                    ).testTag("build_rez_${preset.name.lowercase()}"),
-            )
-        }
-    }
-    if (isConnected) {
-        ThemedHudChip(
-            label = stringResource(R.string.world_build_rez_studio_plan_here),
-            icon = Icons.Filled.AddBox,
-            enabled = rlvaAllowsRez,
-            onClick = onOpenRezStudioPlan,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("build_rez_studio_plan_here"),
-        )
-    }
-    ThemedHorizontalDivider()
-    ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedHudChip(
-            label = stringResource(R.string.world_build_studio_multi_select),
-            icon = Icons.Filled.SelectAll,
-            checked = multiSelectEnabled,
-            onClick = {
-                val next = !multiSelectEnabled
-                onToggleMultiSelect(next)
-                onStatus(
-                    resources.getString(
-                        if (next) {
-                            R.string.world_build_studio_status_multi_select_on
-                        } else {
-                            R.string.world_build_studio_status_multi_select_off
-                        },
-                    ),
-                    false,
-                )
-            },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
-        )
-        if (canLink) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_link),
-                icon = Icons.Filled.Link,
-                active = true,
-                enabled = isConnected,
-                onClick = {
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            onLinkSelected()
-                        }
-                    ) {
-                        onStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_build_studio_linked_prims,
-                                effectiveSelectedIds.size,
-                                effectiveSelectedIds.size,
-                                rootLocalId ?: 0L,
-                            ),
-                            false,
-                        )
-                    }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
-            )
-        }
-        if (effectiveSelectedIds.size > 1) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_clear_selection),
-                icon = Icons.Filled.Refresh,
-                onClick = {
-                    onClearMultiSelect()
-                    onStatus(resources.getString(R.string.world_build_studio_status_cleared_multi_select), false)
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minHeight = 48.dp,
-                    ).testTag("build_clear_multiselect"),
-            )
-        }
-    }
-    if (selectedObject != null) {
-        ThemedHorizontalDivider()
-        ThemedSectionTitle(stringResource(R.string.world_build_section_selected_actions))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.automation_duplicate_button),
-                icon = Icons.Filled.ContentCopy,
-                enabled = canRez,
-                onClick = {
-                    var duplicated = false
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            duplicated = session.duplicateObject(selectedObject.localId)
-                        } && duplicated
-                    ) {
-                        onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
-                    }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_delink),
-                icon = Icons.Filled.LinkOff,
-                enabled = isConnected,
-                onClick = {
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            session.delinkObjects(listOf(selectedObject.localId))
-                        }
-                    ) {
-                        onStatus(resources.getString(R.string.world_build_studio_status_delink_requested), false)
-                    }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_places_action_delete),
-                icon = Icons.Filled.Delete,
-                accent = cs.error,
-                enabled = isConnected,
-                onClick = onRequestDelete,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
-            )
-        }
-    }
-}
-
-@Composable
 private fun BuildStudioObjectTab(
     host: ViewerHost,
     session: ViewerSession,
@@ -3261,196 +3058,6 @@ private fun BuildStudioPrimFlagsSection(
 }
 
 @Composable
-private fun BuildStudioPermissionsTab(
-    session: ViewerSession,
-    selectedObject: SimObject,
-    inspectInfo: ObjectInspectInfo?,
-    groups: List<GroupInfo>,
-    knownNames: Map<UUID, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onOpenGroupPicker: () -> Unit,
-    onOpenDeedConfirm: () -> Unit,
-    onStatus: (String, Boolean) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
-    val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
-    val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
-    val groupMask = inspectInfo?.groupMask ?: 0L
-    val everyoneMask = inspectInfo?.everyoneMask ?: 0L
-    val nextOwnerMask =
-        inspectInfo?.nextOwnerMask
-            ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
-
-    val shareWithGroup =
-        (groupMask and ObjectPermissionsLogic.PERM_MOVE) != 0L ||
-            (groupMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L ||
-            (groupMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-    val everyoneCopy = (everyoneMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-    val everyoneMove = (everyoneMask and ObjectPermissionsLogic.PERM_MOVE) != 0L
-    val nextMod = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L
-    val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-    val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
-
-    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
-    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
-    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
-    val permNoneLabel = stringResource(R.string.world_object_perm_none)
-    val ownerSummary =
-        buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
-        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
-
-    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
-    Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
-
-    ThemedHorizontalDivider()
-    BuildStudioGroupDeedSection(
-        inspectInfo = inspectInfo,
-        groups = groups,
-        knownNames = knownNames,
-        isConnected = isConnected,
-        onOpenGroupPicker = onOpenGroupPicker,
-        onOpenDeedConfirm = onOpenDeedConfirm,
-    )
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perms_share_group),
-        checked = shareWithGroup,
-        enabled = isConnected,
-        testTag = "build_perm_group_share",
-    ) { enabled ->
-        val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_GROUP,
-                    newMask = nextGroupMask,
-                    previousMask = groupMask,
-                )
-            }
-        ) {
-            onStatus(resources.getString(R.string.world_build_studio_status_updated_group_perms), false)
-        }
-    }
-
-    ThemedHorizontalDivider()
-    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_everyone))
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perms_everyone_copy),
-        checked = everyoneCopy,
-        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
-        testTag = "build_perm_everyone_copy",
-    ) { allowCopy ->
-        val nextEveryone =
-            ObjectPermissionsLogic.sanitizeEveryoneMask(
-                ownerMask,
-                allowCopy,
-                everyoneMove,
-            )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                    newMask = nextEveryone,
-                    previousMask = everyoneMask,
-                )
-            }
-        ) {
-            onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
-        }
-    }
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perms_everyone_move),
-        checked = everyoneMove,
-        enabled = isConnected,
-        testTag = "build_perm_everyone_move",
-    ) { allowMove ->
-        val nextEveryone =
-            ObjectPermissionsLogic.sanitizeEveryoneMask(
-                ownerMask,
-                everyoneCopy,
-                allowMove,
-            )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                    newMask = nextEveryone,
-                    previousMask = everyoneMask,
-                )
-            }
-        ) {
-            onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
-        }
-    }
-
-    ThemedHorizontalDivider()
-    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_next_owner))
-    val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
-        val desired = if (checked) (nextOwnerMask or bit) else (nextOwnerMask and bit.inv())
-        val sanitized =
-            ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                ownerMask = ownerMask,
-                desiredNextOwnerMask = desired,
-                toggledBit = bit,
-            )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                    newMask = sanitized,
-                    previousMask = nextOwnerMask,
-                )
-            }
-        ) {
-            onStatus(resources.getString(R.string.world_build_studio_status_updated_next_owner_perms), false)
-        }
-    }
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perm_modify),
-        checked = nextMod,
-        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-        testTag = "build_perm_next_modify",
-    ) { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) }
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perm_copy),
-        checked = nextCopy,
-        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
-        testTag = "build_perm_next_copy",
-    ) { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) }
-    PermissionSwitchRow(
-        label = stringResource(R.string.world_build_studio_perm_transfer),
-        checked = nextTrans,
-        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-        testTag = "build_perm_next_transfer",
-    ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
-    Text(
-        text = stringResource(R.string.world_build_studio_perms_rule_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = cs.onSurfaceVariant,
-    )
-}
-
-@Composable
 internal fun BuildStudioAddItemDialog(
     host: ViewerHost,
     session: ViewerSession,
@@ -3774,7 +3381,7 @@ private fun BuildStudioGroupDeedDialogs(
 }
 
 @Composable
-private fun BuildStudioGroupDeedSection(
+internal fun BuildStudioGroupDeedSection(
     inspectInfo: ObjectInspectInfo?,
     groups: List<GroupInfo>,
     knownNames: Map<UUID, String>,
@@ -3946,7 +3553,7 @@ private fun BuildStudioDeedConfirmDialog(
 }
 
 @Composable
-private fun PermissionSwitchRow(
+internal fun PermissionSwitchRow(
     label: String,
     checked: Boolean,
     enabled: Boolean,

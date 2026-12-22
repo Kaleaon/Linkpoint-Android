@@ -222,9 +222,13 @@
     <string name="commerce_linden_payment_error_self_transfer">自分自身に L$ を送金することはできません。</string>
     <string name="commerce_linden_payment_modal_asset">アセットマネジメント</string>
     <string name="commerce_linden_payment_modal_asset_type">資産タイプ</string>
+    <string name="commerce_linden_payment_modal_asset_types">アセット種別</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$sのアップロード</string>
     <string name="commerce_linden_payment_modal_back">バックナンバー</string>
     <string name="commerce_linden_payment_modal_balance_after">バランス 後</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">一括アップロード手数料の確認</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">アイテム</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">アセット一括アップロード</string>
     <string name="commerce_linden_payment_modal_buy_l">L$を購入する</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">ペイL$ %1$sを確認してください</string>
     <string name="commerce_linden_payment_modal_confirm_title">L$ 支払いを確認</string>
@@ -240,6 +244,7 @@
     <string name="commerce_linden_payment_modal_owner">スタッフ</string>
     <string name="commerce_linden_payment_modal_pay_title">L$ を支払う</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">お支払いノート(オプション)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">一括アップロードの合計L$手数料を確認してください</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">正確な支払情報を確認して下さい</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">L$ アップロード手数料は必ずご確認ください</string>
     <string name="commerce_linden_payment_modal_quick_amounts">クイック金額</string>
@@ -250,6 +255,7 @@
     <string name="commerce_linden_payment_modal_review_payment">支払いを確認</string>
     <string name="commerce_linden_payment_modal_target_folder">ターゲットフォルダ</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">このオブジェクトは、すべてのL$支払いボタンとカスタム入力を隠しました。</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">アップロード手数料合計</string>
     <string name="commerce_linden_payment_modal_transaction_history">取引履歴</string>
     <string name="commerce_linden_payment_modal_upload_fee">アップロード料金</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">ベンダー設定金額</string>
@@ -468,6 +474,53 @@
     <string name="transactions_window_all">すべて</string>
     <string name="transactions_window_session">セッション</string>
     <string name="transactions_window_today">今日</string>
+    <string name="upload_bulk_add_files">ファイルを追加</string>
+    <string name="upload_bulk_add_photos">写真を追加</string>
+    <string name="upload_bulk_clear">クリア</string>
+    <string name="upload_bulk_complete_notice">一括アップロード完了: %1$d件成功、%2$d件失敗、%3$d件スキップ。</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="other">無料アップロードを確認（%1$d件）</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="other">確認して%1$d件をアップロード（%2$s）</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">現在: %1$s</string>
+    <string name="upload_bulk_dest_default">既定のフォルダー</string>
+    <string name="upload_bulk_dest_label">保存先</string>
+    <string name="upload_bulk_edit_cd">%1$sを編集</string>
+    <string name="upload_bulk_edit_done">完了</string>
+    <string name="upload_bulk_edit_name_label">アセット名</string>
+    <string name="upload_bulk_empty_queue">アップロードキューにアセットがありません</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="other">%1$d件 · 残高 %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">含める</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="other">%1$d件</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3Dメッシュは個別にアップロードする必要があります</string>
+    <string name="upload_bulk_next_owner_label">次の所有者</string>
+    <string name="upload_bulk_preparing">準備中…</string>
+    <string name="upload_bulk_queue_subtitle">一括アップロードキュー</string>
+    <string name="upload_bulk_queue_summary">アップロードキュー · %1$d件対応、%2$d件スキップ</string>
+    <string name="upload_bulk_queue_summary_compatible_only">アップロードキュー · %1$d件対応</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="other">見積もって%1$d件をアップロード</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">見積もり中 %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">%1$sを削除</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="other">失敗した%1$d件を再試行</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">スキップ</string>
+    <string name="upload_bulk_skipped_prefix">スキップ · %1$s</string>
+    <string name="upload_bulk_status_failed">失敗 · %1$s</string>
+    <string name="upload_bulk_status_uploaded">アップロード済み</string>
+    <string name="upload_bulk_status_uploading">アップロード中…</string>
+    <string name="upload_bulk_total_fee_label">アップロード手数料合計</string>
+    <string name="upload_bulk_unsupported_format">未対応のファイル形式です</string>
+    <string name="upload_bulk_uploading_progress">アップロード中 %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">ユーザーによりスキップ</string>
     <string name="upload_camera_capturing">撮影中…</string>
     <string name="upload_camera_decode_failed">撮影したフレームをデコードできませんでした</string>
     <string name="upload_camera_dialog_title">テクスチャ写真を撮影</string>
