@@ -1077,11 +1077,15 @@ internal object TextureRebindLogic {
         isLitMaterial: Boolean,
         useFlagParam: String?,
         replacementRequiresShaderSrgbDecode: Boolean,
+        replacementIsRg8: Boolean = false,
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
         if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap") {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
+        }
+        if (useFlagParam == "uUseNormalMap") {
+            return if (replacementIsRg8) 2f else 1f
         }
         return null
     }
@@ -2341,6 +2345,7 @@ class Materials(
         oldTexture: Texture,
         replacement: Texture?,
         replacementRequiresShaderSrgbDecode: Boolean,
+        replacementIsRg8: Boolean = false,
     ) {
         val validReplacement = validBindableTexture(replacement)
         val target = validReplacement ?: white
@@ -2362,6 +2367,7 @@ class Materials(
                     isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
                     useFlagParam = slot.useFlagParam,
                     replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                    replacementIsRg8 = replacementIsRg8,
                 )
                 if (updatedUseFlag != null && slot.useFlagParam != null) {
                     slot.instance.setParameter(slot.useFlagParam, updatedUseFlag)
