@@ -416,6 +416,11 @@ data class ResolvedLook(
     val focusRingHaloColor: Color,
     val focusRingStyle: FocusRingStyle,
     val focusRingExtraInset: Dp,
+    // Liquid Glass translucent + damped AGSL contrast-verified tokens
+    val liquidGlassForeground: Color,
+    val liquidGlassSecondaryForeground: Color,
+    val liquidGlassRimBorder: Color,
+    val liquidGlassActivePillBorder: Color,
     // Profile, login, and preview card chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
@@ -1394,16 +1399,39 @@ object LookResolver {
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-        val cardContentColor = if (isGloss) {
-            ColorContrast.bestOnGlossedColor(
+        val frostedCardEnvelope = if (look.card == CardStyle.FROSTED) {
+            val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = cardContrastSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedCardTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+        } else {
+            emptyList()
+        }
+        val cardContentColor = when {
+            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurface,
+                frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            isGloss -> ColorContrast.bestOnGlossedColor(
                 base = cardContrastSurface,
                 highlight = glossHighlight,
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onBackground,
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 colorScheme.onSurface,
                 cardContrastSurface,
                 ColorContrast.WCAG_AA_TEXT,
@@ -1422,15 +1450,21 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT -> if (layout.uppercaseHeaders) colorScheme.primary else colorScheme.outlineVariant
             else -> colorScheme.outlineVariant
         }
-        val safeBorderColor = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val safeBorderColor = when {
+            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+                rawBorderColor,
+                frostedCardEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawBorderColor,
                 cardContrastSurface,
                 ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight),
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 rawBorderColor,
                 cardContrastSurface,
                 ColorContrast.WCAG_AA_CHROME,
@@ -1529,20 +1563,128 @@ object LookResolver {
         } else {
             ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
         }
-        val outlinedBtnBorder = ColorContrast.ensureMinContrast(
-            if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outline,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        val outlinedBtnFg = ColorContrast.ensureMinContrast(
-            colorScheme.primary,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val rawOutlinedBtnBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+            colorScheme.primary
+        } else {
+            colorScheme.outline
+        }
+        val outlinedBtnSurfaces = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
+            val frostedButtonTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = colorScheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            )
+            listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedButtonTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            )
+        } else {
+            listOf(cardContrastSurface)
+        }
+        val outlinedBtnBorder = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                rawOutlinedBtnBorder,
+                outlinedBtnSurfaces,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                rawOutlinedBtnBorder,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+        val outlinedBtnFg = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                outlinedBtnSurfaces,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
         val textBtnFg = ColorContrast.ensureMinContrast(
             colorScheme.primary,
             cardContrastSurface,
             ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Liquid Glass shell chrome translucent + damped AGSL contrast envelope
+        val liquidGlassChromeEnvelope = buildList {
+            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            val railTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = colorScheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+            )
+            addAll(
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = railTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+                ),
+            )
+            val topBarTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = colorScheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+            )
+            addAll(
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = topBarTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                ),
+            )
+            val dockTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = colorScheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+            )
+            addAll(
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = dockTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                ),
+            )
+        }
+        val liquidGlassForeground = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurface,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurfaceVariant,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val liquidGlassRimBorder = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.outlineVariant,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        val liquidGlassActivePillBorder = ColorContrast.ensureMinContrast(
+            colorScheme.outlineVariant,
+            colorScheme.primaryContainer.copy(alpha = 1f),
+            ColorContrast.WCAG_AA_CHROME,
         )
 
         // Chip / segmented colors (WCAG 2.2 AA verified)
@@ -1732,6 +1874,10 @@ object LookResolver {
             focusRingHaloColor = focusRingHaloColor,
             focusRingStyle = focusRingStyleFor(layout),
             focusRingExtraInset = focusRingExtraInsetFor(layout),
+            liquidGlassForeground = liquidGlassForeground,
+            liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
+            liquidGlassRimBorder = liquidGlassRimBorder,
+            liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),

@@ -643,11 +643,33 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         resolvedContainerColor.copy(alpha = 1f)
     }
-    val defaultFrostedRimBorderColor = ColorContrast.ensureMinContrast(
-        fg = colorScheme.outlineVariant,
-        bg = contrastRef,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val defaultFrostedRimBorderColor = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+        val frostedTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = contrastRef,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLightBackdrop,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outlineVariant,
+            backgrounds = listOf(contrastRef) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = contrastRef,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
     val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
     val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
     val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
