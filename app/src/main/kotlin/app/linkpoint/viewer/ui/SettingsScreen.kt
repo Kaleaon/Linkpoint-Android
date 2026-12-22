@@ -665,6 +665,33 @@ internal fun filterSettingsPanels(
 }
 
 /**
+ * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
+ * its composable-size ceiling holds, like [settingsPanelSearchText].
+ */
+@Composable
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
+} else {
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+}
+
+/** Diagnostics-panel subtitle (auto-capture state + report count). */
+@Composable
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
+
+/**
  * Searchable header text for every settings panel: the displayed
  * subtitle vocabulary (all state variants, so a word visible in any
  * state finds its panel) plus the localized category name beside the
@@ -757,34 +784,6 @@ internal fun settingsPanelSearchText(
     }
     return subtitles to categories
 }
-
-@Composable
-private fun settingsAdvancedSubtitle(
-    rlvaEnabled: Boolean,
-    restrictionCount: Int,
-): String = if (rlvaEnabled) {
-    pluralStringResource(
-        R.plurals.settings_advanced_subtitle_rlva_active,
-        restrictionCount,
-        restrictionCount,
-    )
-} else {
-    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-}
-
-@Composable
-private fun settingsDiagnosticsSubtitle(
-    autoCapture: Boolean,
-    reportCount: Int,
-): String = pluralStringResource(
-    if (autoCapture) {
-        R.plurals.settings_diagnostics_subtitle_auto_capture_on
-    } else {
-        R.plurals.settings_diagnostics_subtitle_auto_capture_off
-    },
-    reportCount,
-    reportCount,
-)
 
 @StringRes
 internal fun graphicsPresetLabelResId(preset: GraphicsPreset): Int = when (preset) {

@@ -31,7 +31,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 4033
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2630
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 5403
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 2579
-app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3107
+app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3106
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 3120
@@ -47,7 +47,7 @@ app/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 2909
 app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt 16433
 app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt 5091
 app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt 4212
-app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt 8695
+app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt 8688
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 38042
 core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3006
 core/src/main/kotlin/app/linkpoint/core/model/Models.kt 6541
