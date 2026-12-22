@@ -242,6 +242,10 @@ data class WorldStats(
     val eventQueueLatencyMs: Long? = null,
     /** Rolling mean JPEG 2000 decode latency in milliseconds (`null` when unmeasured). */
     val j2kMeanDecodeMs: Float? = null,
+    /** Rolling JPEG 2000 decode throughput in megapixels per second (`null` when unmeasured). */
+    val j2kDecodeMegapixelsPerSec: Float? = null,
+    /** Rolling JPEG 2000 decode throughput in megabytes per second (`null` when unmeasured). */
+    val j2kDecodeMegabytesPerSec: Float? = null,
     /** Texture cache hit rate in `[0f, 1f]` (`null` when unmeasured). */
     val textureCacheHitRate: Float? = null,
     /** Cumulative GPU textures evicted across LRU, trim, explicit eviction, and flush paths. */
@@ -5016,7 +5020,7 @@ class WorldRenderer(
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
         val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
@@ -5063,6 +5067,8 @@ class WorldRenderer(
             packetLossRatio = liveLoss,
             eventQueueLatencyMs = session.eventQueueLatencyMs,
             j2kMeanDecodeMs = j2k.meanDecodeMs,
+            j2kDecodeMegapixelsPerSec = j2k.decodeMegapixelsPerSec,
+            j2kDecodeMegabytesPerSec = j2k.decodeMegabytesPerSec,
             textureCacheHitRate = textureFetcherRef.cacheHitRate,
             gpuTextureEvictions = gpuTextures.gpuTextureEvictions,
             gpuTextureEvictedBytes = gpuTextures.gpuTextureEvictedBytes,

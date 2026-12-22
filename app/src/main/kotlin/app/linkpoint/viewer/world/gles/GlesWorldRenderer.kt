@@ -1304,6 +1304,8 @@ class GlesWorldRenderer(
                 maxRenderScalePercent = appliedRenderScalePercent(),
                 auroraSkyActive =
                 renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
+                shaderVariantsWarmed = shaders?.warmedVariantCount ?: 0,
+                shaderVariantsScheduled = shaders?.scheduledWarmupCount ?: 0,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,
@@ -2434,7 +2436,7 @@ class GlesWorldRenderer(
 
         if (frameSkinDistances != null) {
             val dynGeoStartNs = System.nanoTime()
-            glesTraceSection("Linkpoint.AvatarPoseSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.AvatarSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
             frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
