@@ -477,6 +477,11 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        assertTrue(
+            "FEATURED_COMBOS must include a curated Terminal + ink combo",
+            LayoutPacks.FEATURED_COMBOS.any { it.layoutKey == LayoutPacks.TERMINAL.key && it.paletteKey == "ink" },
+        )
+
         val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
             it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
         }
@@ -695,7 +700,10 @@ class ThemeAndLayoutTest {
 
                 if (layout.navChrome == NavChrome.LIQUID_GLASS) {
                     val glassStyle = panelChromeStyle(layout, scheme.primary, scheme, Typography(), extra)
-                    assertTrue("$tag LIQUID_GLASS panel must carry a clamped border", glassStyle.border != null)
+                    assertTrue(
+                        "$tag LIQUID_GLASS panel must suppress outer Surface border so frosted rim owns border",
+                        glassStyle.border == null,
+                    )
                 }
 
                 // HUD pills and overlays on opaque hudScrim (>= 4.5:1 text, >= 3.0:1 borders)
