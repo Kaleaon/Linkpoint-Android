@@ -570,6 +570,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsRolesSubView.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupActiveRoleCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",

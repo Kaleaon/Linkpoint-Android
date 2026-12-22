@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -170,7 +169,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -5003,113 +5001,6 @@ private fun GroupsDialogsHost(
             onDismiss = { modals.confirmBanTarget = null },
         )
     }
-}
-
-@Composable
-private fun GroupActiveRoleCard(
-    activeRoleTitle: String,
-    roleCount: Int,
-    canSendNotices: Boolean,
-    canInvite: Boolean,
-    onPostNotice: () -> Unit,
-    onInviteMember: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.group_active_role_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = activeRoleTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (roleCount > 0) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerHigh,
-                        borderColor = cs.outlineVariant,
-                    ) {
-                        Text(
-                            text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-            if (canSendNotices || canInvite) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    if (canSendNotices) {
-                        ThemedButton(
-                            onClick = onPostNotice,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_post_notice"),
-                        ) {
-                            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_post_notice), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (canInvite) {
-                        ThemedButton(
-                            onClick = onInviteMember,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_invite_member"),
-                        ) {
-                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_invite_member), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupPreferenceToggleRow(
-    label: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ThemedSwitchRow(
-        title = label,
-        summary = description,
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-    )
 }
 
 @Composable
