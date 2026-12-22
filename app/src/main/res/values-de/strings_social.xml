@@ -1404,6 +1404,8 @@
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
     <string name="social_voice_captions_cycle_position_cd">Position der Live-Untertitel wechseln</string>
+    <string name="social_voice_captions_display_bilingual">Zweisprachig</string>
+    <string name="social_voice_captions_display_translated_only">Nur übersetzt</string>
     <string name="social_voice_captions_drag_cd">Live-Untertitel-Overlay verschieben</string>
     <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>
     <string name="social_voice_captions_error_language_unavailable">Lokales Sprachpaket für Spracherkennung nicht verfügbar.</string>
@@ -1411,6 +1413,11 @@
     <string name="social_voice_captions_error_unavailable">Live-Untertitel vorübergehend nicht verfügbar.</string>
     <string name="social_voice_captions_hide_cd">Live-Untertitel ausblenden</string>
     <string name="social_voice_captions_listening">Warte auf eingehende Sprache…</string>
+    <string name="social_voice_captions_model_download_confirm">Herunterladen</string>
+    <string name="social_voice_captions_model_download_dismiss">Schließen</string>
+    <string name="social_voice_captions_model_download_low_storage">Nicht genügend freier Speicherplatz für dieses Offline-Sprachpaket.</string>
+    <string name="social_voice_captions_model_download_metered">Nur-WLAN-Downloads sind bei einer getakteten Verbindung aktiv.</string>
+    <string name="social_voice_captions_model_download_title">Offline-Sprachpaket erforderlich (%1$s → %2$s, ~%3$d MB)</string>
     <string name="social_voice_captions_move_down">Untertitel nach unten verschieben</string>
     <string name="social_voice_captions_move_up">Untertitel nach oben verschieben</string>
     <string name="social_voice_captions_position_bottom">Untere Position</string>
@@ -1422,8 +1429,14 @@
     <string name="social_voice_captions_save_cd">Sprachtranskript speichern</string>
     <string name="social_voice_captions_save_failed">Transkript konnte nicht gespeichert werden</string>
     <string name="social_voice_captions_saved">Transkript gespeichert</string>
+    <string name="social_voice_captions_spoken_language_auto">App-Standard</string>
+    <string name="social_voice_captions_spoken_language_chip">Gesprochen: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">Gesprochene Sprache</string>
     <string name="social_voice_captions_subtitle">Lokale Untertitel für eingehendes Sprachaudio</string>
     <string name="social_voice_captions_title">Live-Untertitel</string>
+    <string name="social_voice_captions_translate_cd">Untertitelübersetzung umschalten</string>
+    <string name="social_voice_captions_translate_subtitle">Abgeschlossene Untertitel auf dem Gerät übersetzen</string>
+    <string name="social_voice_captions_translate_title">Untertitel übersetzen</string>
     <string name="social_voice_channel_nearby_spatial">In der Nähe von Spatial</string>
     <string name="social_voice_chat_bar_action_mute">Stumm</string>
     <string name="social_voice_chat_bar_action_unmute">Aktivieren</string>
