@@ -26,6 +26,7 @@ import app.linkpoint.core.LookAtPrivacyPolicy
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.OutgoingTypingSettings
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TransportRecoveryTrigger
@@ -1590,6 +1591,11 @@ class ViewerHost(
             autoCloseOoc = prefs.chatAutoCloseOoc,
             autoSplitLongMessages = prefs.chatAutoSplitLongMessages,
         ),
+        initialTypingSettings = OutgoingTypingSettings(
+            playTypingAnimation = prefs.playTypingAnimation,
+            sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
+            sendImTypingIndicators = prefs.sendImTypingIndicators,
+        ),
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2799,6 +2805,15 @@ class ViewerHost(
 
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
+
+    /** Play avatar typing animation (`ANIM_AGENT_TYPE` or client AO `TYPING` slot) while typing in local chat (default on). */
+    val playTypingAnimation = MutableStateFlow(prefs.playTypingAnimation)
+
+    /** Broadcast local chat `START_TYPING` / `STOP_TYPING` indicators to nearby residents (default on). */
+    val sendLocalTypingIndicators = MutableStateFlow(prefs.sendLocalTypingIndicators)
+
+    /** Send 1-to-1 IM `TYPING_START` / `TYPING_STOP` notifications to the other resident (default on). */
+    val sendImTypingIndicators = MutableStateFlow(prefs.sendImTypingIndicators)
 
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
@@ -5323,6 +5338,7 @@ class ViewerHost(
             ),
         )
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
+        syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
             val profile = aoProfile.value
             if (profile.enabled && !aoRuntime.value.yieldedToHudAo) {
@@ -10425,6 +10441,32 @@ class ViewerHost(
     fun setAutoSendDictatedChat(on: Boolean) {
         prefs.autoSendDictatedChat = on
         autoSendDictatedChat.value = on
+    }
+
+    fun setPlayTypingAnimation(on: Boolean) {
+        prefs.playTypingAnimation = on
+        playTypingAnimation.value = on
+        syncTypingSettingsToSession()
+    }
+
+    fun setSendLocalTypingIndicators(on: Boolean) {
+        prefs.sendLocalTypingIndicators = on
+        sendLocalTypingIndicators.value = on
+        syncTypingSettingsToSession()
+    }
+
+    fun setSendImTypingIndicators(on: Boolean) {
+        prefs.sendImTypingIndicators = on
+        sendImTypingIndicators.value = on
+        syncTypingSettingsToSession()
+    }
+
+    internal fun syncTypingSettingsToSession() {
+        session.updateTypingSettings(
+            playTypingAnimation = playTypingAnimation.value,
+            sendLocalTypingIndicators = sendLocalTypingIndicators.value,
+            sendImTypingIndicators = sendImTypingIndicators.value,
+        )
     }
 
     fun setChatBarCommandLineEnabled(on: Boolean) {
