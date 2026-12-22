@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
@@ -413,6 +414,30 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+internal fun resolveThemedOutlinedButtonBorder(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+): BorderStroke? = if (isRetroBevel) {
+    null
+} else {
+    BorderStroke(
+        width = look.controlBorderWidth,
+        color = if (enabled) {
+            look.outlinedButtonBorder
+        } else {
+            stateTokens.buttonOutlinedDisabledBorderColor
+        },
+    )
+}
+
+internal fun resolveRetroChipBevelRaised(
+    selected: Boolean?,
+    isPressed: Boolean,
+    tokens: RetroControlBevelTokens,
+): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
 internal data class ThemedSurfaceBackdropPolicy(
     val useShaderBackdrop: Boolean,
