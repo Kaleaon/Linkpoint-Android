@@ -3164,11 +3164,26 @@ class LookTokenAndControlContractTest {
                             assertFalse("${pack.key} ELEVATED must not use bevel frame", chrome.isBevelFrame)
                             assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
                             assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
-                            assertEquals(1.dp, chrome.borderWidth)
                             assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
-                            val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
-                            assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
+                            if (isSweepDesk) {
+                                assertEquals(2.dp, chrome.borderWidth)
+                                val expectedShape = if (isShaded) {
+                                    RoundedCornerShape(22.dp)
+                                } else {
+                                    RoundedCornerShape(
+                                        topStart = 22.dp,
+                                        topEnd = 22.dp,
+                                        bottomEnd = 14.dp,
+                                        bottomStart = 14.dp,
+                                    )
+                                }
+                                assertEquals("${pack.key} sweep shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
+                            } else {
+                                assertEquals(1.dp, chrome.borderWidth)
+                                val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
+                                val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
+                                assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
+                            }
                         }
                     }
 
