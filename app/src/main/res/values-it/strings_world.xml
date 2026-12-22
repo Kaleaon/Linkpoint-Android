@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Mostra tutto HUD</string>
     <string name="hud_visibility_top_bar_summary">Pulsanti audio, voce, preferenze rapide e strumenti</string>
     <string name="hud_visibility_top_bar_title">Barra essenziale superiore</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
@@ -790,7 +789,11 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflitto HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">In pausa in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Attivo · %1$s (nessuna sostituzione assegnata)</string>
-    <string name="world_ao_subtitle_off">Spento · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Spento · %1$s (%2$d anim.)</item>
+        <item quantity="many">Spento · %1$s (%2$d anim.)</item>
+        <item quantity="other">Spento · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">In pausa sulla seduta del mobile</string>
     <string name="world_ao_subtitle_yielded">Ceduto a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Ceduto al mobile scriptato</string>
@@ -932,8 +935,16 @@
     <string name="world_area_search_inspector_subtitle_empty">Seleziona un oggetto da Nelle vicinanze per ispezionarlo</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luci</string>
-    <string name="world_area_search_matches_in_region">%1$d risultati nella regione</string>
-    <string name="world_area_search_matches_within">%1$d risultati entro %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d risultato nella regione</item>
+        <item quantity="many">%1$d risultati nella regione</item>
+        <item quantity="other">%1$d risultati nella regione</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d risultato entro %2$d m</item>
+        <item quantity="many">%1$d risultati entro %2$d m</item>
+        <item quantity="other">%1$d risultati entro %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Nessun oggetto o residente corrispondente nelle vicinanze.</string>
     <string name="world_area_search_object_inspector_title">Ispettore oggetti</string>
     <string name="world_area_search_objects">Oggetti</string>
@@ -1937,6 +1948,8 @@
     <string name="world_fire_button_state_firing">Fuoco attivo</string>
     <string name="world_fire_button_state_ready">Pronto</string>
     <string name="world_fly_parcel_restricted_cd">Vola (la parcella limita il volo)</string>
+    <string name="world_focus_mode_hint_hud">Modalità HUD · Menu per muoverti</string>
+    <string name="world_focus_mode_hint_move">Modalità movimento · Menu/Indietro per HUD</string>
     <string name="world_gesture_editor_action_create">Crea</string>
     <string name="world_gesture_editor_action_preview">Anteprima</string>
     <string name="world_gesture_editor_action_reload">Ricarica</string>
@@ -2200,7 +2213,11 @@
     <string name="world_hud_shown_badge">Visibile</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d all</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d semplificati)</string>
-    <string name="world_hud_stats_particles">%1$d particelle</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d particella</item>
+        <item quantity="many">%1$d particelle</item>
+        <item quantity="other">%1$d particelle</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombre</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
     <string name="world_inspector_action_derender">Nascondi</string>

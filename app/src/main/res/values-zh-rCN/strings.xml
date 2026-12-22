@@ -1253,7 +1253,6 @@
     <string name="offline_grid_assets_refresh">刷新场景</string>
     <string name="offline_grid_assets_search">筛选场景物体</string>
     <string name="offline_grid_cache_budget_announced">离线缓存上限已更新为 %1$s。</string>
-    <string name="offline_grid_cache_clear_all">清除所有网格缓存</string>
     <string name="offline_grid_cache_clear_bucket">清除</string>
     <string name="offline_grid_cache_gauge_cd">离线缓存容量使用情况</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1283,7 +1282,9 @@
     <string name="offline_grid_recovery_cancel_btn">取消</string>
     <string name="offline_grid_recovery_cancelled_notice">已取消自动恢复。</string>
     <string name="offline_grid_recovery_exhausted_badge">已耗尽</string>
-    <string name="offline_grid_recovery_exhausted_body">自动重连在 %1$d 次尝试后已停止。请手动重试或重启本地服务器。</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">自动重连在 %1$d 次尝试后已停止。请手动重试或重启本地服务器。</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">自动恢复退避进度</string>
     <string name="offline_grid_recovery_progress_state">恢复进度 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">立即重试连接</string>
@@ -1978,7 +1979,9 @@
     <string name="world_eep_slider_cloud_coverage">云量</string>
     <string name="world_eep_slider_cloud_scale">云朵缩放</string>
     <string name="world_eep_slider_day_length">一天时长</string>
-    <string name="world_eep_slider_day_length_hours">%1$d 小时</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">雾密度</string>
     <string name="world_eep_slider_fresnel_offset">菲涅尔偏移</string>
     <string name="world_eep_slider_fresnel_scale">菲涅尔缩放</string>

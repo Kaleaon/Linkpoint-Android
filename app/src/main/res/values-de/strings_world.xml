@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
@@ -774,7 +773,10 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD-Konflikt (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Im Mouselook pausiert</string>
     <string name="world_ao_subtitle_no_override">Aktiv · %1$s (keine Überschreibung zugewiesen)</string>
-    <string name="world_ao_subtitle_off">Aus · %1$s (%2$d Anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Aus · %1$s (%2$d Anim.)</item>
+        <item quantity="other">Aus · %1$s (%2$d Anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
     <string name="world_ao_subtitle_yielded">Abgegeben an %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Geskripteten Möbeln überlassen</string>
@@ -900,8 +902,14 @@
     <string name="world_area_search_inspector_subtitle_empty">Objekt aus „In der Nähe“ zum Prüfen auswählen</string>
     <string name="world_area_search_land_impact_short">LA %1$d</string>
     <string name="world_area_search_lights">Lichter</string>
-    <string name="world_area_search_matches_in_region">%1$d Treffer in der Region</string>
-    <string name="world_area_search_matches_within">%1$d Treffer innerhalb von %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d Treffer in der Region</item>
+        <item quantity="other">%1$d Treffer in der Region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d Treffer innerhalb von %2$d m</item>
+        <item quantity="other">%1$d Treffer innerhalb von %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
     <string name="world_area_search_object_inspector_title">Objektinspektor</string>
     <string name="world_area_search_objects">Objekte</string>
@@ -1867,6 +1875,8 @@
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
+    <string name="world_focus_mode_hint_hud">HUD-Modus · Menü zum Bewegen</string>
+    <string name="world_focus_mode_hint_move">Bewegungsmodus · Menü/Zurück für HUD</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>
@@ -2118,7 +2128,10 @@
     <string name="world_hud_shown_badge">Gezeigt</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d Anh</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d vereinfacht)</string>
-    <string name="world_hud_stats_particles">%1$d Partikel</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d Partikel</item>
+        <item quantity="other">%1$d Partikel</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
