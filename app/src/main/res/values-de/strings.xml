@@ -2502,6 +2502,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace-Eintrags-ID</string>
     <string name="inventory_marketplace_associate_invalid_id">Gib eine gültige numerische Eintrags-ID größer als 0 ein.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" mit Eintrag #%2$d verknüpft.</string>
+    <string name="inventory_marketplace_error_http">Marketplace-Anfrage fehlgeschlagen (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace-Anfrage fehlgeschlagen (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Ungültige Antwort von Marketplace erhalten.</string>
+    <string name="inventory_marketplace_error_load_failed">Marketplace-Einträge konnten nicht geladen werden.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery ist in dieser Region nicht verfügbar.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace wird in diesem Grid nicht unterstützt.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Eintrag #%1$d</string>
     <string name="inventory_marketplace_filter_active">Aktiv</string>
     <string name="inventory_marketplace_filter_all">Alle</string>
     <string name="inventory_marketplace_filter_inactive">Inaktiv</string>
@@ -5743,7 +5750,7 @@
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
     <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität</string>
-    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat tippen animation anzeige typing indicator</string>
+    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat tippen animation anzeige</string>
     <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
     <string name="settings_search_keywords_display_name">anzeigename benutzername alt avatar format</string>
     <string name="settings_search_keywords_graphics">grafik qualität bildrate sichtweite schatten detailstufe akkusparmodus speicher kantenglättung</string>
@@ -10644,7 +10651,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s akt)</string>
     <string name="world_perf_overlay_asset_decode">Dekod.: Tex %1$s · Mesh %2$s · Mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: Tex %1$s · Mesh %2$s · Mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: Textur %1$s · Netz %2$s · Mat. %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s W · %2$s akt · %3$s GPU (%4$sMB) · %5$s fehl</string>
     <string name="world_perf_overlay_hide_cd">Leistungsmonitor-Overlay ausblenden</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (Ø %3$s, max %4$s)</string>

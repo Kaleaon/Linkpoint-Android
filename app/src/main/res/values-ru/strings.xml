@@ -2632,6 +2632,13 @@
     <string name="inventory_marketplace_associate_id_label">ID объявления Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Введите корректный числовой ID объявления больше 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" связано с объявлением #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Ошибка запроса Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Ошибка запроса Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Получен недопустимый ответ от Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Не удалось загрузить объявления Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Функция Direct Delivery недоступна в этом регионе.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace не поддерживается в этой сети.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Объявление #%1$d</string>
     <string name="inventory_marketplace_filter_active">Активные</string>
     <string name="inventory_marketplace_filter_all">Все</string>
     <string name="inventory_marketplace_filter_inactive">Неактивные</string>
@@ -2654,6 +2661,7 @@
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Нет ID объявления · %1$d папка версии</item>
         <item quantity="few">Нет ID объявления · %1$d папки версий</item>
+        <item quantity="many">Нет ID объявления · %1$d папок версий</item>
         <item quantity="other">Нет ID объявления · %1$d папок версий</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Снять \"%1$s\" (ID #%2$d) с публикации в Second Life Marketplace? Товар не будет доступен для покупки до повторной активации.</string>
@@ -2806,7 +2814,7 @@
     <string name="inventory_tab_all">Все</string>
     <string name="inventory_tab_inbox">Входящие</string>
     <string name="inventory_tab_library">Библиотека</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">Маркетплейс</string>
     <string name="inventory_tab_recent">Недавние</string>
     <string name="inventory_tab_worn">Надето</string>
     <string name="inventory_takeoff_failed">Не удалось снять %1$s. Попробуйте снова.</string>
@@ -6050,7 +6058,7 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
-    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор typing animation indicator</string>
+    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
@@ -11283,7 +11291,7 @@
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
     <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Ош %4$s (%5$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>

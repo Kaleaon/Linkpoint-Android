@@ -2567,6 +2567,13 @@
     <string name="inventory_marketplace_associate_id_label">ID d\'annonce Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Saisissez un ID d\'annonce numérique valide supérieur à 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" associé à l\'annonce #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Échec de la requête Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Échec de la requête Marketplace (HTTP %1$d) : %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Réponse non valide reçue de Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Impossible de charger les annonces Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery n\'est pas disponible sur cette région.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace n\'est pas pris en charge sur cette grille.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Annonce #%1$d</string>
     <string name="inventory_marketplace_filter_active">Actives</string>
     <string name="inventory_marketplace_filter_all">Toutes</string>
     <string name="inventory_marketplace_filter_inactive">Inactives</string>
@@ -2588,6 +2595,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Stock synchronisé pour \"%1$s\" (%2$d en stock).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Aucun ID d\'annonce · %1$d dossier de version</item>
+        <item quantity="many">Aucun ID d\'annonce · %1$d dossiers de version</item>
         <item quantity="other">Aucun ID d\'annonce · %1$d dossiers de version</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Retirer \"%1$s\" (ID #%2$d) de Second Life Marketplace ? L\'article ne sera plus en vente jusqu\'à sa réactivation.</string>
@@ -5896,7 +5904,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité</string>
-    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur typing indicator</string>
+    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire</string>
@@ -10963,7 +10971,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache : RAM %1$s · Disque %2$s · Raté %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Décod. : tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP : tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP : text. %1$s · maillage %2$s · mat. %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Flux : %1$s file · %2$s act · %3$s GPU (%4$sMB) · %5$s éch</string>
     <string name="world_perf_overlay_hide_cd">Masquer la superposition du moniteur de performances</string>
     <string name="world_perf_overlay_network_eq">Ping : %1$s · EQ : %2$s (moy %3$s, max %4$s)</string>
