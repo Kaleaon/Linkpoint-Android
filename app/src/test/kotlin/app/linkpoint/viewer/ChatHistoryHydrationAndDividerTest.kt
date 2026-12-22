@@ -277,6 +277,7 @@ class ChatHistoryHydrationAndDividerTest {
         val chatScreen = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(
             "ChatScreen must render PreviousSessionDivider with string resources",

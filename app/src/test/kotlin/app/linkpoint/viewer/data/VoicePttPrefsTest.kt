@@ -101,4 +101,26 @@ class VoicePttPrefsTest {
         assertTrue(Prefs(backing).voicePttEnabled)
         assertFalse(Prefs(backing).voicePttToggleMode)
     }
+
+    @Test
+    fun hardwarePttBindingDefaultsToOffPersistsAllOptionsAndHandlesUnknownKeys() {
+        val backing = VoiceInMemoryPrefs()
+        val prefs = Prefs(backing)
+
+        org.junit.Assert.assertEquals(
+            app.linkpoint.viewer.voice.HardwarePttBinding.OFF,
+            prefs.voiceHardwarePttBinding,
+        )
+
+        for (binding in app.linkpoint.viewer.voice.HardwarePttBinding.entries) {
+            prefs.voiceHardwarePttBinding = binding
+            org.junit.Assert.assertEquals(binding, Prefs(backing).voiceHardwarePttBinding)
+        }
+
+        backing.data[Prefs.KEY_VOICE_HARDWARE_PTT_BINDING] = "nonexistent_key"
+        org.junit.Assert.assertEquals(
+            app.linkpoint.viewer.voice.HardwarePttBinding.OFF,
+            Prefs(backing).voiceHardwarePttBinding,
+        )
+    }
 }
