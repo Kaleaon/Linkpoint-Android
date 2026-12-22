@@ -758,6 +758,34 @@ internal fun settingsPanelSearchText(
     return subtitles to categories
 }
 
+@Composable
+private fun settingsAdvancedSubtitle(
+    rlvaEnabled: Boolean,
+    restrictionCount: Int,
+): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
+} else {
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+}
+
+@Composable
+private fun settingsDiagnosticsSubtitle(
+    autoCapture: Boolean,
+    reportCount: Int,
+): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
+
 @StringRes
 internal fun graphicsPresetLabelResId(preset: GraphicsPreset): Int = when (preset) {
     GraphicsPreset.LOW -> R.string.settings_graphics_preset_low
@@ -1090,24 +1118,8 @@ internal fun SettingsScreen(
             lovenseConfig.intensityCap,
         )
     }
-    val advancedSubtitle = if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            rlvaRestrictions.size,
-            rlvaRestrictions.size,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
-    val diagnosticsSubtitle = pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount.size,
-        reportCount.size,
-    )
+    val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
+    val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
         brandSubtitle = "${activeLayout.localizedName()} · ${activePalette.localizedName()} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
