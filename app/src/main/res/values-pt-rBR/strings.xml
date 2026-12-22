@@ -379,6 +379,7 @@
     <string name="core_notice_teleport_failed">Falha no teleporte</string>
     <string name="core_notice_teleport_failed_detail">Falha no teleporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Tempo limite do teleporte excedido</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Anexos temporários não podem ser largados no terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">Não é possível remover trajes enquanto estiverem na Lixeira.</string>
     <string name="core_notice_trash_folder_cannot_update">Não é possível atualizar um traje enquanto ele estiver na Lixeira.</string>
     <string name="core_notice_trash_folder_cannot_wear">Não é possível vestir um traje enquanto ele estiver na Lixeira.</string>
