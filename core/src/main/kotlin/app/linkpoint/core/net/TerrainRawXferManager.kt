@@ -11,6 +11,30 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+/** Typed failure reasons emitted by [TerrainRawXferManager] during RAW terrain transfers. */
+sealed interface TerrainRawXferFailure {
+    data object DownloadInitiateTimeout : TerrainRawXferFailure
+    data object DownloadPacketTimeout : TerrainRawXferFailure
+    data object UploadTimeout : TerrainRawXferFailure
+    data class InvalidFileSize(val actualBytes: Int, val expectedBytes: Int) : TerrainRawXferFailure
+    data object TruncatedHeaderPacket : TerrainRawXferFailure
+    data class DownloadSizeExceeded(val declaredBytes: Int?, val maxBytes: Int) : TerrainRawXferFailure
+    data class SimulatorAbortedDownload(val abortCode: Int) : TerrainRawXferFailure
+    data class SimulatorAbortedUpload(val abortCode: Int) : TerrainRawXferFailure
+    data object SessionDisconnected : TerrainRawXferFailure
+    data class UploadPacketStalled(val packetNumber: Int) : TerrainRawXferFailure
+}
+
+/**
+ * [IOException] carrying a typed [TerrainRawXferFailure] so UI layers can render localized
+ * diagnostics without parsing or interpolating raw English exception text.
+ */
+class TerrainRawXferException(
+    val failure: TerrainRawXferFailure,
+    diagnosticMessage: String? = null,
+    cause: Throwable? = null,
+) : IOException(diagnosticMessage ?: failure.toString(), cause)
+
 /**
  * Pure-JVM coordinator for Second Life / OpenSim RAW terrain file transfers over the
  * Xfer UDP protocol (`InitiateDownload`, `RequestXfer`, `SendXferPacket`, `ConfirmXferPacket`,
@@ -84,7 +108,7 @@ class TerrainRawXferManager(
         try {
             sendEstateDownloadRequest(cleanName)
             val init = withTimeoutOrNull(transferTimeoutMs) { pending.initiateDeferred.await() }
-                ?: throw IOException("Timed out waiting for simulator to initiate RAW terrain download.")
+                ?: throw TerrainRawXferException(TerrainRawXferFailure.DownloadInitiateTimeout)
             val xferId = nextXferId.incrementAndGet()
             pending.xferId = xferId
             activeDownloadsByXferId[xferId] = pending
@@ -98,7 +122,7 @@ class TerrainRawXferManager(
                 ),
             )
             return withTimeoutOrNull(transferTimeoutMs) { pending.completion.await() }
-                ?: throw IOException("Timed out receiving RAW terrain Xfer packets from simulator.")
+                ?: throw TerrainRawXferException(TerrainRawXferFailure.DownloadPacketTimeout)
         } finally {
             pendingDownloadsByName.remove(cleanName, pending)
             pending.xferId?.let { activeDownloadsByXferId.remove(it, pending) }
@@ -115,8 +139,13 @@ class TerrainRawXferManager(
         sendEstateUploadRequest: (String) -> Unit,
         onProgress: (Float) -> Unit = {},
     ) {
-        require(isValidRawTerrainSize(payload.size)) {
-            "RAW terrain file must be exactly $RAW_TERRAIN_EXPECTED_BYTES bytes (got ${payload.size} bytes)."
+        if (!isValidRawTerrainSize(payload.size)) {
+            throw TerrainRawXferException(
+                TerrainRawXferFailure.InvalidFileSize(
+                    actualBytes = payload.size,
+                    expectedBytes = RAW_TERRAIN_EXPECTED_BYTES,
+                ),
+            )
         }
         val cleanName = sanitizeRawFilename(filename)
         val pending = PendingUpload(filename = cleanName, payload = payload, onProgress = onProgress)
@@ -125,7 +154,7 @@ class TerrainRawXferManager(
             sendEstateUploadRequest(cleanName)
             val completed = withTimeoutOrNull(transferTimeoutMs) { pending.completion.await() }
             if (completed == null) {
-                throw IOException("Timed out uploading RAW terrain file to simulator.")
+                throw TerrainRawXferException(TerrainRawXferFailure.UploadTimeout)
             }
         } finally {
             pendingUploadsByName.remove(cleanName, pending)
@@ -177,7 +206,7 @@ class TerrainRawXferManager(
                     if (current.data.size < 4) {
                         activeDownloadsByXferId.remove(msg.xferId, pending)
                         val _ = pending.completion.completeExceptionally(
-                            IOException("RAW terrain Xfer packet 0 was truncated."),
+                            TerrainRawXferException(TerrainRawXferFailure.TruncatedHeaderPacket),
                         )
                         return true
                     }
@@ -186,7 +215,12 @@ class TerrainRawXferManager(
                     if (declaredSize < 0 || declaredSize > MAX_RAW_DOWNLOAD_BYTES || payloadLen > MAX_RAW_DOWNLOAD_BYTES) {
                         activeDownloadsByXferId.remove(msg.xferId, pending)
                         val _ = pending.completion.completeExceptionally(
-                            IOException("RAW terrain download exceeded maximum allowed size ($declaredSize bytes)."),
+                            TerrainRawXferException(
+                                TerrainRawXferFailure.DownloadSizeExceeded(
+                                    declaredBytes = declaredSize,
+                                    maxBytes = MAX_RAW_DOWNLOAD_BYTES,
+                                ),
+                            ),
                         )
                         return true
                     }
@@ -196,7 +230,12 @@ class TerrainRawXferManager(
                     if (current.data.size > MAX_RAW_DOWNLOAD_BYTES - pending.buffer.size()) {
                         activeDownloadsByXferId.remove(msg.xferId, pending)
                         val _ = pending.completion.completeExceptionally(
-                            IOException("RAW terrain download exceeded maximum allowed size."),
+                            TerrainRawXferException(
+                                TerrainRawXferFailure.DownloadSizeExceeded(
+                                    declaredBytes = null,
+                                    maxBytes = MAX_RAW_DOWNLOAD_BYTES,
+                                ),
+                            ),
                         )
                         return true
                     }
@@ -277,7 +316,7 @@ class TerrainRawXferManager(
         if (dl != null) {
             consumed = true
             val _ = dl.completion.completeExceptionally(
-                IOException("Simulator aborted RAW terrain download (code ${msg.result})."),
+                TerrainRawXferException(TerrainRawXferFailure.SimulatorAbortedDownload(abortCode = msg.result)),
             )
         }
         val ul = activeUploadsByXferId.remove(msg.xferId)
@@ -288,15 +327,18 @@ class TerrainRawXferManager(
                 ul.retryJob = null
             }
             val _ = ul.upload.completion.completeExceptionally(
-                IOException("Simulator aborted RAW terrain upload (code ${msg.result})."),
+                TerrainRawXferException(TerrainRawXferFailure.SimulatorAbortedUpload(abortCode = msg.result)),
             )
         }
         return consumed
     }
 
     /** Cancel all pending/active RAW terrain transfers (called on session disconnect/close). */
-    fun cancelAll(reason: String = "Session disconnected during RAW terrain transfer.") {
-        val error = IOException(reason)
+    fun cancelAll(diagnosticReason: String? = null) {
+        val error = TerrainRawXferException(
+            failure = TerrainRawXferFailure.SessionDisconnected,
+            diagnosticMessage = diagnosticReason,
+        )
         for ((_, dl) in pendingDownloadsByName) {
             val _ = dl.initiateDeferred.completeExceptionally(error)
             val _ = dl.completion.completeExceptionally(error)
@@ -356,7 +398,7 @@ class TerrainRawXferManager(
             }
             if (timedOut) {
                 val _ = xfer.upload.completion.completeExceptionally(
-                    IOException("RAW terrain Xfer upload stalled waiting for confirmation of packet $packetNum."),
+                    TerrainRawXferException(TerrainRawXferFailure.UploadPacketStalled(packetNumber = packetNum)),
                 )
             }
         }
