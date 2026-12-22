@@ -9,22 +9,22 @@ on:
       soft_threshold_pct:
         description: 'Soft regression warning threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '35'
+        default: '30'
         type: string
       hard_threshold_pct:
         description: 'Hard regression failure threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '90'
+        default: '75'
         type: string
       p95_soft_threshold_pct:
         description: 'Soft p95 regression warning threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '60'
+        default: '50'
         type: string
       p95_hard_threshold_pct:
         description: 'Hard p95 regression failure threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '140'
+        default: '120'
         type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate macrobenchmark baseline artifact
@@ -135,10 +135,10 @@ jobs:
 
       - name: Generate and validate candidate macrobenchmark baseline JSON
         env:
-          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '90' }}
-          P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '60' }}
-          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '140' }}
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '30' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '75' }}
+          P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '50' }}
+          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '120' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports

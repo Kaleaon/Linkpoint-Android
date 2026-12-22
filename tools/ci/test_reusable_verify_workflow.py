@@ -1509,8 +1509,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         triggers = wf.get("on") or wf.get("true") or wf.get(True) or {}
         self.assertEqual(triggers["schedule"], [{"cron": "30 4 * * 0"}])
         inputs = triggers["workflow_dispatch"]["inputs"]
-        self.assertEqual(inputs["hard_threshold_pct"]["default"], "90")
-        self.assertEqual(inputs["p95_hard_threshold_pct"]["default"], "140")
+        self.assertEqual(inputs["hard_threshold_pct"]["default"], "75")
+        self.assertEqual(inputs["p95_hard_threshold_pct"]["default"], "120")
 
         jobs = wf["jobs"]
         self.assertEqual(list(jobs.keys()), ["refresh-macrobenchmark-baseline"])
@@ -1527,8 +1527,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in steps
             if isinstance(s, dict) and "--validate-baseline" in str(s.get("run") or "")
         )
-        self.assertEqual(gen_step["env"]["HARD_THRESHOLD_PCT"], "${{ inputs.hard_threshold_pct || '90' }}")
-        self.assertEqual(gen_step["env"]["P95_HARD_THRESHOLD_PCT"], "${{ inputs.p95_hard_threshold_pct || '140' }}")
+        self.assertEqual(gen_step["env"]["HARD_THRESHOLD_PCT"], "${{ inputs.hard_threshold_pct || '75' }}")
+        self.assertEqual(gen_step["env"]["P95_HARD_THRESHOLD_PCT"], "${{ inputs.p95_hard_threshold_pct || '120' }}")
 
         upload_steps = [
             s for s in steps
