@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -553,6 +555,42 @@ internal fun SkeuomorphShell(
     }
 }
 
+internal data class CyberpunkShellChromeColors(
+    val activeTabBorder: Color,
+    val inactiveTabBorder: Color,
+    val railDivider: Color,
+    val topBarDivider: Color,
+    val bottomBarDivider: Color,
+)
+
+internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
+    activeTabBorder = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.primaryContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    inactiveTabBorder = ColorContrast.ensureMinContrast(
+        cs.outlineVariant,
+        cs.surfaceContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    railDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    topBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLow,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    bottomBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+)
+
 /**
  * Cyberpunk HUD shell: chamfered cuts, wireframe borders, monospace telemetry headers,
  * and persistent left HUD rail.
@@ -563,6 +601,7 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cyberpunkChrome = resolveCyberpunkShellChromeColors(cs)
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -609,7 +648,7 @@ internal fun CyberpunkShell(
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                            color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -643,7 +682,7 @@ internal fun CyberpunkShell(
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.railDivider)
         }
         ShellScaffoldFrame(
             state = state,
@@ -664,7 +703,7 @@ internal fun CyberpunkShell(
                         titleFontWeight = FontWeight.Bold,
                         subtitleColor = cs.secondary,
                     )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider)
                 }
             },
             bottomBar = {
@@ -674,7 +713,7 @@ internal fun CyberpunkShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_cyberpunk_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.bottomBarDivider)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -693,7 +732,7 @@ internal fun CyberpunkShell(
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             border = BorderStroke(
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                                color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             ),
                             onClick = { state.onSelectDestination(dest) },
                             modifier = itemModifier

@@ -271,7 +271,14 @@ internal fun panelChromeStyle(
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+        look.card == CardStyle.CHAMFER -> BorderStroke(
+            1.25.dp,
+            ColorContrast.ensureMinContrast(
+                accentColor,
+                if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+        )
 
         look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
 

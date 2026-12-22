@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -439,13 +440,14 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.CYBERPUNK_HUD -> {
             // Cyberpunk HUD chamfered wireframe switch
+            val switchColors = resolveCyberpunkSwitchColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerLowest)
-                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .background(switchColors.track)
+                    .border(1.25.dp, switchColors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_cyberpunk"),
             ) {
@@ -454,7 +456,7 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(if (checked) cs.primary else cs.secondary),
+                        .background(switchColors.thumb),
                 )
             }
         }
@@ -606,6 +608,21 @@ fun SkinSwitchIndicator(
         }
     }
 }
+
+internal data class CyberpunkSwitchColors(
+    val track: Color,
+    val thumb: Color,
+    val border: Color,
+)
+
+internal fun resolveCyberpunkSwitchColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): CyberpunkSwitchColors = CyberpunkSwitchColors(
+    track = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumb = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+)
 
 /**
  * Skin-native visual indicator for [ThemedCheckboxRow].
