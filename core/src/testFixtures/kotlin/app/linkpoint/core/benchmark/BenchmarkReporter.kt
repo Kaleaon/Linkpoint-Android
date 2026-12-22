@@ -174,9 +174,11 @@ object BenchmarkReporter {
         require(sorted.isNotEmpty()) { "Cannot compute percentile of empty array" }
         require(percentile in 0..100) { "Percentile must be in 0..100, got $percentile" }
         if (sorted.size == 1) return sorted[0]
-        val rank = ((percentile * sorted.size) + 99) / 100
-        val idx = (rank - 1).coerceIn(0, sorted.lastIndex)
-        return sorted[idx]
+        val pos = (percentile / 100.0) * (sorted.size - 1)
+        val lower = pos.toInt().coerceIn(0, sorted.lastIndex)
+        val upper = (lower + 1).coerceAtMost(sorted.lastIndex)
+        val weight = pos - lower
+        return sorted[lower] + weight * (sorted[upper] - sorted[lower])
     }
 
     internal fun resolveReportDir(): File {

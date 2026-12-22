@@ -1757,8 +1757,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">This region does not support uploading gestures.</string>
     <string name="world_gesture_editor_error_create_timeout">Timed out waiting for simulator to create gesture \"%1$s\". Please try again.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Gestures are disabled. Enable gestures to broadcast live preview.</string>
+    <string name="world_gesture_editor_error_in_trash">Restore this gesture from Trash before editing.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">The region returned an invalid gesture asset ID.</string>
     <string name="world_gesture_editor_error_library_folder">Cannot create gestures inside the Library.</string>
     <string name="world_gesture_editor_error_library_readonly">Library gestures are read-only. Copy the gesture to your inventory before editing.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">This linked gesture\'s original item is not loaded yet.</string>
     <string name="world_gesture_editor_error_load_animations">Could not load Animations folder.</string>
     <string name="world_gesture_editor_error_load_metadata">Could not load inventory metadata for \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">Could not load Sounds folder.</string>
@@ -1767,6 +1770,7 @@
     <string name="world_gesture_editor_error_preview_failed">Could not preview gesture.</string>
     <string name="world_gesture_editor_error_save_failed">Failed to save gesture.</string>
     <string name="world_gesture_editor_error_save_state">Gesture save failed (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Cannot create gestures inside Trash.</string>
     <string name="world_gesture_editor_error_update_request_http">Gesture update request failed (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Gesture upload denied by region.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Gesture upload denied by region: %1$s</string>
@@ -2784,6 +2788,8 @@
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
+    <string name="world_quick_buy_sale_details_failed">Unable to load sale details for %1$s</string>
     <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>

@@ -958,6 +958,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Выгнать</string>
     <string name="settings_estate_admin_confirm_kick_message">Немедленно выгнать %1$s из этого имения?</string>
     <string name="settings_estate_admin_confirm_kick_title">Выгнать из имения?</string>
+    <string name="settings_estate_admin_confirm_return_action">Вернуть объекты</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Вернуть подходящие объекты владельца %1$s во всех регионах этого владения? Это действие нельзя отменить.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Вернуть подходящие объекты владельца %1$s в этом регионе? Это действие нельзя отменить.</string>
+    <string name="settings_estate_admin_confirm_return_title">Вернуть объекты жителя?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Телепортировать всех домой</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Отправить всех резидентов, находящихся в этом регионе, обратно домой?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Телепортировать всех резидентов домой?</string>
@@ -965,6 +969,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Отключить столкновения</string>
     <string name="settings_estate_admin_debug_disable_physics">Отключить физику</string>
     <string name="settings_estate_admin_debug_disable_scripts">Отключить скрипты</string>
+    <string name="settings_estate_admin_debug_return_all_estate">Во всех регионах этого владения</string>
+    <string name="settings_estate_admin_debug_return_btn">Вернуть объекты</string>
+    <string name="settings_estate_admin_debug_return_choose">Выбрать</string>
+    <string name="settings_estate_admin_debug_return_others_land">Только на чужой земле</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">Только со скриптами</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Запрошен возврат объектов по всему владению для %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Запрошен возврат объектов по всему региону для %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Имя жителя или UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Возврат объектов</string>
     <string name="settings_estate_admin_empty_list">В этом списке нет записей.</string>
     <string name="settings_estate_admin_estate_allow_voice">Разрешить голосовой чат</string>
     <string name="settings_estate_admin_estate_apply">Применить настройки имения</string>

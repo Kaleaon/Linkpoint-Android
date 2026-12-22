@@ -400,7 +400,7 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.primaryContainer.copy(alpha = 0.16f)
+                                                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
                                                     cs.surfaceContainerLow
                                                 },
@@ -584,7 +584,7 @@ private fun BuyerScopeChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerLow
+    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
     val chipShape = MaterialTheme.shapes.medium
