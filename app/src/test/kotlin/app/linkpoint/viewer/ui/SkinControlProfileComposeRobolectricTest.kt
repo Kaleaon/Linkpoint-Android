@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,10 +32,16 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.ui.components.PanelLeadingBadge
+import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -226,6 +233,51 @@ class SkinControlProfileComposeRobolectricTest {
                     .onNodeWithTag("chamfer_slider_${pack.key}_${width.value.toInt()}")
                     .assertExists()
             }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveSectionTitleRendersLeadingPillAndM3ChromeComposesCleanly() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                Column {
+                    ThemedSectionTitle(title = "Display")
+                    PanelLeadingDecoration(
+                        badge = PanelLeadingBadge.M3_PILL,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                    )
+                    ThemedSheetDragHandle(
+                        style = SheetDragHandleStyle.ROUNDED_PILL,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThemedHudChip(
+                        label = "Inactive",
+                        onClick = {},
+                    )
+                    ThemedHudChip(
+                        label = "Active",
+                        selected = true,
+                        onClick = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
+            .assertExists()
+
+        // Non-M3 packs must not render the M3 Expressive section title pill
+        for (nonM3Pack in listOf(LayoutPacks.POLISHED, LayoutPacks.SWISS)) {
+            composeRule.runOnUiThread { activePack = nonM3Pack }
+            composeRule.waitForIdle()
+            composeRule
+                .onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
+                .assertDoesNotExist()
         }
     }
 }

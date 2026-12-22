@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -360,6 +361,24 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
 }
 
 /**
+ * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape],
+ * keeping pack-native geometry routed through [LookResolver].
+ */
+internal fun sheetDragHandleShapeFor(
+    style: SheetDragHandleStyle,
+    resolvedLook: ResolvedLook,
+): Shape? = when (style) {
+    SheetDragHandleStyle.ROUNDED_PILL -> resolvedLook.badgeShape
+
+    SheetDragHandleStyle.CHAMFERED_BAR -> CutCornerShape(2.dp)
+
+    SheetDragHandleStyle.SHARP_BAR,
+    SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
+    SheetDragHandleStyle.TERMINAL_RULE,
+    -> null
+}
+
+/**
  * Renders the pack-native drag indicator bar inside [ThemedBottomSheet].
  */
 @Composable
@@ -369,6 +388,7 @@ internal fun ThemedSheetDragHandle(
     modifier: Modifier = Modifier,
     secondaryColor: Color = MaterialTheme.colorScheme.secondary,
 ) {
+    val resolvedLook = LocalLinkpointLook.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -380,7 +400,7 @@ internal fun ThemedSheetDragHandle(
                 Modifier
                     .width(36.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(sheetDragHandleShapeFor(style, resolvedLook) ?: resolvedLook.badgeShape)
                     .background(color),
             )
 
