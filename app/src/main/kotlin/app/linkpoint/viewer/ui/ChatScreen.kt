@@ -186,8 +186,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -256,90 +254,6 @@ internal data class ComposerDictationTestHooks(
 
 internal val LocalComposerDictationTestHooks =
     staticCompositionLocalOf<ComposerDictationTestHooks?> { null }
-
-internal fun filterLocalChatEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter {
-    it.kind == ChatKind.LOCAL ||
-        it.kind == ChatKind.OBJECT_IM ||
-        it.kind == ChatKind.SYSTEM
-}
-
-internal fun filterImChatEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter { it.kind == ChatKind.IM }
-
-@Composable
-internal fun ScopedChatStreamCollector(
-    chatFlow: StateFlow<List<ChatEntry>>,
-    filter: (List<ChatEntry>) -> List<ChatEntry>,
-    onComposed: (() -> Unit)? = null,
-    content: @Composable (List<ChatEntry>) -> Unit,
-) {
-    onComposed?.invoke()
-    val initial = remember(chatFlow, filter) { filter(chatFlow.value) }
-    val filteredFlow = remember(chatFlow, filter) {
-        chatFlow.map(filter).distinctUntilChanged()
-    }
-    val lines by filteredFlow.collectAsStateWithLifecycle(initialValue = initial)
-    content(lines)
-}
-
-@Composable
-private fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
-    val chat by host.session.chat.collectAsStateWithLifecycle()
-    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
-    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
-    val chatAnnounceLabels = chatAnnouncementLabels()
-    val coalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
-    var liveAnnouncement by remember { mutableStateOf("") }
-    var pendingVersion by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
-        val announceSender: (ChatEntry) -> String = { entry ->
-            if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
-                NearbyChatNamePolicy.displaySender(
-                    name = entry.fromName,
-                    senderId = entry.fromId,
-                    selfId = host.session.selfId,
-                    isObject = entry.kind == ChatKind.OBJECT_IM,
-                    canShowNames = !hideNearbyNames,
-                    localizedFallback = hiddenSenderFallback,
-                )
-            } else {
-                entry.fromName.ifBlank { "Unknown" }
-            }
-        }
-        if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
-            val now = System.currentTimeMillis()
-            val immediate = coalescer.flush(now)
-            if (immediate != null) {
-                liveAnnouncement = immediate
-            } else {
-                pendingVersion++
-            }
-        }
-    }
-
-    LaunchedEffect(pendingVersion) {
-        if (coalescer.hasPending) {
-            val waitMs = coalescer.remainingDelayMs(System.currentTimeMillis())
-            if (waitMs > 0L) delay(waitMs)
-            coalescer.flush(System.currentTimeMillis(), force = true)?.let {
-                liveAnnouncement = it
-            }
-        }
-    }
-
-    if (liveAnnouncement.isNotBlank()) {
-        Box(
-            modifier = Modifier
-                .size(1.dp)
-                .linkpointPoliteStatus(liveAnnouncement),
-        )
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
