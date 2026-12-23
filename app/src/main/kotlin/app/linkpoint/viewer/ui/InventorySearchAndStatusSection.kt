@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +30,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -134,6 +138,13 @@ internal fun InventorySearchAndStatusSection(
             }
         }
         InventoryUnpackStatusBanner(host = host)
+        if (tabContext.canEmptyTrash) {
+            InventoryTrashStatusBanner(
+                trashDescendantCount = tabContext.trashDescendantCount,
+                mutationBusy = mutationBusy,
+                onEmptyTrash = { confirmEmptyTrash = true },
+            )
+        }
         val wearableCountInFolder = remember(inv, items, tabContext.canWearFolderOutfit) {
             if (!tabContext.canWearFolderOutfit) {
                 0
@@ -422,6 +433,93 @@ internal fun InventorySearchAndStatusSection(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Shared error-accented inline Trash status banner shown above the Trash item list in both
+ * Classic and Pip-Boy Inventory views. Displays the live Trash descendant count alongside a
+ * danger-styled `Empty Trash` button that disables when Trash is empty or a mutation is running.
+ */
+@Composable
+internal fun InventoryTrashStatusBanner(
+    trashDescendantCount: Int,
+    mutationBusy: Boolean,
+    onEmptyTrash: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val statusText = if (trashDescendantCount > 0) {
+        pluralStringResource(
+            R.plurals.inventory_trash_item_count,
+            trashDescendantCount,
+            trashDescendantCount,
+        )
+    } else {
+        stringResource(R.string.inventory_trash_empty_label)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        borderColor = cs.error,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .testTag("inventory_trash_status_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointPoliteStatus(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("inventory_trash_count_label"),
+                )
+            }
+            ThemedButton(
+                onClick = onEmptyTrash,
+                enabled = trashDescendantCount > 0 && !mutationBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_empty_trash"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.social_info_empty_trash_2),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

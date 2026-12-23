@@ -305,6 +305,13 @@
     <string name="inventory_preview_stop">停止</string>
     <string name="inventory_sheet_edit_script">スクリプトを編集</string>
     <string name="inventory_sheet_view_script">スクリプトを表示</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="other">ゴミ箱内の%1$d件のアイテムを完全に削除しますか？この操作は元に戻せません。</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">ゴミ箱は空です</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="other">ゴミ箱に%1$d件のアイテム</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">キャンセル</string>
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>
@@ -681,10 +688,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_add_contact">連絡先を追加</string>
+    <string name="social_contacts_add_dialog_hint">未保存のフレンドや最近会った住人を選ぶか、住人名とUUIDを入力してください。</string>
+    <string name="social_contacts_add_dialog_title">連絡先を追加</string>
+    <string name="social_contacts_add_error_empty_name">住人名を入力してください。</string>
+    <string name="social_contacts_add_error_invalid_uuid">有効な住人UUIDを入力してください。</string>
+    <string name="social_contacts_add_manual_section">または住人情報を入力</string>
+    <string name="social_contacts_add_name_label">住人名</string>
+    <string name="social_contacts_add_note_label">メモ（任意）</string>
+    <string name="social_contacts_add_pick_section">フレンドと最近の住人</string>
+    <string name="social_contacts_add_uuid_label">住人UUID</string>
+    <string name="social_contacts_blocked_empty">ブロックした住人・オブジェクト・グループはありません。</string>
+    <string name="social_contacts_blocked_filter_empty">「%1$s」に一致するブロック項目はありません。</string>
+    <string name="social_contacts_clear_search">検索をクリア</string>
     <string name="social_contacts_delete_cd">連絡先 %1$s を削除</string>
-    <string name="social_contacts_empty_hint">「人々」タブからフレンドを保存するとここに表示されます。</string>
+    <string name="social_contacts_edit_cd">連絡先 %1$s を編集</string>
+    <string name="social_contacts_empty_hint">住人のメモや外部リンクをここに保存できます。「連絡先を追加」をタップして最初の連絡先を保存してください。</string>
+    <string name="social_contacts_filter_empty">「%1$s」に一致する連絡先はありません。</string>
+    <string name="social_contacts_groups_empty">まだグループに参加していません。</string>
+    <string name="social_contacts_groups_filter_empty">「%1$s」に一致するグループはありません。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
+    <string name="social_contacts_search_label">ディレクトリを検索</string>
+    <string name="social_contacts_search_placeholder">連絡先、メモ、リンクを検索</string>
     <string name="social_contacts_send_im_cd">%1$s に IM を送信</string>
     <string name="social_display_name_format_display_and_username">表示名(ユーザー名)</string>
     <string name="social_display_name_format_display_only">表示名だけ</string>

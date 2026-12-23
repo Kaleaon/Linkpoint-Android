@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Caps
@@ -158,6 +159,8 @@ class TransportDnsPinningBenchmarkTest {
             val afterTotalSamplesNs = LongArray(totalRounds)
             var lastAfterCalls = 0
             var responseByteChecksum = 0L
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
             for (round in 0 until (warmupRounds + totalRounds)) {
                 val afterLookups = AtomicInteger(0)
                 val afterPolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
@@ -170,6 +173,8 @@ class TransportDnsPinningBenchmarkTest {
                 repeat(pooledRequestCount) {
                     val t0 = System.nanoTime()
                     val resp = afterHttp.get(assetUrl)
+                    blackhole.consume(resp.status)
+                    blackhole.consume(resp.body.size)
                     assertEquals(200, resp.status)
                     responseByteChecksum += resp.body.size
                     if (isMeasured) {
@@ -182,6 +187,7 @@ class TransportDnsPinningBenchmarkTest {
                     seedUrl = seedUrl,
                     endpointPolicy = afterPolicy,
                 )
+                blackhole.consume(seedResult.caps.size)
                 assertEquals(capMap.size, seedResult.caps.size)
                 responseByteChecksum += seedResult.caps.size
                 if (isMeasured) {
@@ -191,6 +197,9 @@ class TransportDnsPinningBenchmarkTest {
                 lastAfterCalls = afterLookups.get()
                 assertEquals("Expected 3 total DNS lookups after optimization (1 HTTP + 2 Caps)", 3, lastAfterCalls)
             }
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume HTTP/Caps results", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
             val medianAfterTotalNs = afterTotalSamplesNs.sorted()[totalRounds / 2]
             val afterStats = computeStats(lastAfterCalls, medianAfterTotalNs, afterSamples)
 
