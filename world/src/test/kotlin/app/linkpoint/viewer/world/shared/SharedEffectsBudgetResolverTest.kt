@@ -129,7 +129,7 @@ class SharedEffectsBudgetResolverTest {
             governorBudget = fullGov,
         )
         assertEquals(6, lowOnStandard.maxFilamentLocalLights)
-        assertEquals(2, lowOnStandard.maxGlesLocalLights)
+        assertEquals(4, lowOnStandard.maxGlesLocalLights)
         assertEquals(64f, lowOnStandard.maxLightRangeMeters, 0.001f)
         assertEquals(256, lowOnStandard.maxParticles)
         assertEquals(256, lowOnStandard.maxWeatherDrops)
@@ -162,7 +162,7 @@ class SharedEffectsBudgetResolverTest {
                     thermalPressure = ThermalPressure.NONE,
                 )
                 assertEquals(24, resolved.maxFilamentLocalLights)
-                assertEquals(8, resolved.maxGlesLocalLights)
+                assertEquals(24, resolved.maxGlesLocalLights)
                 assertEquals(1536, resolved.maxParticles)
                 assertEquals(1024, resolved.maxWeatherDrops)
                 assertTrue(resolved.allowProjectorPrefetch)
@@ -206,7 +206,7 @@ class SharedEffectsBudgetResolverTest {
         assertFalse(batterySaver.allowWeatherShelterQuery)
         assertEquals(0, batterySaver.maxWeatherDrops)
         assertEquals(6, batterySaver.maxFilamentLocalLights)
-        assertEquals(2, batterySaver.maxGlesLocalLights)
+        assertEquals(6, batterySaver.maxGlesLocalLights)
         assertEquals(384, batterySaver.maxParticles)
         assertEquals(3, batterySaver.particleStepDivisor)
 
@@ -223,7 +223,7 @@ class SharedEffectsBudgetResolverTest {
         assertFalse(throttling.allowWeatherShelterQuery)
         assertEquals(0, throttling.maxWeatherDrops)
         assertEquals(6, throttling.maxFilamentLocalLights)
-        assertEquals(2, throttling.maxGlesLocalLights)
+        assertEquals(6, throttling.maxGlesLocalLights)
         assertEquals(384, throttling.maxParticles)
         assertEquals(3, throttling.particleStepDivisor)
     }

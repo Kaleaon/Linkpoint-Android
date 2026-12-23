@@ -54,10 +54,13 @@
         // matching upstream Second Life PR #5536: RGB = sRGB specular color,
         // A = linear specular factor).
         // uUseSpecularMap: 0 = none, 1 = hardware-decoded SRGB8_A8, 2 = shader sRGB decode.
+        // uSpecularChannelMask: bit 0 (1.0) = alpha -> specularFactor,
+        // bit 1 (2.0) = RGB -> specularColorFactor, 3.0 = packed RGBA.
         { type : float,  name : uIor },
         { type : float,  name : uSpecularFactor },
         { type : float3, name : uSpecularColorFactor },
         { type : float,  name : uUseSpecularMap },
+        { type : float,  name : uSpecularChannelMask },
         { type : float4, name : uKhrSpecularXform },
         { type : float,  name : uKhrSpecularRotation },
         { type : sampler2d, name : uSpecularMap },

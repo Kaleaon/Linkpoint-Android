@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Todas las funciones</string>
     <string name="group_filter_roles_cd">Filtrar a los miembros por función</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
+    <string name="group_insignia_choose">Elegir</string>
+    <string name="group_insignia_clear">Borrar</string>
+    <string name="group_insignia_manual_uuid_hide">Ocultar UUID de textura manual</string>
+    <string name="group_insignia_manual_uuid_show">Introducir UUID de textura manualmente</string>
+    <string name="group_insignia_not_set">Ninguna insignia seleccionada</string>
+    <string name="group_insignia_picker_title">Elegir insignia del grupo</string>
+    <string name="group_insignia_title">Insignia del grupo</string>
     <string name="group_invite_candidates_empty">Seleccione un amigo, avatar cercano, o busque por nombre.</string>
     <string name="group_invite_failed">No se pudo enviar la invitación al grupo.</string>
     <string name="group_invite_role_everyone">Todos</string>
@@ -629,6 +636,7 @@
     <string name="group_land_parcels_panel_title">Parcelas del grupo</string>
     <string name="group_land_parcels_panel_title_count">Parcelas del grupo (%1$d)</string>
     <string name="group_land_refresh_button">Actualizar</string>
+    <string name="group_land_request_timeout_error">La solicitud agotó el tiempo de espera.</string>
     <string name="group_land_teleport_button">Teletransportar</string>
     <string name="group_land_teleport_failed">No se pudo teletransportar a esta parcela.</string>
     <string name="group_land_tier_panel_title">Terreno y contribución de nivel</string>
@@ -1063,12 +1071,17 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Carpeta · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Biblioteca (solo lectura) · %1$s</string>
+    <string name="inventory_folder_meta_system">Carpeta del sistema · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d elemento indexado</item>
         <item quantity="many">%1$d ítems indexados</item>
         <item quantity="other">%1$d ítems indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Carpetas de indexación (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Acoplado · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Puesto · capa %1$s</string>
     <string name="inventory_layout_switch_to_grid">Cambiar a vista de cuadrícula</string>
     <string name="inventory_layout_switch_to_list">Cambiar a vista de lista</string>
     <string name="inventory_load_failed">No podía cargar esta carpeta</string>
@@ -1880,6 +1893,11 @@
     <string name="radar_alerts_section_delivery">Entrega</string>
     <string name="radar_alerts_section_zones">Zonas de alerta</string>
     <string name="radar_alerts_sheet_title">Alertas de presencia del radar</string>
+    <string name="relative_age_days_ago">hace %1$s d</string>
+    <string name="relative_age_hours_ago">hace %1$s h</string>
+    <string name="relative_age_just_now">Ahora mismo</string>
+    <string name="relative_age_minutes_ago">hace %1$s min</string>
+    <string name="relative_age_months_ago">hace %1$s mes.</string>
     <string name="render_engine_status_gpu">GPU detectada: %1$s · Activo: %2$s</string>
     <string name="render_fallback_dismiss_cd">Rechazo de la notificación de caída</string>
     <string name="render_fallback_settings_action">Ajustes gráficos</string>

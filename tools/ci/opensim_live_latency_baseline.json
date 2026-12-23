@@ -13,7 +13,18 @@
     "softThresholdPct": 50.0,
     "hardThresholdPct": 150.0,
     "minDeltaMs": 250.0,
-    "minDeltaRelCap": 0.15
+    "minDeltaRelCap": 0.15,
+    "p50SoftThresholdPct": 50.0,
+    "p50HardThresholdPct": 150.0,
+    "p95SoftThresholdPct": 50.0,
+    "p95HardThresholdPct": 150.0,
+    "pingRttSoftThresholdPct": 50.0,
+    "pingRttHardThresholdPct": 150.0,
+    "pingRttMinDeltaMs": 25.0,
+    "packetLossWarnDelta": 0.005,
+    "packetLossFailDelta": 0.01,
+    "assetCompletionWarnDelta": 0.02,
+    "assetCompletionFailDelta": 0.10
   },
   "metrics": {
     "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {
@@ -44,10 +55,14 @@
       "elapsedMs": 30.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture": {
-      "elapsedMs": 115.0
+      "elapsedMs": 115.0,
+      "p50Ms": 80.0,
+      "p95Ms": 115.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::get_mesh2": {
-      "elapsedMs": 71.0
+      "elapsedMs": 71.0,
+      "p50Ms": 50.0,
+      "p95Ms": 71.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::sculpt_fetch": {
       "elapsedMs": 99.0
@@ -56,7 +71,9 @@
       "elapsedMs": 307.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::event_queue_get": {
-      "elapsedMs": 884.0
+      "elapsedMs": 884.0,
+      "p50Ms": 884.0,
+      "p95Ms": 884.0
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {
       "elapsedMs": 2500.0
@@ -264,6 +281,59 @@
     },
     "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::profile_request": {
       "elapsedMs": 176.0
+    }
+  },
+  "telemetry": {
+    "OpenSimLiveTest.logsInAndStreamsTheRegion": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveTest.streamsAndDecodesRegionContent": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSessionTest.canLogOutAndInAgain": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSocialTest.instantMessagesTravelBothWays": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
+    },
+    "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered": {
+      "lastPingRttMs": 25.0,
+      "packetLossRatio": 0.0
     }
   }
 }

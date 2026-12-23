@@ -259,6 +259,7 @@ internal fun FloaterWindowFrame(
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     Box(
         modifier = modifier
@@ -285,7 +286,10 @@ internal fun FloaterWindowFrame(
                     canClose = canClose,
                     isCaptured = false,
                     onRectChange = currentOnRectChange,
-                    onClose = currentOnClose,
+                    onClose = {
+                        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        currentOnClose()
+                    },
                 )
             }
             .pointerInput(panelId) {
@@ -517,6 +521,7 @@ internal fun FloaterWindowFrame(
                                                 (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
                                             if (isDoubleTap) {
                                                 lastTitlebarTapUptimeMs = 0L
+                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
                                                 currentOnToggleShade()
                                             } else {
                                                 lastTitlebarTapUptimeMs = nowMs
