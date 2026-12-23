@@ -49,7 +49,6 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -80,9 +79,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -777,8 +775,7 @@ fun PlanetScreen(
                 val upperPillPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val largeTypeEnabled = LocalLargeTypeEnabled.current
-                    val effectiveScale = effectiveFontScale(LocalDensity.current.fontScale, largeTypeEnabled)
+                    val effectiveScale = currentEffectiveFontScale()
                     val useTwoRowUpperDock = maxWidth < 400.dp && (fly || effectiveScale > 1.3f)
 
                     Column(
