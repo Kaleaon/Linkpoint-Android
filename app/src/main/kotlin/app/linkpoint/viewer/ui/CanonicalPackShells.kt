@@ -134,6 +134,9 @@ internal fun SwissGridShell(
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                // ShellStackedRailWordmark's two stacked lines can measure up to 72.dp (16.dp above the
+                // 56.dp base header budget), so reserve that headroom when the header isn't merged.
+                extraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) 0.dp else 16.dp,
                 primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 horizontalAlignment = Alignment.CenterHorizontally,
