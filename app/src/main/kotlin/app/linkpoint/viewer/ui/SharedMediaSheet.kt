@@ -1216,7 +1216,7 @@ fun SharedMediaSheet(
         closeTestTag = "shared_media_close",
         scrollableBody = true,
         modifier = modifier.testTag("shared_media_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {

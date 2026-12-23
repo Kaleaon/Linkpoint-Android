@@ -5802,6 +5802,42 @@ private fun Modifier.orbitalNavPillBorder(
     shape = shape,
 )
 
+/**
+ * Fixed vertical chrome budget passed from [CompactDockShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
+ * divider thickness, and extra `Column` gap when the top header is merged into the rail.
+ */
+@Immutable
+internal data class CompactDockRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveCompactDockRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): CompactDockRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
+        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
+        CompactDockRailChromeBudget(
+            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            extraFixedHeight = safeDivider + safeGap,
+        )
+    } else {
+        CompactDockRailChromeBudget(
+            baseHeaderHeight = 0.dp,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
+
 /** 8. Compact Dock: ultra-slim spatial rail & micro top header for maximum 3D viewport area. */
 @Composable
 private fun CompactDockShell(
@@ -5818,6 +5854,12 @@ private fun CompactDockShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 0.75.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railBudget = resolveCompactDockRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
@@ -5830,8 +5872,11 @@ private fun CompactDockShell(
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                     horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -5858,51 +5903,43 @@ private fun CompactDockShell(
                         .shellChatDropTarget(state, dest, navShape)
                         .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 2.dp)
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (isCompressed) {
-                        Row(
-                            modifier = itemModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
+                    Column(
+                        modifier = itemModifier,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        ShellBadgedTabIcon(
+                            destination = dest,
+                            badgeCount = badgeCount,
+                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                            iconSize = 18.dp,
+                            active = active,
+                        )
+                        val labelText = localizedTabLabel(dest, useRailLabel = true)
+                        val labelColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        val labelModifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}")
+                        if (isCompressed) {
                             Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
+                                text = labelText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = labelColor,
+                                maxLines = 1,
+                                softWrap = true,
+                                textAlign = TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = labelModifier,
+                            )
+                        } else {
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = labelColor,
                                 maxLines = 2,
                                 softWrap = true,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = itemModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = labelModifier,
                             )
                         }
                     }

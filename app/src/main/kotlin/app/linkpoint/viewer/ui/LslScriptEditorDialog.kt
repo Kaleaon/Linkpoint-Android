@@ -1321,6 +1321,7 @@ private fun LslScriptEditorDialogContent(
         accentColor = if (!isTaskScript || running) cs.primary else cs.error,
         widthFraction = 0.96f,
         maxWidth = 920.dp,
+        applyReadingMeasure = false,
         maxHeight = Dp.Unspecified,
         fillMaxHeight = true,
         scrollableBody = false,

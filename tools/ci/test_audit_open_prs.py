@@ -4676,6 +4676,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
 
     def test_default_token_skips_update_branch_and_dedicated_branch_token_updates_dependabot_pr(self) -> None:
         head_sha = "deadbeef" * 5
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
         pr = make_pr(
             number=2136,
             author_login="dependabot[bot]",
@@ -4685,7 +4686,31 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_state_status="BEHIND",
             check_contexts=self._failing_checks(),
         )
-        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls.
+        decision = audit.classify_pr(
+            pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        # Ordinary stale PRs short-circuit at planning time when no dedicated branch token is configured.
+        self.assertFalse(
+            audit.should_update_stale_branch(
+                pr,
+                decision,
+                now=now,
+                branch_update_client_configured=False,
+            )
+        )
+        plan_no_token = audit.plan_actions(
+            pr,
+            decision,
+            now=now,
+            branch_update_client_configured=False,
+        )
+        self.assertFalse(plan_no_token.request_branch_update)
+        self.assertEqual(plan_no_token.branch_update_method, "none")
+
+        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls,
+        # single summary stderr warning, and no per-PR skip action noise.
         default_client = RecordingClient()
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
@@ -4695,14 +4720,17 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 sensitive_policy={},
-                now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                now=now,
             )
         self.assertFalse(results_no_token[0]["branch_updated"])
         self.assertFalse(results_no_token[0]["dependabot_rebase"])
         self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
-        self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
-        self.assertTrue(
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        self.assertFalse(
             any("BRANCH_UPDATE_TOKEN is unset" in a for a in results_no_token[0]["actions"])
+        )
+        self.assertFalse(
+            any("skipped update" in a for a in results_no_token[0]["actions"])
         )
         triage_comments_no_token = [
             c[2] for c in default_client.calls if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
@@ -4719,7 +4747,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
             sensitive_policy={},
-            now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            now=now,
             branch_update_client=branch_client,
         )
         self.assertTrue(results[0]["dependabot_rebase"])
@@ -4733,6 +4761,87 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         self.assertTrue(
             any("update Dependabot branch via update-branch API" in a for a in results[0]["actions"])
         )
+
+    def test_unset_branch_update_token_short_circuits_multi_pr_sweep_with_single_warning(self) -> None:
+        now = datetime(2026, 12, 23, 10, 51, tzinfo=timezone.utc)
+        prs = (
+            make_pr(
+                number=3201,
+                author_login="octocat",
+                behind_by=45,
+                head_ref_oid="1" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3202,
+                author_login="dependabot[bot]",
+                behind_by=120,
+                head_ref_oid="2" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3203,
+                author_login="contributor",
+                behind_by=202,
+                head_ref_oid="3" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+        )
+        client = RecordingClient()
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=prs,
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                sensitive_policy={},
+                max_branch_updates=2,
+                now=now,
+                branch_update_client=None,
+            )
+
+        self.assertEqual(len(results), 3)
+        self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        for item in results:
+            self.assertFalse(item["branch_updated"])
+            self.assertIn(audit.LABEL_STALE_BRANCH, item["desired_labels"])
+            self.assertFalse(any("BRANCH_UPDATE_TOKEN is unset" in a for a in item["actions"]))
+            self.assertFalse(any("skipped update" in a for a in item["actions"]))
+
+        # Direct callers of apply_actions with branch_update_client=None still fail closed.
+        direct_decision = audit.classify_pr(
+            prs[0],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        direct_plan = audit.plan_actions(
+            prs[0],
+            direct_decision,
+            now=now,
+            branch_update_client_configured=True,
+        )
+        self.assertTrue(direct_plan.request_branch_update)
+        direct_client = RecordingClient()
+        direct_stderr = io.StringIO()
+        with redirect_stderr(direct_stderr):
+            direct_actions = audit.apply_actions(
+                client=direct_client,
+                pr=prs[0],
+                plan=direct_plan,
+                merge_method="MERGE",
+                branch_update_client=None,
+            )
+        self.assertEqual([c for c in direct_client.calls if c[0] == "update_branch"], [])
+        self.assertIn("BRANCH_UPDATE_TOKEN is unset", direct_stderr.getvalue())
+        self.assertTrue(any("BRANCH_UPDATE_TOKEN is unset" in a for a in direct_actions))
 
     def test_update_branch_skipped_for_conflicting_dependabot_prs_but_dedicated_token_can_comment(self) -> None:
         for field, value in (("mergeable", "CONFLICTING"), ("merge_state_status", "DIRTY")):
@@ -5149,7 +5258,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             ):
                 rc = audit.main(base_argv)
             self.assertEqual(rc, 0)
-            self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
+            self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
             summary_text = summary_file.read_text(encoding="utf-8")
             self.assertIn("`BRANCH_UPDATE_TOKEN` is unset", summary_text)
 
