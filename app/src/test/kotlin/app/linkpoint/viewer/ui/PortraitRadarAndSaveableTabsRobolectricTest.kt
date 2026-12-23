@@ -172,6 +172,66 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320x533dpShellChromeDefaultsCollapsedAndTogglesCompactPlot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val radarEntry = requireNotNull(CatalogScreenRegistry.BY_ID["radar"])
+        radarEntry.setup(app)
+
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = radarEntry,
+                config = FormFactorMatrixConfig(
+                    name = "flip_phone_sc3218_320dp_shell_chrome_keypad",
+                    viewportWidthDp = 320f,
+                    viewportHeightDp = 533f,
+                    postureKind = DevicePostureKind.FLAT,
+                    fontScale = 1.0f,
+                    useSplitHost = false,
+                    useShellChrome = true,
+                    keypadActive = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Defaults to collapsed summary bar when availH < 460.dp under shell chrome + SoftKeyBar.
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_portrait_plot_container").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_portrait_collapsed_bar").assertIsDisplayed()
+
+        // Toggle remains enabled (>= 48.dp) and expands into the compact plot layout.
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_toggle")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_container").assertIsDisplayed()
+        val containerBounds = composeRule.onNodeWithTag("radar_portrait_plot_container").getUnclippedBoundsInRoot()
+        val ringBounds = composeRule.onNodeWithTag("radar_ring_legend").getUnclippedBoundsInRoot()
+        val nearestBounds = composeRule.onNodeWithTag("radar_nearest_readout").getUnclippedBoundsInRoot()
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-zero bounds for compact radar plot (container=$containerBounds, ring=$ringBounds, nearest=$nearestBounds, scope=$scopeBounds)",
+            ringBounds.height > 0.dp && nearestBounds.height > 0.dp && scopeBounds.height >= 64.dp && scopeBounds.right <= 320.dp,
+        )
+        val _ = composeRule.onNodeWithTag("radar_ring_legend").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_nearest_readout").assertIsDisplayed()
+
+        // Toggle collapses back to the summary bar.
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_toggle")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("radar_portrait_plot_container").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_portrait_collapsed_bar").assertIsDisplayed()
+    }
+
+    @Test
     fun peopleHubTabSwitchingPreservesRadarAndGroupsStateWhileModeSwitchStillResetsRadar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val mayaId = UUID(0L, 9301L)
