@@ -6329,7 +6329,7 @@ class ViewerSession(
             var extendedForHandshake = false
             while (true) {
                 val remaining = deadline - monotonicClock()
-                if (remaining <= 0) throw TimeoutCancellationException("arrival timeout")
+                if (remaining <= 0) withTimeout(0L) { }
                 try {
                     withTimeout(remaining) { done.await() }
                     break
