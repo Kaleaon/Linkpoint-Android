@@ -539,7 +539,12 @@ class OxpExportImportCoordinatorTest {
         )
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
-        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        val quote = coordinator.quoteAssetUploads(archive)
+        val outcome = coordinator.importArchive(
+            archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
         assertTrue(outcome is OxpImportOutcome.Completed)
         val completed = outcome as OxpImportOutcome.Completed
 
@@ -659,7 +664,12 @@ class OxpExportImportCoordinatorTest {
 
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
-        val importOutcome = importCoordinator.importArchive(decoded, uploadBundledAssets = true)
+        val quote = importCoordinator.quoteAssetUploads(decoded)
+        val importOutcome = importCoordinator.importArchive(
+            decoded,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
         assertTrue(importOutcome is OxpImportOutcome.Completed)
 
         val texUploadIdx = importSession.eventLog.indexOfFirst { it.startsWith("uploadTex:") }
@@ -800,6 +810,40 @@ class OxpExportImportCoordinatorTest {
         assertTrue("Expected equivalent quaternions (dot=$dot, expected=$expected, actual=$actual)", dot >= 1f - eps)
     }
 
+    @Test
+    fun `import fails fast when required asset upload quote is missing from prequotedUploads`() = runTest {
+        val archive = OxpArchive(
+            name = "Unquoted Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root Base"),
+            ),
+            assets = mapOf(
+                permittedTexId to OxpBundledAsset(
+                    permittedTexId,
+                    OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    "Wood",
+                    "j2c",
+                    byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = emptyMap(),
+        )
+        assertTrue(outcome is OxpImportOutcome.Failed)
+        val failed = outcome as OxpImportOutcome.Failed
+        assertEquals(0, failed.uploadedAssetsCount)
+        assertEquals(0, failed.rezzedPrimsCount)
+        assertEquals(0, fakeImportSession.uploadCount)
+        assertTrue(failed.cause is IllegalStateException)
+    }
+
     private class FakeOxpExportSession(
         override val selfId: UUID?,
         override val gridPlatform: GridPlatform,
@@ -885,6 +929,7 @@ class OxpExportImportCoordinatorTest {
         val uploadedAssetIdByName = LinkedHashMap<String, UUID>()
         val queuedMaterialApplies = mutableListOf<Triple<UUID, Int, UUID>>()
         val eventLog = mutableListOf<String>()
+        var uploadCount = 0
         var flushCount = 0
         var flushResult = true
         var soundQuoteCount = 0
@@ -915,6 +960,7 @@ class OxpExportImportCoordinatorTest {
         override suspend fun requestScriptUploadQuote(name: String, description: String) = quote(0, "lsltext", 10)
 
         private fun uploaded(name: String): UploadedAssetResult {
+            uploadCount++
             val res = UploadedAssetResult(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
             uploadedAssetIdByName[name] = res.assetId
             return res

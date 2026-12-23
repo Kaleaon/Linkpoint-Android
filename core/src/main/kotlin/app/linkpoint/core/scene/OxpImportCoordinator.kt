@@ -368,6 +368,21 @@ class OxpImportCoordinator(
         } else {
             emptyList()
         }
+        val missingQuoteAsset = uploadQueue.firstOrNull { asset ->
+            isSupportedUploadAsset(asset) && asset.assetId !in prequotedUploads
+        }
+        if (missingQuoteAsset != null) {
+            val missingLabel = missingQuoteAsset.name.ifBlank { missingQuoteAsset.assetId.toString() }
+            return OxpImportOutcome.Failed(
+                rezzedPrimsCount = 0,
+                uploadedAssetsCount = 0,
+                restoredItemsCount = 0,
+                localIds = emptyList(),
+                cause = IllegalStateException(
+                    "Missing confirmed upload quote for asset $missingLabel (${missingQuoteAsset.assetId})",
+                ),
+            )
+        }
         val totalContentItems = archive.linkset.sumOf { prim ->
             filterContentsForRestore(prim.contents, restoreScriptsAndNotecards).size
         }
@@ -414,7 +429,20 @@ class OxpImportCoordinator(
                         activeLabel = assetName,
                     ),
                 )
-                val quote = prequotedUploads[asset.assetId]
+                val quote = if (isSupportedUploadAsset(asset)) {
+                    prequotedUploads[asset.assetId]
+                        ?: return OxpImportOutcome.Failed(
+                            rezzedPrimsCount = rezzedLocalIds.size,
+                            uploadedAssetsCount = uploadedAssetsCount,
+                            restoredItemsCount = restoredItemsCount,
+                            localIds = rezzedLocalIds.toList(),
+                            cause = IllegalStateException(
+                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
+                            ),
+                        )
+                } else {
+                    null
+                }
                 val result = when (asset.assetType) {
                     OxpArchiveCodec.ASSET_TYPE_TEXTURE,
                     OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
@@ -780,6 +808,25 @@ class OxpImportCoordinator(
                 )
             }
         }
+    }
+
+    private fun isSupportedUploadAsset(asset: OxpBundledAsset): Boolean = when (asset.assetType) {
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+        OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+        OxpArchiveCodec.ASSET_TYPE_ANIMATION,
+        OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+        OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+        -> true
+
+        OxpArchiveCodec.ASSET_TYPE_SOUND,
+        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
+        -> isUploadableOggSound(asset.bytes)
+
+        else -> false
     }
 
     private fun selectAssetsForUpload(
