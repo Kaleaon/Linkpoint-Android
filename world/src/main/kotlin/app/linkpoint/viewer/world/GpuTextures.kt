@@ -364,6 +364,11 @@ class GpuTextures(
         }
     }
 
+    /** Evict inactive GPU textures on a region change while preserving active scene textures. */
+    fun evictInactiveOnRegionChange() {
+        coordinator.evictInactiveOnRegionChange()
+    }
+
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 
