@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.poser
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.viewer.PrivacyShieldState
@@ -184,5 +186,91 @@ class LiveFacePuppeteerControllerTest {
             val conditions = LiveFaceGuardrailConditions(powerState = DevicePowerState(gameMode = mode))
             assertEquals(LiveFacePauseReason.NONE, conditions.hardStopReason())
         }
+    }
+
+    @Test
+    fun constrainedDeviceTierThrottlesCadenceBeforeThermalThrottling() {
+        assertTrue(
+            LiveFaceGuardrailConditions(deviceTier = DeviceTier.CONSTRAINED).shouldThrottleCadence,
+        )
+        assertFalse(
+            LiveFaceGuardrailConditions(deviceTier = DeviceTier.STANDARD).shouldThrottleCadence,
+        )
+        assertFalse(
+            LiveFaceGuardrailConditions(deviceTier = DeviceTier.HIGH_END).shouldThrottleCadence,
+        )
+
+        var nowMs = 1_000L
+        val factory = FakeCameraSessionFactory()
+        val controller = LiveFacePuppeteerController(
+            sessionFactory = factory,
+            clockMs = { nowMs },
+        )
+
+        controller.updateConditions(LiveFaceGuardrailConditions(deviceTier = DeviceTier.CONSTRAINED))
+        controller.setEnabled(true)
+
+        assertTrue(controller.state.value.isStreaming)
+        assertTrue(controller.state.value.throttledCadence)
+        assertTrue(factory.shouldProcessFrame!!.invoke())
+
+        nowMs += 33L
+        assertFalse(
+            "Constrained tier must drop frames before THROTTLED_MIN_FRAME_INTERVAL_MS (100ms)",
+            factory.shouldProcessFrame!!.invoke(),
+        )
+        nowMs += 66L
+        assertFalse(
+            "Constrained tier must still drop frames at 99ms elapsed",
+            factory.shouldProcessFrame!!.invoke(),
+        )
+        nowMs += 1L
+        assertTrue(
+            "Constrained tier must allow frames at 100ms elapsed",
+            factory.shouldProcessFrame!!.invoke(),
+        )
+    }
+
+    @Test
+    fun aggressiveMemoryTrimStopsSessionClearsOverridesAndRequiresExplicitRestart() {
+        val factory = FakeCameraSessionFactory()
+        val controller = LiveFacePuppeteerController(
+            sessionFactory = factory,
+            clockMs = { 1_000L },
+        )
+
+        controller.setEnabled(true)
+        factory.onFrame!!.invoke(FaceCaptureFrame(blendshapes = mapOf("jawOpen" to 0.9f)))
+        assertTrue(controller.state.value.isStreaming)
+        assertFalse(controller.liveFaceOverrides.value.isEmpty)
+
+        // Moderate and normal trims keep live face streaming active.
+        controller.onMemoryTrim(MemoryTrimTier.MODERATE)
+        controller.onMemoryTrim(MemoryTrimTier.NORMAL)
+        assertEquals(0, factory.closeCount)
+        assertEquals(1, factory.activeSessions)
+        assertTrue(controller.state.value.isStreaming)
+        assertFalse(controller.liveFaceOverrides.value.isEmpty)
+
+        // Aggressive trim stops camera immediately, clears overrides, and surfaces LOW_MEMORY notice.
+        controller.onMemoryTrim(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, factory.closeCount)
+        assertEquals(0, factory.activeSessions)
+        assertFalse(controller.state.value.isStreaming)
+        assertFalse(controller.state.value.userRequested)
+        assertEquals(LiveFacePauseReason.LOW_MEMORY, controller.state.value.pauseReason)
+        assertNotNull(resolveLiveFacePauseNoticeRes(LiveFacePauseReason.LOW_MEMORY))
+        assertTrue(controller.liveFaceOverrides.value.isEmpty)
+
+        // Updating conditions must NOT automatically restart after aggressive trim.
+        controller.updateConditions(LiveFaceGuardrailConditions())
+        assertEquals(0, factory.activeSessions)
+        assertFalse(controller.state.value.isStreaming)
+
+        // Explicit user tap restarts cleanly.
+        controller.setEnabled(true)
+        assertEquals(2, factory.startCount)
+        assertEquals(1, factory.activeSessions)
+        assertTrue(controller.state.value.isStreaming)
     }
 }

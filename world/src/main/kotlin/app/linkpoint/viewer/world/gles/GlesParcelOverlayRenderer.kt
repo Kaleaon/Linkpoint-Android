@@ -113,6 +113,10 @@ internal class GlesParcelOverlayRenderer {
         if (flipLoc >= 0) GLES20.glUniform1f(flipLoc, 0f)
         val linearOutLoc = program.uniform("uLinearOutput")
         if (linearOutLoc >= 0) GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
+        val useSceneDepthLoc = program.uniform("uUseSceneDepth")
+        if (useSceneDepthLoc >= 0) GLES20.glUniform1f(useSceneDepthLoc, 0f)
+        val fogModeLoc = program.uniform("uParticleFogMode")
+        if (fogModeLoc >= 0) GLES20.glUniform1f(fogModeLoc, GlesEnvironmentPasses.PARTICLE_FOG_MODE_DISABLED)
 
         val locPos = program.attrib("aPosition")
         val locCol = program.attrib("aColor")

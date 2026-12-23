@@ -832,8 +832,8 @@ class MainActivity :
 
     /**
      * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
-     * `:macrobenchmark` to select the rendering backend (`filament` / `opengl_es`),
-     * select the Filament graphics API (`auto` / `vulkan` / `opengl_es`),
+     * `:macrobenchmark` to select the rendering backend (`filament`, `filament_vulkan`, `opengl_es`),
+     * select the Filament graphics API (`auto`, `vulkan`, `opengl_es`),
      * choose the initial destination tab (e.g. `WORLD` for viewport benchmarks),
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
@@ -856,13 +856,22 @@ class MainActivity :
             host.updates.setAutoCheckSuppressed(true)
             host.bugReporter.setCrashPromptSuppressed(true)
         }
+        var inferredFilamentApi: app.linkpoint.viewer.world.FilamentGraphicsApi? = null
         rawBackendExtra?.let { rawBackend ->
-            val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
-            host.setRenderEngineBackend(backend)
+            val normalizedBackend = rawBackend.lowercase().replace('-', '_')
+            if (normalizedBackend == "filament_vulkan") {
+                host.setRenderEngineBackend(app.linkpoint.viewer.world.RenderEngineBackend.FILAMENT)
+                inferredFilamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.VULKAN
+            } else {
+                val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
+                host.setRenderEngineBackend(backend)
+            }
         }
-        rawFilamentApiExtra?.let { rawFilamentApi ->
-            val filamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(rawFilamentApi)
-            host.setFilamentGraphicsApi(filamentApi)
+        val resolvedFilamentApi = rawFilamentApiExtra?.let {
+            app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(it)
+        } ?: inferredFilamentApi
+        resolvedFilamentApi?.let { api ->
+            host.setFilamentGraphicsApi(api)
         }
         resolveBenchmarkWorkloadPbrEnabled(workloadExtra)?.let { enabled ->
             host.setPbrMaterialsEnabled(enabled)

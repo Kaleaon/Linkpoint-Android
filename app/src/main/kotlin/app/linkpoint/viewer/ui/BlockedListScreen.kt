@@ -20,15 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WarningAmber
@@ -73,6 +67,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -392,7 +387,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("blocked_list_lazy_column"),
-            contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+            contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
+                .withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             item(key = "blocked_summary_card") {
@@ -412,7 +408,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
                         )
                     },
@@ -592,7 +588,7 @@ private fun BlockedSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 BlockedTypeBadge(
-                    icon = Icons.Filled.Block,
+                    icon = LinkpointIcons.Action.BlockBan,
                     tone = StatusBadgeTone.WARNING,
                 )
                 Column(
@@ -705,7 +701,7 @@ private fun CopyableUuidButton(
             modifier = Modifier.weight(1f, fill = false),
         )
         Icon(
-            imageVector = Icons.Filled.ContentCopy,
+            imageVector = LinkpointIcons.Action.Copy,
             contentDescription = null,
             tint = cs.primary,
             modifier = Modifier.size(16.dp),
@@ -724,10 +720,10 @@ internal fun MuteEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
-        MuteType.AGENT, MuteType.BY_NAME -> Icons.Filled.Person
+        MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
         MuteType.OBJECT -> Icons.Filled.ViewInAr
         MuteType.GROUP -> Icons.Filled.Groups
-        MuteType.EXTERNAL -> Icons.Filled.Block
+        MuteType.EXTERNAL -> LinkpointIcons.Action.BlockBan
     }
     val typeLabel = stringResource(entry.type.labelRes())
 
@@ -861,7 +857,7 @@ private fun BlockedSoundCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 BlockedTypeBadge(
-                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    icon = LinkpointIcons.Media.VolumeOn,
                     tone = StatusBadgeTone.WARNING,
                 )
                 Column(
@@ -909,7 +905,7 @@ private fun BlockedSoundCard(
                     selected = isPreviewing,
                 ) {
                     Icon(
-                        imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                     )
                     Spacer(Modifier.width(4.dp))
@@ -1154,7 +1150,7 @@ private fun AddBlockDialog(
                 leadingIcon = if (selectedMode != AddBlockMode.BY_NAME) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
                         )
                     }

@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -272,6 +273,7 @@ internal fun FloaterWindowFrame(
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     Box(
         modifier = modifier
@@ -298,7 +300,10 @@ internal fun FloaterWindowFrame(
                     canClose = canClose,
                     isCaptured = false,
                     onRectChange = currentOnRectChange,
-                    onClose = currentOnClose,
+                    onClose = {
+                        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        currentOnClose()
+                    },
                 )
             }
             .pointerInput(panelId) {
@@ -524,6 +529,7 @@ internal fun FloaterWindowFrame(
                                                 (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
                                             if (isDoubleTap) {
                                                 lastTitlebarTapUptimeMs = 0L
+                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
                                                 currentOnToggleShade()
                                             } else {
                                                 lastTitlebarTapUptimeMs = nowMs
@@ -847,8 +853,7 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier
