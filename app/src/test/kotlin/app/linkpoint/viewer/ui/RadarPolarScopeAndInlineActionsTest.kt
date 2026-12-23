@@ -389,12 +389,12 @@ class RadarPolarScopeAndInlineActionsTest {
         // Zero-match query shows dedicated empty state with Clear filters button.
         composeRule.onNodeWithTag("radar_search_input").performTextInput("nomatchxyz")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_filtered_empty").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_clear_filters_button")
+        val _ = composeRule.onNodeWithTag("radar_avatars_filtered_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_avatars_clear_filters_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("radar_filtered_empty").assertDoesNotExist()
+        composeRule.onNodeWithTag("radar_avatars_filtered_empty").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("3 avatars", substring = true)
 
         // Switching to object mode and back resets search/filter/sort state cleanly.
