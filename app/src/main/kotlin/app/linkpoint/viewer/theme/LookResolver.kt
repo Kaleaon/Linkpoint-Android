@@ -266,6 +266,7 @@ enum class HudChipInactiveColorRole {
     ON_SURFACE_ON_CONTAINER_LOW,
     ACCENT_ON_CONTAINER_LOW,
     ON_SURFACE_ON_CONTAINER_HIGH,
+    FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
 }
 
 /**
@@ -276,6 +277,7 @@ enum class HudChipBorderColorRole {
     ACCENT_ALWAYS,
     OUTLINE_VARIANT_ALWAYS,
     ACCENT_WHEN_ACTIVE,
+    FROSTED_ACCENT_WHEN_ACTIVE,
 }
 
 /**
@@ -295,7 +297,8 @@ data class HudChipChromeTokens(
 enum class SectionTitleDividerKind {
     NONE,
     SINGLE,
-    DOUBLE_EDITORIAL_ART_DECO,
+    DOUBLE_EDITORIAL,
+    ART_DECO_RULE,
 }
 
 /**
@@ -560,6 +563,7 @@ data class ResolvedFloaterChrome(
     val isBevelFrame: Boolean,
     val isGlassChrome: Boolean = false,
     val isStargateTacticalFrame: Boolean = false,
+    val isCyberpunkCornerTicksFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
@@ -2003,9 +2007,13 @@ object LookResolver {
             borderColorRole = HudChipBorderColorRole.ACCENT_ALWAYS,
         )
 
-        NavChrome.BOTTOM_TERMINAL,
-        NavChrome.PIP_BOY,
-        -> HudChipChromeTokens(
+        NavChrome.BOTTOM_TERMINAL -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 1.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.PIP_BOY -> HudChipChromeTokens(
             inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
             activeCueThickness = 2.dp,
             borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
@@ -2045,13 +2053,19 @@ object LookResolver {
 
         NavChrome.BOTTOM_DOCK,
         NavChrome.ORBITAL_HUD,
-        NavChrome.COMPACT_DOCK,
         NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.FRUTIGER_AERO,
-        NavChrome.PSP_XMB,
         NavChrome.MAC_AQUA,
         NavChrome.SWISS_GRID,
         NavChrome.SKEUOMORPH,
@@ -2095,7 +2109,7 @@ object LookResolver {
         )
 
         NavChrome.LEFT_RAIL -> SectionTitleChromeTokens(
-            dividerKind = SectionTitleDividerKind.DOUBLE_EDITORIAL_ART_DECO,
+            dividerKind = SectionTitleDividerKind.ART_DECO_RULE,
             typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
             leadingIndicator = SectionTitleLeadingIndicator.ART_DECO_DIAMOND,
             titleColorRole = SectionTitleColorRole.PRIMARY,
@@ -2138,7 +2152,13 @@ object LookResolver {
             titleColorRole = SectionTitleColorRole.PRIMARY,
         )
 
-        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_EDITORIAL -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.DOUBLE_EDITORIAL,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
         NavChrome.WIN95_CLASSIC,
         NavChrome.SWISS_GRID,
         -> SectionTitleChromeTokens(
@@ -2189,6 +2209,41 @@ object LookResolver {
      * [ShadowPolicy.NONE] for flat wireframe packs while preserving canonical [LayoutPack.shadowPolicy].
      */
     fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
+
+    /**
+     * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
+     * shapes (`TERMINAL` and `BRUTALIST`), backed by [isFlatWireframeOverlay] so CRT packs like
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) keep their existing HUD token policy.
+     */
+    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout)
+
+    /**
+     * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
+     * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
+     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
+     * `2.dp` active border for all other framed packs.
+     */
+    fun hudChipActiveCueThicknessFor(
+        navChrome: NavChrome,
+        wireframeBorderWidth: Dp = 1.dp,
+    ): Dp = when (navChrome) {
+        NavChrome.TOP_PIVOT -> 3.dp
+        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> wireframeBorderWidth
+        else -> 2.dp
+    }
+
+    /**
+     * Resolves the active HUD chip border width for [layout] using [usesWireframeHudChrome]
+     * and the shared [hudChipActiveCueThicknessFor] policy.
+     */
+    fun hudChipActiveBorderWidthFor(
+        layout: LayoutPack,
+        controlBorderWidth: Dp = layout.borderWidth.coerceAtLeast(1.dp),
+    ): Dp = when {
+        layout.navChrome == NavChrome.TOP_PIVOT -> hudChipActiveCueThicknessFor(NavChrome.TOP_PIVOT)
+        usesWireframeHudChrome(layout) -> controlBorderWidth
+        else -> 2.dp
+    }
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
@@ -2348,6 +2403,7 @@ object LookResolver {
             (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -2357,10 +2413,13 @@ object LookResolver {
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
 
-            isChamferFrame -> {
-                val chamferRadius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-                if (chamferRadius == 0.dp) RectangleShape else CutCornerShape(chamferRadius)
-            }
+            isChamferFrame -> CutCornerShape(
+                if (isShaded) {
+                    layout.cornerSmall.coerceAtLeast(4.dp)
+                } else {
+                    layout.cornerMedium.coerceAtLeast(6.dp)
+                },
+            )
 
             isGlossTreatment && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
@@ -2402,6 +2461,7 @@ object LookResolver {
         val borderWidth: Dp = when {
             isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
             isSweepDesk -> wc.borderWidth.coerceAtLeast(2.dp)
+            isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
             else -> wc.borderWidth.coerceAtLeast(1.dp)
         }
         val border: BorderStroke? = if (isBevelFrame) {
@@ -2603,7 +2663,7 @@ object LookResolver {
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
             isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped -> RectangleShape
-            isChamferFrame -> if (layout.cornerSmall == 0.dp) RectangleShape else CutCornerShape(layout.cornerSmall)
+            isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             wc.controlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(wc.controlRadius)
         }
@@ -2639,6 +2699,7 @@ object LookResolver {
             isBevelFrame = isBevelFrame,
             isGlassChrome = isGlassChrome,
             isStargateTacticalFrame = isStargateTacticalFrame,
+            isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
             shadowPolicy = shadowPolicy,
             headerStyle = headerStyle,
             cornerStyle = cornerStyle,
@@ -3208,10 +3269,27 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
+        val frostedChipEnvelope = if (isFrosted) {
+            val frostedChipTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = withPaletteOverlay(chipInactiveBg),
+                alpha = 0.74f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedChipTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+        } else {
+            emptyList()
+        }
         val chipInactiveFg = when {
             isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                listOf(chipInactiveBg) + frostedCardEnvelope,
+                listOf(chipInactiveBg) + frostedCardEnvelope + frostedChipEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
 
@@ -3234,15 +3312,21 @@ object LookResolver {
         } else {
             colorScheme.outlineVariant
         }
-        val chipBorderColor = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val chipBorderColor = when {
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                rawChipBorder,
+                listOf(chipInactiveBg) + frostedChipEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.WCAG_AA_CHROME,
@@ -3355,11 +3439,8 @@ object LookResolver {
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp)
         val lcarsTokens = lcarsTokensFor(layout)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
-        val hudChipActiveBorderWidth = when {
-            layout.navChrome == NavChrome.TOP_PIVOT -> 3.dp
-            isBrutalist -> controlBorderWidth
-            else -> 2.dp
-        }
+        val usesWireframeHud = usesWireframeHudChrome(layout)
+        val hudChipActiveBorderWidth = hudChipActiveBorderWidthFor(layout, controlBorderWidth)
         val hudChipInactiveAlpha = when {
             isBrutalist -> 1.0f
             look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
@@ -3371,13 +3452,13 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
-        val hudOverlayBorderWidth = if (isBrutalist) controlBorderWidth else 1.5.dp
+        val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+        val hudStatusIndicatorShape = if (usesWireframeHud) badgeShape else CircleShape
 
         return ResolvedLook(
             look = look,
