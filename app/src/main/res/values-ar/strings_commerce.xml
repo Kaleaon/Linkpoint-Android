@@ -151,6 +151,14 @@
     <string name="commerce_grid_search_region_dialog_title">التصفية حسب المنطقة</string>
     <string name="commerce_grid_search_region_input_label">اسم المنطقة</string>
     <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="zero">%1$s نتيجة</item>
+        <item quantity="one">نتيجة واحدة (%1$s)</item>
+        <item quantity="two">نتيجتان (%1$s)</item>
+        <item quantity="few">%1$s نتائج</item>
+        <item quantity="many">%1$s نتيجة</item>
+        <item quantity="other">%1$s نتيجة</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="zero">%1$s دور</item>
         <item quantity="one">دور واحد (%1$s)</item>

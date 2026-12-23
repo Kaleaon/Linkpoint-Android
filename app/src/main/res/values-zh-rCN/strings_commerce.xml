@@ -146,6 +146,9 @@
     <string name="commerce_grid_search_region_dialog_title">按区域筛选</string>
     <string name="commerce_grid_search_region_input_label">区域名称</string>
     <string name="commerce_grid_search_reset_filters">重置</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">%1$s 条结果</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s 个角色</item>
     </plurals>
