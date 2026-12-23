@@ -57,6 +57,8 @@ data class LagMeterAssessment(
     val freshness: SimStatsFreshness,
     val overallSeverity: LagSeverity,
     val primaryCause: LagDomainStatus?,
+    val effectivePingRttMs: Long? = null,
+    val effectivePacketLossRatio: Float? = null,
 )
 
 /**
@@ -123,6 +125,14 @@ object LagMeterEvaluator {
         val primaryCause = domains.firstOrNull { it.severity == LagSeverity.CRITICAL }
             ?: domains.firstOrNull { it.severity == LagSeverity.WARNING }
             ?: domains.firstOrNull { it.severity == LagSeverity.UNKNOWN && it.cause != LagCause.NONE }
+        val effectivePingRttMs = resolveEffectivePingRttMs(
+            simTelemetry = simTelemetry,
+            circuitPingRttMs = circuitPingRttMs,
+        )
+        val effectivePacketLossRatio = resolveEffectivePacketLossRatio(
+            simTelemetry = simTelemetry,
+            circuitPacketLossRatio = circuitPacketLossRatio,
+        )
         return LagMeterAssessment(
             client = client,
             network = network,
@@ -130,8 +140,26 @@ object LagMeterEvaluator {
             freshness = freshness,
             overallSeverity = overallSeverity,
             primaryCause = primaryCause,
+            effectivePingRttMs = effectivePingRttMs,
+            effectivePacketLossRatio = effectivePacketLossRatio,
         )
     }
+
+    fun resolveEffectivePingRttMs(
+        simTelemetry: SimTelemetry,
+        circuitPingRttMs: Long? = null,
+    ): Long? = simTelemetry.pingRttMs?.takeIf { it >= 0L }
+        ?: circuitPingRttMs?.takeIf { it >= 0L }
+
+    fun resolveEffectivePacketLossRatio(
+        simTelemetry: SimTelemetry,
+        circuitPacketLossRatio: Float? = null,
+    ): Float? = circuitPacketLossRatio?.takeIf { it.isFinite() && it >= 0f }
+        ?: if (simTelemetry.hasLiveSample) {
+            simTelemetry.packetLossRatio.takeIf { it.isFinite() && it >= 0f }
+        } else {
+            null
+        }
 
     fun determineClient(
         clientFps: Int,
@@ -193,9 +221,14 @@ object LagMeterEvaluator {
         if (freshness != SimStatsFreshness.LIVE) {
             return staleOrMissingStatus(freshness)
         }
-        val pingMs = simTelemetry.pingRttMs?.takeIf { it >= 0L }
-            ?: circuitPingRttMs?.takeIf { it >= 0L }
-        val lossRatio = circuitPacketLossRatio ?: simTelemetry.packetLossRatio
+        val pingMs = resolveEffectivePingRttMs(
+            simTelemetry = simTelemetry,
+            circuitPingRttMs = circuitPingRttMs,
+        )
+        val lossRatio = resolveEffectivePacketLossRatio(
+            simTelemetry = simTelemetry,
+            circuitPacketLossRatio = circuitPacketLossRatio,
+        ) ?: 0f
         val lossPercent = (lossRatio * 100f).coerceIn(0f, 100f)
 
         val lossSeverity = when {

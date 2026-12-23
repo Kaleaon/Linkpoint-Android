@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,8 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -111,6 +107,7 @@ import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -238,6 +235,7 @@ internal suspend fun requestSnapshotQuoteAndEncode(
     encodeJ2k: suspend () -> SnapshotJ2kPayload,
     requestQuote: suspend (cleanName: String, cleanDescription: String) -> AssetUploadQuote,
     unknownError: String,
+    mapError: (Throwable) -> String = { unknownError },
 ): SnapshotUploadState = try {
     val cleanName = sanitizeSnapshotName(name.trim()).ifBlank { SnapshotCapture.defaultSnapshotName() }
     val cleanDesc = sanitizeSnapshotDescription(description.trim())
@@ -247,8 +245,7 @@ internal suspend fun requestSnapshotQuoteAndEncode(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-    SnapshotUploadState.Failed(reason)
+    SnapshotUploadState.Failed(mapError(e))
 }
 
 /**
@@ -259,14 +256,14 @@ internal suspend fun confirmSnapshotUpload(
     quoted: SnapshotUploadState.Quoted,
     confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
     unknownError: String,
+    mapError: (Throwable) -> String = { unknownError },
 ): SnapshotUploadState = try {
     val result = confirmUpload(quoted.quote, quoted.payload.bytes)
     SnapshotUploadState.Uploaded(result)
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-    SnapshotUploadState.Failed(reason)
+    SnapshotUploadState.Failed(mapError(e))
 }
 
 /**
@@ -318,12 +315,17 @@ fun SnapshotPreviewSheet(
     val deviceTier by host.deviceTierState.collectAsState()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaverEnabled,
+        telemetry = powerTelemetry,
+    )
     val isSevereThermal = severeThermalActive || powerTelemetry.powerState.isSevereThermal
+    val thermalProtectionActive = isSevereThermal || powerTelemetry.powerState.isThermalProtectionActive
     val motionExportAvailable = remember(
         motionReplayClip,
         is360Panorama,
         deviceTier,
-        batterySaverEnabled,
+        effectiveBatterySaver,
         isSevereThermal,
     ) {
         motionReplayClip != null &&
@@ -331,13 +333,24 @@ fun SnapshotPreviewSheet(
             SnapshotCapture.isMotionExportSupported(
                 is360Panorama = is360Panorama,
                 deviceTier = deviceTier,
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 severeThermalActive = isSevereThermal,
             )
     }
-    val allowedFormats = remember(deviceTier, batterySaverEnabled) { SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled) }
-    val effectiveFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
-        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    val allowedFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.allowedFormats(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    }
+    val effectiveFormat = remember(selectedFormat, deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.clampFormatForDevice(
+            format = selectedFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
     }
     val allowedResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -699,8 +712,11 @@ fun SnapshotPreviewSheet(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        val reason = e.message?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(R.string.phototools_error_unknown)
+                                        val reason = e.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.phototools_error_unknown,
+                                            logTag = "SnapshotPreview",
+                                        )
                                         val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
@@ -789,8 +805,11 @@ fun SnapshotPreviewSheet(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        val reason = e.message?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(R.string.phototools_error_unknown)
+                                        val reason = e.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.phototools_error_unknown,
+                                            logTag = "SnapshotPreview",
+                                        )
                                         val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
@@ -933,8 +952,9 @@ fun SnapshotPreviewSheet(
                                                 includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                                 is360Panorama = is360Panorama,
                                                 deviceTier = deviceTier,
-                                                batterySaverEnabled = batterySaverEnabled,
+                                                batterySaverEnabled = effectiveBatterySaver,
                                                 severeThermalActive = isSevereThermal,
+                                                thermalProtectionActive = thermalProtectionActive,
                                                 motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
                                                 exportAnimatedWebp = activeAnimatedWebp,
                                                 animatedWebpClip = motionReplayClip,
@@ -966,8 +986,11 @@ fun SnapshotPreviewSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            val msg = e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.phototools_status_snapshot_failed)
+                                            val msg = e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.phototools_status_snapshot_failed,
+                                                logTag = "SnapshotPreview",
+                                            )
                                             performHaptic(HapticEffect.REJECT)
                                             inlineStatus = msg
                                             inlineStatusIsError = true
@@ -998,8 +1021,9 @@ fun SnapshotPreviewSheet(
                                                 includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                                 is360Panorama = is360Panorama,
                                                 deviceTier = deviceTier,
-                                                batterySaverEnabled = batterySaverEnabled,
+                                                batterySaverEnabled = effectiveBatterySaver,
                                                 severeThermalActive = isSevereThermal,
+                                                thermalProtectionActive = thermalProtectionActive,
                                                 motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
                                                 exportAnimatedWebp = activeAnimatedWebp,
                                                 animatedWebpClip = motionReplayClip,
@@ -1026,8 +1050,11 @@ fun SnapshotPreviewSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            val msg = e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.snapshot_preview_share_failed)
+                                            val msg = e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.snapshot_preview_share_failed,
+                                                logTag = "SnapshotPreview",
+                                            )
                                             performHaptic(HapticEffect.REJECT)
                                             inlineStatus = msg
                                             inlineStatusIsError = true
@@ -1155,6 +1182,13 @@ private fun SnapshotPreviewInventorySection(
                                 quoted = uploadState,
                                 confirmUpload = { q, bytes -> host.session.confirmAssetUpload(q, bytes) },
                                 unknownError = unknownError,
+                                mapError = { err ->
+                                    err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                },
                             )
                             onUploadStateChange(next)
                             when (next) {
@@ -1236,6 +1270,13 @@ private fun SnapshotPreviewInventorySection(
                                     }
                                 },
                                 unknownError = unknownError,
+                                mapError = { err ->
+                                    err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                },
                             )
                             onUploadStateChange(next)
                             if (next is SnapshotUploadState.Failed) {
@@ -2424,6 +2465,7 @@ private suspend fun saveSnapshotPreviewToDevice(
     exportStickerWebp: Boolean = false,
     journalStore: app.linkpoint.viewer.data.SnapshotJournalStore? = null,
     accountScope: String? = null,
+    thermalProtectionActive: Boolean = false,
 ): String? {
     if (exportStickerWebp) {
         return SnapshotCapture.saveStickerWebpToDevice(
@@ -2468,6 +2510,7 @@ private suspend fun saveSnapshotPreviewToDevice(
         chromaKeyConfig = chromaKeyConfig,
         journalStore = journalStore,
         accountScope = accountScope,
+        thermalProtectionActive = thermalProtectionActive || severeThermalActive,
     )
 }
 
@@ -2491,6 +2534,7 @@ private suspend fun prepareSnapshotPreviewForShare(
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)?,
     chromaKeyConfig: ChromaKeyConfig? = null,
     exportStickerWebp: Boolean = false,
+    thermalProtectionActive: Boolean = false,
 ): app.linkpoint.viewer.world.PreparedShareSnapshot? {
     if (exportStickerWebp) {
         return SnapshotCapture.prepareShareStickerWebpFile(
@@ -2535,5 +2579,6 @@ private suspend fun prepareSnapshotPreviewForShare(
         severeThermalActive = severeThermalActive,
         customSize = customSize,
         chromaKeyConfig = chromaKeyConfig,
+        thermalProtectionActive = thermalProtectionActive || severeThermalActive,
     )
 }

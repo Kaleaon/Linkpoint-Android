@@ -170,6 +170,7 @@ class LocalUiSounds internal constructor(
     private data class ActiveStream(
         val streamId: Int,
         val endTimeMs: Long,
+        val bypassDnd: Boolean = false,
     )
 
     private data class PlayDispatch(
@@ -179,6 +180,7 @@ class LocalUiSounds internal constructor(
         val sampleId: Int,
         val volume: Float,
         val userInitiated: Boolean,
+        val bypassDnd: Boolean,
         val nowMs: Long,
         val backgroundGeneration: Long,
     )
@@ -186,6 +188,7 @@ class LocalUiSounds internal constructor(
     private data class PendingEffectPlay(
         val userInitiated: Boolean,
         val cooldownBucket: UiSoundCooldownBucket,
+        val bypassDnd: Boolean = false,
     )
 
     private data class CueCacheKey(
@@ -208,6 +211,7 @@ class LocalUiSounds internal constructor(
         val id: Long,
         val player: UiCustomTonePlayer,
         val lease: UiAudioPolicyCoordinator.FocusLease?,
+        val bypassDnd: Boolean = false,
         var timeoutJob: Job? = null,
         val cleanedUp: AtomicBoolean = AtomicBoolean(false),
     )
@@ -256,6 +260,7 @@ class LocalUiSounds internal constructor(
         userInitiated: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        bypassDnd: Boolean = false,
     ): Boolean {
         val effectiveChannel = channel ?: notificationChannelFor(effect)
         val normalizedTone = effectiveChannel?.let {
@@ -264,7 +269,7 @@ class LocalUiSounds internal constructor(
         if (Prefs.isSilentNotificationTone(normalizedTone)) return false
 
         val vol = resolveEffectVolume(effect, userInitiated)
-        if (!isAllowedByPolicy(effect, vol, userInitiated)) return false
+        if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) return false
         val sink = eventSink
         if (sink != null) {
             if (synchronized(lock) { released }) return false
@@ -279,6 +284,7 @@ class LocalUiSounds internal constructor(
                 cooldownBucket = cooldownBucket,
                 volume = vol,
                 userInitiated = userInitiated,
+                bypassDnd = bypassDnd,
             )
         }
 
@@ -288,6 +294,7 @@ class LocalUiSounds internal constructor(
             volume = vol,
             userInitiated = userInitiated,
             bypassCooldown = false,
+            bypassDnd = bypassDnd,
         )
     }
 
@@ -297,6 +304,7 @@ class LocalUiSounds internal constructor(
         volume: Float,
         userInitiated: Boolean,
         bypassCooldown: Boolean,
+        bypassDnd: Boolean = false,
     ): Boolean {
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
@@ -322,6 +330,7 @@ class LocalUiSounds internal constructor(
                     sampleId = existingSample,
                     volume = volume,
                     userInitiated = userInitiated,
+                    bypassDnd = bypassDnd,
                     nowMs = nowMs,
                     backgroundGeneration = backgroundGeneration,
                 )
@@ -330,6 +339,7 @@ class LocalUiSounds internal constructor(
                 pendingEffects[effect] = PendingEffectPlay(
                     userInitiated = (prevPending?.userInitiated == true) || userInitiated,
                     cooldownBucket = cooldownBucket,
+                    bypassDnd = (prevPending?.bypassDnd == true) || bypassDnd,
                 )
                 if (existingSample == null && loadingEffects.add(effect)) {
                     shouldStage = true
@@ -353,6 +363,7 @@ class LocalUiSounds internal constructor(
         cooldownBucket: UiSoundCooldownBucket,
         volume: Float,
         userInitiated: Boolean,
+        bypassDnd: Boolean = false,
     ): Boolean {
         val nowMs = clockMs()
         val toneId: Long
@@ -384,6 +395,7 @@ class LocalUiSounds internal constructor(
                 cooldownBucket = cooldownBucket,
                 volume = volume,
                 userInitiated = userInitiated,
+                bypassDnd = bypassDnd,
                 expectedBgGen = bgGen,
             )
         }
@@ -420,12 +432,13 @@ class LocalUiSounds internal constructor(
         cooldownBucket: UiSoundCooldownBucket,
         volume: Float,
         userInitiated: Boolean,
+        bypassDnd: Boolean,
         expectedBgGen: Long,
     ) {
         if (!isCustomToneCurrent(toneId, expectedBgGen)) return
 
         val lease = if (policyCoordinator != null) {
-            policyCoordinator.acquireFocusLease(effect, volume, userInitiated) ?: return
+            policyCoordinator.acquireFocusLease(effect, volume, userInitiated, bypassDnd = bypassDnd) ?: return
         } else {
             null
         }
@@ -438,7 +451,7 @@ class LocalUiSounds internal constructor(
         val player = runCatching { customTonePlayerFactory?.invoke() }.getOrNull()
         if (player == null) {
             lease?.let { policyCoordinator?.releaseFocusLease(it) }
-            fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, expectedBgGen)
+            fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
             return
         }
 
@@ -446,6 +459,7 @@ class LocalUiSounds internal constructor(
             id = toneId,
             player = player,
             lease = lease,
+            bypassDnd = bypassDnd,
         )
         val finished = AtomicBoolean(false)
         try {
@@ -461,7 +475,7 @@ class LocalUiSounds internal constructor(
                     val stopped = stopAndReleaseActiveCustomTone(expectedId = toneId)
                     releaseCustomToneUnlocked(active)
                     if (stopped || isCustomToneCurrent(toneId, expectedBgGen)) {
-                        fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, expectedBgGen)
+                        fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
                     }
                 }
                 true
@@ -493,7 +507,7 @@ class LocalUiSounds internal constructor(
             val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
             releaseCustomToneUnlocked(active)
             if (finished.compareAndSet(false, true)) {
-                fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, expectedBgGen)
+                fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
             }
             return
         }
@@ -520,11 +534,12 @@ class LocalUiSounds internal constructor(
         effect: UiSoundEffect,
         cooldownBucket: UiSoundCooldownBucket,
         userInitiated: Boolean,
+        bypassDnd: Boolean,
         expectedBgGen: Long,
     ) {
         if (!isCustomToneCurrent(toneId, expectedBgGen)) return
         val vol = resolveEffectVolume(effect, userInitiated)
-        if (!isAllowedByPolicy(effect, vol, userInitiated)) return
+        if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) return
         synchronized(lock) {
             if (released || backgroundGeneration != expectedBgGen) return
             val _ = lastPlayedMs.remove(cooldownBucket)
@@ -535,6 +550,7 @@ class LocalUiSounds internal constructor(
             volume = vol,
             userInitiated = userInitiated,
             bypassCooldown = true,
+            bypassDnd = bypassDnd,
         )
     }
 
@@ -694,9 +710,23 @@ class LocalUiSounds internal constructor(
      * non-normal call mode), without invalidating cached policy state.
      */
     fun onSystemAudioPolicyChanged() {
-        if (policyCoordinator?.allowsActiveUiChime() == false) {
-            stop()
+        val coordinator = policyCoordinator ?: return
+        if (coordinator.allowsActiveUiChime(bypassDnd = false)) return
+        if (coordinator.allowsActiveUiChime(bypassDnd = true)) {
+            val allActiveBypassDnd = synchronized(lock) {
+                pruneExpiredStreamsLocked(clockMs())
+                val customTone = activeCustomTone
+                val hasBypassPlayback = (customTone != null && customTone.bypassDnd) ||
+                    activeStreams.any { it.bypassDnd } ||
+                    pendingEffects.values.any { it.bypassDnd }
+                val hasNonBypassPlayback = (customTone != null && !customTone.bypassDnd) ||
+                    activeStreams.any { !it.bypassDnd } ||
+                    pendingEffects.values.any { !it.bypassDnd }
+                hasBypassPlayback && !hasNonBypassPlayback
+            }
+            if (allActiveBypassDnd) return
         }
+        stop()
     }
 
     /**
@@ -823,8 +853,9 @@ class LocalUiSounds internal constructor(
         effect: UiSoundEffect,
         volume: Float,
         userInitiated: Boolean,
+        bypassDnd: Boolean = false,
     ): Boolean = if (policyCoordinator != null) {
-        policyCoordinator.canPlay(effect, volume, userInitiated)
+        policyCoordinator.canPlay(effect, volume, userInitiated, bypassDnd = bypassDnd)
     } else {
         volume > MIN_AUDIBLE_VOLUME
     }
@@ -876,6 +907,7 @@ class LocalUiSounds internal constructor(
                                 cooldownBucket = pending.cooldownBucket,
                                 sampleId = sampleId,
                                 userInitiated = pending.userInitiated,
+                                bypassDnd = pending.bypassDnd,
                             )
                         }
                     }
@@ -1055,6 +1087,7 @@ class LocalUiSounds internal constructor(
                         cooldownBucket = pending.cooldownBucket,
                         sampleId = sampleId,
                         userInitiated = pending.userInitiated,
+                        bypassDnd = pending.bypassDnd,
                     )
                 }
                 return@synchronized
@@ -1087,6 +1120,7 @@ class LocalUiSounds internal constructor(
         cooldownBucket: UiSoundCooldownBucket,
         sampleId: Int,
         userInitiated: Boolean,
+        bypassDnd: Boolean = false,
     ): PlayDispatch? {
         val vol = resolveEffectVolume(effect, userInitiated)
         if (vol <= MIN_AUDIBLE_VOLUME) return null
@@ -1103,6 +1137,7 @@ class LocalUiSounds internal constructor(
             sampleId = sampleId,
             volume = vol,
             userInitiated = userInitiated,
+            bypassDnd = bypassDnd,
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
         )
@@ -1134,7 +1169,12 @@ class LocalUiSounds internal constructor(
 
     private fun executePlayUnlocked(dispatch: PlayDispatch): Boolean {
         val lease = if (policyCoordinator != null) {
-            policyCoordinator.acquireFocusLease(dispatch.effect, dispatch.volume, dispatch.userInitiated)
+            policyCoordinator.acquireFocusLease(
+                dispatch.effect,
+                dispatch.volume,
+                dispatch.userInitiated,
+                bypassDnd = dispatch.bypassDnd,
+            )
                 ?: run {
                     synchronized(lock) {
                         inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
@@ -1169,6 +1209,7 @@ class LocalUiSounds internal constructor(
                     ActiveStream(
                         streamId = streamId,
                         endTimeMs = dispatch.nowMs + durationMsFor(dispatch.effect),
+                        bypassDnd = dispatch.bypassDnd,
                     ),
                 )
             }

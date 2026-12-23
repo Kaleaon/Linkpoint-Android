@@ -581,6 +581,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
         stringResource(R.string.settings_cache_shared_notecard_drafts_label)
 
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
+        stringResource(R.string.settings_cache_shared_inventory_snapshots_label)
+
     AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS ->
         stringResource(R.string.settings_cache_shared_snapshot_journal_thumbnails_label)
 
@@ -1061,8 +1064,9 @@ private fun CacheBackgroundMaintenancePanel(
         if (overview.totalAutoPurgedFiles > 0) {
             Text(
                 text =
-                stringResource(
-                    R.string.settings_cache_settings_auto_purged_older_asset_s,
+                pluralStringResource(
+                    R.plurals.settings_cache_settings_auto_purged_older_asset_s,
+                    overview.totalAutoPurgedFiles,
                     overview.totalAutoPurgedFiles,
                     AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
                 ),

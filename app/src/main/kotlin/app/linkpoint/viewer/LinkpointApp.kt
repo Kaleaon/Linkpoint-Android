@@ -133,6 +133,7 @@ open class LinkpointApp : Application() {
 
             override fun endSection() = Trace.endSection()
         }
+        DiagnosticsTrace.isEnabled = { Trace.isEnabled() }
         DiagnosticsTrace.beginSection = { label -> Trace.beginSection(label) }
         DiagnosticsTrace.endSection = { Trace.endSection() }
         val hardwareProfile = probeDeviceHardwareProfile()
@@ -260,7 +261,7 @@ open class LinkpointApp : Application() {
         }
     }
 
-    private fun enqueueLocaleRefresh(refreshContext: Context) {
+    internal fun enqueueLocaleRefresh(refreshContext: Context) {
         val jobToStart: Job? = synchronized(localeRefreshLock) {
             pendingLocaleRefreshContext = refreshContext
             val existing = localeRefreshJob

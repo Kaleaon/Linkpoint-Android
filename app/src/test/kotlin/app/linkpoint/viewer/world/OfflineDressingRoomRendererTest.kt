@@ -22,18 +22,24 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransformOverride
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -1425,6 +1431,41 @@ class OfflineDressingRoomRendererTest {
         assertEquals(FilamentBackendApi.OPENGL_ES, vulkanCrashFallback.activeFilamentApi)
         assertNotNull(vulkanCrashFallback.fallbackReason)
 
+        val initFailureLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_INITIALIZATION_FAILED",
+        )
+        val initFailureFallback = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initFailureLatch,
+        )
+        assertTrue(initFailureFallback.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, initFailureFallback.activeFilamentApi)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed("VK_ERROR_INITIALIZATION_FAILED"),
+            initFailureFallback.fallbackReason,
+        )
+
+        val explicitVulkanBypass = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initFailureLatch,
+        )
+        assertTrue(explicitVulkanBypass.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBypass.activeFilamentApi)
+        assertNull(explicitVulkanBypass.fallbackReason)
+
         val legacyGlesBackend = evaluateDressingRoomPreFlight(
             vulkanCapability = vulkanCapable,
             glesMajor = 3,
@@ -1832,18 +1873,23 @@ class OfflineDressingRoomRendererTest {
         val coordinator = DressingRoomTrimCoordinator(cache)
         val events = ArrayList<String>()
 
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.NORMAL,
-            nonEssentialPbrTextureIds = setOf(pbrId),
-            fromStoppedHandler = true,
-            isFrameCallbackScheduled = false,
-            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
-            flushAndWait = { val _ = events.add("flushAndWait") },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.NORMAL,
+                nonEssentialPbrTextureIds = setOf(pbrId),
+                fromStoppedHandler = true,
+                isFrameCallbackScheduled = false,
+                clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+                flushAndWait = {
+                    val _ = events.add("flushAndWait")
+                    true
+                },
+                onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+                destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+                trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+                reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+                markSceneDirty = { val _ = events.add("markSceneDirty") },
+            ),
         )
 
         // Base texture stays resident; both sRGB and linear PBR handles are evicted.
@@ -1934,18 +1980,23 @@ class OfflineDressingRoomRendererTest {
         val coordinator = DressingRoomTrimCoordinator(cache)
         val events = ArrayList<String>()
 
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            nonEssentialPbrTextureIds = emptySet(),
-            fromStoppedHandler = false,
-            isFrameCallbackScheduled = true,
-            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
-            flushAndWait = { val _ = events.add("flushAndWait") },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                nonEssentialPbrTextureIds = emptySet(),
+                fromStoppedHandler = false,
+                isFrameCallbackScheduled = true,
+                clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+                flushAndWait = {
+                    val _ = events.add("flushAndWait")
+                    true
+                },
+                onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+                destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+                trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+                reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+                markSceneDirty = { val _ = events.add("markSceneDirty") },
+            ),
         )
 
         assertEquals(0, cache.size)
@@ -1970,18 +2021,20 @@ class OfflineDressingRoomRendererTest {
         assertFalse(coordinator.texturesEvictedByTrim)
 
         // Aggressive trim on an already-empty cache does not mark textures evicted.
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            nonEssentialPbrTextureIds = emptySet(),
-            fromStoppedHandler = true,
-            isFrameCallbackScheduled = false,
-            clearDrawnScene = {},
-            flushAndWait = {},
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = {},
-            reclaimRetiredMaterials = {},
-            markSceneDirty = {},
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                nonEssentialPbrTextureIds = emptySet(),
+                fromStoppedHandler = true,
+                isFrameCallbackScheduled = false,
+                clearDrawnScene = {},
+                flushAndWait = { true },
+                onBeforeDestroyTexture = {},
+                destroyTexture = {},
+                trimMaterials = {},
+                reclaimRetiredMaterials = {},
+                markSceneDirty = {},
+            ),
         )
         assertFalse(coordinator.texturesEvictedByTrim)
     }
@@ -2339,5 +2392,736 @@ class OfflineDressingRoomRendererTest {
         )
         assertFalse(opaqueWithBaseColor.isHidden)
         assertEquals(concreteBaseId, opaqueWithBaseColor.baseTextureId)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentPbrMergesCachedMaterialWithOverridesAndHandlesOverrideOnlyFaces() {
+        val scene = SceneStore()
+        val baseMatId = UUID.randomUUID()
+        val missingMatId = UUID.randomUUID()
+        val baseTexId = UUID.randomUUID()
+        val overrideNormalId = UUID.randomUUID()
+        val overrideOnlyBaseId = UUID.randomUUID()
+
+        val cachedBase = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallicFactor = 0.2f,
+            roughnessFactor = 0.8f,
+            alphaMode = AlphaMode.OPAQUE,
+            doubleSided = false,
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+        )
+        val materials = mapOf(baseMatId to cachedBase)
+
+        val attachment = SimObject(
+            localId = 1_000_100L,
+            fullId = UUID.randomUUID(),
+            parentId = 1_000_001L,
+            attachmentPoint = 1,
+            materialIds = listOf(baseMatId, FaceAppearance.NULL_ID, missingMatId),
+        )
+        scene.putObject(attachment)
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 0,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.25f, 0.75f, 0.8f),
+                roughnessFactor = 0.3f,
+                alphaMode = AlphaMode.BLEND,
+                doubleSided = true,
+                textures = listOf(null, overrideNormalId),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to TextureTransformOverride(scaleU = 2f, scaleV = 2f),
+                ),
+            ),
+        )
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 1,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.9f, 0.1f, 0.2f, 1f),
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.35f,
+                doubleSided = true,
+                textures = listOf(overrideOnlyBaseId),
+            ),
+        )
+
+        // Face 0: cached base material + per-face override merged.
+        val face0Pbr = resolveOfflineAttachmentPbr(attachment, 0, scene, materials)
+        assertNotNull(face0Pbr)
+        assertEquals(0.5f, face0Pbr!!.baseColor[0], 1e-5f)
+        assertEquals(0.25f, face0Pbr.baseColor[1], 1e-5f)
+        assertEquals(0.75f, face0Pbr.baseColor[2], 1e-5f)
+        assertEquals(0.8f, face0Pbr.baseColor[3], 1e-5f)
+        assertEquals(0.2f, face0Pbr.metallic, 1e-5f)
+        assertEquals(0.3f, face0Pbr.roughness, 1e-5f)
+        assertEquals(AlphaMode.BLEND, face0Pbr.alphaMode)
+        assertTrue(face0Pbr.doubleSided)
+        assertEquals(baseTexId, face0Pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(overrideNormalId, face0Pbr.textures[TextureSlot.NORMAL])
+        assertEquals(2f, face0Pbr.transforms[TextureSlot.BASE_COLOR]?.scaleU ?: 0f, 1e-5f)
+
+        // Face 1: NULL_ID base material + override -> still resolves override-only PBR.
+        val face1Pbr = resolveOfflineAttachmentPbr(attachment, 1, scene, materials)
+        assertNotNull(face1Pbr)
+        assertEquals(0.9f, face1Pbr!!.baseColor[0], 1e-5f)
+        assertEquals(AlphaMode.MASK, face1Pbr.alphaMode)
+        assertEquals(0.35f, face1Pbr.alphaCutoff, 1e-5f)
+        assertTrue(face1Pbr.doubleSided)
+        assertEquals(overrideOnlyBaseId, face1Pbr.textures[TextureSlot.BASE_COLOR])
+
+        // Face 2: missing/evicted base material and no override -> returns null.
+        assertNull(resolveOfflineAttachmentPbr(attachment, 2, scene, materials))
+    }
+
+    @Test
+    fun refreshHiddenClassicSlotsHidesClassicBodyWhenBomSentinelIsOnlyInMaterialOverride() {
+        val avatarId = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = avatarId,
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 400L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    sculptAssetId = meshAssetId,
+                    sculptType = 5,
+                    materialIds = emptyList(),
+                    materialOverrides = mapOf(
+                        0 to MaterialOverride(
+                            textures = listOf(AvatarTextureSlots.BOM_UPPER),
+                        ),
+                        1 to MaterialOverride(
+                            textures = listOf(AvatarTextureSlots.BOM_LOWER),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val offlineScene = SceneStore()
+        val hydrated = snapshot.hydrateIntoScene(offlineScene)
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(
+            all = offlineScene.snapshot(),
+            scene = offlineScene,
+            dt = 0.016f,
+            nowNanos = 1_000_000L,
+            ownAvatarId = hydrated.avatarFullId,
+        )
+        val readyIds = hydrated.attachmentLocalIds.toSet()
+
+        val changed = coordinator.refreshHiddenClassicSlots(
+            scene = offlineScene,
+            readyAttachmentIds = readyIds,
+            pbrResolver = { obj, faceIdx ->
+                resolveOfflineAttachmentPbr(obj, faceIdx, offlineScene, emptyMap())
+            },
+        )
+        assertTrue(hydrated.avatarLocalId in changed)
+        assertTrue(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.UPPER_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.LOWER_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.HEAD_BAKED))
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceUsesSnapshotBakedSlotTexturesWithoutAppearanceOrAvatarTe() {
+        val bakedUpperId = UUID.randomUUID()
+        val bakedNormalId = UUID.randomUUID()
+        val bakedMrId = UUID.randomUUID()
+        val bakedOccId = UUID.randomUUID()
+        val bakedEmissiveId = UUID.randomUUID()
+
+        val pbrWithBomChannels = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.5f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_UPPER,
+                TextureSlot.NORMAL to AvatarTextureSlots.BOM_LOWER,
+                TextureSlot.METALLIC_ROUGHNESS to AvatarTextureSlots.BOM_HEAD,
+                TextureSlot.OCCLUSION to AvatarTextureSlots.BOM_SKIRT,
+                TextureSlot.EMISSIVE to AvatarTextureSlots.BOM_AUX1,
+            ),
+            transforms = emptyMap(),
+        )
+        val faceApp = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val snapshotBakedSlots = mapOf(
+            AvatarTextureSlots.UPPER_BAKED to bakedUpperId,
+            AvatarTextureSlots.LOWER_BAKED to bakedNormalId,
+            AvatarTextureSlots.HEAD_BAKED to bakedMrId,
+            AvatarTextureSlots.SKIRT_BAKED to bakedOccId,
+            AvatarTextureSlots.AUX1_BAKED to bakedEmissiveId,
+        )
+
+        val decision = resolveOfflineAttachmentFace(
+            faceApp = faceApp,
+            pbr = pbrWithBomChannels,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+            bakedSlotTextures = snapshotBakedSlots,
+        )
+        assertFalse(decision.isHidden)
+        assertEquals(bakedUpperId, decision.baseTextureId)
+        assertEquals(bakedNormalId, decision.normalTextureId)
+        assertEquals(bakedMrId, decision.mrTextureId)
+        assertEquals(bakedOccId, decision.occlusionTextureId)
+        assertEquals(bakedEmissiveId, decision.emissiveTextureId)
+    }
+
+    @Test
+    fun overrideTexturesAuditDecodeWithPriorityAndCollectPerSlotColorSpaces() {
+        val cache = AssetCacheManager(tempFolder.newFolder("override_pbr_cache"), initialGridKey = "agni")
+        val bakedUpperId = UUID.randomUUID()
+        val overrideBaseId = UUID.randomUUID()
+        val overrideNormalId = UUID.randomUUID()
+        val overrideMrId = UUID.randomUUID()
+        val overrideEmissiveId = UUID.randomUUID()
+        val overrideSpecularId = UUID.randomUUID()
+
+        val sampleJ2k = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 4,
+            pixels = ByteArray(4 * 4 * 4) { 0x66.toByte() },
+        ).bytes
+        for (id in listOf(
+            bakedUpperId,
+            overrideBaseId,
+            overrideNormalId,
+            overrideMrId,
+            overrideEmissiveId,
+            overrideSpecularId,
+        )) {
+            cache.textures.put("tex_$id", sampleJ2k)
+        }
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.UPPER_BAKED to bakedUpperId),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 500L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    materialOverrides = mapOf(
+                        0 to MaterialOverride(
+                            textures = listOf(
+                                overrideBaseId,
+                                overrideNormalId,
+                                overrideMrId,
+                                overrideEmissiveId,
+                                overrideSpecularId,
+                            ),
+                        ),
+                        1 to MaterialOverride(
+                            textures = listOf(
+                                AvatarTextureSlots.BOM_UPPER,
+                                AvatarTextureSlots.BOM_UPPER,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val audit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot, "agni", cache)
+        assertEquals(6, audit.totalTextures)
+        assertEquals(6, audit.cachedTextures)
+
+        val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(snapshot, "agni", cache, maxTextureDim = 64)
+        assertEquals(6, loaded.textures.size)
+        assertEquals(
+            setOf(overrideNormalId, overrideMrId, overrideEmissiveId, overrideSpecularId),
+            loaded.nonEssentialPbrTextureIds,
+        )
+        assertFalse(bakedUpperId in loaded.nonEssentialPbrTextureIds)
+        assertFalse(overrideBaseId in loaded.nonEssentialPbrTextureIds)
+
+        // Verify byte budget prioritizes baked + override BASE_COLOR before override auxiliary maps.
+        val twoTexBudget = 2L * 4L * 4L * 4L
+        val capped = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = snapshot,
+            gridKey = "agni",
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            maxDecodedBytes = twoTexBudget,
+        )
+        assertEquals(setOf(bakedUpperId, overrideBaseId), capped.textures.keys)
+
+        // Verify per-slot sRGB vs LINEAR color spaces.
+        val keys = collectDressingRoomTextureKeys(snapshot, emptyMap())
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(overrideMrId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(overrideMrId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(overrideEmissiveId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideEmissiveId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideSpecularId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideSpecularId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(AvatarTextureSlots.BOM_UPPER, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(AvatarTextureSlots.BOM_UPPER, TextureColorSpace.LINEAR) in keys)
+    }
+
+    @Test
+    fun animeshSkinPartitioningIsolatesAnimeshOverridesFromAvatarAndGroupsMultiPrimLinksets() {
+        val avatarMeshId = UUID.randomUUID()
+        val singleAnimeshMeshId = UUID.randomUUID()
+        val multiPrimChildMeshId = UUID.randomUUID()
+        val staticMeshId = UUID.randomUUID()
+
+        val identityMat = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val avatarSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identityMat.copyOf(),
+            inverseBind = listOf(identityMat.copyOf()),
+            altInverseBind = null,
+            pelvisOffset = 0f,
+        )
+        val animeshAltBind = identityMat.copyOf().apply {
+            this[12] = 0.25f
+            this[13] = -0.15f
+            this[14] = 0.40f
+        }
+        val singleAnimeshSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identityMat.copyOf(),
+            inverseBind = listOf(identityMat.copyOf()),
+            altInverseBind = listOf(animeshAltBind),
+            pelvisOffset = 0.65f,
+        )
+        val multiPrimChildSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identityMat.copyOf(),
+            inverseBind = listOf(identityMat.copyOf()),
+            altInverseBind = null,
+            pelvisOffset = -0.30f,
+        )
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 100L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1, // Chest
+                    sculptAssetId = avatarMeshId,
+                    sculptType = 5,
+                    isAnimesh = false,
+                ),
+                SnapshotAttachment(
+                    localId = 200L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 4, // Right Shoulder
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.8f),
+                    sculptAssetId = singleAnimeshMeshId,
+                    sculptType = 5,
+                    isAnimesh = true,
+                ),
+                SnapshotAttachment(
+                    localId = 300L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 3, // Left Shoulder
+                    scale = SnapshotVec3(0.4f, 0.4f, 0.6f),
+                    isAnimesh = true,
+                ),
+                SnapshotAttachment(
+                    localId = 301L,
+                    parentId = 300L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 0,
+                    scale = SnapshotVec3(0.2f, 0.2f, 0.3f),
+                    sculptAssetId = multiPrimChildMeshId,
+                    sculptType = 5,
+                    isAnimesh = false,
+                ),
+                SnapshotAttachment(
+                    localId = 400L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2, // Skull
+                    sculptAssetId = staticMeshId,
+                    sculptType = 5,
+                    isAnimesh = false,
+                ),
+            ),
+        )
+
+        val scene = SceneStore()
+        val hydrated = snapshot.hydrateIntoScene(scene)
+        val singleAnimeshLocalId = hydrated.attachmentLocalIds[1]
+        val multiPrimRootLocalId = hydrated.attachmentLocalIds[2]
+        val multiPrimChildLocalId = hydrated.attachmentLocalIds[3]
+
+        val meshes = mapOf(
+            avatarMeshId to LlMesh.Decoded(lod = "high", faces = emptyList(), hasSkin = true, skin = avatarSkin),
+            singleAnimeshMeshId to LlMesh.Decoded(lod = "high", faces = emptyList(), hasSkin = true, skin = singleAnimeshSkin),
+            multiPrimChildMeshId to LlMesh.Decoded(lod = "high", faces = emptyList(), hasSkin = true, skin = multiPrimChildSkin),
+            staticMeshId to LlMesh.Decoded(lod = "high", faces = emptyList(), hasSkin = false, skin = null),
+        )
+
+        val partition = partitionOfflineRiggedSkins(
+            scene = scene,
+            avatarLocalId = hydrated.avatarLocalId,
+            attachmentLocalIds = hydrated.attachmentLocalIds,
+            meshes = meshes,
+        )
+
+        assertFalse(partition.isEmpty)
+        assertEquals(mapOf(hydrated.avatarLocalId to listOf(avatarSkin)), partition.avatarSkins)
+        assertEquals(
+            mapOf(
+                singleAnimeshLocalId to listOf(singleAnimeshSkin),
+                multiPrimRootLocalId to listOf(multiPrimChildSkin),
+            ),
+            partition.animeshSkins,
+        )
+        assertFalse(multiPrimChildLocalId in partition.animeshSkins)
+
+        // Verify SharedAvatarPoseCoordinator isolates Animesh joint overrides and pelvis offset
+        // from the avatar skeleton while applying them to the Animesh root pose.
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updateJointOverrides(
+            avatarSkins = partition.avatarSkins,
+            animeshSkins = partition.animeshSkins,
+        )
+        coordinator.updatePoses(
+            all = scene.snapshot(),
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000L,
+            ownAvatarId = hydrated.avatarFullId,
+        )
+
+        val baselineCoordinator = SharedAvatarPoseCoordinator()
+        baselineCoordinator.updatePoses(
+            all = scene.snapshot(),
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000L,
+            ownAvatarId = hydrated.avatarFullId,
+        )
+
+        val avatarPose = coordinator.poseFor(hydrated.avatarLocalId)
+        val baselineAvatarPose = baselineCoordinator.poseFor(hydrated.avatarLocalId)
+        assertNotNull(avatarPose)
+        assertNotNull(baselineAvatarPose)
+        assertEquals(
+            baselineAvatarPose!!.attachmentTransform(4).first.z,
+            avatarPose!!.attachmentTransform(4).first.z,
+            1e-4f,
+        )
+        assertEquals(
+            baselineAvatarPose.attachmentTransform(4).first.x,
+            avatarPose.attachmentTransform(4).first.x,
+            1e-4f,
+        )
+
+        val animeshPose = coordinator.animeshPoseFor(singleAnimeshLocalId)
+        val baselineAnimeshPose = baselineCoordinator.animeshPoseFor(singleAnimeshLocalId)
+        assertNotNull(animeshPose)
+        assertNotNull(baselineAnimeshPose)
+        assertEquals(
+            baselineAnimeshPose!!.attachmentTransform(10).first.z + 0.65f,
+            animeshPose!!.attachmentTransform(10).first.z,
+            1e-3f,
+        )
+    }
+
+    @Test
+    fun offlineAttachmentPlacementRoutesRiggedAnimeshMultiPrimNonAnimeshRiggedAndRigidAttachments() {
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            attachments = listOf(
+                // 0: Non-Animesh rigged mesh attachment
+                SnapshotAttachment(
+                    localId = 100L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1, // Chest
+                    position = SnapshotVec3(0.1f, 0.2f, 0.3f),
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.5f),
+                    isAnimesh = false,
+                ),
+                // 1: Single-prim rigged Animesh attachment on Right Shoulder
+                SnapshotAttachment(
+                    localId = 200L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 4, // Right Shoulder
+                    position = SnapshotVec3(0.05f, -0.04f, 0.08f),
+                    scale = SnapshotVec3(0.5f, 0.5f, 0.75f),
+                    isAnimesh = true,
+                ),
+                // 2: Multi-prim Animesh root on Left Shoulder
+                SnapshotAttachment(
+                    localId = 300L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 3, // Left Shoulder
+                    position = SnapshotVec3(0.02f, 0.06f, 0.04f),
+                    scale = SnapshotVec3(0.4f, 0.4f, 0.6f),
+                    isAnimesh = true,
+                ),
+                // 3: Multi-prim Animesh child prim (isAnimesh = false, inherits from root)
+                SnapshotAttachment(
+                    localId = 301L,
+                    parentId = 300L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 0,
+                    position = SnapshotVec3(0.12f, 0.0f, 0.0f),
+                    scale = SnapshotVec3(0.2f, 0.2f, 0.3f),
+                    isAnimesh = false,
+                ),
+                // 4: Multi-prim Animesh root with non-positive scale.z
+                SnapshotAttachment(
+                    localId = 350L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 6, // Right Hand
+                    scale = SnapshotVec3(0.5f, 0.5f, 0f),
+                    isAnimesh = true,
+                ),
+                // 5: Child prim of zero-scale Animesh root (should fall back to child scale.z)
+                SnapshotAttachment(
+                    localId = 351L,
+                    parentId = 350L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 0,
+                    scale = SnapshotVec3(0.2f, 0.2f, 0.45f),
+                    isAnimesh = false,
+                ),
+                // 6: Rigid attachment root on Skull
+                SnapshotAttachment(
+                    localId = 400L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2, // Skull
+                    position = SnapshotVec3(0f, 0f, 0.1f),
+                    scale = SnapshotVec3(0.25f, 0.35f, 0.45f),
+                    isAnimesh = false,
+                ),
+                // 7: Rigid attachment child prim
+                SnapshotAttachment(
+                    localId = 401L,
+                    parentId = 400L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 0,
+                    position = SnapshotVec3(0.15f, 0f, 0f),
+                    scale = SnapshotVec3(0.1f, 0.2f, 0.3f),
+                    isAnimesh = false,
+                ),
+            ),
+        )
+
+        val scene = SceneStore()
+        val hydrated = snapshot.hydrateIntoScene(scene)
+        val avatarObj = scene.get(hydrated.avatarLocalId)!!
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(
+            all = scene.snapshot(),
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000L,
+            ownAvatarId = hydrated.avatarFullId,
+        )
+
+        val avatarFallbackScaleZ = 1.8f
+        val riggedClothingObj = scene.get(hydrated.attachmentLocalIds[0])!!
+        val singleAnimeshObj = scene.get(hydrated.attachmentLocalIds[1])!!
+        val multiRootObj = scene.get(hydrated.attachmentLocalIds[2])!!
+        val multiChildObj = scene.get(hydrated.attachmentLocalIds[3])!!
+        val zeroScaleRootObj = scene.get(hydrated.attachmentLocalIds[4])!!
+        val zeroScaleChildObj = scene.get(hydrated.attachmentLocalIds[5])!!
+        val rigidRootObj = scene.get(hydrated.attachmentLocalIds[6])!!
+        val rigidChildObj = scene.get(hydrated.attachmentLocalIds[7])!!
+
+        // 1. Non-Animesh rigged mesh stays at avatar origin with unit scale and avatar skeleton owner.
+        val riggedClothingPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = riggedClothingObj,
+            scene = scene,
+            isRigged = true,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        assertFalse(riggedClothingPlacement.isRiggedAnimesh)
+        assertEquals(hydrated.avatarLocalId, riggedClothingPlacement.rigOwnerLocalId)
+        assertEquals(avatarFallbackScaleZ, riggedClothingPlacement.fallbackScaleZ, 1e-5f)
+        assertEquals(Vec3.ZERO, riggedClothingPlacement.position)
+        assertEquals(Quat.IDENTITY, riggedClothingPlacement.rotation)
+        assertEquals(Vec3(1f, 1f, 1f), riggedClothingPlacement.scale)
+
+        // 2. Single-prim rigged Animesh skins against its own root and places on its attachment bone with unit scale.
+        val singleAnimeshPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = singleAnimeshObj,
+            scene = scene,
+            isRigged = true,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        val expectedSingleTransform = coordinator.attachmentWorldTransform(
+            avatar = avatarObj,
+            avatarWorldPos = Vec3.ZERO,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = singleAnimeshObj,
+            member = singleAnimeshObj,
+            scene = scene,
+            isRigged = true,
+            isAnimesh = true,
+        )!!
+        assertTrue(singleAnimeshPlacement.isRiggedAnimesh)
+        assertEquals(singleAnimeshObj.localId, singleAnimeshPlacement.rigOwnerLocalId)
+        assertEquals(0.75f, singleAnimeshPlacement.fallbackScaleZ, 1e-5f)
+        assertEquals(expectedSingleTransform.first, singleAnimeshPlacement.position)
+        assertEquals(expectedSingleTransform.second, singleAnimeshPlacement.rotation)
+        assertEquals(Vec3(1f, 1f, 1f), singleAnimeshPlacement.scale)
+        assertFalse(
+            "Rigged Animesh attachment must not collapse to Vec3.ZERO",
+            singleAnimeshPlacement.position == Vec3.ZERO,
+        )
+
+        // 3. Multi-prim rigged Animesh child inherits Animesh root owner, root scale.z, and root bone transform.
+        val multiChildPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = multiChildObj,
+            scene = scene,
+            isRigged = true,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        val expectedMultiTransform = coordinator.attachmentWorldTransform(
+            avatar = avatarObj,
+            avatarWorldPos = Vec3.ZERO,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = multiRootObj,
+            member = multiChildObj,
+            scene = scene,
+            isRigged = true,
+            isAnimesh = true,
+        )!!
+        assertTrue(multiChildPlacement.isRiggedAnimesh)
+        assertEquals(multiRootObj.localId, multiChildPlacement.rigOwnerLocalId)
+        assertEquals(0.6f, multiChildPlacement.fallbackScaleZ, 1e-5f)
+        assertEquals(expectedMultiTransform.first, multiChildPlacement.position)
+        assertEquals(expectedMultiTransform.second, multiChildPlacement.rotation)
+        assertEquals(Vec3(1f, 1f, 1f), multiChildPlacement.scale)
+
+        // 4. Non-positive animeshRoot.scale.z falls back to obj.scale.z.
+        val zeroScaleChildPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = zeroScaleChildObj,
+            scene = scene,
+            isRigged = true,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        assertTrue(zeroScaleChildPlacement.isRiggedAnimesh)
+        assertEquals(zeroScaleRootObj.localId, zeroScaleChildPlacement.rigOwnerLocalId)
+        assertEquals(0.45f, zeroScaleChildPlacement.fallbackScaleZ, 1e-5f)
+
+        // 5. Rigid root and child attachments keep bone placement and member scale.
+        val rigidRootPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = rigidRootObj,
+            scene = scene,
+            isRigged = false,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        val expectedRigidRoot = coordinator.attachmentWorldTransform(
+            avatar = avatarObj,
+            avatarWorldPos = Vec3.ZERO,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = rigidRootObj,
+            member = rigidRootObj,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = false,
+        )!!
+        assertFalse(rigidRootPlacement.isRiggedAnimesh)
+        assertEquals(expectedRigidRoot.first, rigidRootPlacement.position)
+        assertEquals(expectedRigidRoot.second, rigidRootPlacement.rotation)
+        assertEquals(Vec3(0.25f, 0.35f, 0.45f), rigidRootPlacement.scale)
+
+        val rigidChildPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = rigidChildObj,
+            scene = scene,
+            isRigged = false,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        val expectedRigidChild = coordinator.attachmentWorldTransform(
+            avatar = avatarObj,
+            avatarWorldPos = Vec3.ZERO,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = rigidRootObj,
+            member = rigidChildObj,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = false,
+        )!!
+        assertFalse(rigidChildPlacement.isRiggedAnimesh)
+        assertEquals(expectedRigidChild.first, rigidChildPlacement.position)
+        assertEquals(expectedRigidChild.second, rigidChildPlacement.rotation)
+        assertEquals(Vec3(0.1f, 0.2f, 0.3f), rigidChildPlacement.scale)
+
+        // 6. Unrigged prim inside an Animesh linkset keeps rigid attachment scale behavior.
+        val unriggedAnimeshPlacement = resolveOfflineAttachmentPlacement(
+            avatarObj = avatarObj,
+            obj = singleAnimeshObj,
+            scene = scene,
+            isRigged = false,
+            avatarFallbackScaleZ = avatarFallbackScaleZ,
+            attachmentTransform = coordinator::attachmentWorldTransform,
+        )
+        assertFalse(unriggedAnimeshPlacement.isRiggedAnimesh)
+        assertEquals(Vec3(0.5f, 0.5f, 0.75f), unriggedAnimeshPlacement.scale)
     }
 }

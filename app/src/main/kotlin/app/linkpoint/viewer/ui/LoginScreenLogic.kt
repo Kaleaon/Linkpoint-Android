@@ -146,7 +146,7 @@ internal object LoginMfaUiLogic {
 internal object LoginRecoveryUiLogic {
     private val RESET_PASSWORD_FAILURE_CODES = setOf("bad_credentials", "login_failed")
 
-    fun sanitizedUrl(raw: String): String? = LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
+    fun sanitizedUrl(raw: String): String? = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(raw).takeIf { it.isNotEmpty() }
 
     fun registerUrl(grid: Grid): String? = sanitizedUrl(grid.registerUrl)
 

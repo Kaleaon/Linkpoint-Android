@@ -413,8 +413,9 @@ class EnvironmentRenderer(
 
     /**
      * The cloud layer's dome (design §6, clouds): the same unit icosphere as the sky dome,
-     * drawn at renderable priority 2 so this transparent layer blends over the sky (0) and
-     * the stars (1) — the viewer's draw order is haze → heavenly bodies → stars → clouds.
+     * drawn at renderable priority 2 so this transparent layer blends over the opaque sky
+     * dome (drawn last in the opaque pass at priority 7) and the stars (priority 1 in the
+     * transparent pass) — the viewer's draw order is haze → heavenly bodies → stars → clouds.
      * The entity is built here but NOT added to the scene — bindCloudNoise() adds it on the
      * first successful noise-texture bind, matching the viewer drawing nothing with a
      * null noise texture.
@@ -450,10 +451,11 @@ class EnvironmentRenderer(
      * dome, built once from the core [StarField] (deterministic seed — the viewer's
      * unseeded ll_frand is not reproducible). The quads are tangent to the sphere, so
      * they face the camera exactly — the dome is centred on the camera, so no per-frame
-     * rebuild is needed. Drawn at renderable priority 1, between the sky (0) and the
-     * clouds (2). The entity is built here but NOT added to the scene — bindStarBloom()
-     * adds it on the first successful bloom-texture bind, matching the viewer drawing
-     * nothing with a null bloom texture.
+     * rebuild is needed. Drawn at renderable priority 1 in the transparent pass, after the
+     * opaque sky dome (priority 7 in the opaque pass) and before the clouds (priority 2).
+     * The entity is built here but NOT added to the scene — bindStarBloom() adds it on the
+     * first successful bloom-texture bind, matching the viewer drawing nothing with a null
+     * bloom texture.
      */
     private fun buildStars() {
         val quads = StarField.buildQuads(StarField.generate())

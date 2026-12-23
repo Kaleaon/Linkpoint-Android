@@ -2,22 +2,41 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -25,13 +44,16 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyInventoryTerminalUiTest {
@@ -264,5 +286,875 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun pipBoyInventoryShowsTrashBannerWithLiveCountAndGuardsEmptyState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000114")
+        val trashedItem = jacketItem.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000099"),
+            parentId = trashId,
+            name = "Discarded Vault Suit",
+        )
+        val base = sampleState()
+        val withTrash = base.copy(
+            folders = base.folders + (trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1)),
+            items = base.items + (trashId to listOf(trashedItem)),
+            loaded = base.loaded + trashId,
+        )
+        setSessionInventory(host.session, withTrash)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open Trash folder in Pip-Boy view.
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_trash_status_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("1 item in Trash")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+
+        // Emptying Trash disables the danger button and switches label to "Trash is empty".
+        setSessionInventory(host.session, withTrash.copy(items = withTrash.items - trashId))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("Trash is empty")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun shouldUseTwoRowPipBoyCommandBarHonorsWidthAndFontScaleThresholds() {
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 360.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 479.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.34f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.35f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.5f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 2.0f))
+    }
+
+    @Test
+    fun narrow360dpSubfolderCommandBarAt1xFontScaleKeepsBreadcrumbReadableAndOverflowVisible() {
+        assertNarrowSubfolderCommandBarAtFontScale(fontScale = 1.0f)
+    }
+
+    @Test
+    fun narrow360dpSubfolderCommandBarAt1_5xFontScaleKeepsBreadcrumbReadableAndOverflowVisible() {
+        assertNarrowSubfolderCommandBarAtFontScale(fontScale = 1.5f)
+    }
+
+    @Test
+    fun narrow360dpSubfolderCommandBarAt2xFontScaleKeepsBreadcrumbReadableAndOverflowVisible() {
+        assertNarrowSubfolderCommandBarAtFontScale(fontScale = 2.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "+fr")
+    fun narrow360dpSubfolderCommandBarInFrenchKeepsBreadcrumbReadableAndOverflowVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(360.dp, 800.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+
+        // Activate a filter so the French active filter label [FILTRE(1)] renders.
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_demo_filter_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("[CHERCHER]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("[FILTRE(1)]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected readable breadcrumb width >= 200.dp in French 360dp subfolder, was ${breadcrumbBounds.width}",
+            breadcrumbBounds.width >= 200.dp,
+        )
+
+        val overflowBounds = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected overflow button right bound (${overflowBounds.right}) to stay within 360.dp",
+            overflowBounds.right <= 361.dp,
+        )
+        assertTrue(
+            "Expected overflow button (${overflowBounds.top}) to sit below breadcrumb (${breadcrumbBounds.bottom})",
+            overflowBounds.top >= breadcrumbBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun wide800dpCommandBarStaysSingleRowAndPreservesStateAcrossFontScaleSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+
+        // Wide 800dp at 1.0x uses single-row layout without the Row 2 scroll container.
+        composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertDoesNotExist()
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val findBounds = composeRule.onNodeWithTag("inventory_pipboy_find_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+        val overflowBounds = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+
+        val breadcrumbCenterY = (breadcrumbBounds.top.value + breadcrumbBounds.bottom.value) / 2f
+        val overflowCenterY = (overflowBounds.top.value + overflowBounds.bottom.value) / 2f
+        assertTrue(
+            "Expected single-row wide header with breadcrumb ($breadcrumbCenterY) aligned to overflow ($overflowCenterY)",
+            abs(breadcrumbCenterY - overflowCenterY) <= 12f,
+        )
+        assertTrue(
+            "Expected [FIND] (${findBounds.left}) to sit to the right of breadcrumb (${breadcrumbBounds.right})",
+            findBounds.left >= breadcrumbBounds.right - 2.dp,
+        )
+
+        // Expand search, then increase fontScale to 1.5x -> switches to two rows while keeping search open.
+        composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+
+        activeFontScale = 1.5f
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+        val twoRowBreadcrumb = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").getBoundsInRoot()
+        val twoRowOverflow = composeRule.onNodeWithTag("inventory_folder_actions_menu").getBoundsInRoot()
+        assertTrue(
+            "Expected two-row layout at 1.5x font scale with overflow (${twoRowOverflow.top}) below breadcrumb (${twoRowBreadcrumb.bottom})",
+            twoRowOverflow.top >= twoRowBreadcrumb.bottom - 1.dp,
+        )
+    }
+
+    private fun assertNarrowSubfolderCommandBarAtFontScale(fontScale: Float) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(360.dp, 800.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Enter subfolder so canNavigateBack = true and breadcrumb displays the full path.
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+
+        // Activate a filter so the [FILTER(1)] active count label renders.
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_demo_filter_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_command_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected readable breadcrumb width >= 200.dp at ${fontScale}x on 360dp phone, was ${breadcrumbBounds.width}",
+            breadcrumbBounds.width >= 200.dp,
+        )
+
+        val findBounds = composeRule.onNodeWithTag("inventory_pipboy_find_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+        composeRule.onNodeWithTag("inventory_sort_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val overflowBounds = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+
+        assertTrue(
+            "Expected Row 2 [FIND] (${findBounds.top}) below Row 1 breadcrumb (${breadcrumbBounds.bottom}) at ${fontScale}x",
+            findBounds.top >= breadcrumbBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected Row 2 overflow (${overflowBounds.top}) below Row 1 breadcrumb (${breadcrumbBounds.bottom}) at ${fontScale}x",
+            overflowBounds.top >= breadcrumbBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected overflow button right bound (${overflowBounds.right}) within 360.dp at ${fontScale}x",
+            overflowBounds.right <= 361.dp,
+        )
+
+        // Overflow menu opens cleanly from its fixed trailing anchor outside horizontalScroll.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_layout_mode_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun computePipBoyCompactInspectorBudgetEnforcesMinListHeightAndScalesCap() {
+        val tall = computePipBoyCompactInspectorBudget(780.dp)
+        assertTrue("Tall phone should allow expanding inspector", tall.canExpand)
+        assertTrue("Tall phone should preserve 180.dp fields cap", tall.maxFieldsHeight == 180.dp)
+
+        val mediumShort = computePipBoyCompactInspectorBudget(340.dp)
+        assertTrue("Medium-short viewport should allow expanding inspector with scaled cap", mediumShort.canExpand)
+        assertTrue(
+            "Medium-short viewport should reserve >= 120.dp for list (maxDockHeight=${mediumShort.maxDockHeight})",
+            340.dp - mediumShort.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+        assertTrue(
+            "Medium-short fields cap (${mediumShort.maxFieldsHeight}) should scale below 180.dp",
+            mediumShort.maxFieldsHeight < 180.dp && mediumShort.maxFieldsHeight >= PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP.dp,
+        )
+
+        val shortSplit = computePipBoyCompactInspectorBudget(248.dp)
+        assertFalse("Short split-screen should auto-collapse inspector when fields cannot fit", shortSplit.canExpand)
+        assertTrue(
+            "Short split-screen maxDockHeight (${shortSplit.maxDockHeight}) must reserve >= 120.dp for list",
+            248.dp - shortSplit.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun shortSplitScreenAutoCollapsesCompactInspectorAndPreservesListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 360f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 360.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into folder and tap an item; dock must stay auto-collapsed to its 48dp toggle header.
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 412x360dp split-screen, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun mediumShortCompactViewportScalesInspectorAndPreservesListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 480f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 480.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 412x480dp viewport, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun landscapePhoneAndTallTabletKeepSideBySidePipBoyInspectorAndUsableListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var widthDp by mutableStateOf(915.dp)
+        var heightDp by mutableStateOf(412.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(915f, 412f, WindowPostureState.FLAT))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutClass,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(widthDp, heightDp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Landscape phone (915dp x 412dp)
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        val landscapeListBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 915x412dp, was ${landscapeListBounds.height}",
+            landscapeListBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Tall tablet (915dp x 700dp)
+        composeRule.runOnUiThread {
+            widthDp = 915.dp
+            heightDp = 700.dp
+            layoutClass = classifyWindowLayout(915f, 700f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        val tabletListBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 915x700dp, was ${tabletListBounds.height}",
+            tabletListBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun inspectorDisablesRemoveAndShowsNoticeForWornMandatoryBodyPart() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val shapeItem = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000010"),
+            parentId = outfitsFolderId,
+            name = "Vault Dweller Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "Default avatar shape",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000010"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+            flags = 0,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+            ),
+            items = linkedMapOf(outfitsFolderId to listOf(shapeItem)),
+            loaded = setOf(rootId, outfitsFolderId),
+        )
+        val wornShape = WornWearable(
+            wearableType = WearableType.SHAPE,
+            itemId = shapeItem.id,
+            assetId = shapeItem.assetId!!,
+        )
+        val expectedNotice = app.getString(R.string.social_info_required_body_part_cannot_be)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = InventoryTarget.Item(shapeItem),
+                    inv = inv,
+                    host = host,
+                    wornWearables = mapOf(WearableType.SHAPE to listOf(wornShape)),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_action_remove")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedNotice))
+        composeRule.onNodeWithTag("inventory_pipboy_mandatory_body_part_notice")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(expectedNotice).assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun inspectorEnablesRemoveWithoutMandatoryNoticeForWornNonMandatoryWearable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wornJacket = WornWearable(
+            wearableType = WearableType.JACKET,
+            itemId = jacketItem.id,
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = InventoryTarget.Item(jacketItem),
+                    inv = sampleState(),
+                    host = host,
+                    wornWearables = mapOf(WearableType.JACKET to listOf(wornJacket)),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_action_remove")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_pipboy_mandatory_body_part_notice")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorHidesTeleportForTrashedLandmarkAndLinkToTrashedLandmarkWhileKeepingMore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val trashedLandmark = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000020"),
+            parentId = trashFolderId,
+            name = "Discarded Vault",
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            invType = 3,
+            description = "Old landmark in trash",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000020"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val linkToTrashedLandmark = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000021"),
+            parentId = outfitsFolderId,
+            name = "Discarded Vault Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 3,
+            description = "",
+            assetId = trashedLandmark.id,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+                trashFolderId to InventoryFolder(
+                    trashFolderId,
+                    rootId,
+                    "Trash",
+                    InventoryActionLogic.FOLDER_TYPE_TRASH,
+                    1,
+                ),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(landmarkItem, linkToTrashedLandmark),
+                trashFolderId to listOf(trashedLandmark),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, trashFolderId),
+        )
+        var targetItem: InventoryItem = trashedLandmark
+        var teleportedItem: InventoryItem? = null
+        var moreClicks = 0
+        val currentTarget = androidx.compose.runtime.mutableStateOf<InventoryTarget>(InventoryTarget.Item(targetItem))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = currentTarget.value,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = { teleportedItem = it },
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = { moreClicks++ },
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Direct trashed landmark hides TELEPORT and preserves MORE.
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, moreClicks)
+
+        // Link targeting a trashed landmark also hides TELEPORT and preserves MORE.
+        composeRule.runOnIdle {
+            targetItem = linkToTrashedLandmark
+            currentTarget.value = InventoryTarget.Item(targetItem)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Non-trashed landmark still exposes TELEPORT and invokes callback.
+        composeRule.runOnIdle {
+            targetItem = landmarkItem
+            currentTarget.value = InventoryTarget.Item(targetItem)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(landmarkItem, teleportedItem)
+    }
+
+    @Test
+    fun inspectorHidesOpenForTrashedDocumentsAndFolderLinksWhileKeepingMore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val trashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000198")
+        val activeNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000030"),
+            parentId = outfitsFolderId,
+            name = "Field Manual",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Active notecard",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000030"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val trashedNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000031"),
+            parentId = trashFolderId,
+            name = "Shredded Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Trashed notecard",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000031"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val linkToTrashedNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000032"),
+            parentId = outfitsFolderId,
+            name = "Shredded Note Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = trashedNotecard.id,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val trashedFolderLink = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000033"),
+            parentId = trashFolderId,
+            name = "Trashed Folder Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 25,
+            description = "",
+            assetId = trashedSubfolderId,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+                trashFolderId to InventoryFolder(
+                    trashFolderId,
+                    rootId,
+                    "Trash",
+                    InventoryActionLogic.FOLDER_TYPE_TRASH,
+                    1,
+                ),
+                trashedSubfolderId to InventoryFolder(trashedSubfolderId, trashFolderId, "Old Outfit", -1, 1),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(activeNotecard, linkToTrashedNotecard),
+                trashFolderId to listOf(trashedNotecard, trashedFolderLink),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, trashFolderId, trashedSubfolderId),
+        )
+        var openedItem: InventoryItem? = null
+        val currentTarget = androidx.compose.runtime.mutableStateOf<InventoryTarget>(InventoryTarget.Item(trashedNotecard))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = currentTarget.value,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = { openedItem = it },
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Trashed notecard hides OPEN and keeps MORE.
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Link targeting a trashed notecard hides OPEN and keeps MORE.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(linkToTrashedNotecard)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Trashed folder link hides OPEN and keeps MORE.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(trashedFolderLink)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Non-trashed notecard still shows OPEN and invokes callback.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(activeNotecard)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(activeNotecard, openedItem)
     }
 }
