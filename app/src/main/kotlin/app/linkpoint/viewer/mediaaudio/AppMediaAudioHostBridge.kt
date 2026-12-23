@@ -1,6 +1,13 @@
 package app.linkpoint.viewer.mediaaudio
 
+import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.CarModeMonitor
 import app.linkpoint.viewer.LinkpointApp
@@ -204,6 +211,7 @@ object AppMediaAudioHostBridge {
                     enabled = enabled,
                 )
             },
+            performBackgroundPttHaptic = ::performBackgroundPttHaptic,
             configureSharedMediaWebView = ::configureSharedMediaWebView,
             applySharedMediaWebViewMute = ::applySharedMediaWebViewMute,
             createSharedMediaWebViewClient = { isMutedProvider, onRenderProcessGoneCallback ->
@@ -259,5 +267,36 @@ object AppMediaAudioHostBridge {
                 (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.carModeMonitor?.setMediaBrowserSessionActive(active)
             },
         )
+    }
+
+    private fun performBackgroundPttHaptic(
+        context: Context,
+        isMicOpen: Boolean,
+        enabled: Boolean,
+    ) {
+        if (!enabled) return
+        val _ = runCatching {
+            val resolver = context.contentResolver
+            val touchHapticsOn = Settings.System.getInt(resolver, "haptic_feedback_enabled", 1) != 0
+            val masterVibrateOn = Settings.System.getInt(resolver, "vibrate_on", 1) != 0
+            if (!touchHapticsOn || !masterVibrateOn) return
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                context.getSystemService(Vibrator::class.java)
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            val effect = VibrationEffect.createPredefined(
+                if (isMicOpen) VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                vibrator.vibrate(effect)
+            }
+        }
     }
 }

@@ -7,6 +7,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -658,17 +660,25 @@ object WearCompanionPublisher {
     internal const val CONSTRAINED_RADAR_MIN_INTERVAL_MS: Long = 12_000L
     internal const val ROUTINES_MIN_INTERVAL_MS: Long = 1_500L
     internal const val CONSTRAINED_ROUTINES_MIN_INTERVAL_MS: Long = 5_000L
+    internal const val OFFERS_MIN_INTERVAL_MS: Long = 1_500L
+    internal const val CONSTRAINED_OFFERS_MIN_INTERVAL_MS: Long = 5_000L
+    internal const val OUTFITS_MIN_INTERVAL_MS: Long = 4_000L
+    internal const val CONSTRAINED_OUTFITS_MIN_INTERVAL_MS: Long = 12_000L
 
     private val lock = Any()
     private val imThrottler = PathPayloadThrottler<WearImUnreadSnapshot> { a, b -> a.contentEquals(b) }
     private val radarThrottler = PathPayloadThrottler<WearRadarSnapshot> { a, b -> a.contentEquals(b) }
     private val routinesThrottler = PathPayloadThrottler<WearRoutinesSnapshot> { a, b -> a.contentEquals(b) }
     private val cameraThrottler = PathPayloadThrottler<WearCameraStatusSnapshot> { a, b -> a.contentEquals(b) }
+    private val offersThrottler = PathPayloadThrottler<WearOffersSnapshot> { a, b -> a.contentEquals(b) }
+    private val outfitsThrottler = PathPayloadThrottler<WearOutfitsSnapshot> { a, b -> a.contentEquals(b) }
 
     private var latestUnreadIms: WearImUnreadSnapshot? = null
     private var latestRadar: WearRadarSnapshot? = null
     private var latestRoutines: WearRoutinesSnapshot? = null
     private var latestCameraStatus: WearCameraStatusSnapshot? = null
+    private var latestOffers: WearOffersSnapshot? = null
+    private var latestOutfits: WearOutfitsSnapshot? = null
 
     fun publishUnreadIms(
         context: Context,
@@ -824,14 +834,102 @@ object WearCompanionPublisher {
         return true
     }
 
-    fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
-        val (ims, radar, routines, camera) = synchronized(lock) {
-            Quadruple(latestUnreadIms, latestRadar, latestRoutines, latestCameraStatus)
+    fun publishPendingOffers(
+        context: Context,
+        snapshot: WearOffersSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestOffers = normalized
         }
-        ims?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
-        radar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
-        routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
-        camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_OFFERS_MIN_INTERVAL_MS else OFFERS_MIN_INTERVAL_MS
+
+        var hasNewOffer = false
+        val accepted = synchronized(lock) {
+            val prev = offersThrottler.currentPublished()
+            val prevIds = prev?.offers?.mapTo(HashSet()) { it.id }.orEmpty()
+            hasNewOffer = normalized.offers.any { it.id !in prevIds }
+            offersThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = minIntervalMs,
+                forceImmediate = forceImmediate,
+                priorityBypass = hasNewOffer,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.OFFERS_PENDING_DATA_PATH,
+            dataMap = dataMap,
+            urgent = !constrained && (forceImmediate || hasNewOffer),
+        )
+        return true
+    }
+
+    fun publishSavedOutfits(
+        context: Context,
+        snapshot: WearOutfitsSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestOutfits = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_OUTFITS_MIN_INTERVAL_MS else OUTFITS_MIN_INTERVAL_MS
+
+        val accepted = synchronized(lock) {
+            outfitsThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = minIntervalMs,
+                forceImmediate = forceImmediate,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH,
+            dataMap = dataMap,
+            urgent = forceImmediate && !constrained,
+        )
+        return true
+    }
+
+    fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
+        val latest = synchronized(lock) {
+            LatestSnapshots(
+                ims = latestUnreadIms,
+                radar = latestRadar,
+                routines = latestRoutines,
+                camera = latestCameraStatus,
+                offers = latestOffers,
+                outfits = latestOutfits,
+            )
+        }
+        latest.ims?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
+        latest.radar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
+        latest.routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
+        latest.camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
+        latest.offers?.let { val _ = publishPendingOffers(context, it, forceImmediate = forceImmediate) }
+        latest.outfits?.let { val _ = publishSavedOutfits(context, it, forceImmediate = forceImmediate) }
     }
 
     internal fun onWatchDisconnected() {
@@ -840,6 +938,8 @@ object WearCompanionPublisher {
             radarThrottler.reset()
             routinesThrottler.reset()
             cameraThrottler.reset()
+            offersThrottler.reset()
+            outfitsThrottler.reset()
         }
     }
 
@@ -849,17 +949,23 @@ object WearCompanionPublisher {
             radarThrottler.reset()
             routinesThrottler.reset()
             cameraThrottler.reset()
+            offersThrottler.reset()
+            outfitsThrottler.reset()
             latestUnreadIms = null
             latestRadar = null
             latestRoutines = null
             latestCameraStatus = null
+            latestOffers = null
+            latestOutfits = null
         }
     }
 
-    private data class Quadruple<A, B, C, D>(
-        val first: A,
-        val second: B,
-        val third: C,
-        val fourth: D,
+    private data class LatestSnapshots(
+        val ims: WearImUnreadSnapshot?,
+        val radar: WearRadarSnapshot?,
+        val routines: WearRoutinesSnapshot?,
+        val camera: WearCameraStatusSnapshot?,
+        val offers: WearOffersSnapshot?,
+        val outfits: WearOutfitsSnapshot?,
     )
 }
