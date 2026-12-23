@@ -39,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -562,7 +565,43 @@ internal fun DesktopMenuButtonsRow(
                                 }
                                 true
                             } else {
-                                false
+                                val forwarded = desktopChrome.onPreviewShortcutKeyEvent
+                                if (forwarded != null) {
+                                    if (forwarded(keyEvent)) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    val shortcut = resolveDesktopShortcutAction(
+                                        key = keyEvent.key,
+                                        type = keyEvent.type,
+                                        isCtrlPressed = keyEvent.isCtrlPressed,
+                                        isShiftPressed = keyEvent.isShiftPressed,
+                                        isAltPressed = keyEvent.isAltPressed,
+                                        textInputFocused = false,
+                                        hasOpenModal = false,
+                                    )
+                                    if (shortcut != null) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        resolveDesktopMenuActionSound(
+                                            action = shortcut,
+                                            floaters = desktopChrome.floaters,
+                                            isDesktopFloatersMode = isDesktopFloatersMode,
+                                        )?.let(performUiAudio)
+                                        dispatchAction(shortcut)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                             }
                         }
                         .testTag("desktop_menu_dropdown_${menuId.testTagKey}"),
@@ -1427,6 +1466,7 @@ internal fun executeDesktopMenuAction(
     onOpenAppearance: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onToggleFloater: (String) -> Unit,
+    onCycleWindowOrPane: (reverse: Boolean) -> Unit = {},
     isDesktopFloatersMode: Boolean = false,
     onOpenFloater: (String) -> Unit = { floaterId ->
         openDesktopFloaterInWorkspace(
@@ -1575,5 +1615,9 @@ internal fun executeDesktopMenuAction(
                 val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
             }
         }
+
+        DesktopMenuAction.CycleWindowOrPaneForward -> onCycleWindowOrPane(false)
+
+        DesktopMenuAction.CycleWindowOrPaneBackward -> onCycleWindowOrPane(true)
     }
 }
