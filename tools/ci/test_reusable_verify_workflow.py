@@ -1132,11 +1132,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("app-macrobenchmark-tests", by_id)
 
         check_idx, check_step = by_id["app-macrobenchmark-check"]
-        tests_idx, _ = by_id["app-macrobenchmark-tests"]
+        tests_idx, tests_step = by_id["app-macrobenchmark-tests"]
         self.assertLess(
             check_idx,
             tests_idx,
             "app-macrobenchmark must run AAR metadata and assembly checks before managed-device tests",
+        )
+        self.assertEqual(
+            check_step.get("if"),
+            "${{ inputs.instrumentation_non_blocking }}",
+            "app-macrobenchmark-check should run as a separate step only when instrumentation_non_blocking is enabled",
         )
         self.assertNotIn(
             "continue-on-error",
@@ -1153,6 +1158,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--no-daemon",
         ):
             self.assertIn(expected_flag, check_cmd)
+
+        self.assertEqual(
+            tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
+        tests_cmd = str(tests_step.get("run") or "")
+        self.assertIn('if [ "${INSTRUMENTATION_NON_BLOCKING:-false}" != "true" ]; then', tests_cmd)
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", tests_cmd)
+        self.assertIn(":macrobenchmark:assembleBenchmark", tests_cmd)
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_cmd)
+        self.assertEqual(
+            tests_cmd.count(":macrobenchmark:assembleBenchmark"),
+            1,
+            "app-macrobenchmark-tests must only invoke :macrobenchmark:assembleBenchmark inside the standard-run branch",
+        )
 
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
@@ -1304,7 +1324,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             tests_step.get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
         )
+        self.assertEqual(
+            tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         tests_run = str(tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", tests_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
         self.assertIn("linkpoint.benchmark.iterations=5", tests_run)
@@ -1522,6 +1547,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ]
                 expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
+                if job_id == "app-macrobenchmark":
+                    self.assertEqual(
+                        gradle_steps[0][1].get("if"),
+                        "${{ inputs.instrumentation_non_blocking }}",
+                        "app-macrobenchmark must gate its pre-check Gradle step on instrumentation_non_blocking so standard runs invoke ./gradlew once",
+                    )
+                    self.assertNotIn("if", gradle_steps[1][1])
                 for gradle_idx, gradle_step in gradle_steps:
                     gradle_run = str(gradle_step.get("run") or "")
                     self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)

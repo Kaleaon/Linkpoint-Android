@@ -1072,8 +1072,13 @@ jobs:
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
+      # Only needed as a separate step on manual Publish override runs so AAR
+      # metadata and APK assembly failures remain blocking even when
+      # app-macrobenchmark-tests runs with continue-on-error: true. Standard
+      # runs execute all three tasks in a single ./gradlew invocation below.
       - name: Verify macrobenchmark AAR metadata and assemble APK
         id: app-macrobenchmark-check
+        if: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
           :macrobenchmark:checkBenchmarkAarMetadata
@@ -1094,21 +1099,32 @@ jobs:
         id: app-macrobenchmark-tests
         timeout-minutes: 80
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
-        run: >-
-          ./gradlew
-          :macrobenchmark:assembleBenchmark
-          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
-          -Plinkpoint.benchmarkAbis=x86_64
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+        env:
+          INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
+        run: |
+          set -euo pipefail
+          GRADLE_ARGS=()
+          if [ "${INSTRUMENTATION_NON_BLOCKING:-false}" != "true" ]; then
+            GRADLE_ARGS+=(
+              :macrobenchmark:checkBenchmarkAarMetadata
+              :macrobenchmark:assembleBenchmark
+            )
+          fi
+          GRADLE_ARGS+=(
+            :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
+          )
+          ./gradlew "${GRADLE_ARGS[@]}" \
+            -Plinkpoint.benchmarkAbis=x86_64 \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
+            -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5 \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }} \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'

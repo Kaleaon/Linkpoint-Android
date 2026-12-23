@@ -3126,8 +3126,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-macrobenchmark has a blocking AAR metadata/assembly check plus managed-device tests;
-        # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
+        # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
+        # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
+        # p95-only confirmation rerun.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3149,6 +3151,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("app-macrobenchmark-tests", macrobenchmark_steps_by_id)
 
         macrobenchmark_check_step = macrobenchmark_steps_by_id["app-macrobenchmark-check"]
+        self.assertEqual(
+            macrobenchmark_check_step.get("if"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_check_run = str(macrobenchmark_check_step.get("run") or "")
         self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_check_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_check_run)
@@ -3156,7 +3162,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("always()", str(macrobenchmark_check_step.get("if") or ""))
 
         macrobenchmark_tests_step = macrobenchmark_steps_by_id["app-macrobenchmark-tests"]
+        self.assertEqual(
+            macrobenchmark_tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_tests_run = str(macrobenchmark_tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_tests_run)
+        self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macrobenchmark_tests_run)
         self.assertIn("--no-daemon", macrobenchmark_tests_run)
         self.assertNotIn("always()", str(macrobenchmark_tests_step.get("if") or ""))
