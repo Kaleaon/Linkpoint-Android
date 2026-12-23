@@ -526,7 +526,7 @@ class SystemDialogAndCsubTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSubViewKey(NavDestination.MORE, "AREA_SEARCH", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSubViewKey(NavDestination.MORE, "PARCEL", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.MORE, "TRANSACTIONS", null))
-        assertNull(resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_TELEPORT, resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MORE, "BLOCKED", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_SETTINGS, resolveSubViewKey(NavDestination.MORE, "SETTINGS", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_DIAGNOSTICS, resolveSubViewKey(NavDestination.MORE, "DIAGNOSTICS", null))
@@ -829,8 +829,18 @@ class SystemDialogAndCsubTest {
             export = { throw IOException("No space left on device") },
             formatSuccess = { path -> "Exported logs to $path" },
             formatFailure = { reason -> "Failed to export logs: $reason" },
+            unknownError = "Storage error",
         )
-        assertEquals("Failed to export logs: No space left on device", failureNotice)
+        assertEquals("Failed to export logs: Storage error", failureNotice)
+
+        val mappedFailureNotice = GridConsoleLogic.runDownloadExport(
+            ioDispatcher = Dispatchers.Unconfined,
+            export = { throw IOException("No space left on device") },
+            formatSuccess = { path -> "Exported logs to $path" },
+            formatFailure = { reason -> "Failed to export logs: $reason" },
+            mapError = { "Localized export failure" },
+        )
+        assertEquals("Failed to export logs: Localized export failure", mappedFailureNotice)
 
         try {
             val _ = GridConsoleLogic.runDownloadExport(
@@ -865,10 +875,11 @@ class SystemDialogAndCsubTest {
         val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
         assertFalse("ChatScreen must rely on shell-hosted ThemedSegmentedSubViewBar", chat.contains("ThemedSegmentedSubViewBar("))
 
-        val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" +
+            readAppSource("app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertFalse("OutfitsAppearanceScreen must rely on shell-hosted ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
         val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
@@ -934,6 +945,7 @@ class SystemDialogAndCsubTest {
             "SETTINGS",
             "CACHE",
             "NOTICES",
+            "TELEPORT",
             "PROFILE",
             "DIAGNOSTICS",
             "OFFLINE_GRID",
@@ -951,18 +963,24 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        // SCREEN_PEOPLE is hosted directly inside FriendsScreen below the parent PeopleHubTab bar
-        val expectedShellMappedKeys = ScreenSubViewRegistry.LIVE_SHELL_SCREENS - ScreenSubViewRegistry.SCREEN_PEOPLE
-        assertEquals(18, mappedKeys.size)
+        // SCREEN_PEOPLE and SCREEN_CONTACTS are hosted directly inside FriendsScreen and
+        // ContactsScreen below the parent PeopleHubTab bar.
+        val expectedShellMappedKeys = ScreenSubViewRegistry.LIVE_SHELL_SCREENS - setOf(
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            ScreenSubViewRegistry.SCREEN_CONTACTS,
+        )
+        assertEquals(19, mappedKeys.size)
         assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_CONTACTS to "app/linkpoint/viewer/ui/ContactsScreen.kt",
             ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
+            ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/TeleportScreen.kt",
             ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
             ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InventoryScreen.kt",
             ScreenSubViewRegistry.SCREEN_OUTFITS to "app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
@@ -1063,10 +1081,12 @@ class SystemDialogAndCsubTest {
         val expectedLive = setOf(
             ScreenSubViewRegistry.SCREEN_CHAT,
             ScreenSubViewRegistry.SCREEN_PEOPLE,
+            ScreenSubViewRegistry.SCREEN_CONTACTS,
             ScreenSubViewRegistry.SCREEN_RADAR,
             ScreenSubViewRegistry.SCREEN_PROFILE,
             ScreenSubViewRegistry.SCREEN_GROUPS,
             ScreenSubViewRegistry.SCREEN_NOTICES,
+            ScreenSubViewRegistry.SCREEN_TELEPORT,
             ScreenSubViewRegistry.SCREEN_MAP,
             ScreenSubViewRegistry.SCREEN_INVENTORY,
             ScreenSubViewRegistry.SCREEN_OUTFITS,
@@ -1095,7 +1115,6 @@ class SystemDialogAndCsubTest {
         val excludedKeys = listOf(
             ScreenSubViewRegistry.SCREEN_WORLD,
             ScreenSubViewRegistry.SCREEN_BUILD,
-            ScreenSubViewRegistry.SCREEN_TELEPORT,
         )
         for (excludedKey in excludedKeys) {
             assertFalse(

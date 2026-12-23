@@ -20,6 +20,16 @@
         <item quantity="other">%1$d 임시</item>
     </plurals>
     <string name="blacklist_type_all">모든 유형</string>
+    <string name="calendar_duration_custom_label">사용자 지정 (분)</string>
+    <string name="calendar_duration_label">기간</string>
+    <string name="calendar_duration_minutes_chip">%1$d분</string>
+    <string name="calendar_picker_confirm">확인</string>
+    <string name="calendar_share_ics_short">.ics 공유</string>
+    <string name="calendar_start_date_label">시작 날짜</string>
+    <string name="calendar_start_time_label">시작 시간</string>
+    <string name="calendar_tab_events">이벤트</string>
+    <string name="calendar_tab_land_watchdog">토지 감시</string>
+    <string name="calendar_tab_land_watchdog_short">감시</string>
     <string name="custom_grid_nearby_heading">근처 그리드</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi 네트워크 검색 중…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">알림 설정됨</string>
     <string name="event_action_save_to_calendar">캘린더에 저장</string>
     <string name="event_error_share_failed">이 기기에서는 캘린더 이벤트를 공유할 수 없습니다.</string>
-    <string name="event_planner_manual_form_title">수동 이벤트 만들기</string>
+    <string name="event_planner_new_event_action">새 이벤트</string>
+    <string name="event_planner_new_event_title">새 이벤트</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d분 전 알림</string>
     <string name="event_planner_upcoming_empty">예약된 이벤트 알림이 없습니다. 그리드 검색이나 그룹 공지에서 알림을 저장해 보세요.</string>
     <string name="event_planner_upcoming_title">예정된 이벤트</string>
@@ -304,8 +315,6 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
-    <string name="more_places_label">장소</string>
-    <string name="more_places_subtitle">즐겨찾기, 랜드마크, 기록, SLurl 및 목적지</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>
@@ -325,6 +334,22 @@
     <string name="notif_channel_event_reminders_name">이벤트 알림</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">프림 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">프림 생성</string>
+    <string name="offline_build_edit_kind_delete">프림 삭제</string>
+    <string name="offline_build_edit_kind_nudge">미세 이동</string>
+    <string name="offline_build_edit_kind_position">위치</string>
+    <string name="offline_build_edit_kind_prim_params">모양 매개변수</string>
+    <string name="offline_build_edit_kind_rotation">회전</string>
+    <string name="offline_build_edit_kind_scale">크기</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$s 다시 실행함(프림 %2$d개)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$s 실행 취소함(프림 %2$d개)</item>
+    </plurals>
     <string name="offline_build_shape_box">상자</string>
     <string name="offline_build_shape_cylinder">원기둥</string>
     <string name="offline_build_shape_prism">프리즘</string>
@@ -335,7 +360,9 @@
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
     <string name="offline_build_studio_position_section">위치 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d개 프림 · %2$d개 선택됨</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
+    </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
@@ -824,7 +851,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">반전된 TextureEntry 반복 면: %1$s</string>
     <string name="shell_bug_report_last_upload_error">마지막 업로드 오류 : %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint는 이전 세션 동안 충돌했습니다. 암호, 오스틴 토큰, 세션 ID, 기능 URL 및 공개 IP는 자동으로 적색되었습니다.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s 얼굴 (s) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d면 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">긴 더미 추적은 GitHub URL 제한에 맞게 트리밍됩니다. 전체 위생 된 보고서는 클립 보드에 자동으로 복사됩니다.</string>
     <string name="shell_bug_report_manual_general">일반</string>
     <string name="shell_bug_report_manual_notes_title">수동 버그 보고서(%1$s)</string>
@@ -838,9 +867,11 @@
 • 음수 스케일 / Bind-Shape 행렬식: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">에셋 ID: %1$s
 스케일: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">바인드 셰이프 행렬식: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s면 %2$d: 정점%3$d/면%4$d (퇴화=%5$d) · 법선반전=%6$s (불일치=%7$d, 내부=%8$d) · UV반전=%9$s (삼각%10$d) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">음수 역바인드 조인트: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D 메시 무결성 검사</string>
     <string name="shell_bug_report_mesh_scan_copied">3D 메시 진단 보고서를 클립보드에 복사했습니다.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3D 메시 메타데이터 스캔과 함께 미리 채워진 GitHub 이슈를 열었습니다.</string>
@@ -852,6 +883,16 @@
         <item quantity="other">%1$d개 검사 · %2$d개 표시 · 노멀: %3$d · UV: %4$d · 스케일: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 에셋 메타데이터 및 메시 무결성 스캐너</string>
+    <string name="shell_bug_report_mesh_scanning">3D 에셋 스캔 중…</string>
+    <string name="shell_bug_report_mesh_show_all">모두 보기 (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="other">%1$d개 더 보기</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="other">일치하는 에셋 %2$d개 중 %1$d개 표시 중</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">알 수 없는 오류</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">3D 메시 보고서를 전송하지 못했습니다: %1$s</string>
     <string name="shell_bug_report_meshes_only">메시만</string>
     <string name="shell_bug_report_metadata">메타데이터</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · 캐시 %2$d KB</string>
@@ -997,9 +1038,73 @@
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">카메라 HUD</string>
+    <string name="shell_desktop_dock_ao">AO</string>
+    <string name="shell_desktop_dock_ao_cd">애니메이션 오버라이드 토글</string>
+    <string name="shell_desktop_dock_build">빌드</string>
+    <string name="shell_desktop_dock_build_cd">빌드 도구 열기</string>
+    <string name="shell_desktop_dock_fly">비행</string>
+    <string name="shell_desktop_dock_fly_cd">비행 토글</string>
+    <string name="shell_desktop_dock_home">홈</string>
+    <string name="shell_desktop_dock_home_cd">홈으로 텔레포트</string>
+    <string name="shell_desktop_dock_inv">인벤</string>
+    <string name="shell_desktop_dock_inv_cd">인벤토리 토글</string>
+    <string name="shell_desktop_dock_map">지도</string>
+    <string name="shell_desktop_dock_map_cd">월드맵 토글</string>
+    <string name="shell_desktop_dock_mini">미니</string>
+    <string name="shell_desktop_dock_mini_cd">미니맵 토글</string>
+    <string name="shell_desktop_dock_radar">레이더</string>
+    <string name="shell_desktop_dock_radar_cd">레이더 토글</string>
+    <string name="shell_desktop_dock_sit">앉기</string>
+    <string name="shell_desktop_dock_sit_cd">앉기/서기 토글</string>
+    <string name="shell_desktop_dock_snap">촬영</string>
+    <string name="shell_desktop_dock_snap_cd">스냅샷 찍기</string>
+    <string name="shell_desktop_dock_sun">태양</string>
+    <string name="shell_desktop_dock_sun_cd">환경 설정 열기</string>
+    <string name="shell_desktop_dock_voice">음성</string>
+    <string name="shell_desktop_dock_voice_cd">음성 컨트롤 토글</string>
     <string name="shell_desktop_floater_open">열기</string>
+    <string name="shell_desktop_menu_build">빌드</string>
+    <string name="shell_desktop_menu_edit">편집</string>
+    <string name="shell_desktop_menu_file">파일</string>
+    <string name="shell_desktop_menu_help">도움말</string>
+    <string name="shell_desktop_menu_item_build_area_search">영역 검색</string>
+    <string name="shell_desktop_menu_item_build_focus">포커스 / 선택</string>
+    <string name="shell_desktop_menu_item_build_move">이동</string>
+    <string name="shell_desktop_menu_item_build_rotate">회전</string>
+    <string name="shell_desktop_menu_item_build_script_debug">스크립트 디버그 콘솔</string>
+    <string name="shell_desktop_menu_item_build_stretch">늘리기</string>
+    <string name="shell_desktop_menu_item_build_tools">빌드 도구</string>
+    <string name="shell_desktop_menu_item_edit_ao">애니메이션 오버라이드 (AO)</string>
+    <string name="shell_desktop_menu_item_edit_gestures">제스처</string>
+    <string name="shell_desktop_menu_item_edit_outfits">의상 및 외모</string>
+    <string name="shell_desktop_menu_item_edit_profile">내 프로필</string>
+    <string name="shell_desktop_menu_item_edit_redo">다시 실행</string>
+    <string name="shell_desktop_menu_item_edit_undo">실행 취소</string>
+    <string name="shell_desktop_menu_item_file_appearance">테마 스튜디오...</string>
+    <string name="shell_desktop_menu_item_file_logout">로그아웃</string>
+    <string name="shell_desktop_menu_item_file_preferences">환경 설정...</string>
+    <string name="shell_desktop_menu_item_file_snapshot">스냅샷 찍기</string>
+    <string name="shell_desktop_menu_item_file_upload">에셋 업로드...</string>
+    <string name="shell_desktop_menu_item_help_about">Linkpoint 정보</string>
+    <string name="shell_desktop_menu_item_help_avatar_health">아바타 상태</string>
+    <string name="shell_desktop_menu_item_help_cache">캐시 및 저장소</string>
+    <string name="shell_desktop_menu_item_help_diagnostics">진단 및 통계</string>
+    <string name="shell_desktop_menu_item_help_shortcuts">키보드 단축키</string>
+    <string name="shell_desktop_menu_item_world_environment">환경 (EEP)</string>
+    <string name="shell_desktop_menu_item_world_fly">비행 / 비행 중지</string>
+    <string name="shell_desktop_menu_item_world_map">월드 맵</string>
+    <string name="shell_desktop_menu_item_world_minimap">미니맵</string>
+    <string name="shell_desktop_menu_item_world_parcel">토지 / 구획 정보</string>
+    <string name="shell_desktop_menu_item_world_places">장소 및 랜드마크</string>
+    <string name="shell_desktop_menu_item_world_sit">앉기 / 서기</string>
+    <string name="shell_desktop_menu_item_world_teleport_home">홈으로 텔레포트</string>
+    <string name="shell_desktop_menu_view">보기</string>
+    <string name="shell_desktop_menu_world">월드</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_say_button">말하기</string>
+    <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">플로터 및 창</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
@@ -1247,7 +1352,7 @@
     <string name="shell_login_unlock_saved_password">저장된 비밀번호 잠금 해제</string>
     <string name="shell_login_use_saved_login">저장된 로그인 사용</string>
     <string name="shell_login_verify_and_log_in">확인 및 로그인</string>
-    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데모</string>
+    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데크</string>
     <string name="shell_login_world_display_name">표시 이름</string>
     <string name="shell_login_world_enter">내 월드 들어가기</string>
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
@@ -1315,11 +1420,9 @@
     <string name="shell_more_contact_deleted_undo">삭제 된 접촉 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">컨트롤러: L-Stick 이동 · R-Stick 카메라 · 점프 %1$s · 비행 %2$s</string>
     <string name="shell_more_copy">복사</string>
-    <string name="shell_more_create_and_share_ics">생성 및 공유 .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">개발자 설정 (3D HUD : %1$s · 로그 내보내기 : %2$s · 퍼프 : %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">차단된 주민, 오브젝트 및 사운드 필터링</string>
     <string name="shell_more_invite_code">Invite 부호: %1$s</string>
-    <string name="shell_more_length_in_minutes">분에 있는 길이</string>
     <string name="shell_more_links">링크</string>
     <string name="shell_more_mute_all_channels_off">모든 음소거 채널이 꺼져 있습니다. 채널을 다시 켜거나 차단을 해제하기 전까지 실질적으로 음소거가 해제된 상태입니다.</string>
     <string name="shell_more_mute_flag_particles">파티클</string>
@@ -1330,10 +1433,8 @@
     <string name="shell_more_note">메모</string>
     <string name="shell_more_remove">제거</string>
     <string name="shell_more_return_to_tab">%1$s로 돌아가기</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">시작 (현지, 예. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">공유 주소는 서버가 시작된 후 나타납니다. 방문자는 사용자 정의 그리드 로그인 URL로 입력합니다.</string>
     <string name="shell_more_title">1명2명3명4명5명5명6명7명9명～</string>
-    <string name="shell_more_turn_an_event_you_read">그룹 공지를 캘린더 앱에 읽는 이벤트를 켭니다.</string>
     <string name="shell_more_unblock">차단을 해제</string>
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
@@ -1494,6 +1595,8 @@
     <string name="shell_subview_build_texture_short">텍스처</string>
     <string name="shell_subview_cache">캐시</string>
     <string name="shell_subview_chat_local_short">주변</string>
+    <string name="shell_subview_contacts_blocked_short">차단</string>
+    <string name="shell_subview_contacts_friends_short">친구</string>
     <string name="shell_subview_grid_console_errors">오류</string>
     <string name="shell_subview_groups_short">그룹</string>
     <string name="shell_subview_inventory_library_short">도서관</string>
@@ -1548,10 +1651,16 @@
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
     <string name="shell_update_download_detail_checksum">다운로드가 SHA-256 체크섬 검사에 실패했습니다</string>
-    <string name="shell_update_download_detail_exceeded">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</string>
-    <string name="shell_update_download_detail_exceeds">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</item>
+    </plurals>
     <string name="shell_update_download_detail_http">다운로드 실패 (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">다운로드 Linkpoint %1$s …</string>
     <string name="shell_update_downloading_progress">%1$d%%의 Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">다운로드 업데이트</string>
@@ -1593,6 +1702,16 @@
     <string name="split_detail_empty_outfits">저장된 의상을 선택하여 구성 항목과 착용 컨트롤을 확인하세요.</string>
     <string name="split_detail_empty_parcel">아직 구획 세부 정보가 로드되지 않았습니다.</string>
     <string name="split_detail_empty_transactions">거래를 선택하여 영수증과 작업을 확인하세요.</string>
+    <string name="split_detail_inventory_rename_failed">“%1$s”의 이름을 변경하지 못했습니다</string>
+    <string name="split_detail_inventory_renamed_notice">“%1$s”(으)로 이름을 변경했습니다</string>
+    <string name="split_detail_inventory_restore_failed">“%1$s”을(를) 복원하지 못했습니다</string>
+    <string name="split_detail_inventory_restored_notice">“%1$s”을(를) 복원했습니다</string>
+    <string name="split_detail_inventory_rez_failed">“%1$s”을(를) 레즈하지 못했습니다</string>
+    <string name="split_detail_inventory_rezzed_notice">“%1$s”을(를) 레즈했습니다</string>
+    <string name="split_detail_inventory_trash_confirm_body">“%1$s”을(를) 휴지통으로 이동할까요?</string>
+    <string name="split_detail_inventory_trash_failed">“%1$s”을(를) 휴지통으로 이동하지 못했습니다</string>
+    <string name="split_detail_inventory_trashed_notice">“%1$s”을(를) 휴지통으로 이동했습니다</string>
+    <string name="split_detail_inventory_wear_failed">“%1$s”을(를) 착용하지 못했습니다</string>
     <string name="split_detail_label_area">면적</string>
     <string name="split_detail_label_balance">잔액</string>
     <string name="split_detail_label_blocked_objects">오브젝트</string>
@@ -1609,6 +1728,23 @@
     <string name="split_detail_label_transactions">거래</string>
     <string name="split_detail_label_type">유형</string>
     <string name="split_detail_label_worn">착용 중</string>
+    <string name="split_detail_mute_restore_failed">“%1$s” 차단을 복원하지 못했습니다</string>
+    <string name="split_detail_mute_restored_notice">“%1$s” 차단을 복원했습니다</string>
+    <string name="split_detail_mute_unblock_failed">“%1$s” 차단을 해제하지 못했습니다</string>
+    <string name="split_detail_mute_unblocked_notice">“%1$s” 차단을 해제했습니다</string>
+    <string name="split_detail_object_mute_failed">“%1$s”을(를) 음소거하지 못했습니다</string>
+    <string name="split_detail_object_muted_notice">“%1$s”을(를) 음소거했습니다</string>
+    <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
+    <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
+    <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
+    <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
+    <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
+    <string name="split_detail_object_unmuted_notice">“%1$s” 음소거를 해제했습니다</string>
+    <string name="split_detail_outfit_action_add">의상에 추가</string>
+    <string name="split_detail_outfit_action_remove">의상 벗기</string>
+    <string name="split_detail_outfit_action_wear">의상 착용</string>
     <string name="split_detail_rename_label">새 이름</string>
     <string name="state_block_loading_progress_cd">로딩 진행률</string>
     <string name="system_dialog_experience_allow">허용</string>

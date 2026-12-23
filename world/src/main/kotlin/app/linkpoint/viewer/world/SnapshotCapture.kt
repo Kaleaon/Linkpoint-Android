@@ -29,6 +29,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -42,6 +43,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -54,6 +56,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
 import kotlin.math.abs
@@ -1121,14 +1125,23 @@ object SnapshotCapture {
         severeThermalActive: Boolean = false,
         customSize: CustomSnapshotSize? = null,
         chromaKeyConfig: ChromaKeyConfig? = null,
+        thermalProtectionActive: Boolean = false,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val useChromaKey = chromaKeyConfig != null && !is360Panorama
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             useChromaKey -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val attachMotionPhoto = !useChromaKey &&
             motionPhotoClip != null &&
@@ -1177,6 +1190,9 @@ object SnapshotCapture {
                     encodeBitmap = encodeBitmap,
                     effectiveFormat = effectiveFormat,
                     quality = if (is360Panorama) 92 else 95,
+                    compressor = snapshotBitmapCompressorOverrideForTesting ?: { bmp, fmt, q, out ->
+                        bmp.compress(fmt, q, out)
+                    },
                 ) ?: return@withContext null
                 if (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) {
                     if (attachMotionPhoto) {
@@ -1234,11 +1250,20 @@ object SnapshotCapture {
         severeThermalActive: Boolean = false,
         customSize: CustomSnapshotSize? = null,
         chromaKeyConfig: ChromaKeyConfig? = null,
+        thermalProtectionActive: Boolean = false,
     ): PreparedShareSnapshot? {
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             chromaKeyConfig != null -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -1254,6 +1279,7 @@ object SnapshotCapture {
             severeThermalActive = severeThermalActive,
             customSize = customSize,
             chromaKeyConfig = chromaKeyConfig,
+            thermalProtectionActive = effectiveThermalProtection,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -1467,6 +1493,10 @@ object SnapshotCapture {
         sdrBitmap.getPixels(sdrPixels, 0, w, 0, 0, w, h)
         return sdrPixels to false
     }
+
+    @VisibleForTesting
+    @Volatile
+    var snapshotBitmapCompressorOverrideForTesting: ((Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean)? = null
 
     fun compressSnapshotBitmap(
         encodeBitmap: Bitmap,
@@ -2153,11 +2183,20 @@ object SnapshotCapture {
         chromaKeyConfig: ChromaKeyConfig? = null,
         journalStore: WorldSnapshotJournalSink? = null,
         accountScope: String? = null,
+        thermalProtectionActive: Boolean = false,
     ): String? {
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             chromaKeyConfig != null -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -2173,6 +2212,7 @@ object SnapshotCapture {
             severeThermalActive = severeThermalActive,
             customSize = customSize,
             chromaKeyConfig = chromaKeyConfig,
+            thermalProtectionActive = effectiveThermalProtection,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -2237,34 +2277,99 @@ object SnapshotCapture {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
+        return captureSurfaceBitmapInternal(
+            srcW = srcW,
+            srcH = srcH,
+            isSurfaceValid = true,
+            targetWidth = targetWidth,
+            targetHeight = targetHeight,
+            framingMode = framingMode,
+            preferredColorSpace = preferredColorSpace,
+            requestPixelCopy = { bmp, onFinished ->
+                PixelCopy.request(
+                    surfaceView,
+                    bmp,
+                    { code -> onFinished(code) },
+                    Handler(Looper.getMainLooper()),
+                )
+            },
+        )
+    }
+
+    internal suspend fun captureSurfaceBitmapInternal(
+        srcW: Int,
+        srcH: Int,
+        isSurfaceValid: Boolean = true,
+        targetWidth: Int = 0,
+        targetHeight: Int = 0,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        preferredColorSpace: ColorSpace? = null,
+        framingDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        frameBitmap: (Bitmap, Int, Int, SnapshotFramingMode) -> Bitmap = { src, w, h, mode ->
+            frameBitmapToDimensions(src, w, h, mode)
+        },
+        requestPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
+    ): Bitmap? {
+        if (srcW <= 0 || srcH <= 0 || !isSurfaceValid) return null
         val bmp = if (preferredColorSpace != null) {
             createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
         } else {
             createBitmap(srcW, srcH)
         }
+        val recycled = AtomicBoolean(false)
+        fun recycleOnce() {
+            if (recycled.compareAndSet(false, true) && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
-                PixelCopy.request(
-                    surfaceView,
-                    bmp,
-                    { code -> cont.resume(code == PixelCopy.SUCCESS) },
-                    Handler(Looper.getMainLooper()),
-                )
-            } catch (_: Exception) {
-                cont.resume(false)
+                requestPixelCopy(bmp) { code ->
+                    if (code == PixelCopy.SUCCESS && cont.isActive) {
+                        cont.resume(true) { _, _, _ -> recycleOnce() }
+                    } else {
+                        // Either PixelCopy failed or the coroutine was cancelled while
+                        // RenderThread was still writing: the listener owns recycling now.
+                        recycleOnce()
+                        if (cont.isActive) {
+                            cont.resume(false)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                recycleOnce()
+                if (e is CancellationException) throw e
+                if (cont.isActive) {
+                    cont.resume(false)
+                }
             }
         }
         if (!ok) {
-            bmp.recycle()
+            recycleOnce()
             return null
         }
         if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
-            return withContext(Dispatchers.Default) {
-                val framed = frameBitmapToDimensions(bmp, targetWidth, targetHeight, framingMode)
-                if (framed !== bmp && !bmp.isRecycled) {
-                    bmp.recycle()
+            val framedRef = AtomicReference<Bitmap?>(null)
+            var delivered = false
+            try {
+                val result = withContext(framingDispatcher) {
+                    val out = frameBitmap(bmp, targetWidth, targetHeight, framingMode)
+                    framedRef.set(out)
+                    out
                 }
-                framed
+                if (result !== bmp) {
+                    recycleOnce()
+                }
+                delivered = true
+                return result
+            } finally {
+                if (!delivered) {
+                    val unreturnedFramed = framedRef.getAndSet(null)
+                    if (unreturnedFramed != null && unreturnedFramed !== bmp && !unreturnedFramed.isRecycled) {
+                        unreturnedFramed.recycle()
+                    }
+                    recycleOnce()
+                }
             }
         }
         return bmp
@@ -2360,9 +2465,15 @@ object SnapshotCapture {
         preferredColorSpace: ColorSpace? = null,
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
         customSize: CustomSnapshotSize? = null,
+        thermalProtectionActive: Boolean = false,
     ): ByteArray? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = clampFormatForDevice(
+            format = format,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val bmp = captureSurfaceBitmap(
             surfaceView = surfaceView,
             preferredColorSpace = preferredColorSpace,
@@ -2384,6 +2495,7 @@ object SnapshotCapture {
                 deviceTier = deviceTier,
                 batterySaverEnabled = batterySaverEnabled,
                 customSize = customSize,
+                thermalProtectionActive = thermalProtectionActive,
             )
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
@@ -2588,8 +2700,14 @@ object SnapshotCapture {
         customSize: CustomSnapshotSize? = null,
         journalStore: WorldSnapshotJournalSink? = null,
         accountScope: String? = null,
+        thermalProtectionActive: Boolean = false,
     ): String? {
-        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = clampFormatForDevice(
+            format = format,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val rawBytes = capture2dBytes(
             surfaceView = surfaceView,
             format = effectiveFormat,
@@ -2599,6 +2717,7 @@ object SnapshotCapture {
             preferredColorSpace = preferredColorSpace,
             hdrLinearFrameProvider = hdrLinearFrameProvider,
             customSize = customSize,
+            thermalProtectionActive = thermalProtectionActive,
         ) ?: return null
         val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
             withContext(Dispatchers.Default) {

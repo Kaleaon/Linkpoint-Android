@@ -1995,4 +1995,128 @@ class SceneDiagnosticsTest {
         assertTrue("Markdown should include J2K MP/s", md.contains("14.50 MP/s"))
         assertTrue("Markdown should include J2K MB/s", md.contains("42.25 MB/s"))
     }
+
+    @Test
+    fun `diagnostics trace section skips begin and end when isEnabled returns false`() {
+        val events = mutableListOf<String>()
+        val prevEnabled = DiagnosticsTrace.isEnabled
+        val prevBegin = DiagnosticsTrace.beginSection
+        val prevEnd = DiagnosticsTrace.endSection
+        try {
+            assertTrue("DiagnosticsTrace.isEnabled must default to true in :core", prevEnabled())
+            DiagnosticsTrace.isEnabled = { false }
+            DiagnosticsTrace.beginSection = { name -> events += "begin:$name" }
+            DiagnosticsTrace.endSection = { events += "end" }
+
+            val result = DiagnosticsTrace.section("Linkpoint.Disabled") { 99 }
+            assertEquals(99, result)
+            assertTrue("Expected zero trace events when disabled, got $events", events.isEmpty())
+
+            DiagnosticsTrace.isEnabled = { true }
+            val enabledResult = DiagnosticsTrace.section("Linkpoint.Enabled") { 100 }
+            assertEquals(100, enabledResult)
+            assertEquals(listOf("begin:Linkpoint.Enabled", "end"), events)
+        } finally {
+            DiagnosticsTrace.isEnabled = prevEnabled
+            DiagnosticsTrace.beginSection = prevBegin
+            DiagnosticsTrace.endSection = prevEnd
+        }
+    }
+
+    @Test
+    fun `markdown includes compose ui gpu p50 coalescedJoins and sculpts http fetch latency`() {
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "ParitySim",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 30f),
+            cameraLookAt = Vec3(128f, 138f, 30f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 1,
+            inSightTotalCount = 1,
+            regionObjectCount = 1,
+            avatarsCount = 0,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            pipelineTelemetry = RenderPipelineTelemetry(
+                backendLabel = "Filament",
+                maxRenderScalePercent = 90,
+                skipFrameIdleCount = 3L,
+                skipFrameSpuriousCount = 1L,
+                skipFrameDisplayStuffedCount = 2L,
+                skipFrameReclaimMemoryCount = 4L,
+            ),
+            uiFrameTelemetry = app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry(
+                cpuFrameMs = 3.1f,
+                gpuFrameMs = 5.4f,
+                p50FrameMs = 9.0f,
+                p95FrameMs = 14.0f,
+                p99FrameMs = 18.0f,
+                uiToSwapMs = 7.5f,
+                jankFrames = 1,
+                sampleCount = 30,
+                gpuDurationMeanMs = 5.4f,
+                gpuDurationP50Ms = 5.1f,
+                gpuDurationP95Ms = 8.2f,
+                gpuDurationSampleCount = 30,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            ),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(coalescedJoins = 5L),
+                meshes = AssetFetcherTelemetry(coalescedJoins = 3L),
+                materials = AssetFetcherTelemetry(coalescedJoins = 2L),
+                sculpts = AssetFetcherTelemetry(
+                    coalescedJoins = 4L,
+                    httpFetchCount = 6L,
+                    httpFetchAvgMs = 12.5f,
+                    httpFetchMaxMs = 24.0f,
+                    httpFetchLastMs = 9.25f,
+                ),
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue(
+            "Markdown must include Compose UI GPU p50",
+            md.contains("gpuDuration=`mean 5.40 ms / p50 5.10 ms / p95 8.20 ms`"),
+        )
+        assertTrue(
+            "Markdown must include total and per-fetcher coalescedJoins",
+            md.contains("coalescedJoins=`14` (tex=5, mesh=3, mat=2, sculpt=4)"),
+        )
+        assertTrue(
+            "Markdown must include sculpts HTTP fetch latency",
+            md.contains("sculpt=`avg 12.50 ms / max 24.00 ms / last 9.25 ms` (n=6)"),
+        )
+        assertTrue(
+            "Markdown must render unmeasured pipeline toggles as em-dash",
+            md.contains("**Post-Processing:** `—` · **Tone Mapping:** `—`"),
+        )
+        assertTrue(
+            "Markdown must render skip-frame counters",
+            md.contains("idle=`3`, spurious=`1`, displayStuffed=`2`, reclaimMemory=`4`"),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val pipelineJson = root["pipeline"]!!.jsonObject
+        assertEquals("Filament", pipelineJson["backendLabel"]!!.jsonPrimitive.content)
+        assertEquals(90, pipelineJson["maxRenderScalePercent"]!!.jsonPrimitive.int)
+        assertEquals(3L, pipelineJson["skipFrameIdleCount"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1L, pipelineJson["skipFrameSpuriousCount"]!!.jsonPrimitive.content.toLong())
+        assertEquals(2L, pipelineJson["skipFrameDisplayStuffedCount"]!!.jsonPrimitive.content.toLong())
+        assertEquals(4L, pipelineJson["skipFrameReclaimMemoryCount"]!!.jsonPrimitive.content.toLong())
+        assertTrue(pipelineJson["postProcessingEnabled"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipelineJson["bloomEnabled"] is kotlinx.serialization.json.JsonNull)
+    }
 }

@@ -1937,7 +1937,12 @@ fun WorldChatBar(
         }
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+                Modifier.fillMaxWidth().themedLiquidGlass(
+                    cornerRadius = 999.dp,
+                    alpha = 0.80f,
+                    refractionStrength = 0.9f,
+                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                )
             } else {
                 Modifier.fillMaxWidth()
             }
@@ -1995,12 +2000,16 @@ fun WorldChatBar(
             role = ThemedSurfaceRole.PANEL,
             shape = chatBarSurfaceConfig.shape,
             containerColor = chatBarSurfaceConfig.containerColor,
-            contentColor = cs.onSurface,
+            contentColor = chatBarSurfaceConfig.contentColor,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
-            shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else null,
-            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+            shadowElevation = when (pack.navChrome) {
+                NavChrome.SKEUOMORPH -> look.cardElevation
+                NavChrome.MAC_AQUA -> 0.dp
+                else -> null
+            },
+            applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
             modifier = surfaceModifier,
         ) {
             Row(

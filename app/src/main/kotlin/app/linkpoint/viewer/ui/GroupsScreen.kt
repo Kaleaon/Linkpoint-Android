@@ -604,11 +604,17 @@ internal fun PostGroupNoticeDialog(
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShare()
+    }
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     PostGroupNoticeDialogContent(
         inv = inv,
         isConnected = isConnected,
+        rlvaAllowsShare = rlvaAllowsShare,
         onSendNotice = { subject, body, attachment ->
             var disconnectedError: String? = null
             val dispatched = try {
@@ -659,6 +665,7 @@ internal fun PostGroupNoticeDialogContent(
     modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
     isConnected: Boolean = true,
+    rlvaAllowsShare: Boolean = true,
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
@@ -680,6 +687,7 @@ internal fun PostGroupNoticeDialogContent(
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val rlvaShareBlockedMsg = stringResource(R.string.core_notice_rlva_share_restricted)
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
@@ -700,6 +708,8 @@ internal fun PostGroupNoticeDialogContent(
                         // routing it through Result/toUserFacingError classified the
                         // localized message as a generic send failure.
                         validationError = disconnectedMsg
+                    } else if (selectedItem != null && !rlvaAllowsShare) {
+                        validationError = rlvaShareBlockedMsg
                     } else {
                         validationError = null
                         onSendNotice(subject, body, selectedItem).fold(
@@ -807,7 +817,7 @@ internal fun PostGroupNoticeDialogContent(
                 }
                 ThemedButton(
                     onClick = { pickerExpanded = true },
-                    enabled = hasAttachableItems,
+                    enabled = hasAttachableItems && rlvaAllowsShare,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -818,7 +828,15 @@ internal fun PostGroupNoticeDialogContent(
                     Text(stringResource(R.string.group_post_notice_pick_attachment))
                 }
             }
-            if (!hasAttachableItems) {
+            if (!rlvaAllowsShare) {
+                ThemedInlineStatusText(
+                    text = rlvaShareBlockedMsg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("group_post_notice_rlva_share_notice"),
+                )
+            } else if (!hasAttachableItems) {
                 Text(
                     text = stringResource(R.string.group_post_notice_no_items),
                     style = MaterialTheme.typography.labelSmall,

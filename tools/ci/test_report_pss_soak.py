@@ -211,6 +211,56 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("deviceProfile", stderr_buf.getvalue())
 
+            # Placeholder or non-40-hex commitSha
+            for bad_sha in ("local", "unknown", "placeholder", "abcdef1234567890", "g" * 40):
+                with self.subTest(bad_sha=bad_sha):
+                    bad_sha_doc = _sample_baseline()
+                    bad_sha_doc["provenance"]["commitSha"] = bad_sha
+                    bad_sha_path = os.path.join(tmp, f"bad_sha_{len(bad_sha)}.json")
+                    _write_json(bad_sha_path, bad_sha_doc)
+                    stderr_buf = io.StringIO()
+                    with mock.patch.object(sys, "stderr", stderr_buf):
+                        rc = report_pss_soak.main(["--validate-baseline", bad_sha_path])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("40-character hexadecimal", stderr_buf.getvalue())
+
+    def test_check_refresh_workflow_accepts_committed_and_rejects_drift(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "pss_soak_baseline.json")
+        workflow_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            ".github",
+            "workflows",
+            "pss-soak-baseline-refresh.yml",
+        )
+        stdout_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", stdout_buf):
+            rc = report_pss_soak.main([
+                "--validate-baseline",
+                baseline_path,
+                "--check-refresh-workflow",
+                workflow_path,
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("aligned with", stdout_buf.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            drifted_doc = _sample_baseline()
+            drifted_doc["defaults"]["hardThresholdPct"] = 99.0
+            drifted_path = os.path.join(tmp, "drifted.json")
+            _write_json(drifted_path, drifted_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_drifted = report_pss_soak.main([
+                    "--validate-baseline",
+                    drifted_path,
+                    "--check-refresh-workflow",
+                    workflow_path,
+                ])
+            self.assertEqual(rc_drifted, 1)
+            self.assertIn("drifted from", stderr_buf.getvalue())
+
     def test_validate_baseline_rejects_soft_above_hard_threshold(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bad_path = os.path.join(tmp, "bad_baseline.json")
@@ -600,7 +650,7 @@ class ReportPssSoakTest(unittest.TestCase):
                     "--results-dir", report_dir,
                     "--baseline", baseline_path,
                     "--write-baseline", out_baseline,
-                    "--provenance-commit-sha", "abcdef1234567890",
+                    "--provenance-commit-sha", "abcdef1234567890abcdef1234567890abcdef12",
                     "--provenance-timestamp-utc", "2026-12-21T17:00:00Z",
                     "--provenance-device-profile", "pixel6Api34Atd",
                     "--provenance-gpu-mode", "swiftshader_indirect",
@@ -611,7 +661,7 @@ class ReportPssSoakTest(unittest.TestCase):
             with open(out_baseline, encoding="utf-8") as fh:
                 doc = json.load(fh)
             self.assertEqual(doc["schemaVersion"], 1)
-            self.assertEqual(doc["provenance"]["commitSha"], "abcdef1234567890")
+            self.assertEqual(doc["provenance"]["commitSha"], "abcdef1234567890abcdef1234567890abcdef12")
             self.assertEqual(doc["provenance"]["timestampUtc"], "2026-12-21T17:00:00Z")
             self.assertEqual(doc["provenance"]["deviceProfile"], "pixel6Api34Atd")
             self.assertEqual(doc["provenance"]["gpuMode"], "swiftshader_indirect")
@@ -846,6 +896,78 @@ class ReportPssSoakTest(unittest.TestCase):
                 rc = report_pss_soak.main(["--validate-baseline", bad_path])
             self.assertEqual(rc, 1)
             self.assertIn("Duplicate JSON key", stderr_buf.getvalue())
+
+    def test_validate_baseline_rejects_non_40_char_commit_sha_and_enforces_run_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_sha_doc = _sample_baseline()
+            bad_sha_doc["provenance"]["commitSha"] = "not-a-40-char-sha"
+            bad_sha_path = os.path.join(tmp, "bad_sha.json")
+            _write_json(bad_sha_path, bad_sha_doc)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main(["--validate-baseline", bad_sha_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("40-character hexadecimal", stderr_buf.getvalue())
+
+            # Missing workflow/runId fails when --require-run-provenance is set.
+            no_run_path = os.path.join(tmp, "no_run.json")
+            _write_json(no_run_path, _sample_baseline())
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main([
+                    "--validate-baseline", no_run_path,
+                    "--require-run-provenance",
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("'workflow'", stderr_buf.getvalue())
+
+            # Writing baseline with --provenance-workflow and --provenance-run-id passes strict validation.
+            report_dir = os.path.join(tmp, "reports")
+            out_baseline = os.path.join(tmp, "candidate.json")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report("gles"),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_write = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", no_run_path,
+                    "--write-baseline", out_baseline,
+                    "--provenance-commit-sha", "0123456789abcdef0123456789abcdef01234567",
+                    "--provenance-timestamp-utc", "2026-12-22T00:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "PSS Soak Baseline Refresh",
+                    "--provenance-run-id", "1234567890",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_write, 0)
+            with open(out_baseline, encoding="utf-8") as fh:
+                candidate = json.load(fh)
+            self.assertEqual(candidate["provenance"]["workflow"], "PSS Soak Baseline Refresh")
+            self.assertEqual(candidate["provenance"]["runId"], "1234567890")
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_pss_soak.main([
+                    "--validate-baseline", out_baseline,
+                    "--require-run-provenance",
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Invalid runId is rejected even without --require-run-provenance.
+            candidate["provenance"]["runId"] = "not-numeric"
+            bad_run_path = os.path.join(tmp, "bad_run.json")
+            _write_json(bad_run_path, candidate)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_bad = report_pss_soak.main(["--validate-baseline", bad_run_path])
+            self.assertEqual(rc_bad, 1)
+            self.assertIn("provenance.runId", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":

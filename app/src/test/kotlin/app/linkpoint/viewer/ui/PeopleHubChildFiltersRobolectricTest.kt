@@ -139,13 +139,27 @@ class PeopleHubChildFiltersRobolectricTest {
         composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
         composeRule.onNodeWithTag("people_subscreen_filter_strip_groups").assertDoesNotExist()
 
-        // Contacts: no child filter strip, zero vertical shift of parent bar
+        // Contacts: parent bar stays pinned, Friends / Groups / Blocked strip appears below it
         val _ = composeRule.onNodeWithTag("people_hub_tab_contacts").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(initialParentBounds.top, parentBar.assertIsDisplayed().getUnclippedBoundsInRoot().top)
-        composeRule.onNodeWithTag("people_subscreen_filter_strip_people").assertDoesNotExist()
-        composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
-        composeRule.onNodeWithTag("people_subscreen_filter_strip_groups").assertDoesNotExist()
+        val contactsParentBounds = parentBar.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(initialParentBounds.top, contactsParentBounds.top)
+        val contactsStripBounds = composeRule
+            .onNodeWithTag("people_subscreen_filter_strip_contacts")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Contacts child filter strip top (${contactsStripBounds.top}) must be >= parent bar bottom (${contactsParentBounds.bottom})",
+            contactsStripBounds.top >= contactsParentBounds.bottom,
+        )
+        for (id in listOf("friends", "groups", "blocked")) {
+            val bounds = composeRule.onNodeWithTag("contacts_tab_$id").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for contacts_tab_$id, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("contacts_tab_groups").performClick()
+        composeRule.waitForIdle()
+        assertEquals("groups", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CONTACTS))
+        val _ = composeRule.onNodeWithTag("contacts_tab_groups").assertIsSelected()
     }
 
     @Test

@@ -59,12 +59,21 @@ class ViewportTouchController(
         (view as? WorldSurfaceView)?.shouldConsumePrimaryMouseClickForRecapture?.invoke() == true
     },
     private val onPrimaryMouseRecapture: (view: View) -> Unit = {},
+    private val hudLoupeLongPressMs: Long = DEFAULT_HUD_LOUPE_LONG_PRESS_MS,
+    private val isHudLoupeModeEnabled: () -> Boolean = { false },
+    private val canStartHudLoupeAt: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
+    private val onHudLoupeStart: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
+    private val onHudLoupeMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onHudLoupeCommit: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onHudLoupeCancel: () -> Unit = {},
 ) : View.OnTouchListener {
-    private enum class ActiveMouseGesture {
+    private enum class ActiveMouseGesture(val isAltPrimary: Boolean = false) {
         NONE,
         SECONDARY_CLICK,
         TERTIARY_PAN,
-        ALT_PRIMARY_FOCUS_ORBIT,
+        ALT_PRIMARY_ZOOM_ORBIT(isAltPrimary = true),
+        CTRL_ALT_PRIMARY_ORBIT(isAltPrimary = true),
+        CTRL_ALT_SHIFT_PRIMARY_PAN(isAltPrimary = true),
         POINTER_RECAPTURE_CLICK,
     }
 
@@ -83,6 +92,14 @@ class ViewportTouchController(
     private var twoFingerPanAccumY = 0f
     private var twoFingerPanEngaged = false
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+    private var pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+    private var pendingHudLoupeView: View? = null
+    private var pendingHudLoupeRunnable: Runnable? = null
+    private var pendingHudLoupeDownX = 0f
+    private var pendingHudLoupeDownY = 0f
+    private var pendingHudLoupeLastX = 0f
+    private var pendingHudLoupeLastY = 0f
     private var gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingSingleTapView: View? = null
@@ -95,9 +112,11 @@ class ViewportTouchController(
     private var mouseLastY = 0f
     private var mouseMovedBeyondSlop = false
 
-    /** True while an active drag, pinch, HUD grab, gizmo grab, stylus side-button press, or mouse-button drag is in progress. */
+    /** True while an active drag, pinch, HUD grab, HUD loupe, gizmo grab, stylus side-button press, or mouse-button drag is in progress. */
     val isPointerGestureActive: Boolean
         get() = hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+            hudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
+            pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
             gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
             activeMouseGesture != ActiveMouseGesture.NONE ||
@@ -142,7 +161,7 @@ class ViewportTouchController(
                 if (activeMouseGesture != ActiveMouseGesture.NONE) {
                     val idx = e.findPointerIndex(mousePointerId)
                     if (idx >= 0) {
-                        dispatchMouseMove(e.getX(idx), e.getY(idx))
+                        dispatchMouseMove(e.getX(idx), e.getY(idx), e.metaState)
                     }
                     return true
                 }
@@ -190,8 +209,9 @@ class ViewportTouchController(
 
     /**
      * Pure JVM-testable mouse button gesture starter. Returns `true` if a desktop mouse-button
-     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt + BUTTON_PRIMARY`, or a primary mouse
-     * click consumed for mouselook pointer recapture) claimed the press.
+     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt` / `Ctrl+Alt` / `Ctrl+Alt+Shift` +
+     * `BUTTON_PRIMARY`, or a primary mouse click consumed for mouselook pointer recapture)
+     * claimed the press.
      */
     fun dispatchMouseDown(
         v: View,
@@ -218,7 +238,9 @@ class ViewportTouchController(
         mouseMovedBeyondSlop = false
         (v as? WorldSurfaceView)?.onViewportTouchDown?.invoke()
         when (gesture) {
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+            ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT,
+            ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT,
+            -> {
                 if (!onAltPrimaryFocusDown(v, x, y) && cameraRig.mode != CameraMode.FOCUS) {
                     cameraRig.enterCameraOnlyOrbit()
                 }
@@ -231,15 +253,24 @@ class ViewportTouchController(
             ActiveMouseGesture.NONE,
             ActiveMouseGesture.SECONDARY_CLICK,
             ActiveMouseGesture.TERTIARY_PAN,
+            ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN,
             -> Unit
         }
         return true
     }
 
     /** Pure JVM-testable mouse button drag handler for active desktop mouse gestures. */
-    fun dispatchMouseMove(x: Float, y: Float) {
-        val gesture = activeMouseGesture
+    fun dispatchMouseMove(
+        x: Float,
+        y: Float,
+        metaState: Int? = null,
+    ) {
+        var gesture = activeMouseGesture
         if (gesture == ActiveMouseGesture.NONE) return
+        if (metaState != null && gesture.isAltPrimary && (metaState and KeyEvent.META_ALT_ON) != 0) {
+            gesture = resolveAltPrimaryGesture(metaState)
+            activeMouseGesture = gesture
+        }
         val dx = x - mouseLastX
         val dy = y - mouseLastY
         mouseLastX = x
@@ -250,11 +281,26 @@ class ViewportTouchController(
         when (gesture) {
             ActiveMouseGesture.SECONDARY_CLICK -> Unit
 
-            ActiveMouseGesture.TERTIARY_PAN -> {
+            ActiveMouseGesture.TERTIARY_PAN,
+            ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN,
+            -> {
                 cameraRig.handleTwoFingerPan(dx, dy)
             }
 
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+            ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT -> {
+                if (cameraRig.mode != CameraMode.FOCUS && !cameraRig.isMouselookForced()) {
+                    cameraRig.enterCameraOnlyOrbit()
+                }
+                if (dx != 0f) {
+                    cameraRig.handleTouchDrag(dx, 0f)
+                }
+                if (dy != 0f) {
+                    val dollyScale = cameraRig.distance.coerceAtLeast(CameraRig.MIN_DISTANCE) * ALT_DOLLY_ZOOM_SCALE_PER_PX
+                    cameraRig.zoom(dy * dollyScale)
+                }
+            }
+
+            ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT -> {
                 if (cameraRig.mode != CameraMode.FOCUS && !cameraRig.isMouselookForced()) {
                     cameraRig.enterCameraOnlyOrbit()
                 }
@@ -288,9 +334,19 @@ class ViewportTouchController(
         (buttonState and MotionEvent.BUTTON_TERTIARY) != 0 -> ActiveMouseGesture.TERTIARY_PAN
 
         (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 && (metaState and KeyEvent.META_ALT_ON) != 0 ->
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT
+            resolveAltPrimaryGesture(metaState)
 
         else -> null
+    }
+
+    private fun resolveAltPrimaryGesture(metaState: Int): ActiveMouseGesture {
+        val ctrlPressed = (metaState and KeyEvent.META_CTRL_ON) != 0
+        val shiftPressed = (metaState and KeyEvent.META_SHIFT_ON) != 0
+        return when {
+            ctrlPressed && shiftPressed -> ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN
+            ctrlPressed -> ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT
+            else -> ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT
+        }
     }
 
     private fun isPlainPrimaryMouseClick(buttonState: Int, metaState: Int): Boolean = (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 &&
@@ -331,6 +387,52 @@ class ViewportTouchController(
             return
         }
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
+        cancelPendingHudLoupe()
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+            onHudLoupeCancel()
+        }
+        if (canStartHudLoupeAt(v, x, y)) {
+            if (isHudLoupeModeEnabled() && onHudLoupeStart(v, x, y)) {
+                tapDetector.clearDoubleTapHistory()
+                hudLoupePointerId = pointerId
+                hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                worldSv?.onViewportTouchDown?.invoke()
+                WorldHostBridge.performHaptic(v, WorldHapticCue.GESTURE_START, isHapticsEnabled())
+                return
+            }
+            if (!isHudLoupeModeEnabled() && hudLoupeLongPressMs > 0L) {
+                tapDetector.clearDoubleTapHistory()
+                pendingHudLoupePointerId = pointerId
+                pendingHudLoupeView = v
+                pendingHudLoupeDownX = x
+                pendingHudLoupeDownY = y
+                pendingHudLoupeLastX = x
+                pendingHudLoupeLastY = y
+                val runnable = Runnable {
+                    if (pendingHudLoupePointerId != pointerId) return@Runnable
+                    val targetView = pendingHudLoupeView ?: return@Runnable
+                    val lx = pendingHudLoupeLastX
+                    val ly = pendingHudLoupeLastY
+                    pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+                    pendingHudLoupeView = null
+                    pendingHudLoupeRunnable = null
+                    if (onHudLoupeStart(targetView, lx, ly)) {
+                        hudLoupePointerId = pointerId
+                        WorldHostBridge.performHaptic(targetView, WorldHapticCue.GESTURE_START, isHapticsEnabled())
+                    } else if (onHudGrabDown(targetView, pendingHudLoupeDownX, pendingHudLoupeDownY)) {
+                        hudGrabPointerId = pointerId
+                    }
+                }
+                pendingHudLoupeRunnable = runnable
+                postDelayedAction(v, hudLoupeLongPressMs, runnable)
+                hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                worldSv?.onViewportTouchDown?.invoke()
+                return
+            }
+        }
         if (onHudGrabDown(v, x, y)) {
             tapDetector.clearDoubleTapHistory()
             hudGrabPointerId = pointerId
@@ -361,6 +463,8 @@ class ViewportTouchController(
         syncOwned: () -> Unit = {},
     ) {
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         cancelPendingSingleTap()
@@ -386,6 +490,40 @@ class ViewportTouchController(
         lookup: (pointerId: Int) -> Pair<Float, Float>?,
     ) {
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            val coords = lookup(hudLoupePointerId)
+            if (coords != null) {
+                onHudLoupeMove(v, coords.first, coords.second)
+            } else {
+                hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+                onHudLoupeCancel()
+            }
+            return
+        }
+        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            val pendingId = pendingHudLoupePointerId
+            val coords = lookup(pendingId)
+            if (coords == null) {
+                cancelPendingHudLoupe()
+                return
+            }
+            pendingHudLoupeLastX = coords.first
+            pendingHudLoupeLastY = coords.second
+            val dist = hypot(
+                (coords.first - pendingHudLoupeDownX).toDouble(),
+                (coords.second - pendingHudLoupeDownY).toDouble(),
+            ).toFloat()
+            if (dist > touchSlopPx) {
+                val downX = pendingHudLoupeDownX
+                val downY = pendingHudLoupeDownY
+                cancelPendingHudLoupe()
+                if (onHudGrabDown(v, downX, downY)) {
+                    hudGrabPointerId = pendingId
+                    onHudGrabMove(v, coords.first, coords.second)
+                }
+            }
+            return
+        }
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             val coords = lookup(hudGrabPointerId)
             if (coords != null) {
@@ -424,6 +562,24 @@ class ViewportTouchController(
             }
             return
         }
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            if (pointerId == hudLoupePointerId) {
+                hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+                onHudLoupeCommit(v, x, y)
+            }
+            return
+        }
+        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            if (pointerId == pendingHudLoupePointerId) {
+                val downX = pendingHudLoupeDownX
+                val downY = pendingHudLoupeDownY
+                cancelPendingHudLoupe()
+                if (onHudGrabDown(v, downX, downY)) {
+                    onHudGrabUp(v, x, y)
+                }
+            }
+            return
+        }
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             if (pointerId == hudGrabPointerId) {
                 hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
@@ -445,6 +601,11 @@ class ViewportTouchController(
     internal fun dispatchCancel() {
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
         resetMouseGestureState()
+        cancelPendingHudLoupe()
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+            onHudLoupeCancel()
+        }
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
             onHudGrabCancel()
@@ -466,6 +627,28 @@ class ViewportTouchController(
     ) {
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) {
             stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
+            handleCancel()
+            return
+        }
+        if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            val isLoupePointer = pointerId == hudLoupePointerId
+            hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+            if (isLoupePointer) {
+                onHudLoupeCommit(v, x, y)
+            } else {
+                onHudLoupeCancel()
+            }
+            handleCancel()
+            return
+        }
+        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
+            val isPendingPointer = pointerId == pendingHudLoupePointerId
+            val downX = pendingHudLoupeDownX
+            val downY = pendingHudLoupeDownY
+            cancelPendingHudLoupe()
+            if (isPendingPointer && onHudGrabDown(v, downX, downY)) {
+                onHudGrabUp(v, x, y)
+            }
             handleCancel()
             return
         }
@@ -583,6 +766,17 @@ class ViewportTouchController(
         val runnable = pendingSingleTapRunnable
         pendingSingleTapView = null
         pendingSingleTapRunnable = null
+        if (view != null && runnable != null) {
+            cancelDelayedAction(view, runnable)
+        }
+    }
+
+    internal fun cancelPendingHudLoupe() {
+        val view = pendingHudLoupeView
+        val runnable = pendingHudLoupeRunnable
+        pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
+        pendingHudLoupeView = null
+        pendingHudLoupeRunnable = null
         if (view != null && runnable != null) {
             cancelDelayedAction(view, runnable)
         }
@@ -724,7 +918,9 @@ class ViewportTouchController(
     companion object {
         private const val MIN_PINCH_RATIO = 0.05f
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
+        private const val ALT_DOLLY_ZOOM_SCALE_PER_PX = 0.004f
         internal const val TWO_FINGER_PAN_DEADZONE_PX = 12f
+        const val DEFAULT_HUD_LOUPE_LONG_PRESS_MS = 320L
 
         /**
          * Returns true when a stylus or eraser pointer has its primary side button pressed
