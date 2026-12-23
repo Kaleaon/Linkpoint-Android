@@ -309,6 +309,7 @@
     <string name="enum_palette_family_all">كل شيء</string>
     <string name="enum_palette_family_console_amber">وحدة تحكم وكهرمان</string>
     <string name="enum_palette_family_daylight">ضوء النهار</string>
+    <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
@@ -2537,6 +2538,7 @@
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">ألوان Material You متكيفة تُستخلص من خلفية جهازك</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>

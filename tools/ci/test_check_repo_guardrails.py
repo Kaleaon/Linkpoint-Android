@@ -4133,10 +4133,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
-            (":viewer-data", "viewer-data/build.gradle.kts"),
-            (":media-audio", "media-audio/build.gradle.kts"),
+            (
+                ":viewer-data",
+                "viewer-data/build.gradle.kts",
+                "linkpoint.viewerDataTestMaxParallelForks",
+                "linkpoint.viewerDataTestMaxHeapSize",
+            ),
+            (
+                ":media-audio",
+                "media-audio/build.gradle.kts",
+                "linkpoint.mediaAudioTestMaxParallelForks",
+                "linkpoint.mediaAudioTestMaxHeapSize",
+            ),
         )
-        for module_name, rel_path in modules:
+        for module_name, rel_path, fork_prop, heap_prop in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
@@ -4177,6 +4187,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
+                self.assertIn(f"-P{fork_prop} support", result.stderr)
+                self.assertIn(f"-P{heap_prop} support", result.stderr)
 
         plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         with self.subTest(plugin=plugin_rel, case="rejects_hardcoded_2g_heap"):
