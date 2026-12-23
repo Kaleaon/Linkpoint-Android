@@ -116,6 +116,16 @@ class StargateTacticalFramingComposeRobolectricTest {
                     "Idle chevron contrast < 3.0:1 for palette=${palette.key}",
                     ColorContrast.contrastRatio(tactical.chevronIdle, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
+                assertEquals(
+                    "Unengaged chevron must be opaque for palette=${palette.key}",
+                    1f,
+                    tactical.chevronUnengaged.alpha,
+                    0f,
+                )
+                assertTrue(
+                    "Unengaged chevron contrast < 3.0:1 for palette=${palette.key}",
+                    ColorContrast.contrastRatio(tactical.chevronUnengaged, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
                 assertTrue(
                     "Divider contrast < 3.0:1 for palette=${palette.key}",
                     ColorContrast.contrastRatio(tactical.divider, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
