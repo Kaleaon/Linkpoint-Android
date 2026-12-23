@@ -437,7 +437,7 @@ class HopItineraryStore(
 
     internal fun fileForAccount(accountScope: String): File? = dirForAccount(accountScope)?.let { File(it, ITINERARIES_FILENAME) }
 
-    internal fun legacyFileForScope(accountScope: String): File {
+    fun legacyFileForScope(accountScope: String): File {
         val normalized = accountScope.trim().lowercase(Locale.US).ifEmpty { "default" }
         val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
         val hex = digest.toHexString(0, 12)
@@ -569,7 +569,7 @@ class HopItineraryStore(
 
     companion object {
         private const val DIRECTORY_NAME = "hop_itineraries"
-        internal const val ITINERARIES_FILENAME = "itineraries.json"
+        const val ITINERARIES_FILENAME = "itineraries.json"
         private const val LEGACY_FILE_PREFIX = "itineraries_"
         private const val LEGACY_FILE_SUFFIX = ".json"
         private const val TMP_SUFFIX = ".tmp"
@@ -603,7 +603,7 @@ class HopItineraryStore(
             prettyPrint = true
         }
 
-        internal fun encode(snapshot: HopItinerarySnapshot): String {
+        fun encode(snapshot: HopItinerarySnapshot): String {
             val dto = SnapshotDto(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 itineraries = snapshot.itineraries.map { item ->
@@ -635,7 +635,7 @@ class HopItineraryStore(
             return json.encodeToString(SnapshotDto.serializer(), dto)
         }
 
-        internal fun decode(raw: String): HopItinerarySnapshot? {
+        fun decode(raw: String): HopItinerarySnapshot? {
             val dto = runCatching { json.decodeFromString(SnapshotDto.serializer(), raw) }.getOrNull()
                 ?: return null
             if (dto.schemaVersion != CURRENT_SCHEMA_VERSION) return null

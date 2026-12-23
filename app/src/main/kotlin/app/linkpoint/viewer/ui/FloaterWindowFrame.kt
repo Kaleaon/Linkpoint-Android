@@ -242,7 +242,6 @@ internal fun FloaterWindowFrame(
         onRectChange = { updated -> currentOnRectChange(updated) },
     )
 
-    val performUiAudio = rememberUiAudioPerformer()
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
 
