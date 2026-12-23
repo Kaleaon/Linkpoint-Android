@@ -655,7 +655,9 @@ python3 ./tools/ci/report_pss_soak.py \
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
-python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+python3 ./tools/ci/report_junit.py \
+  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
 # Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -2693,18 +2695,14 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8b. Reject unallowlisted duplicate static .gradle/configuration-cache save keys across distinct workflow jobs.
+# 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
 allowed_shared_config_cache_job_groups = [
   [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
-  [
-    ".github/workflows/reusable-verify.yml:app-instrumentation",
-    ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
-    ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
-  ],
 ]
+config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
 workflow_paths.each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
@@ -2714,13 +2712,30 @@ workflow_paths.each do |file_path|
   doc["jobs"].each do |job_id, job|
     next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
+    has_restore_config_cache_action = false
     job["steps"].each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+
+      if uses == "./.github/actions/setup-gradle-config-cache"
+        has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
+        scope = with_cfg["scope"].to_s.strip
+        key_version = with_cfg["key-version"].to_s.strip
+        key_version = "v2" if key_version.empty?
+        if scope.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
+        else
+          config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        next
+      end
+
       next unless uses.start_with?("actions/cache/save@")
 
-      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
       targets_config_cache = cache_paths.any? do |p|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
@@ -2728,15 +2743,30 @@ workflow_paths.each do |file_path|
       next unless targets_config_cache
 
       cache_key = with_cfg["key"].to_s.strip
-      step_label = step["name"] || "step ##{idx + 1}"
-      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       if cache_key.empty?
         errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must define a non-empty key"
+      elsif cache_key == "${{ steps.restore-config-cache.outputs.cache-key }}"
+        unless has_restore_config_cache_action
+          errors << "#{loc}: actions/cache/save references steps.restore-config-cache.outputs.cache-key without a preceding ./.github/actions/setup-gradle-config-cache step with id: restore-config-cache"
+        end
       else
         config_cache_saves_by_key[cache_key] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
       end
     end
   end
+end
+
+config_cache_scopes_by_pair.each do |pair, entries|
+  distinct_jobs = entries.map { |entry| entry[:job_ref] }.uniq
+  next if distinct_jobs.length <= 1
+
+  allowlisted = allowed_shared_config_cache_job_groups.any? do |group|
+    (distinct_jobs - group).empty?
+  end
+  next if allowlisted
+
+  locs = entries.map { |entry| entry[:loc] }.join(", ")
+  errors << "gradle configuration-cache: duplicate (key-version, scope) #{pair.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
 config_cache_saves_by_key.each do |cache_key, entries|

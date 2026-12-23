@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -769,10 +769,11 @@ internal fun DesktopTaskbar(
                             .background(cs.surface)
                             .bevel3DFrame(sunken = startSelected)
                             .shellTabFocusRing(startInteractionSource, RectangleShape)
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = startInteractionSource,
                                 indication = ripple(),
                                 role = Role.Button,
+                                sound = null,
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                             )
                             .padding(horizontal = 6.dp, vertical = 4.dp)

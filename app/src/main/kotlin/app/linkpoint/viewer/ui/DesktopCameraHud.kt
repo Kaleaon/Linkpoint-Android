@@ -13,13 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,6 +40,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -192,6 +188,7 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -222,6 +219,15 @@ internal fun DesktopCameraHud(
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
+        .then(
+            if (onSizeMeasured != null) {
+                Modifier.onSizeChanged { size ->
+                    onSizeMeasured(size.width, size.height)
+                }
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (isBevel || look.flatOverlayChrome) {
                 Modifier
@@ -278,7 +284,7 @@ internal fun DesktopCameraHud(
                         .testTag("desktop_camera_hud_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
                         modifier = Modifier.size(16.dp),
                     )
@@ -309,7 +315,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_up"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
                         )
                     }
@@ -354,7 +360,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_down"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
                         )
                     }
@@ -378,7 +384,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_left"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
                         )
                     }
@@ -412,7 +418,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_right"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
                         )
                     }
@@ -432,6 +438,7 @@ internal fun DesktopCameraHudTaskbarToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -453,7 +460,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         shape = buttonShape,
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.Videocam,
+                imageVector = LinkpointIcons.Media.Video,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
@@ -470,6 +477,15 @@ internal fun DesktopCameraHudTaskbarToggle(
         },
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .then(
+                if (onSizeMeasured != null) {
+                    Modifier.onSizeChanged { size ->
+                        onSizeMeasured(size.width, size.height)
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .semantics { contentDescription = toggleCd }
             .testTag(testTag),
     )
