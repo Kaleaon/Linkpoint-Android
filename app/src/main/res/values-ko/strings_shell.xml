@@ -745,6 +745,7 @@
     <string name="parcel_prim_usage_label">형 %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="parcel_shared_media_title">공유 미디어</string>
+    <string name="persistent_map_mini_footer">북쪽 고정 · 가시거리 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
     <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
     <string name="privacy_shield_redacted_spoken_group_chat">새 그룹 메시지</string>
@@ -1929,6 +1930,7 @@
     <string name="split_detail_label_distance">거리</string>
     <string name="split_detail_label_flags">플래그</string>
     <string name="split_detail_label_folders">폴더</string>
+    <string name="split_detail_label_heading">방향</string>
     <string name="split_detail_label_items">항목</string>
     <string name="split_detail_label_nearby_objects">주변 오브젝트</string>
     <string name="split_detail_label_position">위치</string>
