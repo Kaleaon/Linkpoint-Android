@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -61,6 +62,8 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
@@ -262,12 +265,12 @@ internal fun WinampClassicShell(
                             leadingContent =
                             if (!state.isUltraCompactWidth) {
                                 {
-                                    WinampEqVisualizer(
+                                    LiveWinampEqVisualizer(
+                                        state = state,
+                                        bars = eqBars,
                                         modifier = Modifier
                                             .width(eqWidth)
                                             .height(26.dp),
-                                        active = true,
-                                        bars = eqBars,
                                     )
                                     Spacer(Modifier.width(eqEndPadding))
                                 }
@@ -321,6 +324,45 @@ internal fun WinampClassicShell(
             content = content,
         )
     }
+}
+
+@Composable
+private fun LiveWinampEqVisualizer(
+    state: ShellChromeState,
+    bars: Int,
+    modifier: Modifier = Modifier,
+) {
+    val parcelAudio by state.host.parcelAudio.state.collectAsStateWithLifecycle()
+    val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
+    val connectionState by state.host.session.state.collectAsStateWithLifecycle()
+    val liveFps = if (state.telemetry != null) {
+        state.telemetry.fps
+    } else {
+        val fpsFlow = remember(state.host) {
+            state.host.latestWorldStats
+                .map { stats -> stats.fps.takeIf { it > 0 } }
+                .distinctUntilChanged()
+        }
+        val collectedFps by fpsFlow.collectAsStateWithLifecycle(
+            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
+        )
+        collectedFps
+    }
+    val eqTelemetry = remember(parcelAudio, audioSettings, connectionState, liveFps, bars) {
+        WinampEqMath.fromLiveTelemetry(
+            parcelAudio = parcelAudio,
+            audioSettings = audioSettings,
+            connectionState = connectionState,
+            fps = liveFps,
+            bars = bars,
+        )
+    }
+    WinampEqVisualizer(
+        modifier = modifier,
+        active = eqTelemetry.active,
+        bars = bars,
+        levels = eqTelemetry.levels,
+    )
 }
 
 @Composable

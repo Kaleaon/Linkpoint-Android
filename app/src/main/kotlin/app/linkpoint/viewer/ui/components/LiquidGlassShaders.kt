@@ -66,6 +66,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
@@ -3476,16 +3480,73 @@ internal fun Modifier.themedSurfaceTreatment(
     }
 }
 
+internal data class WinampEqTelemetry(
+    val active: Boolean,
+    val levels: FloatArray,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is WinampEqTelemetry) return false
+        return active == other.active && levels.contentEquals(other.levels)
+    }
+
+    override fun hashCode(): Int = 31 * active.hashCode() + levels.contentHashCode()
+}
+
 internal object WinampEqMath {
     const val MIN_BANDS: Int = 3
     const val MAX_BANDS: Int = 16
     const val SEGMENTS: Int = 6
     const val STATIC_PHASE: Float = 0.5f
     const val PEAK_DECAY_PER_FRAME: Float = 0.018f
+    private const val PREPARING_STREAM_GAIN: Float = 0.45f
+    private const val PLAYING_STREAM_GAIN: Float = 1.0f
+    private const val NEUTRAL_FPS_FACTOR: Float = 0.75f
+    private const val MIN_FPS_FACTOR: Float = 0.55f
+    private const val FPS_REFERENCE: Float = 60f
 
     private val baseWeights = floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f)
 
     fun clampBandCount(bars: Int): Int = bars.coerceIn(MIN_BANDS, MAX_BANDS)
+
+    fun fromLiveTelemetry(
+        parcelAudio: ParcelAudioState,
+        audioSettings: AudioSettings,
+        connectionState: ConnectionState,
+        fps: Int?,
+        bars: Int,
+    ): WinampEqTelemetry {
+        val bandCount = clampBandCount(bars)
+        if (connectionState != ConnectionState.CONNECTED) {
+            return WinampEqTelemetry(active = false, levels = FloatArray(bandCount))
+        }
+
+        val musicGain = streamActivityGain(parcelAudio.music) * audioSettings.effectiveMusicVolume.coerceIn(0f, 1f)
+        val mediaGain = streamActivityGain(parcelAudio.mediaStatus) * audioSettings.effectiveMediaVolume.coerceIn(0f, 1f)
+        if (musicGain <= 0f && mediaGain <= 0f) {
+            return WinampEqTelemetry(active = false, levels = FloatArray(bandCount))
+        }
+
+        val fpsFactor = when {
+            fps == null || fps <= 0 -> NEUTRAL_FPS_FACTOR
+            else -> MIN_FPS_FACTOR + (1f - MIN_FPS_FACTOR) * (fps.coerceIn(0, FPS_REFERENCE.toInt()) / FPS_REFERENCE)
+        }
+        val levels = FloatArray(bandCount) { bandIndex ->
+            val position = if (bandCount <= 1) 0f else bandIndex.toFloat() / (bandCount - 1).toFloat()
+            val weight = baseWeights[bandIndex % baseWeights.size]
+            val musicBand = musicGain * (1f - 0.30f * position)
+            val mediaBand = mediaGain * (0.70f + 0.30f * position)
+            val combined = maxOf(musicBand, mediaBand) + 0.20f * minOf(musicBand, mediaBand)
+            sanitizeLevel(combined * weight * fpsFactor)
+        }
+        return WinampEqTelemetry(active = true, levels = levels)
+    }
+
+    private fun streamActivityGain(status: StreamStatus): Float = when (status) {
+        StreamStatus.PLAYING -> PLAYING_STREAM_GAIN
+        StreamStatus.PREPARING -> PREPARING_STREAM_GAIN
+        StreamStatus.IDLE, StreamStatus.PAUSED, StreamStatus.ERROR -> 0f
+    }
 
     fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)
 
