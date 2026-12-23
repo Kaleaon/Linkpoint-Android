@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,20 +18,34 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.MeshAnomalyType
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class MeshAssetIntegrityScannerPanelTest {
@@ -88,7 +105,7 @@ class MeshAssetIntegrityScannerPanelTest {
                         host = app.host,
                         onStatusNotice = { notices += it },
                         scanDispatcher = testDispatcher,
-                        scanMeshes = {
+                        scanMeshes = { _, _ ->
                             scanCalls += 1
                             summary
                         },
@@ -142,7 +159,7 @@ class MeshAssetIntegrityScannerPanelTest {
                     MeshAssetIntegrityScannerPanelContent(
                         host = app.host,
                         scanDispatcher = testDispatcher,
-                        scanMeshes = { includePrims ->
+                        scanMeshes = { includePrims, _ ->
                             executedScopes += includePrims
                             if (includePrims) fullSceneSummary else meshesOnlySummary
                         },
@@ -186,7 +203,7 @@ class MeshAssetIntegrityScannerPanelTest {
                     MeshAssetIntegrityScannerPanelContent(
                         host = app.host,
                         scanDispatcher = testDispatcher,
-                        scanMeshes = { summary },
+                        scanMeshes = { _, _ -> summary },
                     )
                 }
             }
@@ -257,7 +274,7 @@ class MeshAssetIntegrityScannerPanelTest {
                         host = app.host,
                         onStatusNotice = { notices += it },
                         scanDispatcher = testDispatcher,
-                        scanMeshes = { summary },
+                        scanMeshes = { _, _ -> summary },
                         uploadReportById = { throw IllegalStateException("endpoint unreachable") },
                     )
                 }
@@ -300,7 +317,7 @@ class MeshAssetIntegrityScannerPanelTest {
                         host = app.host,
                         onStatusNotice = { notices += it },
                         scanDispatcher = testDispatcher,
-                        scanMeshes = { summary },
+                        scanMeshes = { _, _ -> summary },
                         formatMarkdown = {
                             formatCalls += 1
                             "# Synthetic Markdown"
@@ -327,5 +344,191 @@ class MeshAssetIntegrityScannerPanelTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Bind-Shape Det: -1.250", substring = true).assertExists()
         val _ = composeRule.onNodeWithText("Negative Inv-Bind Joints: mPelvis, mTorso", substring = true).assertExists()
+    }
+
+    @Test
+    fun constrainedTierDefaultsPrimsChipOffAndScansMeshesOnly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val testDispatcher = StandardTestDispatcher()
+        val executedScopes = mutableListOf<Boolean>()
+        val summary = makeSummary(listOf(makeReport(0, flagged = false)))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    MeshAssetIntegrityScannerPanelContent(
+                        host = app.host,
+                        isConstrainedTier = true,
+                        scanDispatcher = testDispatcher,
+                        scanMeshes = { includePrims, _ ->
+                            executedScopes += includePrims
+                            summary
+                        },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("mesh_diag_include_prims_chip")
+            .assertTextContains("Meshes Only")
+
+        val _ = composeRule.onNodeWithTag("mesh_diag_scan_button").performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(false), executedScopes)
+    }
+
+    @Test
+    fun memoryTrimClearsCachedScanSummary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val testDispatcher = StandardTestDispatcher()
+        val summary = makeSummary(listOf(makeReport(0, flagged = true)))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    MeshAssetIntegrityScannerPanelContent(
+                        host = app.host,
+                        scanDispatcher = testDispatcher,
+                        scanMeshes = { _, _ -> summary },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("mesh_diag_scan_button").performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("mesh_diag_summary_box").assertExists()
+
+        app.host.trimMemory(MemoryTrimTier.NORMAL)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mesh_diag_summary_box").assertDoesNotExist()
+    }
+
+    @Test
+    fun panelDisposalCancelsInFlightScanCooperativelyWithoutEmittingNotices() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val executor = Executors.newSingleThreadExecutor()
+        val bgDispatcher = executor.asCoroutineDispatcher()
+        val scanStarted = CountDownLatch(1)
+        val cancellationObserved = CountDownLatch(1)
+        val sawCancelled = AtomicBoolean(false)
+        val notices = mutableListOf<String>()
+        var showPanel by mutableStateOf(true)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showPanel) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            MeshAssetIntegrityScannerPanelContent(
+                                host = app.host,
+                                onStatusNotice = { notices += it },
+                                scanDispatcher = bgDispatcher,
+                                scanMeshes = { _, isCancelled ->
+                                    scanStarted.countDown()
+                                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                                    while (!isCancelled() && System.nanoTime() < deadline) {
+                                        Thread.sleep(5)
+                                    }
+                                    if (isCancelled()) {
+                                        sawCancelled.set(true)
+                                        cancellationObserved.countDown()
+                                        throw CancellationException("cancelled by disposal")
+                                    }
+                                    makeSummary(emptyList())
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.autoAdvance = false
+            try {
+                val _ = composeRule.onNodeWithTag("mesh_diag_scan_button").performClick()
+                composeRule.mainClock.advanceTimeByFrame()
+                assertTrue("Expected background scan to start", scanStarted.await(5, TimeUnit.SECONDS))
+
+                showPanel = false
+                composeRule.mainClock.advanceTimeByFrame()
+
+                assertTrue(
+                    "Expected in-flight scan to observe cancellation on disposal",
+                    cancellationObserved.await(5, TimeUnit.SECONDS),
+                )
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+            composeRule.waitForIdle()
+            assertTrue(sawCancelled.get())
+            assertTrue("Cancelled scan must not emit status notices", notices.isEmpty())
+        } finally {
+            bgDispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun viewerHostScanLoaded3DMeshesAppliesConstrainedCapsAndCancellation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val scene = host.session.scene
+        val addedLocalIds = mutableListOf<Long>()
+        val flaggedMeshId = UUID.randomUUID()
+        try {
+            val primCount = ViewerHost.MESH_SCAN_MAX_PRIMS_CONSTRAINED + 10
+            for (i in 1..primCount) {
+                val localId = 900_000L + i
+                addedLocalIds += localId
+                scene.putForTest(
+                    SimObject(
+                        localId = localId,
+                        fullId = UUID.randomUUID(),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                )
+            }
+            val flaggedLocalId = 999_999L
+            addedLocalIds += flaggedLocalId
+            scene.putForTest(
+                SimObject(
+                    localId = flaggedLocalId,
+                    fullId = UUID.randomUUID(),
+                    scale = Vec3(-1f, 1f, 1f),
+                    sculpt = SculptInfo(flaggedMeshId, 5),
+                ),
+            )
+
+            host._deviceTier.value = DeviceTier.CONSTRAINED
+            val summary = host.scanLoaded3DMeshes(includePrimsAndAvatar = true)
+
+            // 1 flagged mesh + 64 capped prims + 1 system avatar body = 66
+            assertEquals(ViewerHost.MESH_SCAN_MAX_PRIMS_CONSTRAINED + 2, summary.totalAssetsScanned)
+            assertTrue(summary.reports.size <= ViewerHost.MESH_SCAN_MAX_REPORTS_CONSTRAINED)
+            assertEquals(flaggedMeshId.toString(), summary.reports.first().assetId)
+            assertFalse(summary.reports.first().isHealthy)
+
+            var caughtCancel = false
+            try {
+                val _ = host.scanLoaded3DMeshes(
+                    includePrimsAndAvatar = true,
+                    isCancelled = { true },
+                )
+            } catch (_: CancellationException) {
+                caughtCancel = true
+            }
+            assertTrue("Expected ViewerHost.scanLoaded3DMeshes to abort when cancelled", caughtCancel)
+        } finally {
+            host._deviceTier.value = previousTier
+            for (id in addedLocalIds) {
+                val _ = scene.removeObjectLocal(id)
+            }
+        }
     }
 }

@@ -3,11 +3,14 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -108,6 +111,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
@@ -2540,6 +2544,156 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 "Expected WCAG AA >= 4.5:1 on wide rail for $key, got $ratio",
                 ratio >= ColorContrast.WCAG_AA_TEXT,
             )
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShellCompressedRailContrastPassesForLcarsRetroOsAndPaper() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h540dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("lcars_tng")
+        var observedPrimaryContainer = Color.Unspecified
+        var observedCompressedSelectedLabel = Color.Unspecified
+        var observedNavIndicatorShape: Shape? = null
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = true,
+                isCompactHeight = true,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                observedPrimaryContainer = cs.primaryContainer
+                observedCompressedSelectedLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onPrimaryContainer,
+                    cs.primaryContainer,
+                )
+                observedNavIndicatorShape = look.navIndicatorShape
+                M3ExpressiveShell(state = state) {
+                    Text("M3 Compact-Height Body")
+                }
+            }
+        }
+
+        for (key in listOf("lcars_tng", "retro_os", "paper")) {
+            composeRule.runOnUiThread { paletteKey = key }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_m3_expressive_rail").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsDisplayed()
+            val ratio = ColorContrast.contrastRatio(observedCompressedSelectedLabel, observedPrimaryContainer)
+            assertTrue(
+                "Expected WCAG AA >= 4.5:1 on compressed M3 rail for $key, got $ratio",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertEquals(RoundedCornerShape(999.dp), observedNavIndicatorShape)
+        }
+    }
+
+    @Test
+    fun adaptiveM3NavigationRailItemCompressedBranchUsesIndicatorContentColor() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h540dp-land")
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("lcars_tng")
+        var observedCompressionPass = 0
+        var observedPrimaryContainer = Color.Unspecified
+        var observedExpectedSelectedColor = Color.Unspecified
+        var observedSelectedContentColor = Color.Unspecified
+        var observedSelectedTextStyleColor = Color.Unspecified
+        var observedUnselectedExpectedColor = Color.Unspecified
+        var observedUnselectedContentColor = Color.Unspecified
+        var observedUnselectedTextStyleColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onSurface,
+                    cs.surfaceContainer,
+                )
+                val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onPrimaryContainer,
+                    cs.primaryContainer,
+                )
+                observedPrimaryContainer = cs.primaryContainer
+                observedExpectedSelectedColor = selectedCompressedRailTextColor
+                observedUnselectedExpectedColor = cs.onSurfaceVariant
+
+                Box(modifier = Modifier.height(540.dp)) {
+                    AdaptiveM3NavigationRail(
+                        containerColor = cs.surfaceContainer,
+                        contentColor = cs.onSurface,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        overflowFadeColor = cs.surfaceContainer,
+                    ) {
+                        observedCompressionPass = fitMetrics.compressionPass
+                        NavDestination.ALL_ITEMS.forEachIndexed { index, dest ->
+                            val isSelected = index == 0
+                            AdaptiveM3NavigationRailItem(
+                                selected = isSelected,
+                                onClick = {},
+                                icon = { Text("*") },
+                                label = {
+                                    if (isSelected) {
+                                        observedSelectedContentColor = LocalContentColor.current
+                                        observedSelectedTextStyleColor = LocalTextStyle.current.color
+                                    } else if (index == 1) {
+                                        observedUnselectedContentColor = LocalContentColor.current
+                                        observedUnselectedTextStyleColor = LocalTextStyle.current.color
+                                    }
+                                    Text(dest.name)
+                                },
+                                indicatorColor = cs.primaryContainer,
+                                selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                                selectedTextColor = selectedRailTextColor,
+                                unselectedTextColor = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("compressed_m3_item_${dest.testTagKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (key in listOf("lcars_tng", "retro_os", "paper")) {
+            composeRule.runOnUiThread { paletteKey = key }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Expected compressed rail pass > 0 at 540dp height for $key, got $observedCompressionPass",
+                observedCompressionPass > 0,
+            )
+            assertEquals(
+                "Selected compressed item LocalContentColor must match selectedIndicatorContentColor for $key",
+                observedExpectedSelectedColor,
+                observedSelectedContentColor,
+            )
+            assertEquals(
+                "Selected compressed item LocalTextStyle color must match selectedIndicatorContentColor for $key",
+                observedExpectedSelectedColor,
+                observedSelectedTextStyleColor,
+            )
+            val ratio = ColorContrast.contrastRatio(observedSelectedTextStyleColor, observedPrimaryContainer)
+            assertTrue(
+                "Expected rendered compressed rail label contrast >= 4.5:1 on primaryContainer for $key, got $ratio",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertEquals(observedUnselectedExpectedColor, observedUnselectedContentColor)
+            assertEquals(observedUnselectedExpectedColor, observedUnselectedTextStyleColor)
         }
     }
 

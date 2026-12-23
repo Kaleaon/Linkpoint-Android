@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -8,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -364,7 +362,6 @@ import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
-import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
@@ -1390,6 +1387,9 @@ class ViewerHost(
         internal const val SHARED_HTTP_POOL_MAX_IDLE_CONSTRAINED: Int = 8
         internal const val SHARED_HTTP_POOL_KEEP_ALIVE_MINUTES: Long = 5L
 
+        internal const val MESH_SCAN_MAX_PRIMS_CONSTRAINED: Int = 64
+        internal const val MESH_SCAN_MAX_REPORTS_CONSTRAINED: Int = 100
+
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
@@ -2086,6 +2086,11 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    private val _meshScanTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
+    internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
+
     internal data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -2377,6 +2382,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
+        maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2459,6 +2465,7 @@ class ViewerHost(
                 effect = effect,
                 channel = channel,
                 cooldownBucket = cooldownBucket,
+                bypassDnd = !respectDoNotDisturb,
             )
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
@@ -2569,6 +2576,7 @@ class ViewerHost(
         },
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
+        isVipFriend = { it in vipFriendIds.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2746,10 +2754,13 @@ class ViewerHost(
     @Volatile
     private var activeWorldGrid: Grid? = null
 
+    private val worldTransitionEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
-        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val transitionEpoch = worldTransitionEpoch.incrementAndGet()
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
@@ -2764,12 +2775,18 @@ class ViewerHost(
                 localizedHostString(R.string.world_traveller_fallback_name)
             },
         )
-        scope.launch {
-            switchActiveGridCache(grid, updateLindenSession = false)
-        }
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                disconnectJob?.join()
+                switchActiveGridCache(grid, updateLindenSession = false) {
+                    worldTransitionEpoch.get() == transitionEpoch && activeWorldGrid == grid
+                }
+            },
+        )
     }
 
     fun leaveWorld() {
+        val _ = worldTransitionEpoch.incrementAndGet()
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
@@ -7723,7 +7740,7 @@ class ViewerHost(
         }
     }
 
-    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {
+    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false): Job? {
         userWantsConnected = false
         autoReconnectController.cancel()
         loginJob?.cancel()
@@ -7732,7 +7749,7 @@ class ViewerHost(
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
         parcelAudio.clearReconnectMediaContinuity()
-        if (session.state.value != ConnectionState.DISCONNECTED) {
+        return if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
             }
@@ -7742,6 +7759,7 @@ class ViewerHost(
             }
         } else {
             stopViewerService()
+            null
         }
     }
 
@@ -7989,8 +8007,10 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
+            if (!shouldProceedLocked()) return
             switchActiveGridCacheLocked(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
@@ -8079,15 +8099,15 @@ class ViewerHost(
         val targetKey = GridCacheKey.fromGrid(grid)
         val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         reloadGridScopedPrefs(
             targetKey = targetKey,
             gridKey = grid.key,
             clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
         )
         activeGridDisplayLabel.value = grid.label
-        if (updateLindenSession) {
-            session.setActiveGrid(grid)
-        }
         if (!updateLindenSession) {
             // A grid-switch job launched while disconnected can land after a fast
             // reconnect; never wipe account state (AO profile, pinned outfits,
@@ -8898,6 +8918,13 @@ class ViewerHost(
         pendingUnsupportedUriNotice.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
+        if (session.state.value == ConnectionState.DISCONNECTED &&
+            (session.inventory.value.folders.isNotEmpty() || session.inventory.value.rootId != null)
+        ) {
+            val resetGrid = resolveActiveGrid().takeIf { it.kind != DestinationKind.LINKPOINT_WORLD }
+                ?: Grid.AGNI
+            session.setActiveGrid(resetGrid)
+        }
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
         parcelAudio.clearReconnectMediaContinuity()
@@ -12926,6 +12953,7 @@ class ViewerHost(
         legacyMaterials.updateTierLimits(streamingTier)
         animations.updateTierLimits(streamingTier)
         sounds.updateTierLimits(streamingTier)
+        soundController.updateMaxBinauralSources(nextDefaults.maxBinauralAudioSources)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
@@ -12984,6 +13012,16 @@ class ViewerHost(
         }
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("environment_acoustics_enabled")) {
+            val nextEnvAcoustics = prefs.environmentAcousticsEnabled
+            audioSettings.update { current ->
+                if (current.environmentAcousticsEnabled == nextEnvAcoustics) {
+                    current
+                } else {
+                    current.copy(environmentAcousticsEnabled = nextEnvAcoustics)
+                }
+            }
         }
         val previousSystemSearchEnabled = systemSearchIndexingEnabled.value
         if (!prefs.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED)) {
@@ -13617,18 +13655,30 @@ class ViewerHost(
      */
     fun scanLoaded3DMeshes(
         includePrimsAndAvatar: Boolean = true,
+        isCancelled: () -> Boolean = { false },
     ): SceneMeshScanSummary {
+        if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
         val propsByUuid = session.objectProperties.value
-        val namesByLocalId = session.scene.snapshot().mapNotNull { obj ->
+        val sceneObjects = session.scene.snapshot()
+        val namesByLocalId = HashMap<Long, String>()
+        for (obj in sceneObjects) {
+            if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
             val name = obj.fullId?.let { propsByUuid[it]?.name }?.takeIf { it.isNotBlank() }
-            if (name != null) obj.localId to name else null
-        }.toMap()
+            if (name != null) {
+                namesByLocalId[obj.localId] = name
+            }
+        }
+        val constrained = deviceTier == DeviceTier.CONSTRAINED
         val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
             scene = session.scene,
             meshFetcher = meshes,
             sculptFetcher = sculpts,
             objectNames = namesByLocalId,
             includePrimsAndAvatar = includePrimsAndAvatar,
+            sceneObjects = sceneObjects,
+            maxPrimScans = if (constrained) MESH_SCAN_MAX_PRIMS_CONSTRAINED else Int.MAX_VALUE,
+            maxReports = if (constrained) MESH_SCAN_MAX_REPORTS_CONSTRAINED else Int.MAX_VALUE,
+            isCancelled = isCancelled,
         )
         bugReporter.recordBreadcrumb(
             "mesh_scan",
@@ -13972,6 +14022,7 @@ class ViewerHost(
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
+        _meshScanTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -14499,19 +14550,7 @@ class ViewerHost(
     fun syncUserProtectedFoldersFromPrefs() {
         val accountScope = activeAccountKey()
         val persisted = prefs.loadProtectedFolderIds(accountScope)
-        val inv = session.inventory.value
-        val pruned = if (inv.folders.isNotEmpty()) {
-            val existing = persisted.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-            if (existing.size != persisted.size) {
-                prefs.saveProtectedFolderIds(accountScope, existing)
-            }
-            existing
-        } else {
-            persisted
-        }
-        session.setUserProtectedFolderIds(pruned)
+        session.setUserProtectedFolderIds(persisted)
     }
 
     /**
@@ -14525,19 +14564,14 @@ class ViewerHost(
             return inv.isUserProtectedFolder(folderId)
         }
         val accountScope = activeAccountKey()
-        val current = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
-        current.addAll(inv.userProtectedFolderIds)
+        val updated = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
         if (protected) {
-            val _ = current.add(folderId)
+            val _ = updated.add(folderId)
         } else {
-            val _ = current.remove(folderId)
+            val _ = updated.remove(folderId)
         }
-        val normalized = if (inv.folders.isNotEmpty()) {
-            current.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-        } else {
-            current
+        val normalized = updated.filterTo(LinkedHashSet()) { id ->
+            !inv.isSystemProtectedFolder(id)
         }
         prefs.saveProtectedFolderIds(accountScope, normalized)
         session.setUserProtectedFolderIds(normalized)
@@ -16081,6 +16115,7 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        val _ = worldTransitionEpoch.incrementAndGet()
         if (worldSession.value != null) {
             worldSession.value?.leave()
             worldSession.value = null
