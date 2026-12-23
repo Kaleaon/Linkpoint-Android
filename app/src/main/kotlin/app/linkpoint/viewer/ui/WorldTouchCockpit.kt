@@ -95,6 +95,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -111,6 +112,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -220,6 +223,7 @@ fun WorldTouchCockpit(
     val pack = LocalLinkpointLayout.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -237,7 +241,16 @@ fun WorldTouchCockpit(
     } else {
         null
     }
-    val dividerColor = stargateColors?.divider ?: pipBoyAccent ?: Color.Unspecified
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+        )
+    } else {
+        null
+    }
+    val dividerColor = stargateColors?.divider ?: pipBoyAccent ?: cyberpunkColors?.divider ?: Color.Unspecified
     var internalSelectedTab by rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
     val activeTab = selectedTab ?: internalSelectedTab
     val selectTab: (TouchCockpitTab) -> Unit = { nextTab ->
@@ -265,6 +278,11 @@ fun WorldTouchCockpit(
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
                         enabled = true,
                         color = pipBoyAccent,
+                    )
+
+                    cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
+                        borderColor = cyberpunkColors.border,
+                        tickColor = cyberpunkColors.tick,
                     )
 
                     else -> Modifier
@@ -558,6 +576,7 @@ private fun TouchCockpitHeader(
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -569,6 +588,15 @@ private fun TouchCockpitHeader(
     }
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = look.viewportOverlaySurface,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
+            colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
         )
@@ -609,6 +637,14 @@ private fun TouchCockpitHeader(
                         strokeWidth = 1.5.dp,
                     )
 
+                    cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
+                        borderColor = cyberpunkColors.border,
+                        tickColor = cyberpunkColors.tick,
+                        cutSize = 6.dp,
+                        armLength = 8.dp,
+                        strokeWidth = 1.5.dp,
+                    )
+
                     else -> Modifier
                 },
             ),
@@ -638,6 +674,16 @@ private fun TouchCockpitHeader(
                         .fillMaxWidth()
                         .height(4.dp)
                         .testTag("world_touch_cockpit_pipboy_telemetry_rule"),
+                )
+            } else if (isCyberpunk) {
+                CyberpunkTelemetryHeaderRule(
+                    activeIndex = activeTab.ordinal,
+                    accentColor = cs.primary,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .testTag("world_touch_cockpit_cyberpunk_telemetry_rule"),
                 )
             }
             Row(

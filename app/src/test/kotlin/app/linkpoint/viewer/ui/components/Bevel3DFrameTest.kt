@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -41,6 +42,8 @@ import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.ShellChromeState
 import app.linkpoint.viewer.ui.SkeuomorphShell
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -689,6 +692,156 @@ class Bevel3DFrameTest {
             "themedChromeSurfaceDecoration Win95 keeps 0.dp sharp top-left corner",
             win95Bitmap.pixelColor(1, 1) != outerBackdrop,
         )
+    }
+
+    @Test
+    fun themedSurfaceTreatmentForwardsAsymmetricCornerRadiiToRoundedTactileBevel() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val asymmetricRadii = SurfaceCornerRadii(
+            topStart = 18.dp,
+            topEnd = 0.dp,
+            bottomEnd = 18.dp,
+            bottomStart = 0.dp,
+        )
+        val asymmetricShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 0.dp,
+            bottomEnd = 18.dp,
+            bottomStart = 0.dp,
+        )
+        lateinit var rootView: View
+        var capturedModifier: Modifier = Modifier
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = LayoutPacks.SKEUOMORPH) {
+                    val cs = MaterialTheme.colorScheme
+                    capturedModifier = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = cs.surfaceContainer,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 18.dp,
+                        bottomCornerRadius = 18.dp,
+                        bevelThickness = 3.dp,
+                        glassEnabled = true,
+                        useShaderBackdrop = false,
+                        cornerRadii = asymmetricRadii,
+                    )
+                    Box(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(cs.surfaceContainer, asymmetricShape)
+                                .then(capturedModifier)
+                                .testTag("surface_treatment_asymmetric"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val elements = mutableListOf<Modifier.Element>()
+        capturedModifier.foldIn(Unit) { _, element -> elements += element }
+        val bevel = elements.filterIsInstance<RoundedTactileBevelElement>().single()
+        assertEquals("themedSurfaceTreatment must forward asymmetric cornerRadii", asymmetricRadii, bevel.cornerRadii)
+
+        val bitmap = captureNodeBitmap(rootView, "surface_treatment_asymmetric")
+        assertColorClose(
+            "Asymmetric BEVEL top-left (18.dp) leaves outer backdrop untouched",
+            outerBackdrop,
+            bitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Asymmetric BEVEL bottom-right (18.dp) leaves outer backdrop untouched",
+            outerBackdrop,
+            bitmap.pixelColor(63, 63),
+        )
+        assertTrue(
+            "Asymmetric BEVEL top-right (0.dp) stays sharp",
+            bitmap.pixelColor(62, 1) != outerBackdrop,
+        )
+        assertTrue(
+            "Asymmetric BEVEL bottom-left (0.dp) stays sharp",
+            bitmap.pixelColor(1, 62) != outerBackdrop,
+        )
+    }
+
+    @Test
+    fun skeuomorphDropdownSurfaceTreatmentUsesPanelLargeRadiusAsymmetricRadiiAndRectangleFallback() {
+        var panelModifier: Modifier = Modifier
+        var asymmetricModifier: Modifier = Modifier
+        var rectangleModifier: Modifier = Modifier
+        val asymmetricShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 18.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = LayoutPacks.SKEUOMORPH) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val defaultStyle = resolveThemedDropdownContainerStyle(look)
+                val (style, surfacePolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    containerColor = defaultStyle.containerColor,
+                    tonalElevation = 0.dp,
+                    shadowElevation = defaultStyle.shadowElevation,
+                    border = null,
+                    useDefaultBorder = true,
+                )
+                panelModifier = Modifier.themedDropdownSurfaceTreatment(
+                    style = style,
+                    containerColor = defaultStyle.containerColor,
+                    surfacePolicy = surfacePolicy,
+                    shape = look.panelShape,
+                )
+                asymmetricModifier = Modifier.themedDropdownSurfaceTreatment(
+                    style = style,
+                    containerColor = defaultStyle.containerColor,
+                    surfacePolicy = surfacePolicy,
+                    shape = asymmetricShape,
+                )
+                rectangleModifier = Modifier.themedDropdownSurfaceTreatment(
+                    style = style,
+                    containerColor = defaultStyle.containerColor,
+                    surfacePolicy = surfacePolicy,
+                    shape = RectangleShape,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        fun Modifier.extractBevel(): RoundedTactileBevelElement {
+            val elements = mutableListOf<Modifier.Element>()
+            foldIn(Unit) { _, element -> elements += element }
+            return elements.filterIsInstance<RoundedTactileBevelElement>().single()
+        }
+
+        val panelBevel = panelModifier.extractBevel()
+        assertEquals("Skeuomorph dropdown must match 18.dp layout.cornerLarge panelShape", 18.dp, panelBevel.cornerRadius)
+        assertEquals("Skeuomorph dropdown bottomCornerRadius must match 18.dp", 18.dp, panelBevel.bottomCornerRadius)
+        assertNull("Symmetric panelShape should not produce asymmetric cornerRadii", panelBevel.cornerRadii)
+        assertFalse("Bordered Skeuomorph dropdown must not draw a duplicate bevel rim", panelBevel.drawRim)
+
+        val asymmetricBevel = asymmetricModifier.extractBevel()
+        assertEquals(18.dp, asymmetricBevel.cornerRadius)
+        assertEquals(0.dp, asymmetricBevel.bottomCornerRadius)
+        assertEquals(
+            SurfaceCornerRadii(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            asymmetricBevel.cornerRadii,
+        )
+
+        val rectangleBevel = rectangleModifier.extractBevel()
+        assertEquals("RectangleShape dropdown must fall back to 0.dp cornerRadius", 0.dp, rectangleBevel.cornerRadius)
+        assertEquals("RectangleShape dropdown must fall back to 0.dp bottomCornerRadius", 0.dp, rectangleBevel.bottomCornerRadius)
+        assertNull(rectangleBevel.cornerRadii)
     }
 
     @Test
