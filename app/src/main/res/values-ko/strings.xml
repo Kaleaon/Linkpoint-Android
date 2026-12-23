@@ -559,6 +559,13 @@
     <string name="group_filter_role_all">모든 역할</string>
     <string name="group_filter_roles_cd">필터 멤버 by 역할</string>
     <string name="group_filter_roles_state_active">%1$s 필터 적용됨</string>
+    <string name="group_insignia_choose">선택</string>
+    <string name="group_insignia_clear">지우기</string>
+    <string name="group_insignia_manual_uuid_hide">수동 텍스처 UUID 숨기기</string>
+    <string name="group_insignia_manual_uuid_show">텍스처 UUID 직접 입력</string>
+    <string name="group_insignia_not_set">선택된 휘장 없음</string>
+    <string name="group_insignia_picker_title">그룹 휘장 선택</string>
+    <string name="group_insignia_title">그룹 휘장</string>
     <string name="group_invite_candidates_empty">친구를 선택, 가까운 아바타, 또는 이름으로 검색.</string>
     <string name="group_invite_failed">그룹 초대를 보내지 못했습니다.</string>
     <string name="group_invite_role_everyone">- 한국어</string>

@@ -63,7 +63,7 @@ class J2kDecoderBenchmarkTest {
         assertEquals(height / 2, halfCheck.height)
 
         // Warmup JIT
-        repeat(4) {
+        repeat(6) {
             val _ = J2kDecoder.decode(codestream, discardLevels = 0)
             val _ = J2kDecoder.decode(codestream, discardLevels = 1)
             repeat(100) {
@@ -71,8 +71,8 @@ class J2kDecoderBenchmarkTest {
             }
         }
 
-        val decodeSamples = 15
-        val probeSamples = 25
+        val decodeSamples = 30
+        val probeSamples = 30
         val probeBatch = 500
         val fullSamplesNs = LongArray(decodeSamples)
         val discard1SamplesNs = LongArray(decodeSamples)
@@ -143,7 +143,7 @@ class J2kDecoderBenchmarkTest {
     fun benchmarkPureKotlinJ2kDecodeRealisticSizes() {
         assertNull("Pure-JVM benchmark expects no native J2K backend", J2kDecoder.currentNativeDecoder())
 
-        for ((size, samples) in listOf(256 to 15, 512 to 15)) {
+        for ((size, samples) in listOf(256 to 30, 512 to 30)) {
             val srcPixels = buildDeterministicRgbaPixels(size, size)
             val encoded = J2kEncoder.encode(
                 width = size,
@@ -166,7 +166,7 @@ class J2kDecoderBenchmarkTest {
             assertEquals(size / 2, halfCheck.height)
 
             // Warmup JIT
-            repeat(2) {
+            repeat(4) {
                 val _ = J2kDecoder.decode(codestream, discardLevels = 0)
                 val _ = J2kDecoder.decode(codestream, discardLevels = 1)
             }

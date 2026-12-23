@@ -255,6 +255,21 @@ data class StatusBadgeColors(
 )
 
 /**
+ * Contrast-verified multi-role colors (`>= 4.5:1` primary, title accent, and secondary metadata
+ * text; `>= 3.0:1` icon and border against both parent surface and composited fill) for
+ * [ThemedStatusCard].
+ */
+data class StatusCardColors(
+    val effectiveBackground: Color,
+    val containerColor: Color,
+    val borderColor: Color,
+    val iconTint: Color,
+    val primaryTextColor: Color,
+    val titleAccentColor: Color,
+    val secondaryTextColor: Color,
+)
+
+/**
  * Visual button variant for [ThemedEntityActionButton].
  */
 enum class EntityActionButtonStyle {
@@ -670,6 +685,70 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+        )
+    }
+
+    /**
+     * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
+     * metadata text; `>= 3.0:1` icon and border against both [parentSurface] and the composited
+     * fill) for [ThemedStatusCard] across all palettes and layout packs.
+     */
+    fun resolveStatusCardColors(
+        tone: StatusBadgeTone,
+        parentSurface: Color,
+        surfaceVariant: Color,
+        onSurface: Color,
+        onSurfaceVariant: Color,
+        primary: Color,
+        error: Color,
+        ok: Color,
+        warn: Color,
+        outlineVariant: Color,
+        blendFraction: Float? = null,
+        rawTitleAccent: Color? = null,
+    ): StatusCardColors {
+        val badgeColors = resolveStatusBadgeColors(
+            tone = tone,
+            surface = parentSurface,
+            surfaceVariant = surfaceVariant,
+            onSurface = onSurface,
+            onSurfaceVariant = onSurfaceVariant,
+            primary = primary,
+            error = error,
+            ok = ok,
+            warn = warn,
+            outlineVariant = outlineVariant,
+            blendFraction = blendFraction,
+        )
+        val effectiveBg = badgeColors.effectiveBackground
+        val safePrimaryText = ColorContrast.ensureMinContrast(
+            fg = onSurface,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val safeTitleAccent = if (rawTitleAccent != null) {
+            ColorContrast.ensureMinContrast(
+                fg = rawTitleAccent,
+                bg = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            badgeColors.textTint
+        }
+        val safeSecondaryText = ColorContrast.ensureMinContrast(
+            fg = onSurfaceVariant,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+
+        return StatusCardColors(
+            effectiveBackground = effectiveBg,
+            containerColor = badgeColors.containerColor,
+            borderColor = badgeColors.borderColor,
+            iconTint = badgeColors.iconTint,
+            primaryTextColor = safePrimaryText,
+            titleAccentColor = safeTitleAccent,
+            secondaryTextColor = safeSecondaryText,
         )
     }
 
@@ -3517,6 +3596,7 @@ private fun SliderNumericValueChip(
             border = chipBorder,
         )
         ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
             containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
@@ -3994,6 +4074,60 @@ fun ThemedStatusBadge(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * Shared contrast-calibrated status card and inline banner surface built on
+ * [AccessibleControlsDefaults.resolveStatusCardColors] and [ThemedSurface].
+ *
+ * Preserves visual theme identity across all layout packs by routing container framing,
+ * surface treatments, and border strokes through [ThemedSurface] and [LocalLinkpointLook],
+ * while providing WCAG 2.1 AA calibrated [StatusCardColors] (`>= 4.5:1` text, `>= 3.0:1`
+ * icon and border) to [content].
+ */
+@Composable
+fun ThemedStatusCard(
+    tone: StatusBadgeTone,
+    modifier: Modifier = Modifier,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    shape: Shape? = null,
+    parentSurface: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    blendFraction: Float? = null,
+    rawTitleAccent: Color? = null,
+    borderWidth: Dp? = null,
+    content: @Composable (StatusCardColors) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val colors = AccessibleControlsDefaults.resolveStatusCardColors(
+        tone = tone,
+        parentSurface = parentSurface,
+        surfaceVariant = cs.surfaceVariant,
+        onSurface = cs.onSurface,
+        onSurfaceVariant = cs.onSurfaceVariant,
+        primary = cs.primary,
+        error = cs.error,
+        ok = lp.ok,
+        warn = lp.warn,
+        outlineVariant = cs.outlineVariant,
+        blendFraction = blendFraction,
+        rawTitleAccent = rawTitleAccent,
+    )
+    val borderStroke = borderWidth?.let { width ->
+        look.borderStroke(color = colors.borderColor, width = width)
+    }
+    ThemedSurface(
+        modifier = modifier,
+        role = role,
+        shape = shape,
+        containerColor = colors.containerColor,
+        contentColor = colors.primaryTextColor,
+        border = borderStroke,
+        borderColor = if (borderStroke == null) colors.borderColor else null,
+    ) {
+        content(colors)
     }
 }
 
