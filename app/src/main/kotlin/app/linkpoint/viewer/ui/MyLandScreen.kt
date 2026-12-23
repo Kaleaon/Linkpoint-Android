@@ -19,13 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,6 +56,7 @@ import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -274,7 +268,7 @@ internal fun MyLandScreenContent(
                             .testTag("my_land_search_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = stringResource(R.string.my_land_filter_parcels_cd),
                         )
                     }
@@ -299,7 +293,7 @@ internal fun MyLandScreenContent(
                                         .testTag("my_land_search_clear"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Close,
+                                        imageVector = LinkpointIcons.Action.Close,
                                         contentDescription = stringResource(R.string.my_land_clear_search_cd),
                                     )
                                 }
@@ -464,7 +458,7 @@ private fun LandTierAllowanceCard(
                         .testTag("my_land_refresh_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.my_land_refresh_cd),
                     )
                 }
@@ -692,7 +686,7 @@ private fun OwnedParcelCard(
                         .testTag("my_land_parcel_teleport_$index"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FlightTakeoff,
+                        imageVector = LinkpointIcons.World.TeleportZap,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -708,7 +702,7 @@ private fun OwnedParcelCard(
                         .testTag("my_land_parcel_map_$index"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Map,
+                        imageVector = LinkpointIcons.Nav.WorldMap,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -786,7 +780,7 @@ private fun GroupContributionsSection(
                         )
                     }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(22.dp),

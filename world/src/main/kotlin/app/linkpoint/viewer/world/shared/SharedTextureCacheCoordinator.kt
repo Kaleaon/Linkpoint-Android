@@ -1337,6 +1337,32 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
+    /**
+     * Sweep inactive GPU textures on a region change even when resident bytes are below
+     * [budgetBytes]. Prunes unbound media textures and evicts all resident asset textures not used
+     * in the current frame and absent from [collectActiveTextureIds], bypassing `usedLastFrame`
+     * protection so departed-region textures from the previous frame are reclaimed immediately.
+     */
+    fun evictInactiveOnRegionChange() {
+        val activeIds = collectActiveTextureIds?.invoke()
+        if (mediaTextures.isNotEmpty()) {
+            val nowMs = clockMs()
+            if (activeIds != null) {
+                pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = activeIds)
+            } else {
+                pruneMediaTextures(nowMs = nowMs, forceAll = false)
+            }
+        }
+        if (lru.bytesUsed > 0L) {
+            val isProtected: ((LruEntryKey) -> Boolean)? =
+                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+            lru.evictInactiveForRegionChange(
+                isProtected = isProtected,
+                onEvict = ::handleLruEviction,
+            )
+        }
+    }
+
     private fun hasAnyFullNonMediaResident(id: UUID): Boolean {
         for (variant in ASSET_KEY_VARIANTS) {
             if (residentFullKeys.contains(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565))) {

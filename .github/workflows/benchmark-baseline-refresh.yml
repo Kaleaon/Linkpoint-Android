@@ -80,8 +80,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -92,10 +93,11 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Run core and app JVM benchmark suites
+      - name: Run core, world, and app JVM benchmark suites
         run: >-
           ./gradlew
           :core:benchmarkTest
+          :world:benchmarkTest
           :app:benchmarkTest
           --dependency-verification=strict
           --max-workers=1
@@ -115,6 +117,7 @@ jobs:
           python3 tools/ci/report_benchmarks.py \
             --title "Nightly Benchmark Baseline Candidate" \
             --results-dir core/build/reports/benchmarks \
+            --results-dir world/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
             --write-baseline build/reports/benchmark_baseline_candidate.json \
@@ -122,9 +125,13 @@ jobs:
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
             --min-samples "${MIN_SAMPLES}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/benchmark_baseline_candidate.json
+            --validate-baseline build/reports/benchmark_baseline_candidate.json \
+            --require-commit \
+            --require-run-provenance
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
@@ -134,6 +141,7 @@ jobs:
           path: |
             build/reports/benchmark_baseline_candidate.json
             core/build/reports/benchmarks/**/*.json
+            world/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
           if-no-files-found: ignore
 
@@ -209,9 +217,13 @@ jobs:
             --write-baseline build/reports/opensim_workload_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/opensim_workload_baseline_candidate.json
+            --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
+            --require-commit \
+            --require-run-provenance
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

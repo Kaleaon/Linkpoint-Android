@@ -272,16 +272,17 @@ class TerrainMaterialTest {
         assertTrue("terrain.mat must declare uProjShadow", src.contains("{ type : float,  name : uProjShadow }"))
         assertTrue("terrain.mat must declare uUseProjShadowMap", src.contains("{ type : float,  name : uUseProjShadowMap }"))
         assertTrue(
-            "terrain.mat must declare uProjLightSpaceMatrix",
-            src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"),
+            "terrain.mat must declare uProjLightSpaceMatrix with precision : high",
+            src.contains("{ type : mat4,   name : uProjLightSpaceMatrix, precision : high }"),
         )
         assertTrue(
-            "terrain.mat must declare uProjShadowMap",
-            src.contains("{ type : sampler2d, name : uProjShadowMap }"),
+            "terrain.mat must declare uProjShadowMap with precision : high",
+            src.contains("{ type : sampler2d, name : uProjShadowMap, precision : high }"),
         )
         assertTrue(
             "terrain.mat must gate shadow-map sampling on uUseProjShadowMap",
-            src.contains("if (materialParams.uUseProjShadowMap > 0.5) {"),
+            src.contains("materialParams.uUseProjShadowMap > 0.5,") &&
+                src.contains("if (useShadowMap) {"),
         )
         assertTrue(
             "terrain.mat must sample uProjShadowMap with manual bilinear 2x2 PCF",
@@ -298,7 +299,11 @@ class TerrainMaterialTest {
             src.contains("postLightingBlending : transparent,"),
         )
         assertTrue("terrain.mat must initialize postAdd accumulator", src.contains("vec3 postAdd = vec3(0.0);"))
-        assertTrue("terrain.mat must accumulate projector term into postAdd", src.contains("postAdd += projDiffuse + projSpec + projAmb;"))
+        assertTrue(
+            "terrain.mat must accumulate projector term into postAdd",
+            src.contains("postAdd += evalProjectorSlot(") &&
+                src.contains("return projDiffuse + projSpec + projAmb;"),
+        )
         assertTrue("terrain.mat must accumulate amblit term into postAdd", src.contains("postAdd += amblitTerm;"))
         assertFalse(
             "terrain.mat must never overwrite postLightingColor with alpha 1.0",

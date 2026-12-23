@@ -7,6 +7,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -277,6 +278,209 @@ class RlvaRegionCrossingTest {
                     assertTrue("Departed world object @fly=n must be released on teleport", s.rlva.canFly())
                     assertTrue("Worn attachment @detach=n must survive teleport", s.rlva.isObjectDetachLocked(bodyAttachId))
 
+                    assertEquals(
+                        setOf(bodyAttachId),
+                        s.rlvaRestrictions.value.map { it.objectId }.toSet(),
+                    )
+                    assertFalse(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun retainObjectsPrunesNonWhitelistedEntriesAndPreservesStandOrigin() {
+        val engine = RlvaEngine(enabled = true)
+        val keptId = UUID.fromString("10000000-0000-4000-8000-000000000601")
+        val prunedId = UUID.fromString("10000000-0000-4000-8000-000000000602")
+        val sphereOnlyId = UUID.fromString("10000000-0000-4000-8000-000000000603")
+
+        assertFalse("Empty engine should report nothing removed", engine.retainObjects(emptySet()))
+
+        val _ = engine.processCommand(keptId, "Collar", "@detach=n,standtp=n")
+        val _ = engine.processCommand(prunedId, "World Trap", "@fly=n,setsphere:1/4=n")
+        val _ = engine.processCommand(sphereOnlyId, "Fog Emitter", "@setsphere_distmin:2=force")
+        engine.recordStandOrigin(regionHandle = 0x1234L, localX = 10f, localY = 20f, localZ = 30f)
+
+        assertFalse(
+            "Retaining all tracked objects should remove nothing",
+            engine.retainObjects(setOf(keptId, prunedId, sphereOnlyId)),
+        )
+        assertFalse(engine.canFly())
+        assertTrue(engine.visionSphereState().active)
+
+        assertTrue(
+            "Pruning non-whitelisted objects should return true",
+            engine.retainObjects(setOf(keptId)),
+        )
+        assertTrue("Pruned object restriction must be released", engine.canFly())
+        assertFalse("Pruned object vision sphere must be released", engine.visionSphereState().active)
+        assertTrue("Kept object restriction must survive", engine.isObjectDetachLocked(keptId))
+        assertEquals(setOf(keptId), engine.activeRestrictions().map { it.objectId }.toSet())
+        assertEquals(0x1234L, engine.currentStandOrigin()?.regionHandle)
+
+        assertFalse("Second retain with same whitelist should remove nothing", engine.retainObjects(setOf(keptId)))
+
+        assertTrue("Retaining empty set should remove remaining objects", engine.retainObjects(emptySet()))
+        assertTrue(engine.activeRestrictions().isEmpty())
+        assertEquals(
+            "standOrigin must remain untouched by retainObjects",
+            0x1234L,
+            engine.currentStandOrigin()?.regionHandle,
+        )
+    }
+
+    @Test fun regionCrossingReleasesUnstreamedWorldRlvaLocksAndVisionSpheres() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val vehicleRootId = UUID.fromString("10000000-0000-4000-8000-000000000701")
+                    val bodyAttachId = UUID.fromString("10000000-0000-4000-8000-000000000702")
+                    val unstreamedWorldId = UUID.fromString("10000000-0000-4000-8000-000000000703")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1000L,
+                            fullId = vehicleRootId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 1000L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1001L,
+                            fullId = bodyAttachId,
+                            parentId = 1L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1, // Chest
+                        ),
+                    )
+                    // Intentionally do NOT add unstreamedWorldId to s.scene to simulate a culled or
+                    // never-streamed world object that issued RLVa commands before region crossing.
+
+                    assertTrue(s.sitOn(vehicleRootId))
+                    val sitResp = WireWriter()
+                        .uuid(vehicleRootId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(0f, -3f, 1.5f)
+                        .vec3(0f, 1f, 0.5f)
+                        .bool(false)
+                        .toByteArray()
+                    west.inject(Outgoing(Msg.AvatarSitResponse, sitResp, true))
+                    val _ = s.isSeated.awaitState(what = "avatar seated on vehicle") { it }
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(vehicleRootId, "Speedboat", "@unsit=n")
+                    val _ = s.rlva.processCommand(bodyAttachId, "Collar", "@detach=n")
+                    val _ = s.rlva.processCommand(unstreamedWorldId, "Culled Relay", "@fly=n,setsphere:1/5=n")
+
+                    assertFalse(s.rlva.canFly())
+                    assertTrue(s.rlva.visionSphereState().active)
+
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+
+                    assertTrue("Avatar should remain seated across region crossing", s.isSeated.value)
+                    assertFalse("Seated vehicle @unsit=n must survive region crossing", s.rlva.canUnsit())
+                    assertTrue("Worn attachment @detach=n must survive region crossing", s.rlva.isObjectDetachLocked(bodyAttachId))
+                    assertTrue("Unstreamed world object @fly=n must be released on region crossing", s.rlva.canFly())
+                    assertFalse(
+                        "Unstreamed world object vision sphere must be released on region crossing",
+                        s.rlva.visionSphereState().active,
+                    )
+                    assertEquals(
+                        setOf(vehicleRootId, bodyAttachId),
+                        s.rlvaRestrictions.value.map { it.objectId }.toSet(),
+                    )
+                    assertFalse(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun teleportReleasesUnstreamedWorldRlvaLocksAndVisionSpheresWhilePreservingWornAttachments() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val bodyAttachId = UUID.fromString("10000000-0000-4000-8000-000000000801")
+                    val unstreamedWorldId = UUID.fromString("10000000-0000-4000-8000-000000000802")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1101L,
+                            fullId = bodyAttachId,
+                            parentId = 1L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1, // Chest
+                        ),
+                    )
+                    // Intentionally do NOT add unstreamedWorldId to s.scene to simulate a culled or
+                    // never-streamed world object before teleport.
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(bodyAttachId, "Collar", "@detach=n")
+                    val _ = s.rlva.processCommand(unstreamedWorldId, "Culled Trap", "@tplm=n,setsphere:2/6=n")
+
+                    assertFalse(s.rlva.canTeleportLandmark())
+                    assertTrue(s.rlva.visionSphereState().active)
+
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = true,
+                        isRegionCrossing = false,
+                        startCapabilities = false,
+                    )
+
+                    assertTrue("Unstreamed world object @tplm=n must be released on teleport", s.rlva.canTeleportLandmark())
+                    assertFalse(
+                        "Unstreamed world object vision sphere must be released on teleport",
+                        s.rlva.visionSphereState().active,
+                    )
+                    assertTrue("Worn attachment @detach=n must survive teleport", s.rlva.isObjectDetachLocked(bodyAttachId))
                     assertEquals(
                         setOf(bodyAttachId),
                         s.rlvaRestrictions.value.map { it.objectId }.toSet(),

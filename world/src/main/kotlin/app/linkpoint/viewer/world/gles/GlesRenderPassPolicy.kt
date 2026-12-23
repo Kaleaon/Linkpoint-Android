@@ -5,8 +5,11 @@ import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
+import app.linkpoint.viewer.world.WorldRenderOptimization
 
 internal data class GlesSunShadowPrograms(
     val depth: GlesProgram? = null,
@@ -182,14 +185,64 @@ internal fun resolveGlesOffscreenPostProgram(
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
  * sky aurora, god rays, and weather precipitation) may execute on the active power mode,
- * [DeviceTier], governor budget, and GPU load state.
+ * [DeviceTier], governor budget, GPU load state, and thermal headroom state.
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
     deviceTier: DeviceTier,
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
-): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
+    thermalThrottling: Boolean = false,
+): Boolean = !batterySaverEnabled &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    allowOptionalPostFx &&
+    !gpuOverloaded &&
+    !thermalThrottling
+
+/**
+ * Resolved OpenGL ES SSAO and SSR toggles after applying the shared
+ * [WorldRenderOptimization.resolveQualityPostOptions] power, thermal, tier, and IBL policy.
+ */
+internal data class GlesQualityPostResolution(
+    val ssaoQuality: SsaoQuality,
+    val ssrEnabled: Boolean,
+)
+
+/**
+ * Pure-Kotlin helper routing OpenGL ES SSAO and SSR through
+ * [WorldRenderOptimization.resolveQualityPostOptions] so OpenGL ES sheds both passes under
+ * thermal pre-throttling, battery saver, constrained device tiers, governor pressure, GPU
+ * overload, disabled [dynamicSkyIbl], or unsupported offscreen post-processing identically to
+ * Filament.
+ */
+internal fun resolveGlesQualityPostOptions(
+    ssaoQuality: SsaoQuality,
+    ssrEnabled: Boolean,
+    dynamicSkyIbl: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    allowOptionalPostFx: Boolean = true,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    gpuOverloaded: Boolean = false,
+    postProcessingSupported: Boolean = true,
+): GlesQualityPostResolution {
+    val profile = WorldRenderOptimization.resolveQualityPostOptions(
+        antiAliasingMode = AntiAliasingMode.NONE,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        dynamicSkyIbl = dynamicSkyIbl,
+        postProcessingActive = postProcessingSupported,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling || !allowOptionalPostFx,
+        deviceTier = deviceTier,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+    )
+    return GlesQualityPostResolution(
+        ssaoQuality = profile.ssaoQuality,
+        ssrEnabled = profile.ssrEnabled,
+    )
+}
 
 /**
  * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
