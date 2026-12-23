@@ -1271,11 +1271,17 @@ internal fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = classifyLinkpointWindowClass(
+                    val shellWindowClass = classifyLinkpointWindowClass(
                         widthDp = maxWidth.value,
                         heightDp = maxHeight.value,
                         posture = windowClass.posture,
-                    ).useWideRail
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
+                    val isWide = shellWindowClass.useWideRail
+                    val shellSplitMode = resolveSplitCockpitMode(
+                        windowClass = shellWindowClass,
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
@@ -1310,7 +1316,7 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = isWide && desktopFloatersEnabled
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1405,6 +1411,7 @@ internal fun Main(
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
                             desktopChrome = desktopChrome,
+                            splitMode = shellSplitMode,
                             viewportWidthDp = maxWidth,
                             desktopCameraHudVisible = desktopCameraHudVisible,
                             onToggleDesktopCameraHud = if (
@@ -2132,129 +2139,6 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
         onDismiss = host::dismissPendingRoutineTrigger,
         onConfirm = host::confirmPendingRoutineTrigger,
     )
-}
-
-@Composable
-internal fun UriRoutineTriggerConfirmDialogContent(
-    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
-    val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = if (isKnownRoutine) {
-        val rawName = trigger.routineName.orEmpty()
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
-        } else {
-            rawName
-        }
-    } else {
-        trigger.routineId
-    }
-    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
-        } else {
-            rawSummary
-        }
-    }
-    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedStepLabelByIndex(
-                context = context,
-                routineId = trigger.routineId,
-                zeroBasedStepIndex = index,
-                fallbackLabel = rawLabel,
-            )
-        } else {
-            rawLabel
-        }
-    }
-
-    ThemedDialog(
-        title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
-        accentColor = cs.primary,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = onConfirm,
-                enabled = isKnownRoutine,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
-            ) {
-                Text(stringResource(R.string.uri_routine_confirm_run))
-            }
-        },
-    ) {
-        if (isKnownRoutine) {
-            Text(
-                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedSurface(
-                shape = LocalLinkpointLook.current.cardShape,
-                containerColor = cs.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                    )
-                    displaySummary?.let { summary ->
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    if (displaySteps.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        displaySteps.forEachIndexed { index, stepLabel ->
-                            Text(
-                                text = "${index + 1}. $stepLabel",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Text(
-                text = stringResource(
-                    R.string.uri_routine_confirm_unknown_body,
-                    trigger.routineId,
-                    sourceLabel,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 @Composable
