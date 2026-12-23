@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Tutti i ruoli</string>
     <string name="group_filter_roles_cd">Filtra membri per ruolo</string>
     <string name="group_filter_roles_state_active">Filtrato per %1$s</string>
+    <string name="group_insignia_choose">Scegli</string>
+    <string name="group_insignia_clear">Cancella</string>
+    <string name="group_insignia_manual_uuid_hide">Nascondi UUID texture manuale</string>
+    <string name="group_insignia_manual_uuid_show">Inserisci UUID texture manualmente</string>
+    <string name="group_insignia_not_set">Nessuna insegna selezionata</string>
+    <string name="group_insignia_picker_title">Scegli insegna del gruppo</string>
+    <string name="group_insignia_title">Insegna del gruppo</string>
     <string name="group_invite_candidates_empty">Seleziona un amico, un avatar vicino o cerca per nome.</string>
     <string name="group_invite_failed">Impossibile inviare l’invito al gruppo.</string>
     <string name="group_invite_role_everyone">Tutti</string>
@@ -629,6 +636,7 @@
     <string name="group_land_parcels_panel_title">Parcelle del gruppo</string>
     <string name="group_land_parcels_panel_title_count">Parcelle del gruppo (%1$d)</string>
     <string name="group_land_refresh_button">Aggiorna</string>
+    <string name="group_land_request_timeout_error">Richiesta scaduta.</string>
     <string name="group_land_teleport_button">Teletrasporta</string>
     <string name="group_land_teleport_failed">Impossibile teletrasportarsi in questa parcella.</string>
     <string name="group_land_tier_panel_title">Terreno e contributo tier</string>
@@ -1063,12 +1071,17 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Cartella · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Libreria (sola lettura) · %1$s</string>
+    <string name="inventory_folder_meta_system">Cartella di sistema · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d elemento indicizzato</item>
         <item quantity="many">%1$d elementi indicizzati</item>
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Collegato · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Indossato · livello %1$s</string>
     <string name="inventory_layout_switch_to_grid">Passa alla vista griglia</string>
     <string name="inventory_layout_switch_to_list">Passa alla vista elenco</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
@@ -1880,6 +1893,11 @@
     <string name="radar_alerts_section_delivery">Recapito</string>
     <string name="radar_alerts_section_zones">Zone di avviso</string>
     <string name="radar_alerts_sheet_title">Avvisi presenza radar</string>
+    <string name="relative_age_days_ago">%1$s g fa</string>
+    <string name="relative_age_hours_ago">%1$s h fa</string>
+    <string name="relative_age_just_now">Adesso</string>
+    <string name="relative_age_minutes_ago">%1$s min fa</string>
+    <string name="relative_age_months_ago">%1$s mesi fa</string>
     <string name="render_engine_status_gpu">GPU rilevata: %1$s · Attivo: %2$s</string>
     <string name="render_fallback_dismiss_cd">Chiudi avviso fallback rendering</string>
     <string name="render_fallback_settings_action">Impostazioni grafica</string>

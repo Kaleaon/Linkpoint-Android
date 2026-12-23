@@ -317,6 +317,7 @@ open class LinkpointApp : Application() {
         } else if (::bugReporter.isInitialized) {
             bugReporter.trimMemory(tier)
         }
+        LocalGridRuntime.trimMemory(tier)
     }
 
     override fun onLowMemory() {
@@ -327,5 +328,6 @@ open class LinkpointApp : Application() {
         } else if (::bugReporter.isInitialized) {
             bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
         }
+        LocalGridRuntime.trimMemory(MemoryTrimTier.AGGRESSIVE)
     }
 }
