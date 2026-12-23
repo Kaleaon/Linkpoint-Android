@@ -1058,6 +1058,11 @@
         <item quantity="other">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Impossibile aggiornare i materiali PBR tramite ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">Il file terreno RAW è troppo grande. Atteso %1$d byte per una regione 256×256.</item>
+        <item quantity="many">Il file terreno RAW è troppo grande. Attesi %1$d byte per una regione 256×256.</item>
+        <item quantity="other">Il file terreno RAW è troppo grande. Attesi %1$d byte per una regione 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Caricamento terreno RAW non riuscito: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW caricato (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Caricamento terreno RAW (%1$d%%)…</string>

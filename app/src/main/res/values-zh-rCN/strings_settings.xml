@@ -1010,6 +1010,9 @@
         <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形文件过大。256×256 区域应为 %1$d 字节。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">正在上传 RAW 地形 (%1$d%%)…</string>

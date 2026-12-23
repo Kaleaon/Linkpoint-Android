@@ -1,0 +1,819 @@
+package app.linkpoint.core.script
+
+import app.linkpoint.core.model.ScriptLanguage
+
+/** Severity for an offline static lint diagnostic. */
+enum class ScriptLintSeverity {
+    ERROR,
+    WARNING,
+}
+
+/** Single offline lint finding with 1-based line and column coordinates. */
+data class ScriptLintDiagnostic(
+    val line: Int,
+    val column: Int,
+    val severity: ScriptLintSeverity,
+    val code: String,
+    val message: String,
+) {
+    /** Formatted in simulator-compatible coordinate style so jump-to-line parsing works directly. */
+    val formattedLine: String
+        get() {
+            val tag = if (severity == ScriptLintSeverity.ERROR) "ERROR" else "WARNING"
+            return "($line, $column) : $tag : $message"
+        }
+}
+
+/**
+ * Pure-Kotlin offline static linter for Second Life LSL and SLua scripts.
+ *
+ * Checks balanced delimiters (`()`, `{}`, `[]`), unterminated strings and block comments,
+ * missing LSL semicolons, SLua block pairing (`function`/`if`/`for`/`while`/`do`/`repeat`
+ * vs `end`/`until`), unknown `ll*`/`ll.*` built-in calls, and argument counts for known
+ * catalog functions. Designed to run off the main UI thread on debounced edits.
+ */
+object ScriptOfflineLinter {
+    private enum class TokenKind {
+        IDENT,
+        NUMBER,
+        STRING,
+        SYMBOL,
+    }
+
+    private data class Token(
+        val kind: TokenKind,
+        val text: String,
+        val line: Int,
+        val column: Int,
+    )
+
+    private data class DelimFrame(
+        val opener: Char,
+        val line: Int,
+        val column: Int,
+    )
+
+    private data class BlockFrame(
+        val opener: String,
+        val line: Int,
+        val column: Int,
+    )
+
+    private val LSL_TYPE_KEYWORDS = setOf(
+        "integer",
+        "float",
+        "string",
+        "key",
+        "vector",
+        "rotation",
+        "list",
+    )
+
+    private val LSL_CONTROL_KEYWORDS = setOf(
+        "if",
+        "else",
+        "for",
+        "while",
+        "do",
+    )
+
+    private val LSL_STATEMENT_START_KEYWORDS = setOf(
+        "integer",
+        "float",
+        "string",
+        "key",
+        "vector",
+        "rotation",
+        "list",
+        "if",
+        "else",
+        "for",
+        "while",
+        "do",
+        "return",
+        "jump",
+        "state",
+    )
+
+    private val CONTINUATION_END_SYMBOLS = setOf(
+        ";", "{", "}", ",", ":", "=", "+", "-", "*", "/", "%",
+        "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^",
+        "!", "~", "?", "+=", "-=", "*=", "/=", "%=", "<<", ">>", "(", "[",
+    )
+
+    private val CONTINUATION_START_SYMBOLS = setOf(
+        "{", ",", ")", "]", ";", ":", "=", "+", "-", "*", "/", "%",
+        "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^",
+        "?", "+=", "-=", "*=", "/=", "%=", "<<", ">>", ".",
+    )
+
+    fun lint(source: String, language: ScriptLanguage): List<ScriptLintDiagnostic> {
+        if (source.isBlank()) return emptyList()
+        val diagnostics = ArrayList<ScriptLintDiagnostic>()
+        val tokens = tokenize(source, language, diagnostics)
+        checkBalancedDelimiters(tokens, diagnostics)
+        checkBuiltinCallsAndArgCounts(tokens, language, diagnostics)
+        when (language) {
+            ScriptLanguage.LSL -> checkMissingLslSemicolons(tokens, diagnostics)
+            ScriptLanguage.SLUA -> checkSluaBlockPairing(tokens, diagnostics)
+        }
+        diagnostics.sortWith(compareBy({ it.line }, { it.column }, { it.code }))
+        return diagnostics
+    }
+
+    private fun isIdentStart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || ch == '_'
+
+    private fun isIdentPart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || (ch in '0'..'9') || ch == '_'
+
+    private fun tokenize(
+        source: String,
+        language: ScriptLanguage,
+        diagnostics: MutableList<ScriptLintDiagnostic>,
+    ): List<Token> {
+        val tokens = ArrayList<Token>(source.length / 4 + 16)
+        val len = source.length
+        var i = 0
+        var line = 1
+        var col = 1
+
+        fun advanceChar(): Char {
+            val c = source[i++]
+            if (c == '\n') {
+                line++
+                col = 1
+            } else {
+                col++
+            }
+            return c
+        }
+
+        while (i < len) {
+            val ch = source[i]
+            when {
+                ch.isWhitespace() -> {
+                    val _ = advanceChar()
+                }
+
+                // LSL line comment
+                language == ScriptLanguage.LSL && ch == '/' && i + 1 < len && source[i + 1] == '/' -> {
+                    while (i < len && source[i] != '\n') {
+                        val _ = advanceChar()
+                    }
+                }
+
+                // LSL block comment
+                language == ScriptLanguage.LSL && ch == '/' && i + 1 < len && source[i + 1] == '*' -> {
+                    val startLine = line
+                    val startCol = col
+                    val _ = advanceChar()
+                    val _ = advanceChar()
+                    var closed = false
+                    while (i + 1 < len) {
+                        if (source[i] == '*' && source[i + 1] == '/') {
+                            val _ = advanceChar()
+                            val _ = advanceChar()
+                            closed = true
+                            break
+                        }
+                        val _ = advanceChar()
+                    }
+                    if (!closed) {
+                        while (i < len) {
+                            val _ = advanceChar()
+                        }
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = startLine,
+                                column = startCol,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "UNTERMINATED_COMMENT",
+                                message = "Unterminated block comment '/*'",
+                            ),
+                        )
+                    }
+                }
+
+                // SLua comments (-- or --[[...]])
+                language == ScriptLanguage.SLUA && ch == '-' && i + 1 < len && source[i + 1] == '-' -> {
+                    val startLine = line
+                    val startCol = col
+                    val _ = advanceChar()
+                    val _ = advanceChar()
+                    if (i < len && source[i] == '[') {
+                        val eqCount = countLongBracketEquals(source, i)
+                        if (eqCount >= 0) {
+                            // Consume opening [=*[
+                            repeat(eqCount + 2) { val _ = advanceChar() }
+                            val closeSeq = "]" + "=".repeat(eqCount) + "]"
+                            val closeIdx = source.indexOf(closeSeq, startIndex = i)
+                            if (closeIdx < 0) {
+                                while (i < len) {
+                                    val _ = advanceChar()
+                                }
+                                diagnostics.add(
+                                    ScriptLintDiagnostic(
+                                        line = startLine,
+                                        column = startCol,
+                                        severity = ScriptLintSeverity.ERROR,
+                                        code = "UNTERMINATED_COMMENT",
+                                        message = "Unterminated SLua block comment",
+                                    ),
+                                )
+                            } else {
+                                val target = closeIdx + closeSeq.length
+                                while (i < target) {
+                                    val _ = advanceChar()
+                                }
+                            }
+                            continue
+                        }
+                    }
+                    while (i < len && source[i] != '\n') {
+                        val _ = advanceChar()
+                    }
+                }
+
+                // SLua long bracket string [[...]] or [=[...]=]
+                language == ScriptLanguage.SLUA && ch == '[' && countLongBracketEquals(source, i) >= 0 -> {
+                    val startLine = line
+                    val startCol = col
+                    val eqCount = countLongBracketEquals(source, i)
+                    repeat(eqCount + 2) { val _ = advanceChar() }
+                    val closeSeq = "]" + "=".repeat(eqCount) + "]"
+                    val closeIdx = source.indexOf(closeSeq, startIndex = i)
+                    if (closeIdx < 0) {
+                        while (i < len) {
+                            val _ = advanceChar()
+                        }
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = startLine,
+                                column = startCol,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "UNTERMINATED_STRING",
+                                message = "Unterminated multi-line string literal",
+                            ),
+                        )
+                    } else {
+                        val target = closeIdx + closeSeq.length
+                        while (i < target) {
+                            val _ = advanceChar()
+                        }
+                        tokens.add(Token(TokenKind.STRING, "\"\"", startLine, startCol))
+                    }
+                }
+
+                // Quoted string literals
+                ch == '"' || (language == ScriptLanguage.SLUA && (ch == '\'' || ch == '`')) -> {
+                    val startLine = line
+                    val startCol = col
+                    val quote = advanceChar()
+                    val allowNewline = language == ScriptLanguage.LSL || quote == '`'
+                    var closed = false
+                    while (i < len) {
+                        val c = source[i]
+                        when {
+                            c == '\\' -> {
+                                val _ = advanceChar()
+                                if (i < len) {
+                                    val _ = advanceChar()
+                                }
+                            }
+
+                            c == quote -> {
+                                val _ = advanceChar()
+                                closed = true
+                                break
+                            }
+
+                            c == '\n' && !allowNewline -> {
+                                break
+                            }
+
+                            else -> {
+                                val _ = advanceChar()
+                            }
+                        }
+                    }
+                    if (!closed) {
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = startLine,
+                                column = startCol,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "UNTERMINATED_STRING",
+                                message = "Unterminated string literal",
+                            ),
+                        )
+                    }
+                    tokens.add(Token(TokenKind.STRING, "$quote$quote", startLine, startCol))
+                }
+
+                // Preprocessor directives in LSL (ignore line so Firestorm directives don't cause noise)
+                language == ScriptLanguage.LSL && ch == '#' && col == 1 -> {
+                    while (i < len && source[i] != '\n') {
+                        val _ = advanceChar()
+                    }
+                }
+
+                // Numbers
+                ch in '0'..'9' -> {
+                    val startLine = line
+                    val startCol = col
+                    val startIdx = i
+                    val _ = advanceChar()
+                    while (i < len && (isIdentPart(source[i]) || source[i] == '.')) {
+                        val _ = advanceChar()
+                    }
+                    tokens.add(Token(TokenKind.NUMBER, source.substring(startIdx, i), startLine, startCol))
+                }
+
+                // Identifiers
+                isIdentStart(ch) -> {
+                    val startLine = line
+                    val startCol = col
+                    val startIdx = i
+                    val _ = advanceChar()
+                    while (i < len && isIdentPart(source[i])) {
+                        val _ = advanceChar()
+                    }
+                    tokens.add(Token(TokenKind.IDENT, source.substring(startIdx, i), startLine, startCol))
+                }
+
+                // Multi-character operators
+                else -> {
+                    val startLine = line
+                    val startCol = col
+                    val twoChar = if (i + 1 < len) source.substring(i, i + 2) else ""
+                    val sym = when (twoChar) {
+                        "==", "!=", "~=", "<=", ">=", "&&", "||", "++", "--",
+                        "+=", "-=", "*=", "/=", "%=", "<<", ">>", "..", "->", "::",
+                        -> {
+                            val _ = advanceChar()
+                            val _ = advanceChar()
+                            twoChar
+                        }
+
+                        else -> advanceChar().toString()
+                    }
+                    tokens.add(Token(TokenKind.SYMBOL, sym, startLine, startCol))
+                }
+            }
+        }
+        return tokens
+    }
+
+    private fun countLongBracketEquals(source: String, openBracketIdx: Int): Int {
+        if (openBracketIdx >= source.length || source[openBracketIdx] != '[') return -1
+        var j = openBracketIdx + 1
+        while (j < source.length && source[j] == '=') j++
+        return if (j < source.length && source[j] == '[') j - (openBracketIdx + 1) else -1
+    }
+
+    private fun checkBalancedDelimiters(
+        tokens: List<Token>,
+        diagnostics: MutableList<ScriptLintDiagnostic>,
+    ) {
+        val stack = ArrayDeque<DelimFrame>()
+        for (tok in tokens) {
+            if (tok.kind != TokenKind.SYMBOL || tok.text.length != 1) continue
+            when (val ch = tok.text[0]) {
+                '(', '{', '[' -> stack.addLast(DelimFrame(ch, tok.line, tok.column))
+
+                ')', '}', ']' -> {
+                    val expectedOpener = matchingOpener(ch)
+                    if (stack.isEmpty()) {
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = tok.line,
+                                column = tok.column,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "UNBALANCED_DELIMITER",
+                                message = "Unexpected closing '$ch' without matching '$expectedOpener'",
+                            ),
+                        )
+                    } else if (stack.last().opener == expectedOpener) {
+                        stack.removeLast()
+                    } else {
+                        val top = stack.last()
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = tok.line,
+                                column = tok.column,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "UNBALANCED_DELIMITER",
+                                message = "Mismatched closing '$ch' (expected '${matchingCloser(top.opener)}' for '${top.opener}' at line ${top.line})",
+                            ),
+                        )
+                        // Pop matching opener if present deeper in stack to prevent cascading errors
+                        val matchIdx = stack.indexOfLast { it.opener == expectedOpener }
+                        if (matchIdx >= 0) {
+                            while (stack.size > matchIdx) {
+                                stack.removeLast()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        while (stack.isNotEmpty()) {
+            val unclosed = stack.removeLast()
+            diagnostics.add(
+                ScriptLintDiagnostic(
+                    line = unclosed.line,
+                    column = unclosed.column,
+                    severity = ScriptLintSeverity.ERROR,
+                    code = "UNBALANCED_DELIMITER",
+                    message = "Unclosed '${unclosed.opener}' (missing '${matchingCloser(unclosed.opener)}')",
+                ),
+            )
+        }
+    }
+
+    private fun matchingOpener(closer: Char): Char = when (closer) {
+        ')' -> '('
+        '}' -> '{'
+        ']' -> '['
+        else -> closer
+    }
+
+    private fun matchingCloser(opener: Char): Char = when (opener) {
+        '(' -> ')'
+        '{' -> '}'
+        '[' -> ']'
+        else -> opener
+    }
+
+    private fun checkBuiltinCallsAndArgCounts(
+        tokens: List<Token>,
+        language: ScriptLanguage,
+        diagnostics: MutableList<ScriptLintDiagnostic>,
+    ) {
+        var i = 0
+        while (i < tokens.size) {
+            val tok = tokens[i]
+            when (language) {
+                ScriptLanguage.LSL -> {
+                    if (tok.kind == TokenKind.IDENT &&
+                        tok.text.length >= 3 &&
+                        tok.text.startsWith("ll") &&
+                        tok.text[2] in 'A'..'Z' &&
+                        i + 1 < tokens.size &&
+                        tokens[i + 1].kind == TokenKind.SYMBOL &&
+                        tokens[i + 1].text == "("
+                    ) {
+                        val fn = ScriptApiCatalog.findFunction(tok.text, ScriptLanguage.LSL)
+                        if (fn == null) {
+                            diagnostics.add(
+                                ScriptLintDiagnostic(
+                                    line = tok.line,
+                                    column = tok.column,
+                                    severity = ScriptLintSeverity.ERROR,
+                                    code = "UNKNOWN_BUILTIN",
+                                    message = "Unknown LSL function '${tok.text}'",
+                                ),
+                            )
+                        } else {
+                            val argCount = countCallArguments(tokens, openParenIdx = i + 1, language = ScriptLanguage.LSL)
+                            if (argCount != null && (argCount < fn.minArgs || argCount > fn.maxArgs)) {
+                                diagnostics.add(
+                                    ScriptLintDiagnostic(
+                                        line = tok.line,
+                                        column = tok.column,
+                                        severity = ScriptLintSeverity.ERROR,
+                                        code = "WRONG_ARG_COUNT",
+                                        message = "'${fn.name}' expects ${fn.minArgs} argument(s), got $argCount: ${fn.formatSignature(ScriptLanguage.LSL)}",
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ScriptLanguage.SLUA -> {
+                    if (tok.kind == TokenKind.IDENT &&
+                        (tok.text == "ll" || tok.text == "LLEvents" || tok.text == "LLTimers") &&
+                        i + 3 < tokens.size &&
+                        tokens[i + 1].kind == TokenKind.SYMBOL &&
+                        tokens[i + 1].text == "." &&
+                        tokens[i + 2].kind == TokenKind.IDENT &&
+                        tokens[i + 3].kind == TokenKind.SYMBOL &&
+                        tokens[i + 3].text == "("
+                    ) {
+                        val fullName = "${tok.text}.${tokens[i + 2].text}"
+                        val fn = ScriptApiCatalog.findFunction(fullName, ScriptLanguage.SLUA)
+                        if (fn == null) {
+                            if (tok.text == "ll") {
+                                diagnostics.add(
+                                    ScriptLintDiagnostic(
+                                        line = tok.line,
+                                        column = tok.column,
+                                        severity = ScriptLintSeverity.ERROR,
+                                        code = "UNKNOWN_BUILTIN",
+                                        message = "Unknown SLua function '$fullName'",
+                                    ),
+                                )
+                            }
+                        } else {
+                            val argCount = countCallArguments(tokens, openParenIdx = i + 3, language = ScriptLanguage.SLUA)
+                            if (argCount != null && (argCount < fn.minArgs || argCount > fn.maxArgs)) {
+                                diagnostics.add(
+                                    ScriptLintDiagnostic(
+                                        line = tok.line,
+                                        column = tok.column,
+                                        severity = ScriptLintSeverity.ERROR,
+                                        code = "WRONG_ARG_COUNT",
+                                        message = "'$fullName' expects ${fn.minArgs} argument(s), got $argCount: ${fn.formatSignature(ScriptLanguage.SLUA)}",
+                                    ),
+                                )
+                            }
+                        }
+                        i += 2
+                    }
+                }
+            }
+            i++
+        }
+    }
+
+    /**
+     * Counts top-level comma-separated arguments inside `(...)` starting at [openParenIdx].
+     * Returns `null` if the call's closing `)` is missing (already reported by delimiter check).
+     */
+    private fun countCallArguments(
+        tokens: List<Token>,
+        openParenIdx: Int,
+        language: ScriptLanguage,
+    ): Int? {
+        var parenDepth = 0
+        var bracketDepth = 0
+        var braceDepth = 0
+        var angleDepth = 0
+        var commas = 0
+        var hasAnyTokenInside = false
+
+        for (j in openParenIdx until tokens.size) {
+            val t = tokens[j]
+            if (t.kind == TokenKind.SYMBOL) {
+                when (t.text) {
+                    "(" -> {
+                        parenDepth++
+                        if (parenDepth > 1) hasAnyTokenInside = true
+                    }
+
+                    ")" -> {
+                        parenDepth--
+                        if (parenDepth == 0) {
+                            return if (!hasAnyTokenInside) 0 else commas + 1
+                        }
+                    }
+
+                    "[" -> {
+                        bracketDepth++
+                        hasAnyTokenInside = true
+                    }
+
+                    "]" -> if (bracketDepth > 0) bracketDepth--
+
+                    "{" -> {
+                        braceDepth++
+                        hasAnyTokenInside = true
+                    }
+
+                    "}" -> if (braceDepth > 0) braceDepth--
+
+                    "<" -> {
+                        if (language == ScriptLanguage.LSL && parenDepth == 1 && bracketDepth == 0 && braceDepth == 0) {
+                            angleDepth++
+                        }
+                        hasAnyTokenInside = true
+                    }
+
+                    ">" -> {
+                        if (language == ScriptLanguage.LSL && angleDepth > 0) {
+                            angleDepth--
+                        }
+                        hasAnyTokenInside = true
+                    }
+
+                    "," -> {
+                        if (parenDepth == 1 && bracketDepth == 0 && braceDepth == 0 && angleDepth == 0) {
+                            commas++
+                        }
+                    }
+
+                    else -> if (parenDepth >= 1) hasAnyTokenInside = true
+                }
+            } else if (parenDepth >= 1) {
+                hasAnyTokenInside = true
+            }
+        }
+        return null
+    }
+
+    /**
+     * Checks for missing semicolons at the end of LSL statements inside `{ ... }` blocks.
+     */
+    private fun checkMissingLslSemicolons(
+        tokens: List<Token>,
+        diagnostics: MutableList<ScriptLintDiagnostic>,
+    ) {
+        if (tokens.size < 2) return
+        var braceDepth = 0
+        var parenDepth = 0
+        var bracketDepth = 0
+
+        // Track the first token on the current line to detect control/declaration headers
+        var lineFirstToken: Token? = null
+        var currentLine = -1
+
+        for (i in tokens.indices) {
+            val tok = tokens[i]
+            if (tok.line != currentLine) {
+                currentLine = tok.line
+                lineFirstToken = tok
+            }
+
+            if (tok.kind == TokenKind.SYMBOL) {
+                when (tok.text) {
+                    "{" -> braceDepth++
+                    "}" -> if (braceDepth > 0) braceDepth--
+                    "(" -> parenDepth++
+                    ")" -> if (parenDepth > 0) parenDepth--
+                    "[" -> bracketDepth++
+                    "]" -> if (bracketDepth > 0) bracketDepth--
+                }
+            }
+
+            val next = tokens.getOrNull(i + 1) ?: continue
+            // Only inspect line boundaries when all parens/brackets are balanced
+            if (next.line == tok.line) continue
+            if (parenDepth != 0 || bracketDepth != 0) continue
+
+            // Skip if current token naturally continues or terminates a statement/block
+            if (tok.kind == TokenKind.SYMBOL && tok.text in CONTINUATION_END_SYMBOLS) continue
+
+            // Skip if next token continues the expression or opens a block
+            if (next.kind == TokenKind.SYMBOL && next.text in CONTINUATION_START_SYMBOLS) continue
+
+            // Skip top-level state/function declarations (braceDepth == 0) unless it looks like a global variable assignment
+            if (braceDepth == 0) {
+                val first = lineFirstToken
+                val isGlobalVar = first != null &&
+                    first.kind == TokenKind.IDENT &&
+                    first.text in LSL_TYPE_KEYWORDS &&
+                    tok.text != ")"
+                if (!isGlobalVar) continue
+            } else {
+                // Inside a state block (braceDepth == 1), skip event headers like `touch_start(integer n)`
+                if (braceDepth == 1 && tok.kind == TokenKind.SYMBOL && tok.text == ")") continue
+                // Skip control-flow headers (`if (...)`, `for (...)`, `while (...)`, `else`, `do`)
+                val first = lineFirstToken
+                if (first != null && first.kind == TokenKind.IDENT && first.text in LSL_CONTROL_KEYWORDS) {
+                    continue
+                }
+                // Skip `else if (...)`
+                if (tok.kind == TokenKind.SYMBOL && tok.text == ")" && first?.text == "else") {
+                    continue
+                }
+            }
+
+            // Next token starts a new statement or closes a block
+            val nextStartsStatementOrCloses =
+                (next.kind == TokenKind.SYMBOL && next.text == "}") ||
+                    (next.kind == TokenKind.IDENT && (next.text in LSL_STATEMENT_START_KEYWORDS || next.text.startsWith("ll") || isLikelyAssignmentOrCall(tokens, i + 1)))
+
+            if (nextStartsStatementOrCloses) {
+                diagnostics.add(
+                    ScriptLintDiagnostic(
+                        line = tok.line,
+                        column = tok.column + tok.text.length,
+                        severity = ScriptLintSeverity.ERROR,
+                        code = "MISSING_SEMICOLON",
+                        message = "Missing ';' at end of statement",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun isLikelyAssignmentOrCall(tokens: List<Token>, index: Int): Boolean {
+        val next = tokens.getOrNull(index + 1) ?: return false
+        return next.kind == TokenKind.SYMBOL &&
+            (next.text == "(" || next.text == "=" || next.text == "+=" || next.text == "-=" || next.text == "*=" || next.text == "/=" || next.text == "++" || next.text == "--")
+    }
+
+    /**
+     * Checks SLua (Luau) block pairing: `function`, `if`, `for`, `while`, standalone `do`
+     * must be closed with `end`; `repeat` must be closed with `until`.
+     */
+    private fun checkSluaBlockPairing(
+        tokens: List<Token>,
+        diagnostics: MutableList<ScriptLintDiagnostic>,
+    ) {
+        val stack = ArrayDeque<BlockFrame>()
+        // Tracks whether we are inside a `for ... do` or `while ... do` header so its `do` does not push a duplicate frame
+        var awaitingLoopDo = false
+
+        for (i in tokens.indices) {
+            val tok = tokens[i]
+            if (tok.kind != TokenKind.IDENT) continue
+            // Ignore property access like `obj.end` or `obj.function`
+            val prev = tokens.getOrNull(i - 1)
+            if (prev != null && prev.kind == TokenKind.SYMBOL && (prev.text == "." || prev.text == ":")) {
+                continue
+            }
+
+            when (tok.text) {
+                "function" -> {
+                    stack.addLast(BlockFrame("function", tok.line, tok.column))
+                }
+
+                "if" -> {
+                    // Only treat statement-level `if` (not inline ternary `if cond then a else b` without `end`)
+                    // Heuristic: if the previous token is an assignment/return/open-paren/comma/operator, it's an if-expression
+                    val isIfExpression = prev != null && (
+                        (prev.kind == TokenKind.SYMBOL && prev.text in setOf("=", "(", ",", "[", "{", "+", "-", "*", "/", "..", "==", "~=")) ||
+                            (prev.kind == TokenKind.IDENT && prev.text in setOf("return", "and", "or", "not"))
+                        )
+                    if (!isIfExpression) {
+                        stack.addLast(BlockFrame("if", tok.line, tok.column))
+                    }
+                }
+
+                "for", "while" -> {
+                    stack.addLast(BlockFrame(tok.text, tok.line, tok.column))
+                    awaitingLoopDo = true
+                }
+
+                "do" -> {
+                    if (awaitingLoopDo) {
+                        awaitingLoopDo = false
+                    } else {
+                        stack.addLast(BlockFrame("do", tok.line, tok.column))
+                    }
+                }
+
+                "repeat" -> {
+                    stack.addLast(BlockFrame("repeat", tok.line, tok.column))
+                }
+
+                "until" -> {
+                    if (stack.isEmpty() || stack.last().opener != "repeat") {
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = tok.line,
+                                column = tok.column,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "SLUA_UNMATCHED_BLOCK",
+                                message = "Unexpected 'until' without matching 'repeat'",
+                            ),
+                        )
+                    } else {
+                        stack.removeLast()
+                    }
+                }
+
+                "end" -> {
+                    if (stack.isEmpty()) {
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = tok.line,
+                                column = tok.column,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "SLUA_UNMATCHED_BLOCK",
+                                message = "Unexpected 'end' without a matching block opener",
+                            ),
+                        )
+                    } else if (stack.last().opener == "repeat") {
+                        diagnostics.add(
+                            ScriptLintDiagnostic(
+                                line = tok.line,
+                                column = tok.column,
+                                severity = ScriptLintSeverity.ERROR,
+                                code = "SLUA_UNMATCHED_BLOCK",
+                                message = "'repeat' block at line ${stack.last().line} must be closed with 'until', not 'end'",
+                            ),
+                        )
+                    } else {
+                        stack.removeLast()
+                    }
+                }
+            }
+        }
+
+        while (stack.isNotEmpty()) {
+            val unclosed = stack.removeLast()
+            val expectedCloser = if (unclosed.opener == "repeat") "until" else "end"
+            diagnostics.add(
+                ScriptLintDiagnostic(
+                    line = unclosed.line,
+                    column = unclosed.column,
+                    severity = ScriptLintSeverity.ERROR,
+                    code = "SLUA_UNCLOSED_BLOCK",
+                    message = "Unclosed '${unclosed.opener}' block (missing '$expectedCloser')",
+                ),
+            )
+        }
+    }
+}

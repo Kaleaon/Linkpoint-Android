@@ -1082,6 +1082,12 @@
         <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="few">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+        <item quantity="many">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="other">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Отправка RAW-рельефа (%1$d%%)…</string>
