@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,11 +62,14 @@ internal fun FirebaseAccountSettingsPanel(
         busy = true
         error = null
         scope.launch {
-            when (val result = block()) {
-                is FirebaseAccountResult.Success -> password = ""
-                is FirebaseAccountResult.Failure -> error = result.error
+            try {
+                when (val result = block()) {
+                    is FirebaseAccountResult.Success -> password = ""
+                    is FirebaseAccountResult.Failure -> error = result.error
+                }
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 
@@ -97,9 +102,21 @@ internal fun FirebaseAccountSettingsPanel(
             Spacer(Modifier.height(8.dp))
             ThemedButton(
                 onClick = {
-                    scope.launch { accountRepository.signOut() }
+                    if (!busy) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                accountRepository.signOut()
+                            } finally {
+                                password = ""
+                                busy = false
+                            }
+                        }
+                    }
                 },
                 variant = ThemedButtonVariant.TONAL,
+                enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -124,6 +141,7 @@ internal fun FirebaseAccountSettingsPanel(
                 label = { Text(stringResource(R.string.firebase_account_password_label)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_firebase_account_password"),
@@ -132,6 +150,7 @@ internal fun FirebaseAccountSettingsPanel(
             ThemedButton(
                 onClick = { run { accountRepository.signInWithEmail(email, password) } },
                 variant = ThemedButtonVariant.TONAL,
+                enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -143,6 +162,7 @@ internal fun FirebaseAccountSettingsPanel(
             ThemedButton(
                 onClick = { run { accountRepository.createAccountWithEmail(email, password) } },
                 variant = ThemedButtonVariant.TONAL,
+                enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -154,6 +174,7 @@ internal fun FirebaseAccountSettingsPanel(
             ThemedButton(
                 onClick = { run { accountRepository.signInWithGoogle(context) } },
                 variant = ThemedButtonVariant.TONAL,
+                enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

@@ -16,10 +16,12 @@ service cloud.firestore {
 
     function isValidProfile(uid) {
       let data = request.resource.data;
-      return data.keys().hasOnly([
-               'uid', 'email', 'displayName', 'photoUrl', 'providerIds',
-               'createdAt', 'lastSignInAt'
-             ])
+      let profileFields = [
+        'uid', 'email', 'displayName', 'photoUrl', 'providerIds',
+        'createdAt', 'lastSignInAt'
+      ];
+      return data.keys().hasAll(profileFields)
+        && data.keys().hasOnly(profileFields)
         && data.uid == uid
         && (data.email == null
             || (data.email is string && data.email.size() <= 254))
@@ -27,9 +29,15 @@ service cloud.firestore {
             || (data.displayName is string && data.displayName.size() <= 120))
         && (data.photoUrl == null
             || (data.photoUrl is string && data.photoUrl.size() <= 2048))
+        // Client-declared profile metadata only: never authorize from providerIds,
+        // email, displayName or photoUrl. Trusted identity/claims come from Auth.
         && data.providerIds is list
         && data.providerIds.size() <= 8
-        && data.lastSignInAt is timestamp;
+        && data.providerIds.hasOnly(['firebase', 'password', 'google.com'])
+        && data.providerIds.toSet().size() == data.providerIds.size()
+        && data.createdAt is timestamp
+        && data.lastSignInAt is timestamp
+        && data.lastSignInAt == request.time;
     }
 
     match /users/{uid} {
@@ -38,7 +46,7 @@ service cloud.firestore {
 
       allow create: if isOwner(uid)
         && isValidProfile(uid)
-        && request.resource.data.createdAt is timestamp;
+        && request.resource.data.createdAt == request.time;
 
       // uid and createdAt are immutable once the profile exists.
       allow update: if isOwner(uid)

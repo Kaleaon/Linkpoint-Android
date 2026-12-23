@@ -33,12 +33,20 @@
       ]
     },
     "security": {
-      "description": "Security controls, cryptographic update verification, secret storage, endpoint/media guards, MCP bridges, manifests, CI/CD workflows, rulesets, and dependency verification.",
+      "description": "Security controls, cryptographic update verification, secret storage, Firebase auth and Firestore rules, endpoint/media guards, MCP bridges, manifests, CI/CD workflows, rulesets, and dependency verification.",
       "owners": [
         "@Kaleaon"
       ],
       "paths": [
         "app/src/main/kotlin/app/linkpoint/viewer/security/",
+        "app/src/main/kotlin/app/linkpoint/viewer/firebase/",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
+        "app/google-services.json",
+        "firebase.json",
+        ".firebaserc",
+        "firestore.rules",
+        "firestore.indexes.json",
+        "tools/firebase-rules-tests/",
         ".github/workflows/",
         ".github/actions/",
         ".github/rulesets/",

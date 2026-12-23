@@ -21,7 +21,7 @@ data class FirebaseAccountUser(
 
 /** Why a Firebase account operation did not complete. */
 enum class FirebaseAccountError {
-    /** Firebase is not configured in this build (no google-services.json). */
+    /** Firebase is not configured or initialized in this build. */
     NOT_CONFIGURED,
 
     /** The email address is not well formed. */

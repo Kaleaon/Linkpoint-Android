@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.firebase
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
@@ -17,11 +20,13 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -51,7 +56,7 @@ class LinkpointFirebaseAccountRepository(
         val firebaseAuth = auth ?: return flowOf(null)
         return callbackFlow {
             val listener = FirebaseAuth.AuthStateListener { changed ->
-                trySend(changed.currentUser?.toAccountUser())
+                val _ = trySend(changed.currentUser?.toAccountUser())
             }
             firebaseAuth.addAuthStateListener(listener)
             awaitClose { firebaseAuth.removeAuthStateListener(listener) }
@@ -101,8 +106,12 @@ class LinkpointFirebaseAccountRepository(
             } else {
                 return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (cancelled: GetCredentialCancellationException) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.CANCELLED)
+        } catch (failure: GoogleIdTokenParsingException) {
+            return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN, failure.message)
         } catch (failure: GetCredentialException) {
             return FirebaseAccountResult.Failure(
                 FirebaseAccountError.UNKNOWN,
@@ -116,7 +125,13 @@ class LinkpointFirebaseAccountRepository(
     }
 
     override suspend fun signOut() {
-        auth?.signOut()
+        val firebaseAuth = auth ?: return
+        firebaseAuth.signOut()
+        try {
+            CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: ClearCredentialException) {
+            // Local Firebase sign-out is complete even when the device's credential provider is unavailable.
+        }
     }
 
     private suspend fun runAuth(
@@ -124,6 +139,8 @@ class LinkpointFirebaseAccountRepository(
     ): FirebaseAccountResult {
         val result = try {
             block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (weak: FirebaseAuthWeakPasswordException) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.WEAK_PASSWORD)
         } catch (failure: Exception) {
@@ -146,18 +163,23 @@ class LinkpointFirebaseAccountRepository(
      */
     private suspend fun syncProfile(user: FirebaseAccountUser) {
         if (!isConfigured) return
-        try {
-            val document = FirebaseFirestore.getInstance()
-                .collection(USERS_COLLECTION)
-                .document(user.uid)
-            val fields = FirebaseAccountPolicy.profileFields(user).toMutableMap()
-            fields["lastSignInAt"] = FieldValue.serverTimestamp()
-            if (!document.get().await().exists()) {
-                fields["createdAt"] = FieldValue.serverTimestamp()
+        // Profile mirroring must not leave the sign-in UI waiting indefinitely when offline.
+        val _ = withTimeoutOrNull(PROFILE_SYNC_TIMEOUT_MS) {
+            try {
+                val document = FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(user.uid)
+                val fields = FirebaseAccountPolicy.profileFields(user).toMutableMap()
+                fields["lastSignInAt"] = FieldValue.serverTimestamp()
+                if (!document.get().await().exists()) {
+                    fields["createdAt"] = FieldValue.serverTimestamp()
+                }
+                val _ = document.set(fields, SetOptions.merge()).await()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ignored: Exception) {
+                // Best effort: auth succeeded; profile sync retries next sign-in.
             }
-            document.set(fields, SetOptions.merge()).await()
-        } catch (ignored: Exception) {
-            // Best effort: auth succeeded; profile sync retries next sign-in.
         }
     }
 
@@ -174,6 +196,7 @@ class LinkpointFirebaseAccountRepository(
 
     companion object {
         const val USERS_COLLECTION: String = "users"
+        private const val PROFILE_SYNC_TIMEOUT_MS = 5_000L
 
         /**
          * Repository for this build, resolving the web client ID from the

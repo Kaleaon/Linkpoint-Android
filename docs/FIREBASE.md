@@ -38,7 +38,8 @@ manages Auth/Firestore/Crashlytics library versions; google-services plugin
 
 `app/google-services.json` is committed. It is client configuration, not a
 secret — access is controlled by Firebase Authentication and Firestore
-security rules, not by hiding this file.
+security rules, not by hiding this file. The import-build exporter explicitly
+includes this public configuration; arbitrary credential files remain excluded.
 
 ## Console state (Dec 23, 2026)
 
@@ -86,6 +87,21 @@ security rules, not by hiding this file.
 
 ## Testing
 
+- **Firestore Security Rules**: the local emulator suite in
+  `tools/firebase-rules-tests/` exercises owner CRUD, anonymous/cross-owner/list
+  denial, forbidden privilege fields, immutable UID/creation time, server-only
+  timestamps and bounded supported provider metadata. It uses only synthetic
+  users, the actual checked-in rules and the loopback-only demo project.
+  From the repository root (Node 24.12+ and Java 25):
+
+  ```sh
+  cd tools/firebase-rules-tests
+  npm ci --ignore-scripts --no-audit --no-fund
+  ./run-local.sh
+  ```
+
+  Do not run the suite against the real Firebase project. It uses no Firebase
+  console credentials, real users, or production data.
 - Unit tests: `app/src/test/kotlin/app/linkpoint/viewer/firebase/` covers
   credential validation, profile-field clamping to the rules limits, and the
   repository contract with an in-memory fake. Existing Roborazzi/JUnit/
