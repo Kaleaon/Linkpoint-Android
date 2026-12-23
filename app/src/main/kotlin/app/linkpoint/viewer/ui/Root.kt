@@ -1743,9 +1743,9 @@ internal fun RootSplitCockpitContent(
         primaryWeight = worldWeight,
         secondaryWeight = dockedWeight,
         tabletopFallbackPrimaryWeight = 0.5f,
-        tabletopFallbackSecondaryWeight = 1f,
+        tabletopFallbackSecondaryWeight = 0.5f,
         bookFallbackPrimaryWeight = 0.5f,
-        bookFallbackSecondaryWeight = 1f,
+        bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
             Box(paneModifier) {
                 if (mountWorldViewport) {
