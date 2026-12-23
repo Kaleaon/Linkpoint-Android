@@ -19,13 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +72,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -498,13 +494,13 @@ internal fun VoiceLiveCaptionsMixerSection(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_copy_action),
-                    icon = Icons.Filled.ContentCopy,
+                    icon = LinkpointIcons.Action.Copy,
                     onClick = onCopyTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_save_action),
-                    icon = Icons.Filled.Save,
+                    icon = LinkpointIcons.Action.Save,
                     onClick = onSaveTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_save_button"),
                 )
@@ -700,7 +696,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 if (!prompt.isLowStorage) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_voice_captions_model_download_confirm),
-                        icon = Icons.Filled.Download,
+                        icon = LinkpointIcons.Action.Download,
                         active = true,
                         onClick = onConfirm,
                         modifier = Modifier
@@ -710,7 +706,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 }
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_model_download_dismiss),
-                    icon = Icons.Filled.Close,
+                    icon = LinkpointIcons.Action.Close,
                     onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1094,7 +1090,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DragHandle,
+                        imageVector = LinkpointIcons.Layout.DragHandle,
                         contentDescription = cyclePosCd,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -1155,7 +1151,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         .testTag("voice_captions_copy_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = copyCd,
                         tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
                         modifier = Modifier.size(18.dp),
@@ -1169,7 +1165,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         .testTag("voice_captions_save_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Save,
+                        imageVector = LinkpointIcons.Action.Save,
                         contentDescription = saveCd,
                         tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
                         modifier = Modifier.size(18.dp),
@@ -1182,7 +1178,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         .testTag("voice_captions_hide_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = hideCd,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

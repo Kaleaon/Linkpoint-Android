@@ -2639,8 +2639,51 @@ class AvatarSystemTest {
         assertEquals(3, parsedFull.appearanceVersion)
         assertEquals(7, parsedFull.cofVersion)
         assertEquals(0.10f, parsedFull.hoverHeight.z, 1e-5f)
+        assertTrue(parsedFull.hasHoverHeight)
+        assertTrue(parsedFull.hasAttachmentBlock)
 
-        // Truncated AppearanceData (<9 bytes) must not throw.
+        // Omitted AppearanceHover and AttachmentBlock must leave both presence flags false.
+        val omittedBoth = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(3).s32(7).u32(0L)
+            .toByteArray()
+        val parsedOmittedBoth = Messages.parse(Msg.AvatarAppearance, omittedBoth) as Incoming.AvatarAppearance
+        assertFalse(parsedOmittedBoth.hasHoverHeight)
+        assertFalse(parsedOmittedBoth.hasAttachmentBlock)
+        assertEquals(Vec3.ZERO, parsedOmittedBoth.hoverHeight)
+        assertTrue(parsedOmittedBoth.attachments.isEmpty())
+
+        // Explicit zero hover (hoverCount=1, Vec3.ZERO) with omitted AttachmentBlock.
+        val explicitZeroHoverOmittedAttach = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(3).s32(7).u32(0L)
+            .u8(1).f32(0f).f32(0f).f32(0f)
+            .toByteArray()
+        val parsedZeroHoverOmittedAttach =
+            Messages.parse(Msg.AvatarAppearance, explicitZeroHoverOmittedAttach) as Incoming.AvatarAppearance
+        assertTrue(parsedZeroHoverOmittedAttach.hasHoverHeight)
+        assertFalse(parsedZeroHoverOmittedAttach.hasAttachmentBlock)
+        assertEquals(Vec3.ZERO, parsedZeroHoverOmittedAttach.hoverHeight)
+
+        // Zero-count AppearanceHover (hoverCount=0) with explicit empty AttachmentBlock (attachCount=0).
+        val emptyHoverAndEmptyAttach = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(3).s32(7).u32(0L)
+            .u8(0) // hoverCount = 0
+            .u8(0) // attachCount = 0
+            .toByteArray()
+        val parsedEmptyBlocks = Messages.parse(Msg.AvatarAppearance, emptyHoverAndEmptyAttach) as Incoming.AvatarAppearance
+        assertFalse(parsedEmptyBlocks.hasHoverHeight)
+        assertTrue(parsedEmptyBlocks.hasAttachmentBlock)
+        assertTrue(parsedEmptyBlocks.attachments.isEmpty())
+
+        // Truncated AppearanceData (<9 bytes) must not throw and must not set trailing presence flags.
         val truncAppData = WireWriter()
             .uuid(avatarId).u8(0)
             .u16(teBytes.size).bytes(teBytes)
@@ -2650,6 +2693,8 @@ class AvatarSystemTest {
         val parsedTruncApp = Messages.parse(Msg.AvatarAppearance, truncAppData) as Incoming.AvatarAppearance
         assertEquals(avatarId, parsedTruncApp.avatarId)
         assertEquals(0, parsedTruncApp.appearanceVersion)
+        assertFalse(parsedTruncApp.hasHoverHeight)
+        assertFalse(parsedTruncApp.hasAttachmentBlock)
 
         // Truncated AppearanceHover (<12 bytes) and truncated AttachmentBlock (<17 bytes) must not throw.
         val truncHover = WireWriter()
@@ -2662,6 +2707,8 @@ class AvatarSystemTest {
         val parsedTruncHover = Messages.parse(Msg.AvatarAppearance, truncHover) as Incoming.AvatarAppearance
         assertEquals(4, parsedTruncHover.appearanceVersion)
         assertEquals(Vec3.ZERO, parsedTruncHover.hoverHeight)
+        assertFalse(parsedTruncHover.hasHoverHeight)
+        assertFalse(parsedTruncHover.hasAttachmentBlock)
 
         val truncAttach = WireWriter()
             .uuid(avatarId).u8(0)
@@ -2675,6 +2722,60 @@ class AvatarSystemTest {
             .toByteArray()
         val parsedTruncAttach = Messages.parse(Msg.AvatarAppearance, truncAttach) as Incoming.AvatarAppearance
         assertEquals(listOf(attach1 to 2), parsedTruncAttach.attachments)
+        assertTrue(parsedTruncAttach.hasHoverHeight)
+        assertFalse(parsedTruncAttach.hasAttachmentBlock)
+    }
+
+    @Test
+    fun sceneStoreApplyAvatarAppearancePreservesHoverHeightAndAttachmentsWhenNull() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val attachId = UUID.randomUUID()
+
+        // First call with null hoverHeight defaults to Vec3.ZERO.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = null,
+                attachments = null,
+            ),
+        )
+        assertEquals(Vec3.ZERO, store.avatarAppearance(avatarId)?.hoverHeight)
+        assertTrue(store.avatarAppearance(avatarId)?.attachments.orEmpty().isEmpty())
+
+        // Populate explicit hover height and attachments.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 1,
+                cofVersion = 2,
+                hoverHeight = Vec3(0f, 0f, 0.42f),
+                attachments = listOf(attachId to 5),
+            ),
+        )
+        assertEquals(0.42f, store.avatarAppearance(avatarId)!!.hoverHeight.z, 1e-5f)
+        assertEquals(listOf(attachId to 5), store.avatarAppearance(avatarId)!!.attachments)
+
+        // Subsequent update with null hoverHeight and null attachments must preserve both.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 1,
+                cofVersion = 3,
+                hoverHeight = null,
+                attachments = null,
+            ),
+        )
+        assertEquals(0.42f, store.avatarAppearance(avatarId)!!.hoverHeight.z, 1e-5f)
+        assertEquals(listOf(attachId to 5), store.avatarAppearance(avatarId)!!.attachments)
     }
 
     @Test

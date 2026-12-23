@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -193,20 +195,25 @@ internal fun HudPrecisionLoupeOverlay(
     }
     val loupeDesc = stringResource(R.string.world_hud_loupe_overlay_cd)
     val badgeLabel = stringResource(R.string.world_hud_loupe_zoom_badge)
+    val uncoveredSafeDrawingSides = resolveWorldHudSafeDrawingSides(
+        shellOverlayInsets = shellOverlayInsets,
+        layoutDirection = layoutDirection,
+    )
+    val filteredSafeAreaInsets = uncoveredSafeDrawingSides?.let { safeAreaInsets.only(it) }
     val safeInsetLeftPx = (
-        safeAreaInsets.getLeft(density, layoutDirection).toFloat() +
+        (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
     val safeInsetTopPx = (
-        safeAreaInsets.getTop(density).toFloat() +
+        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
-        safeAreaInsets.getRight(density, layoutDirection).toFloat() +
+        (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
     val safeInsetBottomPx = (
-        safeAreaInsets.getBottom(density).toFloat() +
+        (filteredSafeAreaInsets?.getBottom(density)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }
         ).coerceAtLeast(0f)
 
@@ -365,7 +372,7 @@ internal fun HudPrecisionLoupeOverlay(
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.9f),
+                    containerColor = cs.hudOverlaySurface(),
                     shape = look.badgeShape,
                     borderColor = cs.outlineVariant.copy(alpha = 0.55f),
                     modifier = Modifier
@@ -386,7 +393,7 @@ internal fun HudPrecisionLoupeOverlay(
             val densityTokens = look.densityTokens
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                containerColor = cs.hudOverlaySurface(),
                 shape = look.chipShape,
                 borderColor = cs.outlineVariant.copy(alpha = 0.65f),
                 modifier = Modifier

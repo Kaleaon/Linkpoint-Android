@@ -2073,7 +2073,8 @@ fun SkinSlider(
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .background(cs.primary, shape)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape)
+                                    .testTag("skin_slider_thumb_terminal"),
                             )
                         }
 

@@ -24,7 +24,9 @@
     <string name="avatar_render_settings_always_show_friends_title">始终正常显示好友</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>
     <string name="avatar_render_settings_clear_all_confirm">全部清除</string>
-    <string name="avatar_render_settings_clear_all_message">要移除此网格中已保存的全部 %1$d 条居民渲染覆盖设置吗？</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="other">确定要移除此网格中已保存的全部 %1$d 项居民渲染覆盖设置吗？</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">清除所有化身渲染覆盖设置？</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">请尝试其他名称、UUID 或筛选条件。</string>
     <string name="avatar_render_settings_empty_filtered_title">没有匹配的居民</string>
@@ -39,7 +41,9 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">%1$d 天前更新</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="other">%1$d 天前更新</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">上周更新</string>
     <string name="avatar_render_settings_updated_on">更新于 %1$s</string>
     <string name="avatar_render_settings_updated_today">今天更新</string>
@@ -1267,7 +1271,10 @@
     <string name="settings_graphics_max_objects_summary">限制离镜头最近的同时可见物体数量，避免 CPU/GPU 卡顿</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="other">%1$s · 视距 %2$dm · %3$d 物体 · %4$sx LOD%5$s</item>
     </plurals>

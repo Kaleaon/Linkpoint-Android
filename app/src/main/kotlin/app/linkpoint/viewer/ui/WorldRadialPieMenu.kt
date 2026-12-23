@@ -50,6 +50,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -71,7 +74,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.PickHit
@@ -84,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -101,6 +104,7 @@ import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -644,8 +648,10 @@ internal fun WorldRadialPieMenuContent(
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val reducedMotion = rememberReducedMotionEnabled()
     val containerFocusRequester = remember { FocusRequester() }
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val moreActionsFocusRequester = remember { FocusRequester() }
+    var moreActionsFocused by remember { mutableStateOf(false) }
     val currentOnMoreActions by rememberUpdatedState(onMoreActions)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     val transitionAudio = rememberModalTransitionAudioController()
     val handleDismiss: () -> Unit = {
         transitionAudio.emitCloseOnce()
@@ -713,9 +719,29 @@ internal fun WorldRadialPieMenuContent(
                     return@onKeyEvent true
                 }
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val unmodified = !event.isShiftPressed && !event.isCtrlPressed && !event.isAltPressed
+                if (unmodified && (event.key == Key.Menu || event.key == Key.SoftLeft || event.key == Key.SoftRight)) {
+                    currentOnMoreActions()
+                    return@onKeyEvent true
+                }
+                if (moreActionsFocused) {
+                    return@onKeyEvent when (event.key) {
+                        Key.DirectionUp -> {
+                            val _ = runCatching { containerFocusRequester.requestFocus() }
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
                 when (event.key) {
-                    Key.DirectionRight, Key.DirectionDown -> {
+                    Key.DirectionRight -> {
                         focusedIndex = nextRadialSliceIndex(focusedIndex, +1, slices)
+                        true
+                    }
+
+                    Key.DirectionDown -> {
+                        val _ = runCatching { moreActionsFocusRequester.requestFocus() }
                         true
                     }
 
@@ -876,7 +902,7 @@ internal fun WorldRadialPieMenuContent(
                 for (i in 0 until RADIAL_PIE_SLICE_COUNT) {
                     val slice = slices.getOrNull(i) ?: continue
                     val startAngle = RADIAL_PIE_START_OFFSET_DEG + i * RADIAL_PIE_SLICE_SWEEP_DEG
-                    val isActive = slice.enabled && i == focusedIndex
+                    val isActive = !moreActionsFocused && slice.enabled && i == focusedIndex
                     val fillColor: Color
                     val borderColor: Color
                     when {
@@ -999,7 +1025,6 @@ internal fun WorldRadialPieMenuContent(
                             text = slice.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
                             ),
                             color = labelColor,
                             maxLines = 1,
@@ -1015,10 +1040,13 @@ internal fun WorldRadialPieMenuContent(
                 onClick = handleDismiss,
                 playInteractionSound = false,
                 role = ThemedSurfaceRole.CARD,
-                shape = LocalLinkpointLook.current.buttonShape,
+                shape = look.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                border = resolveRadialPieButtonBorder(
+                    look = look,
+                    fallbackColor = cs.outlineVariant.copy(alpha = 0.7f),
+                ),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(geometry.hubDiameterDp)
@@ -1055,7 +1083,6 @@ internal fun WorldRadialPieMenuContent(
                     Text(
                         text = cancelLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.5.sp,
                             fontWeight = FontWeight.Medium,
                         ),
                         color = cs.onSurfaceVariant,
@@ -1077,10 +1104,13 @@ internal fun WorldRadialPieMenuContent(
         ThemedClickableSurface(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = look.buttonShape,
             color = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            border = resolveRadialPieButtonBorder(
+                look = look,
+                fallbackColor = cs.outlineVariant.copy(alpha = 0.6f),
+            ),
             modifier = Modifier
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
@@ -1113,6 +1143,8 @@ internal fun WorldRadialPieMenuContent(
                     minWidth = minOf(160.dp, safeAvailableWidthDp),
                     minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP,
                 )
+                .focusRequester(moreActionsFocusRequester)
+                .onFocusChanged { moreActionsFocused = it.isFocused }
                 .semantics(mergeDescendants = true) {
                     contentDescription = moreActionsLabel
                     role = Role.Button
@@ -1141,4 +1173,18 @@ internal fun WorldRadialPieMenuContent(
             }
         }
     }
+}
+
+/**
+ * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
+ * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
+ * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active.
+ */
+internal fun resolveRadialPieButtonBorder(
+    look: ResolvedLook,
+    fallbackColor: Color,
+): BorderStroke? = if (look.usesRetroBevelChrome()) {
+    null
+} else {
+    BorderStroke(1.dp, fallbackColor)
 }

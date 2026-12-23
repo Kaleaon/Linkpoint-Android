@@ -144,132 +144,14 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         verticalArrangement = Arrangement.spacedBy(HUD_SLOT_VERTICAL_GUTTER),
                     ) {
                         if (hudVisibility.showActionCluster) {
-                            DisposableEffect(Unit) {
-                                onDispose {
-                                    actionClusterWidthPx = 0
-                                    actionClusterHeightPx = 0
-                                }
-                            }
-                            Box {
-                                WorldCamFlyActionCluster(
-                                    host = host,
-                                    renderer = renderer,
-                                    bottomSlots = bottomSlots,
-                                    extraHudPadH = extraHudPadH,
-                                    trailingDrawerClearance = trailingDrawerClearance,
-                                    hudBottomClearance = hudBottomClearance,
-                                    useExternalPlacement = true,
-                                    inputEnabled = !anyOverlayOpen,
-                                    chatMiniFeedExpanded = chatMiniFeedExpanded,
-                                    displayedHud = displayedHud,
-                                    rlvaCanShowHud = rlvaCanShowHud,
-                                    hudPanExpanded = hudPanExpanded,
-                                    onHudPanExpandedChange = { hudPanExpanded = it },
-                                    hudEditLayoutMode = hudEditLayoutMode,
-                                    onHudEditLayoutModeChange = { next ->
-                                        if (next) exitHud2dEditLayoutMode()
-                                        hudEditLayoutMode = next
-                                    },
-                                    onHudScalePercentChange = { hudScalePercent = it },
-                                    isNarrowActionStack = isNarrowActionStack,
-                                    actionChipMinHeight = actionChipMinHeight,
-                                    actionSpacing = actionSpacing,
-                                    isSeated = isSeated,
-                                    isFlying = isFlying,
-                                    isConnected = isConnected,
-                                    isGroundSitting = isGroundSitting,
-                                    parcelAllowsFly = parcelAllowsFly,
-                                    rlvaCanFly = rlvaCanFly,
-                                    rlvaCanSitGround = rlvaCanSitGround,
-                                    rlvaCanUnsit = rlvaCanUnsit,
-                                    hapticsEnabled = hapticsEnabled,
-                                    scriptControls = scriptControls,
-                                    upInteraction = upInteraction,
-                                    downInteraction = downInteraction,
-                                    onPulseVerticalStep = ::pulseVerticalStep,
-                                    onCancelVerticalStep = {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    },
-                                    camMode = camMode,
-                                    touchFirePressed = touchFirePressed,
-                                    onTouchFirePressedChange = { touchFirePressed = it },
-                                    camControlsExpanded = camControlsExpanded,
-                                    onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
-                                    isCameraDecoupled = isCameraDecoupled,
-                                    localHoverHeight = localHoverHeight,
-                                    visibleHudIds = visibleHudIds,
-                                    wornHuds = wornHuds,
-                                    detachedSessionHuds = detachedSessionHuds,
-                                    onOpenHudMenu = { hudMenuOpen = true },
-                                    onSizeChanged = { w, h ->
-                                        actionClusterWidthPx = w
-                                        actionClusterHeightPx = h
-                                    },
-                                    hudLowerOffsetActive = hudLowerOffsetActive,
-                                    onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
-                                )
-                            }
+                            WorldHudActionClusterContent(metrics)
                         }
                         if (showMovementPadForMode) {
-                            DisposableEffect(Unit) {
-                                onDispose {
-                                    movementPadWidthPx = 0
-                                    movementPadHeightPx = 0
-                                }
-                            }
-                            Box {
-                                WorldMovementPadOverlay(
-                                    host = host,
-                                    isConnected = isConnected,
-                                    bottomSlots = bottomSlots,
-                                    extraHudPadH = extraHudPadH,
-                                    trailingDrawerClearance = trailingDrawerClearance,
-                                    hudBottomClearance = hudBottomClearance,
-                                    hudEditLayoutMode = hudEditLayoutMode,
-                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
-                                    useExternalPlacement = true,
-                                    inputEnabled = !anyOverlayOpen,
-                                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
-                                    chatMiniFeedExpanded = chatMiniFeedExpanded,
-                                    movementPadRevealed = movementPadRevealed,
-                                    onMovementPadRevealedChange = { movementPadRevealed = it },
-                                    movementControlStyle = movementControlStyle,
-                                    camMode = camMode,
-                                    alwaysRun = alwaysRun,
-                                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                                    hapticsEnabled = hapticsEnabled,
-                                    joystickHorizontalMode = joystickHorizontalMode,
-                                    isNarrowActionStack = isNarrowActionStack,
-                                    isTabletViewport = isTabletViewport,
-                                    joystickDiameter = joystickDiameter,
-                                    dpadButtonSize = dpadButtonSize,
-                                    movementButtonSize = movementButtonSize,
-                                    movementSpacing = movementSpacing,
-                                    onTouchJoystickStateChange = { touchJoystickState = it },
-                                    onPulseForwardStep = ::pulseForwardStep,
-                                    onPulseTurnStep = ::pulseTurnStep,
-                                    onPulseStrafeStep = ::pulseStrafeStep,
-                                    fwdInteraction = fwdInteraction,
-                                    leftInteraction = leftInteraction,
-                                    rightInteraction = rightInteraction,
-                                    backInteraction = backInteraction,
-                                    onSizeChanged = { w, h ->
-                                        movementPadWidthPx = w
-                                        movementPadHeightPx = h
-                                    },
-                                )
-                            }
+                            WorldHudMovementPadContent(metrics)
                         }
                     }
                 } else {
                     if (reserveMovementPadCluster) {
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                movementPadWidthPx = 0
-                                movementPadHeightPx = 0
-                            }
-                        }
                         Hud2dClusterSlotBox(
                             clusterId = Hud2dClusterId.MOVEMENT_PAD,
                             editMode = hud2dEditLayoutMode,
@@ -298,48 +180,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (showMovementPadForMode) {
-                                Box {
-                                    WorldMovementPadOverlay(
-                                        host = host,
-                                        isConnected = isConnected,
-                                        bottomSlots = bottomSlots,
-                                        extraHudPadH = extraHudPadH,
-                                        trailingDrawerClearance = trailingDrawerClearance,
-                                        hudBottomClearance = hudBottomClearance,
-                                        hudEditLayoutMode = hudEditLayoutMode,
-                                        hud2dEditLayoutMode = hud2dEditLayoutMode,
-                                        useExternalPlacement = true,
-                                        inputEnabled = !anyOverlayOpen,
-                                        hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
-                                        chatMiniFeedExpanded = chatMiniFeedExpanded,
-                                        movementPadRevealed = movementPadRevealed,
-                                        onMovementPadRevealedChange = { movementPadRevealed = it },
-                                        movementControlStyle = movementControlStyle,
-                                        camMode = camMode,
-                                        alwaysRun = alwaysRun,
-                                        rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                                        hapticsEnabled = hapticsEnabled,
-                                        joystickHorizontalMode = joystickHorizontalMode,
-                                        isNarrowActionStack = isNarrowActionStack,
-                                        isTabletViewport = isTabletViewport,
-                                        joystickDiameter = joystickDiameter,
-                                        dpadButtonSize = dpadButtonSize,
-                                        movementButtonSize = movementButtonSize,
-                                        movementSpacing = movementSpacing,
-                                        onTouchJoystickStateChange = { touchJoystickState = it },
-                                        onPulseForwardStep = ::pulseForwardStep,
-                                        onPulseTurnStep = ::pulseTurnStep,
-                                        onPulseStrafeStep = ::pulseStrafeStep,
-                                        fwdInteraction = fwdInteraction,
-                                        leftInteraction = leftInteraction,
-                                        rightInteraction = rightInteraction,
-                                        backInteraction = backInteraction,
-                                        onSizeChanged = { w, h ->
-                                            movementPadWidthPx = w
-                                            movementPadHeightPx = h
-                                        },
-                                    )
-                                }
+                                WorldHudMovementPadContent(metrics)
                             } else {
                                 Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MOVEMENT_PAD)
                             }
@@ -348,12 +189,6 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
 
                     // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
                     if (hudVisibility.showActionCluster || hud2dEditLayoutMode) {
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                actionClusterWidthPx = 0
-                                actionClusterHeightPx = 0
-                            }
-                        }
                         Hud2dClusterSlotBox(
                             clusterId = Hud2dClusterId.ACTION_CLUSTER,
                             editMode = hud2dEditLayoutMode,
@@ -382,66 +217,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (hudVisibility.showActionCluster) {
-                                Box {
-                                    WorldCamFlyActionCluster(
-                                        host = host,
-                                        renderer = renderer,
-                                        bottomSlots = bottomSlots,
-                                        extraHudPadH = extraHudPadH,
-                                        trailingDrawerClearance = trailingDrawerClearance,
-                                        hudBottomClearance = hudBottomClearance,
-                                        useExternalPlacement = true,
-                                        inputEnabled = !anyOverlayOpen,
-                                        chatMiniFeedExpanded = chatMiniFeedExpanded,
-                                        displayedHud = displayedHud,
-                                        rlvaCanShowHud = rlvaCanShowHud,
-                                        hudPanExpanded = hudPanExpanded,
-                                        onHudPanExpandedChange = { hudPanExpanded = it },
-                                        hudEditLayoutMode = hudEditLayoutMode,
-                                        onHudEditLayoutModeChange = { next ->
-                                            if (next) exitHud2dEditLayoutMode()
-                                            hudEditLayoutMode = next
-                                        },
-                                        onHudScalePercentChange = { hudScalePercent = it },
-                                        isNarrowActionStack = isNarrowActionStack,
-                                        actionChipMinHeight = actionChipMinHeight,
-                                        actionSpacing = actionSpacing,
-                                        isSeated = isSeated,
-                                        isFlying = isFlying,
-                                        isConnected = isConnected,
-                                        isGroundSitting = isGroundSitting,
-                                        parcelAllowsFly = parcelAllowsFly,
-                                        rlvaCanFly = rlvaCanFly,
-                                        rlvaCanSitGround = rlvaCanSitGround,
-                                        rlvaCanUnsit = rlvaCanUnsit,
-                                        hapticsEnabled = hapticsEnabled,
-                                        scriptControls = scriptControls,
-                                        upInteraction = upInteraction,
-                                        downInteraction = downInteraction,
-                                        onPulseVerticalStep = ::pulseVerticalStep,
-                                        onCancelVerticalStep = {
-                                            upStepJob?.cancel()
-                                            stepUp = 0
-                                        },
-                                        camMode = camMode,
-                                        touchFirePressed = touchFirePressed,
-                                        onTouchFirePressedChange = { touchFirePressed = it },
-                                        camControlsExpanded = camControlsExpanded,
-                                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
-                                        isCameraDecoupled = isCameraDecoupled,
-                                        localHoverHeight = localHoverHeight,
-                                        visibleHudIds = visibleHudIds,
-                                        wornHuds = wornHuds,
-                                        detachedSessionHuds = detachedSessionHuds,
-                                        onOpenHudMenu = { hudMenuOpen = true },
-                                        onSizeChanged = { w, h ->
-                                            actionClusterWidthPx = w
-                                            actionClusterHeightPx = h
-                                        },
-                                        hudLowerOffsetActive = hudLowerOffsetActive,
-                                        onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
-                                    )
-                                }
+                                WorldHudActionClusterContent(metrics)
                             } else {
                                 Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.ACTION_CLUSTER)
                             }
@@ -487,6 +263,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    isOneHandedActive = isOneHandedActive,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
                 val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
@@ -629,6 +407,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     trailingDrawerClearanceDp = trailingDrawerClearance,
                     imeBottomInsetDp = metrics.imeBottomInsetDp,
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
+                    suspendCustomPositions = isOneHandedActive,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,
                     onResetClusterPosition = host::clearHud2dClusterPosition,
@@ -731,6 +510,136 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WorldScreenState.WorldHudActionClusterContent(
+    metrics: WorldHudLayoutMetrics,
+) {
+    with(metrics) {
+        DisposableEffect(Unit) {
+            onDispose {
+                actionClusterWidthPx = 0
+                actionClusterHeightPx = 0
+            }
+        }
+        Box {
+            WorldCamFlyActionCluster(
+                host = host,
+                renderer = renderer,
+                bottomSlots = bottomSlots,
+                extraHudPadH = extraHudPadH,
+                trailingDrawerClearance = trailingDrawerClearance,
+                hudBottomClearance = hudBottomClearance,
+                useExternalPlacement = true,
+                inputEnabled = !anyOverlayOpen,
+                chatMiniFeedExpanded = chatMiniFeedExpanded,
+                displayedHud = displayedHud,
+                rlvaCanShowHud = rlvaCanShowHud,
+                hudPanExpanded = hudPanExpanded,
+                onHudPanExpandedChange = { hudPanExpanded = it },
+                hudEditLayoutMode = hudEditLayoutMode,
+                onHudEditLayoutModeChange = { next ->
+                    if (next) exitHud2dEditLayoutMode()
+                    hudEditLayoutMode = next
+                },
+                onHudScalePercentChange = { hudScalePercent = it },
+                isNarrowActionStack = isNarrowActionStack,
+                actionChipMinHeight = actionChipMinHeight,
+                actionSpacing = actionSpacing,
+                isSeated = isSeated,
+                isFlying = isFlying,
+                isConnected = isConnected,
+                isGroundSitting = isGroundSitting,
+                parcelAllowsFly = parcelAllowsFly,
+                rlvaCanFly = rlvaCanFly,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+                hapticsEnabled = hapticsEnabled,
+                scriptControls = scriptControls,
+                upInteraction = upInteraction,
+                downInteraction = downInteraction,
+                onPulseVerticalStep = ::pulseVerticalStep,
+                onCancelVerticalStep = {
+                    upStepJob?.cancel()
+                    stepUp = 0
+                },
+                camMode = camMode,
+                touchFirePressed = touchFirePressed,
+                onTouchFirePressedChange = { touchFirePressed = it },
+                camControlsExpanded = camControlsExpanded,
+                onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+                isCameraDecoupled = isCameraDecoupled,
+                localHoverHeight = localHoverHeight,
+                visibleHudIds = visibleHudIds,
+                wornHuds = wornHuds,
+                detachedSessionHuds = detachedSessionHuds,
+                onOpenHudMenu = { hudMenuOpen = true },
+                onSizeChanged = { w, h ->
+                    actionClusterWidthPx = w
+                    actionClusterHeightPx = h
+                },
+                hudLowerOffsetActive = hudLowerOffsetActive,
+                onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldScreenState.WorldHudMovementPadContent(
+    metrics: WorldHudLayoutMetrics,
+) {
+    with(metrics) {
+        DisposableEffect(Unit) {
+            onDispose {
+                movementPadWidthPx = 0
+                movementPadHeightPx = 0
+            }
+        }
+        Box {
+            WorldMovementPadOverlay(
+                host = host,
+                isConnected = isConnected,
+                bottomSlots = bottomSlots,
+                extraHudPadH = extraHudPadH,
+                trailingDrawerClearance = trailingDrawerClearance,
+                hudBottomClearance = hudBottomClearance,
+                hudEditLayoutMode = hudEditLayoutMode,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                useExternalPlacement = true,
+                inputEnabled = !anyOverlayOpen,
+                hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                chatMiniFeedExpanded = chatMiniFeedExpanded,
+                movementPadRevealed = movementPadRevealed,
+                onMovementPadRevealedChange = { movementPadRevealed = it },
+                movementControlStyle = movementControlStyle,
+                camMode = camMode,
+                alwaysRun = alwaysRun,
+                rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                hapticsEnabled = hapticsEnabled,
+                joystickHorizontalMode = joystickHorizontalMode,
+                isNarrowActionStack = isNarrowActionStack,
+                isTabletViewport = isTabletViewport,
+                joystickDiameter = joystickDiameter,
+                dpadButtonSize = dpadButtonSize,
+                movementButtonSize = movementButtonSize,
+                movementSpacing = movementSpacing,
+                onTouchJoystickStateChange = { touchJoystickState = it },
+                onPulseForwardStep = ::pulseForwardStep,
+                onPulseTurnStep = ::pulseTurnStep,
+                onPulseStrafeStep = ::pulseStrafeStep,
+                fwdInteraction = fwdInteraction,
+                leftInteraction = leftInteraction,
+                rightInteraction = rightInteraction,
+                backInteraction = backInteraction,
+                onSizeChanged = { w, h ->
+                    movementPadWidthPx = w
+                    movementPadHeightPx = h
+                },
+            )
         }
     }
 }
@@ -1448,6 +1357,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
+                        ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -1650,6 +1560,30 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onOpenManager = {
                                             activeTool = ActiveWorldTool.NONE
                                             onOpenMoreDestination("GESTURES")
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.TARGET_PICKER -> WorldTargetPickerSheet(
+                                        host = host,
+                                        onSelectTarget = { hit ->
+                                            val targetId = hit.fullId ?: hit.obj.fullId
+                                            if (!hit.isAvatar) {
+                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                            }
+                                            activeTool = ActiveWorldTool.NONE
+                                            openPick(hit)
+                                        },
+                                        onOpenAreaSearch = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            val onOpenDockedPane = this@WorldModalToolSheetHost.onOpenDockedPane
+                                            if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                                onOpenDockedPane(SplitCockpitPane.OBJECTS)
+                                            } else {
+                                                onOpenMoreDestination("AREA_SEARCH")
+                                            }
                                         },
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,

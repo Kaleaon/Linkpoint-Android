@@ -690,12 +690,12 @@ class GlesLegacyMaterialTest {
         for ((name, pair) in es3Pairs) {
             val fs = pair.fragmentSource
             assertTrue("$name ES3 FS must declare uSpecularMap", fs.contains("uniform sampler2D uSpecularMap;"))
-            assertTrue("$name ES3 FS must declare uSpecularMapParams", fs.contains("uniform vec3 uSpecularMapParams;"))
+            assertTrue("$name ES3 FS must declare uSpecularMapParams", fs.contains("uniform vec4 uSpecularMapParams;"))
             assertTrue("$name ES3 FS must declare uKhrSpecularXform", fs.contains("uniform vec4 uKhrSpecularXform;"))
             assertTrue("$name ES3 FS must declare uKhrSpecularRot", fs.contains("uniform vec2 uKhrSpecularRot;"))
             assertTrue(
-                "$name ES3 FS must guard specular sampling with uPbrParams.z, uLegacySpecularMode, and uSpecularMapParams.x",
-                fs.contains("if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5)"),
+                "$name ES3 FS must guard specular sampling with uPbrParams.z, uLegacySpecularMode, uSpecularMapParams.x, and uSpecularMapParams.w",
+                fs.contains("if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5)"),
             )
             assertTrue(
                 "$name ES3 FS must transform specular UVs with khrUv and flip-Y",
@@ -704,14 +704,14 @@ class GlesLegacyMaterialTest {
                     fs.contains("specTex = texture(uSpecularMap, specSampleUv);"),
             )
             assertTrue(
-                "$name ES3 FS must sRGB-decode specular RGB on linear fallback",
-                fs.contains("if (uSpecularMapParams.z > 0.5)") &&
-                    fs.contains("specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));"),
-            )
-            assertTrue(
-                "$name ES3 FS must modulate specularColorFactor and specularFactor into dielectricF0",
-                fs.contains("specularColorFactor *= specTex.rgb;") &&
+                "$name ES3 FS must gate alpha and RGB channels by uSpecularMapParams.w",
+                fs.contains("float specMask = floor(uSpecularMapParams.w + 0.5);") &&
+                    fs.contains("if (mod(specMask, 2.0) > 0.5)") &&
                     fs.contains("specularFactor *= specTex.a;") &&
+                    fs.contains("if (specMask >= 1.5)") &&
+                    fs.contains("if (uSpecularMapParams.z > 0.5 && floor(uSpecularMapParams.w + 0.5) >= 1.5)") &&
+                    fs.contains("specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));") &&
+                    fs.contains("specularColorFactor *= specTex.rgb;") &&
                     fs.contains("vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * specularColorFactor, vec3(1.0)) * specularFactor;"),
             )
         }
