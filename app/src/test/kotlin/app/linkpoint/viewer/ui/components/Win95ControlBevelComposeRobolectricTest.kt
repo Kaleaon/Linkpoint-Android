@@ -16,15 +16,25 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -44,6 +54,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.AddCustomGridDialog
 import app.linkpoint.viewer.ui.WorldChatBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -443,5 +454,141 @@ class Win95ControlBevelComposeRobolectricTest {
             composeRule.onNodeWithTag("local_chat_search_input_well").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun themedLinearProgressIndicatorRendersWin95SegmentedBevelAndExposesProgressSemantics() {
+        var activePackKey by mutableStateOf("win95")
+        var progressValue by mutableStateOf(0.4f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    ThemedLinearProgressIndicator(
+                        progress = { progressValue },
+                        modifier = Modifier.fillMaxWidth().testTag("test_linear_determinate"),
+                    )
+                    ThemedLinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().testTag("test_linear_indeterminate"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("skin_progress_linear_win95", useUnmergedTree = true)
+            .assertCountEquals(2)
+        val _ = composeRule.onNodeWithTag("test_linear_determinate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.4f, range = 0f..1f))
+        val _ = composeRule.onNodeWithTag("test_linear_indeterminate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+
+        progressValue = 0.75f
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_linear_determinate")
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.75f, range = 0f..1f))
+
+        activePackKey = "liquid_glass"
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("skin_progress_linear_win95", useUnmergedTree = true)
+            .assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("test_linear_determinate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.75f, range = 0f..1f))
+        val _ = composeRule.onNodeWithTag("test_linear_indeterminate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+    }
+
+    @Test
+    fun themedCircularProgressIndicatorRendersWin95CircularBevelAndExposesProgressSemantics() {
+        var activePackKey by mutableStateOf("win95")
+        var progressValue by mutableStateOf(0.5f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedCircularProgressIndicator(
+                        modifier = Modifier.testTag("test_circular_indeterminate"),
+                    )
+                    ThemedCircularProgressIndicator(
+                        progress = { progressValue },
+                        modifier = Modifier.testTag("test_circular_determinate"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("skin_progress_circular_win95", useUnmergedTree = true)
+            .assertCountEquals(2)
+        val _ = composeRule.onNodeWithTag("test_circular_indeterminate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+        val _ = composeRule.onNodeWithTag("test_circular_determinate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+
+        activePackKey = "liquid_glass"
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("skin_progress_circular_win95", useUnmergedTree = true)
+            .assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("test_circular_indeterminate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+        val _ = composeRule.onNodeWithTag("test_circular_determinate")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+    }
+
+    @Test
+    fun addCustomGridDialogRendersWin95BevelSwitchesWithSwitchRoleAndTouchTargets() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                AddCustomGridDialog(
+                    onDismiss = {},
+                    onAddGrid = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("skin_switch_win95", useUnmergedTree = true)
+            .assertCountEquals(2)
+
+        val cleartextSwitch = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch")
+        val _ = cleartextSwitch
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsOff()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = cleartextSwitch.assertIsOn()
+
+        val insecureTlsSwitch = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch")
+        val _ = insecureTlsSwitch
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsOff()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = insecureTlsSwitch.assertIsOn()
     }
 }
