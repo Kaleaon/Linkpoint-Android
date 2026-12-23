@@ -534,6 +534,11 @@
     <string name="social_chat_block_resident">블록 주거</string>
     <string name="social_chat_copy_message">본문 바로가기</string>
     <string name="social_chat_decline">팟캐스트</string>
+    <string name="social_chat_group_moderation_capability_unavailable">이 리전에서는 그룹 관리 기능을 사용할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_invalid_target">잘못된 그룹 또는 참가자입니다.</string>
+    <string name="social_chat_group_moderation_not_connected">그리드에 연결되어 있지 않습니다.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">그룹에서 자신을 음소거할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">시뮬레이터가 그룹 음소거 업데이트를 거부했습니다.</string>
     <string name="social_chat_group_roster">그룹 로스터</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s 개인 차단</string>
