@@ -532,6 +532,8 @@
         <item quantity="other">%1$s in %2$d Grids gespeichert</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Zwischengespeicherte Grids</string>
+    <string name="settings_cache_chart_active_grid_external_label">Aktive Grid-Daten</string>
+    <string name="settings_cache_chart_inactive_grids_label">Andere Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <string name="settings_cache_confirm_switch_root_action">Wechseln &amp; löschen</string>
@@ -619,6 +621,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
+    <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
@@ -626,8 +629,8 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grid)</item>
-        <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grid)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
     <string name="settings_cache_switch_root_target_external">app-privater externer Speicher</string>
@@ -1029,6 +1032,10 @@
         <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-Terraindatei ist zu groß. Erwartet: %1$d Byte für eine 256×256-Region.</item>
+        <item quantity="other">RAW-Terraindatei ist zu groß. Erwartet: %1$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW-Gelände wird hochgeladen (%1$d%%)…</string>

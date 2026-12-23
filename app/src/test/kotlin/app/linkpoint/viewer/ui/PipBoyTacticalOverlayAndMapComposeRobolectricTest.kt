@@ -1,0 +1,323 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
+import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
+import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.world.ExternalPresentationState
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.math.PI
+
+/**
+ * Behavioral Robolectric Compose UI and WCAG 2.1 AA contrast tests for shared Pip-Boy tactical
+ * reticle, tactical framing, and phosphor map scrim primitives across [SoundRadarOverlay],
+ * [WorldTouchCockpit], and [MapScreen] (main World Map and [MiniMapView]).
+ */
+@RunWith(RobolectricTestRunner::class)
+class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun pipBoyMapBackdropAndScrimHelpersSwapWaterAndReuseSharedAlpha() {
+        val bg = Color(0xFF0A140B)
+        val defaultScrim = Color(0x55000000)
+
+        assertEquals(bg, pipBoyMapBackdropColor(isPipBoy = true, background = bg))
+        assertEquals(Color(MapTiles.WATER_COLOR), pipBoyMapBackdropColor(isPipBoy = false, background = bg))
+
+        assertEquals(
+            bg.copy(alpha = PIP_BOY_TERRAIN_SCRIM_ALPHA),
+            pipBoyMapTerrainScrimColor(isPipBoy = true, background = bg, defaultScrimColor = defaultScrim),
+        )
+        assertEquals(
+            defaultScrim,
+            pipBoyMapTerrainScrimColor(isPipBoy = false, background = bg, defaultScrimColor = defaultScrim),
+        )
+        assertEquals(
+            Color.Transparent,
+            pipBoyMapTerrainScrimColor(isPipBoy = false, background = bg),
+        )
+    }
+
+    @Test
+    fun pipBoySoundRadarTicksAndTacticalAccentsMeetWcagAaAcrossAllPalettes() {
+        assertTrue(
+            "Expected both light and dark palettes",
+            Palettes.ALL.any { it.light } && Palettes.ALL.any { !it.light },
+        )
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp)
+
+            val radarColors = resolveSoundRadarContrastColors(cs, lp)
+            val haloOpaque = radarColors.pipBoyTickHalo.copy(alpha = 1f)
+            assertTrue(
+                "SoundRadar Pip-Boy cardinal tick contrast < 3.0:1 for palette=${palette.key}",
+                ColorContrast.contrastRatio(radarColors.pipBoyCardinalTick, haloOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "SoundRadar Pip-Boy minor tick contrast < 3.0:1 for palette=${palette.key}",
+                ColorContrast.contrastRatio(radarColors.pipBoyMinorTick, haloOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            for (bg in listOf(cs.background, cs.surfaceContainerLow, look.viewportOverlaySurface)) {
+                val opaqueBg = bg.copy(alpha = 1f)
+                val accent = resolvePipBoyTacticalAccentColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = opaqueBg,
+                )
+                assertTrue(
+                    "Pip-Boy tactical accent contrast < 3.0:1 for palette=${palette.key}",
+                    ColorContrast.contrastRatio(accent, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun soundRadarOverlayRendersPipBoyCompassReticleAndPreservesFootprintAndPassthrough() {
+        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
+        var viewportClicks = 0
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:1",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Vault Radio",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("pipboy_underlying_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val pipBoyBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("pipboy_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, pipBoyBounds.width)
+        assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, pipBoyBounds.height)
+    }
+
+    @Test
+    fun worldTouchCockpitRendersPipBoyTelemetryRuleOnlyInPipBoyAndPreservesControls() {
+        val cameraRig = CameraRig()
+        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
+        var exitClicks = 0
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 1,
+            activeDisplayName = "RobCo Terminal Display",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = { exitClicks++ },
+                    chatContent = { Text("Chat") },
+                    radarContent = { Text("Radar") },
+                    inventoryContent = { Text("Inventory") },
+                    phototoolsContent = { Text("Phototools") },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_pipboy_telemetry_rule").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_touch_cockpit_stargate_chevron_accent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_exit_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, exitClicks)
+
+        // Switching to Default removes Pip-Boy telemetry rule while keeping cockpit intact
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_touch_cockpit_pipboy_telemetry_rule").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_touch_cockpit_stargate_chevron_accent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface").assertIsDisplayed()
+
+        // Switching to Stargate shows Stargate accent and keeps Pip-Boy telemetry rule absent
+        composeRule.runOnUiThread { layout = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_touch_cockpit_pipboy_telemetry_rule").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_stargate_chevron_accent").assertIsDisplayed()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun worldMapScreenAppliesPipBoyPhosphorScrimOnlyInPipBoyLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val regionField = app.host.session.javaClass.getDeclaredField("_region")
+        regionField.isAccessible = true
+        (regionField.get(app.host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
+            name = "Ahern",
+            access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
+            waterHeight = 20f,
+        )
+        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    MapScreen(host = app.host)
+                }
+            }
+        }
+        repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_map_pipboy_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_center_reticle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_jump_grid_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        repeat(3) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_map_pipboy_scrim").assertDoesNotExist()
+    }
+
+    @Test
+    fun miniMapViewAppliesPipBoyPhosphorScrimOnlyInPipBoyAndPreservesTouchTargets() {
+        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
+        var recenterClicks = 0
+        val region = RegionInfo(
+            name = "Vault 101",
+            access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
+            waterHeight = 20f,
+        )
+        val agentPositionFlow = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+        val nearbyFlow = MutableStateFlow(emptyList<NearbyAvatar>())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                val snack = remember { SnackbarHostState() }
+                MiniMapView(
+                    availW = 360.dp,
+                    region = region,
+                    mapServerUrl = null,
+                    localTerrainTile = null,
+                    agentPositionFlow = agentPositionFlow,
+                    nearbyFlow = nearbyFlow,
+                    snack = snack,
+                    onRecenter = { recenterClicks++ },
+                    onTeleportHome = {},
+                    onBookmark = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_pipboy_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_recenter_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, recenterClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_pipboy_scrim").assertDoesNotExist()
+    }
+}

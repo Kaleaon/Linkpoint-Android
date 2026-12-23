@@ -546,6 +546,8 @@
         <item quantity="other">%1$s stockés sur %2$d grilles</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Grilles en cache</string>
+    <string name="settings_cache_chart_active_grid_external_label">Données de la grille active</string>
+    <string name="settings_cache_chart_inactive_grids_label">Autres grilles</string>
     <string name="settings_cache_confirm_clear_bucket_message">Supprime tous les fichiers mis en cache dans %1$s. Les actifs seront téléchargés à nouveau au besoin.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Effacer le cache %1$s ?</string>
     <string name="settings_cache_confirm_switch_root_action">Commutateur &amp; essuyage</string>
@@ -636,6 +638,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
+    <string name="settings_cache_shared_track_journal_label">Journal des pistes</string>
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Autre stockage de l\'application</string>
     <string name="settings_cache_shared_webview_overhead_label">Surcoût WebView partagé</string>
@@ -643,9 +646,9 @@
     <string name="settings_cache_size_mb">%1$d Mo</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s utilisés sur %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grille)</item>
-        <item quantity="many">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
-        <item quantity="other">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s utilisés sur %3$s (%5$d grille)</item>
+        <item quantity="many">%1$s (%4$s) · %2$s utilisés sur %3$s (%5$d grilles)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s utilisés sur %3$s (%5$d grilles)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Stockage, caches (jusqu\'à 100 Go) et identifiants</string>
     <string name="settings_cache_switch_root_target_external">stockage externe privé de l\'application</string>
@@ -1053,6 +1056,11 @@
         <item quantity="other">Taille de fichier RAW invalide (%1$d octets). Attendu : %2$d octets pour une région 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Échec de la mise à jour des matériaux PBR via ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">Le fichier de terrain RAW est trop volumineux. Attendu : %1$d octet pour une région 256×256.</item>
+        <item quantity="many">Le fichier de terrain RAW est trop volumineux. Attendu : %1$d octets pour une région 256×256.</item>
+        <item quantity="other">Le fichier de terrain RAW est trop volumineux. Attendu : %1$d octets pour une région 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Échec de l\'envoi RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terrain RAW envoyé (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Envoi du terrain RAW (%1$d%%)…</string>

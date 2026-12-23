@@ -433,6 +433,19 @@ class GlesEnvironmentPasses(
     private var particleData: ByteBuffer? = null
     private var activeParticleTexFlipYLoc = -1
     private var activeParticleCounters: GlesFrameCounters? = null
+    private val shouldRenderParticleTexture: (UUID) -> Boolean = { texId ->
+        isParticleTextureReady(texId)
+    }
+
+    private fun isParticleTextureReady(texId: UUID): Boolean {
+        if (AvatarTextureSlots.isInvisibleTexture(texId)) return false
+        val hasRequestedTexture = texId != FaceAppearance.NULL_ID && texId != FaceAppearance.BLANK_ID
+        return FilamentRenderPolicy.shouldRenderParticleBatch(
+            hasRequestedTexture = hasRequestedTexture,
+            textureResident = hasRequestedTexture && textures.peekResident(texId) != null,
+        )
+    }
+
     private val particleDrawSink =
         object : GlesParticleDrawSink {
             override fun orphanVbo(capacityBytes: Int) {
@@ -453,11 +466,16 @@ class GlesEnvironmentPasses(
                 indexCount: Int,
                 indexByteOffset: Int,
             ) {
-                val useWhite =
-                    textureId == FaceAppearance.NULL_ID ||
-                        textureId == FaceAppearance.BLANK_ID ||
-                        AvatarTextureSlots.isInvisibleTexture(textureId)
+                if (AvatarTextureSlots.isInvisibleTexture(textureId)) return
+                val useWhite = textureId == FaceAppearance.NULL_ID || textureId == FaceAppearance.BLANK_ID
                 val particleTex = if (useWhite) null else textures.peekResident(textureId)
+                if (!FilamentRenderPolicy.shouldRenderParticleBatch(
+                        hasRequestedTexture = !useWhite,
+                        textureResident = particleTex != null,
+                    )
+                ) {
+                    return
+                }
                 val glTex = particleTex?.glId ?: textures.whiteTextureId
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
@@ -576,9 +594,9 @@ class GlesEnvironmentPasses(
     }
 
     /**
-     * Recomputes tier-scaled particle, beacon, weather, and terrain PBR array capacities for
-     * [tier] and releases any resident buffers or oversized array textures so the next active frame
-     * reallocates at the new tier's limits.
+     * Recomputes tier-scaled particle, beacon, weather, and terrain texture dimension capacities
+     * for [tier] and releases any resident effect/staging buffers or oversized terrain textures so
+     * the next active frame reallocates at the new tier's limits.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         val next = resolveGlesEffectBufferCapacities(tier)
@@ -588,17 +606,30 @@ class GlesEnvironmentPasses(
         weatherDropCount = next.maxWeatherDrops
         releaseParticleBuffers()
         releaseWeatherBuffers()
+        val prevDim = terrainPbrArrayDimension
+        val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
+        terrainPbrArrayDimension = nextDim
+        releaseTerrainStagingBuffers()
         if (useTerrainPbrArrays) {
-            val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
-            terrainPbrArrayDimension = nextDim
             terrainPbrUploader.updateDimension(nextDim)
             terrainPbrUploader.updateStagingLimits(tier)
             if (dimChanged) {
                 terrainPbrUploader.trimStagingPool()
                 releaseTerrainPbrArrayTextures()
             }
+        } else if (nextDim < prevDim) {
+            for (i in detailIds.indices) {
+                val id = detailIds[i] ?: continue
+                val resident = textures.peekResident(id)
+                if (resident != null &&
+                    (maxOf(resident.width, resident.height) > nextDim || resident.targetMaxDimension > nextDim)
+                ) {
+                    val _ = textures.evictTexture(id)
+                }
+            }
+            resetEs2TerrainDetailSlots(touchTextures = true)
         }
     }
 
@@ -685,6 +716,18 @@ class GlesEnvironmentPasses(
         get() = terrainUploadPool.pooledBytes +
             (terrainCompUploadBuffer?.capacity()?.toLong() ?: 0L) +
             terrainPbrUploader.stagingPool.pooledBytes
+
+    internal fun seedTerrainStagingBuffersForTest(
+        compUploadBytes: Int = 1024,
+        uploadPoolSlabBytes: Int = 8 * 1024,
+    ) {
+        if (compUploadBytes > 0) {
+            terrainCompUploadBuffer = ByteBuffer.allocateDirect(compUploadBytes).order(ByteOrder.nativeOrder())
+        }
+        if (uploadPoolSlabBytes > 0) {
+            terrainUploadPool.release(terrainUploadPool.acquire(uploadPoolSlabBytes))
+        }
+    }
 
     private fun ensureDefaultTerrainArrays() {
         if (!useTerrainPbrArrays) return
@@ -966,7 +1009,9 @@ class GlesEnvironmentPasses(
                 detailApplied = detailApplied,
                 detailIds = detailIds,
                 detailIsPreview = detailIsPreview,
-                resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
+                resolveTexture = { id ->
+                    textures.get(id, targetMaxDimension = terrainPbrArrayDimension)?.let { it.glId to it.isPreviewMip }
+                },
                 detailFlipY = detailFlipY,
                 resolveTopDown = { id -> textures.peekResident(id)?.isTopDown == true },
                 onUnbindTexture = { textures.touch(it) },
@@ -2141,6 +2186,7 @@ class GlesEnvironmentPasses(
                 camX = camX,
                 camY = camY,
                 camZ = camZ,
+                shouldRenderTexture = shouldRenderParticleTexture,
             )
         if (totalQuads <= 0) return
 

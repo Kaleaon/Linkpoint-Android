@@ -518,6 +518,8 @@
         <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">캐시된 그리드</string>
+    <string name="settings_cache_chart_active_grid_external_label">활성 그리드 데이터</string>
+    <string name="settings_cache_chart_inactive_grids_label">다른 그리드</string>
     <string name="settings_cache_confirm_clear_bucket_message">%1$s의 모든 캐시 된 파일을 삭제합니다. 자산은 필요에 따라 다시 다운로드됩니다.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s 캐시를 지우십시오?</string>
     <string name="settings_cache_confirm_switch_root_action">스위치 &amp; 닦음</string>
@@ -602,6 +604,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
+    <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
@@ -609,7 +612,7 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s 중 %2$s 사용</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="other">%1$s · %3$s 중 %2$s 사용 (%5$d개 그리드 총 %4$s)</item>
+        <item quantity="other">%1$s (%4$s) · %3$s 중 %2$s 사용 (%5$d개 그리드)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">저장소, 캐시 (최대 100 GB) 및 자격 증명</string>
     <string name="settings_cache_switch_root_target_external">앱 전용 외부 저장소</string>
@@ -1005,6 +1008,9 @@
         <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 지형 파일이 너무 큽니다. 256×256 리전에는 %1$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 지형 업로드 중 (%1$d%%)…</string>
