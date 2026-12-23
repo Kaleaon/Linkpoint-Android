@@ -716,6 +716,55 @@ class LocalGridServiceLifecycleTest {
         assertNull(service.server)
     }
 
+    @Test
+    fun `restarting LocalGridService restores saved local-region project before autosave runs`() {
+        val store = LocalGridRuntime.studioProjectStore(tempDir)
+        val savedProject = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "local-grid-saved",
+                projectName = LocalGridServer.REGION_NAME,
+            ),
+            regionName = LocalGridServer.REGION_NAME,
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 77L,
+                    name = "Saved Lighthouse",
+                    x = 140f,
+                    y = 142f,
+                    z = 31f,
+                    sx = 3f,
+                    sy = 3f,
+                    sz = 12f,
+                ),
+            ),
+        )
+        val _ = store.saveAtomic(savedProject, clearJournal = true)
+        assertTrue(store.projectFile.isFile)
+
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 204)
+            assertTrue("Expected host to start and restore saved project", service.hostingLatch.await(5, TimeUnit.SECONDS))
+
+            val livePrims = service.server!!.sceneObjectsSnapshot()
+            assertEquals(1, livePrims.size)
+            assertEquals("Saved Lighthouse", livePrims.single().name)
+
+            // Triggering periodic autosave now must preserve the restored project, not starter prims.
+            assertNotNull(service.autosaveActiveProjectNow())
+            val reloaded = store.openWithRecovery().project
+            assertNotNull(reloaded)
+            assertEquals(listOf("Saved Lighthouse"), reloaded!!.prims.map { it.name })
+        } finally {
+            service.onDestroy()
+        }
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
