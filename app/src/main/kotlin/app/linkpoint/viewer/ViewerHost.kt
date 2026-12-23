@@ -1611,8 +1611,12 @@ class ViewerHost(
         // (typical self-hosted OpenSim), so local endpoints are allowed for
         // that grid only.
         val allowsLocal = grid.key == Grid.LOCAL.key ||
-            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
-            (grid.isCustom && grid.allowCleartextCaps)
+            (grid.isCustom && grid.allowCleartextCaps) ||
+            (
+                grid.isCustom &&
+                    EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+                    runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+                )
         return EndpointPolicy.forGrid(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
