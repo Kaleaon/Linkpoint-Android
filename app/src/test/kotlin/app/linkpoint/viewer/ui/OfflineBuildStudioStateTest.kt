@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TransformAxis
@@ -403,17 +404,34 @@ class OfflineBuildStudioStateTest {
         assertEquals(1, boxEstimate.landImpact)
         assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
 
-        // Switching to twisted hollowed torus raises physics weight and exceeds budget of 3
+        // Switching to twisted hollowed torus raises physics weight while staying 1 LI under legacy prim accounting
         val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)
         val _ = state.updatePrimParams(prim.localId) {
             it.copy(profileHollow = 0.6f, twist = 0.9f)
         }
         val complexEstimate = state.advisoryLandImpactEstimate()
         assertTrue(complexEstimate.physicsWeight > boxEstimate.physicsWeight)
-        assertTrue(complexEstimate.landImpact > 3)
+        assertFalse(complexEstimate.usesMeshAccounting)
+        assertEquals(1, complexEstimate.landImpact)
+        assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        // Opting into mesh accounting via a non-null PBR material exposes the full parametric weight and exceeds budget of 3
+        val _ = state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(prim.localId),
+            label = "Apply PBR Material",
+        ) {
+            state.scene.updateObjectLocal(prim.localId) {
+                it.copy(materialIds = listOf(java.util.UUID(1L, 1L)))
+            }
+        }
+        val meshAccountedEstimate = state.advisoryLandImpactEstimate()
+        assertTrue(meshAccountedEstimate.usesMeshAccounting)
+        assertTrue(meshAccountedEstimate.landImpact > 3)
         assertTrue(state.parcelBudgetEvaluation()!!.isOverBudget)
 
-        // Undo reverts parameter edit and drops physics weight
+        // Undo reverts PBR material and parameter edit, dropping physics weight
+        val _ = state.undo()
         val _ = state.undo()
         val simplifiedEstimate = state.advisoryLandImpactEstimate()
         assertTrue(simplifiedEstimate.physicsWeight < complexEstimate.physicsWeight)
@@ -422,6 +440,61 @@ class OfflineBuildStudioStateTest {
         state.clearTargetParcelBudget()
         assertEquals(null, state.targetParcelBudget)
         assertEquals(null, state.parcelBudgetEvaluation())
+    }
+
+    @Test
+    fun offlinePhysicsShapeEditsAndStagedScriptsUpdateAdvisoryLandImpact() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val prim = state.createPrim(OfflinePrimShapePreset.TORUS)
+        val _ = state.updatePrimParams(prim.localId) {
+            it.copy(profileHollow = 0.6f, twist = 0.9f)
+        }
+
+        val initialEstimate = state.advisoryLandImpactEstimate()
+        assertFalse(initialEstimate.usesMeshAccounting)
+        assertEquals(0.5, initialEstimate.serverWeight, 1e-6)
+        assertTrue(initialEstimate.physicsWeight > 2.0)
+
+        // Switching to Convex Hull drops physics weight and opts into mesh accounting
+        assertTrue(
+            backend.updateObjectPhysics(
+                localId = prim.localId,
+                data = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+                onError = {},
+            ),
+        )
+        val convexEstimate = state.advisoryLandImpactEstimate()
+        assertTrue(convexEstimate.usesMeshAccounting)
+        assertTrue(convexEstimate.physicsWeight < initialEstimate.physicsWeight)
+
+        // Switching to None zeroes physics weight
+        assertTrue(
+            backend.updateObjectPhysics(
+                localId = prim.localId,
+                data = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+                onError = {},
+            ),
+        )
+        val noneEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(0.0, noneEstimate.physicsWeight, 1e-6)
+
+        // Staging a notecard (non-script) does not change server weight, while staging scripts adds 0.5 each (min 1.0)
+        assertTrue(backend.createTaskNotecard(prim.localId, "Notes", onError = {}))
+        assertEquals(0.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+
+        assertTrue(backend.createTaskScript(prim.localId, "Main.lsl", onError = {}))
+        assertEquals(1.0, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+
+        assertTrue(backend.createTaskScript(prim.localId, "Helper.lsl", onError = {}))
+        assertTrue(backend.createTaskScript(prim.localId, "Timer.lsl", onError = {}))
+        val scriptedEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(2.0, scriptedEstimate.serverWeight, 1e-6)
+        assertTrue(scriptedEstimate.landImpact >= 2)
+
+        // Undoing the last staged script lowers server weight immediately
+        assertNotNull(state.undo())
+        assertEquals(1.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
     }
 
     @Test

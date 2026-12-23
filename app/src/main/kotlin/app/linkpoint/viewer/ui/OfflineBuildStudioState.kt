@@ -446,7 +446,18 @@ internal class OfflineBuildStudioState(
 
     fun advisoryLandImpactEstimate(): AdvisoryLandImpactEstimate {
         val _ = revision
-        return OfflineLandImpactEstimator.estimateLinkset(scene.snapshot())
+        val objects = scene.snapshot()
+        val scriptCountsByLocalId = LinkedHashMap<Long, Int>(objects.size)
+        for (prim in objects) {
+            val scriptCount = taskInventoryMap[prim.localId].orEmpty().count { it.assetType == SCRIPT_ASSET_TYPE }
+            if (scriptCount > 0) {
+                scriptCountsByLocalId[prim.localId] = scriptCount
+            }
+        }
+        return OfflineLandImpactEstimator.estimateLinkset(
+            objects = objects,
+            scriptCountsByLocalId = scriptCountsByLocalId,
+        )
     }
 
     fun parcelBudgetEvaluation(): ParcelBudgetEvaluation? = OfflineLandImpactEstimator.evaluateBudget(
@@ -1184,6 +1195,7 @@ internal class OfflineBuildStudioState(
     )
 
     companion object {
+        private const val SCRIPT_ASSET_TYPE: Int = 10
         const val FIRST_LOCAL_ID: Long = 1001L
         const val ALL_FACES_INDEX: Int = -1
         const val DEFAULT_ORIGIN_X: Float = 128f
