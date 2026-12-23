@@ -51,6 +51,10 @@ data class FilamentPowerLoadPolicy(
     val allowPlanarMirrors: Boolean
         get() = !isConstrained
 
+    /** Dedicated offscreen planar water reflection passes pause under any power/thermal constraint. */
+    val allowWaterPlanarReflection: Boolean
+        get() = !isConstrained
+
     /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
@@ -1669,6 +1673,33 @@ object FilamentRenderPolicy {
     /** Maximum frames to hold a cached planar mirror target while stationary before refreshing animated content. */
     const val PLANAR_MIRROR_MAX_STALE_FRAMES: Int = 15
 
+    /** Minimum camera elevation above `waterHeight` (meters) required to run the planar water reflection pass. */
+    const val WATER_PLANAR_REFLECTION_MIN_CAMERA_CLEARANCE_METERS: Float = 0.05f
+
+    /** Minimum water-height change (meters) that triggers an immediate planar water reflection redraw. */
+    const val WATER_PLANAR_REFLECTION_WATER_HEIGHT_EPSILON_METERS: Float = 0.01f
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a planar water reflection redraw. */
+    const val WATER_PLANAR_REFLECTION_CAMERA_POS_EPSILON_METERS: Float = 0.04f
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a water reflection redraw. */
+    const val WATER_PLANAR_REFLECTION_CAMERA_DIR_EPSILON: Float = 0.0002f
+
+    /** Large camera jump (meters) that bypasses water planar reflection cadence throttling. */
+    const val WATER_PLANAR_REFLECTION_CAMERA_SNAP_METERS: Float = 1.5f
+
+    /** Large camera rotation (`1 - dot`) that bypasses water planar reflection cadence throttling. */
+    const val WATER_PLANAR_REFLECTION_CAMERA_SNAP_DIR_DELTA: Float = 0.04f
+
+    /** Water planar reflection redraw cadence during steady camera motion (every frame under FULL budget). */
+    const val WATER_PLANAR_REFLECTION_STEADY_CADENCE_FRAMES: Int = 1
+
+    /** Reduced water planar reflection redraw cadence under moderate load (every 2nd frame). */
+    const val WATER_PLANAR_REFLECTION_MODERATE_LOAD_CADENCE_FRAMES: Int = 2
+
+    /** Maximum frames to hold a cached water planar reflection target while stationary before refreshing animated content. */
+    const val WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES: Int = 15
+
     /**
      * Face-capture cadence (frames between consecutive faces) for ongoing refreshes of a
      * dynamic (`probe.isDynamic == true`) local reflection probe.
@@ -1843,6 +1874,120 @@ object FilamentRenderPolicy {
             PLANAR_MIRROR_MODERATE_LOAD_CADENCE_FRAMES
         } else {
             PLANAR_MIRROR_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
+    }
+
+    /**
+     * Decide whether the dedicated offscreen `WaterPlanarReflectionPass` should run on the current
+     * frame for region water (`z = waterHeight`).
+     *
+     * Disabled on [DeviceTier.CONSTRAINED], low shadow preset (`shadowDetail <= 0`), hidden water,
+     * isolated object diagnostics, Picture-in-Picture mode, Battery Saver, GPU/thermal overload via
+     * [powerPolicy], when the active frame governor budget sets [allowWaterPlanarReflection] to
+     * `false`, or when [cameraZ] is at or below `waterHeight + minClearanceMeters`.
+     */
+    fun shouldRunWaterPlanarReflectionPass(
+        showWater: Boolean = true,
+        isolatedObject: Boolean = false,
+        pictureInPictureMode: Boolean = false,
+        cameraZ: Float,
+        waterHeight: Float,
+        shadowDetail: Int = 2,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowWaterPlanarReflection: Boolean = true,
+        minClearanceMeters: Float = WATER_PLANAR_REFLECTION_MIN_CAMERA_CLEARANCE_METERS,
+    ): Boolean {
+        if (!showWater ||
+            isolatedObject ||
+            pictureInPictureMode ||
+            shadowDetail <= 0 ||
+            batterySaver ||
+            gpuOverloaded ||
+            !allowWaterPlanarReflection
+        ) {
+            return false
+        }
+        if (!cameraZ.isFinite() || !waterHeight.isFinite() || cameraZ <= waterHeight + minClearanceMeters) {
+            return false
+        }
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowWaterPlanarReflection) return false
+        return powerPolicy.allowWaterPlanarReflection
+    }
+
+    /**
+     * Decide whether inactive offscreen `WaterPlanarReflectionPass` targets should be released to
+     * reclaim VRAM.
+     */
+    fun shouldReleaseWaterPlanarReflectionTarget(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowWaterPlanarReflection: Boolean = true,
+        pictureInPictureMode: Boolean = false,
+    ): Boolean {
+        if (shadowDetail <= 0 || !allowWaterPlanarReflection || pictureInPictureMode) return true
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        return !tierPolicy.allowWaterPlanarReflection || !powerPolicy.allowWaterPlanarReflection
+    }
+
+    /**
+     * Decide whether to re-render the offscreen `WaterPlanarReflectionPass` on the current frame or
+     * reuse the previously rendered reflection texture. Stationary cameras reuse the cached target
+     * until [WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES], a water-height change, or a structural scene
+     * change occurs; invalid targets and large camera snaps redraw immediately.
+     */
+    fun shouldRedrawWaterPlanarReflectionPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousWaterHeight: Float,
+        currentWaterHeight: Float,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        structuralVersionChanged: Boolean = false,
+        moderateLoad: Boolean = false,
+    ): Boolean {
+        if (!hasValidTarget ||
+            !wasActivePreviousFrame ||
+            previousPose == null ||
+            structuralVersionChanged ||
+            !previousWaterHeight.isFinite() ||
+            !currentWaterHeight.isFinite() ||
+            abs(currentWaterHeight - previousWaterHeight) > WATER_PLANAR_REFLECTION_WATER_HEIGHT_EPSILON_METERS
+        ) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+        val prevFwd = (previousPose.center - previousPose.eye).normalized()
+        val currFwd = (currentPose.center - currentPose.eye).normalized()
+        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
+
+        if (posDeltaSq >= WATER_PLANAR_REFLECTION_CAMERA_SNAP_METERS * WATER_PLANAR_REFLECTION_CAMERA_SNAP_METERS ||
+            dirDelta >= WATER_PLANAR_REFLECTION_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved =
+            posDeltaSq >= WATER_PLANAR_REFLECTION_CAMERA_POS_EPSILON_METERS * WATER_PLANAR_REFLECTION_CAMERA_POS_EPSILON_METERS ||
+                dirDelta >= WATER_PLANAR_REFLECTION_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            WATER_PLANAR_REFLECTION_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            WATER_PLANAR_REFLECTION_STEADY_CADENCE_FRAMES
         }
         return framesSinceLastRedraw >= cadence
     }
