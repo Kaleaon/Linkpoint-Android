@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -1264,6 +1265,75 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun cyberpunkFloaterWindowFrame_rendersCornerTicksAndCoercedChamferChrome() {
+        val palette = Palettes.byKey("ink")
+        var shaded by mutableStateOf(false)
+        var focused by mutableStateOf(true)
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = focused,
+                    isShaded = shaded,
+                )
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "cyber_chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = focused,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Cyberpunk Floater Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedActive = requireNotNull(capturedChrome)
+        assertEquals(CutCornerShape(6.dp), expandedActive.shape)
+        assertEquals(CutCornerShape(4.dp), expandedActive.actionButtonShape)
+        assertEquals(1.25.dp, expandedActive.borderWidth)
+        assertTrue(expandedActive.isCyberpunkCornerTicksFrame)
+        assertFalse(expandedActive.isStargateTacticalFrame)
+        val _ = composeRule.onNodeWithTag("desktop_floater_cyber_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_art_deco_frame_cyber_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_body_cyber_chat").assertIsDisplayed()
+
+        // Shaded state coerces to 4.dp chamfer while keeping corner ticks frame
+        val _ = composeRule.onNodeWithTag("floater_shade_cyber_chat").performClick()
+        composeRule.waitForIdle()
+        val shadedActive = requireNotNull(capturedChrome)
+        assertTrue(shaded)
+        assertEquals(CutCornerShape(4.dp), shadedActive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedActive.actionButtonShape)
+        assertEquals(1.25.dp, shadedActive.borderWidth)
+        assertTrue(shadedActive.isCyberpunkCornerTicksFrame)
+        composeRule.onNodeWithTag("floater_body_cyber_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+
+        // Unfocused state keeps corner ticks frame rendered
+        composeRule.runOnIdle { focused = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+    }
+
+    @Test
     fun artDecoFloaterChrome_preservesBevelTitlebarSweepPrecedenceAndAccessibilityDegradation() {
         val decoPalette = Palettes.byKey("deco")
         val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
@@ -2075,6 +2145,36 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = false))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
 
+        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Cyberpunk focused pill indicator must use CutCornerShape(2.dp)",
+            CutCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook),
+        )
+
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Stargate focused pill indicator must use CutCornerShape(2.dp)",
+            CutCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(stargateLook),
+        )
+
         val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
         val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, win95Cs)
         val win95Look = LookResolver.resolve(
@@ -2307,7 +2407,7 @@ class DesktopChromeComposeRobolectricTest {
             "Stargate taskbar focus indicator must be CutCornerShape",
             resolveDesktopTaskbarFocusIndicatorShape(stargateLook) is CutCornerShape,
         )
-        assertEquals(stargateLook.badgeShape, resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
         assertEquals(stargateLook.badgeShape, stargateLook.hudStatusIndicatorShape)
 
         val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
@@ -2322,7 +2422,7 @@ class DesktopChromeComposeRobolectricTest {
             "Cyberpunk taskbar focus indicator must be CutCornerShape",
             resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
         )
-        assertEquals(cyberpunkLook.badgeShape, resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
         assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
 
         val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)

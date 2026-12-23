@@ -413,6 +413,7 @@ data class ResolvedFloaterChrome(
     val isBevelFrame: Boolean,
     val isGlassChrome: Boolean = false,
     val isStargateTacticalFrame: Boolean = false,
+    val isCyberpunkCornerTicksFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
@@ -1884,6 +1885,7 @@ object LookResolver {
             (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -1893,10 +1895,13 @@ object LookResolver {
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
 
-            isChamferFrame -> {
-                val chamferRadius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-                if (chamferRadius == 0.dp) RectangleShape else CutCornerShape(chamferRadius)
-            }
+            isChamferFrame -> CutCornerShape(
+                if (isShaded) {
+                    layout.cornerSmall.coerceAtLeast(4.dp)
+                } else {
+                    layout.cornerMedium.coerceAtLeast(6.dp)
+                },
+            )
 
             isGlossTreatment && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
@@ -1938,6 +1943,7 @@ object LookResolver {
         val borderWidth: Dp = when {
             isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
             isSweepDesk -> wc.borderWidth.coerceAtLeast(2.dp)
+            isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
             else -> wc.borderWidth.coerceAtLeast(1.dp)
         }
         val border: BorderStroke? = if (isBevelFrame) {
@@ -2139,7 +2145,7 @@ object LookResolver {
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
             isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped -> RectangleShape
-            isChamferFrame -> if (layout.cornerSmall == 0.dp) RectangleShape else CutCornerShape(layout.cornerSmall)
+            isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             wc.controlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(wc.controlRadius)
         }
@@ -2175,6 +2181,7 @@ object LookResolver {
             isBevelFrame = isBevelFrame,
             isGlassChrome = isGlassChrome,
             isStargateTacticalFrame = isStargateTacticalFrame,
+            isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
             shadowPolicy = shadowPolicy,
             headerStyle = headerStyle,
             cornerStyle = cornerStyle,
@@ -2744,10 +2751,27 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
+        val frostedChipEnvelope = if (isFrosted) {
+            val frostedChipTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = withPaletteOverlay(chipInactiveBg),
+                alpha = 0.74f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedChipTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+        } else {
+            emptyList()
+        }
         val chipInactiveFg = when {
             isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                listOf(chipInactiveBg) + frostedCardEnvelope,
+                listOf(chipInactiveBg) + frostedCardEnvelope + frostedChipEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
 
@@ -2770,15 +2794,21 @@ object LookResolver {
         } else {
             colorScheme.outlineVariant
         }
-        val chipBorderColor = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val chipBorderColor = when {
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                rawChipBorder,
+                listOf(chipInactiveBg) + frostedChipEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.WCAG_AA_CHROME,
