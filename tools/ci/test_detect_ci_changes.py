@@ -2860,6 +2860,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
         self.assertIn('--samples "${WORKLOAD_SAMPLES}"', run_cmd)
         self.assertIn("WORKLOAD_SAMPLES=5", run_cmd)
+        self.assertNotIn("WORKLOAD_SAMPLES=1", run_cmd)
         self.assertIn('--report-dir "build/opensim-workload-reports/${{ matrix.profile }}"', run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
