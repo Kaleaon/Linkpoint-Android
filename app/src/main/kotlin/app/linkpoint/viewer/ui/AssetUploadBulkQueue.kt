@@ -1195,7 +1195,7 @@ internal fun BulkUploadBottomTray(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.upload_bulk_total_fee_label),
                         style = MaterialTheme.typography.labelSmall,

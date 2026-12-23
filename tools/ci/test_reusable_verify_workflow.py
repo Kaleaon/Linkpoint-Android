@@ -1641,7 +1641,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for expected_flag in (
             ":core:benchmarkTest",
             ":world:benchmarkTest",
+            ":viewer-data:benchmarkTest",
+            ":media-audio:benchmarkTest",
             ":app:benchmarkTest",
+            ":app:benchmarkNativeJ2k",
+            ":app:benchmarkNativeTexcomp",
+            ":app:benchmarkNativeVorbis",
+            ":app:benchmarkNativeVoiceApm",
             "--continue",
             "--dependency-verification=strict",
             "--max-workers=1",
@@ -1667,6 +1673,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         compare_run = str(compare_step.get("run") or "")
         self.assertIn('--step-outcome "$STEP_OUTCOME"', compare_run)
+        self.assertIn("--results-dir viewer-data/build/reports/benchmarks", compare_run)
+        self.assertIn("--results-dir media-audio/build/reports/benchmarks", compare_run)
+        self.assertIn("--check-suites-root .", compare_run)
 
         verify_gate_steps = self._jobs["verify-gate"]["steps"]
         gate_envs = [

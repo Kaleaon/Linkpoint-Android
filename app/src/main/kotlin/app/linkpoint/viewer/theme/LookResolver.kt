@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -412,6 +413,21 @@ data class ResolvedDensityTokens(
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
+    val itemSpacing: Dp
+        get() = compactSpacing
+
+    val microArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(microSpacing)
+
+    val itemArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(itemSpacing)
+
+    val listArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(listSpacing)
+
+    val sectionArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(sectionSpacing)
+
     val buttonContentPadding: PaddingValues
         get() = PaddingValues(
             horizontal = controlHorizontalPadding,
@@ -3595,6 +3611,7 @@ object LookResolver {
             CardStyle.CAP -> colorScheme.surfaceContainerLow
             CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerLow else colorScheme.background
             CardStyle.CRT -> colorScheme.background
+            CardStyle.TONAL -> colorScheme.surfaceContainerHighest
             else -> colorScheme.surfaceContainerLowest
         }
         val inputFrostedEnvelope = if (isFrosted) {

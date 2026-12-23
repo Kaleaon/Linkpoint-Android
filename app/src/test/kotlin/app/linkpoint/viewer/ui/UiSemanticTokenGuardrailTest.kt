@@ -289,7 +289,7 @@ class UiSemanticTokenGuardrailTest {
     private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
     private val densityTokenRefRegex = Regex(
-        """\b(?:densityTokens|microSpacing|compactSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
+        """\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
     )
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
@@ -2901,6 +2901,15 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected file referencing densityTokens to pass",
             findDensityAdoptionViolation("MigratedScreen.kt", migratedDensityTokens) == null,
+        )
+
+        val migratedLocalDensity = listOf(
+            "val density = LocalLinkpointDensity.current",
+            "Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {}",
+        )
+        assertTrue(
+            "Expected file referencing LocalLinkpointDensity to pass",
+            findDensityAdoptionViolation("LocalDensityScreen.kt", migratedLocalDensity) == null,
         )
 
         val migratedLookGap = listOf(
