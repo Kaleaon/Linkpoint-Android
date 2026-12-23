@@ -6307,6 +6307,10 @@ class ViewerHost(
                             autoReconnectActive = willAutoReconnect,
                         )
                         val drainedQueuedIds = if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState && !userInitiatedLogout) {
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            }
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
@@ -9480,6 +9484,8 @@ class ViewerHost(
 
     fun logout() {
         val signedOutScope = activeAccountKey()
+        val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+        prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
