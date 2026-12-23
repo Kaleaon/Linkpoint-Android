@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -175,11 +175,11 @@ internal fun PostDisconnectChatSheet(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val chat by host.session.chat.collectAsState()
-    val groupChat by host.session.groupChat.collectAsState()
-    val conferenceChat by host.session.conferenceChat.collectAsState()
-    val conferenceSessions by host.session.conferenceSessions.collectAsState()
-    val groups by host.session.groups.collectAsState()
+    val chat by host.session.chat.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
+    val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
+    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
 
     val localMessages = remember(chat) {
@@ -438,10 +438,10 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
-            val digestEnabled by host.chatAiDigestEnabled.collectAsState()
-            val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
+            val digestEnabled by host.chatAiDigestEnabled.collectAsStateWithLifecycle()
+            val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
             val isThreadOptedOut = activeThreadKey in optedOutThreads
-            val digestStates by host.chatIntelligenceController.digestStates.collectAsState()
+            val digestStates by host.chatIntelligenceController.digestStates.collectAsStateWithLifecycle()
             val retainedDigestMessages = remember(displayedMessages) {
                 displayedMessages.map { msg ->
                     app.linkpoint.core.chat.ChatDigestMessage(
