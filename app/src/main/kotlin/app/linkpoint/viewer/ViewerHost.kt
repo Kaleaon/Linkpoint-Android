@@ -8598,9 +8598,12 @@ class ViewerHost(
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = false)
-                caches.switchGrid(targetKey)
-                backgroundCache.resetPendingWrites()
+                try {
+                    caches.switchGrid(targetKey)
+                } finally {
+                    backgroundCache.resetPendingWrites()
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+                }
                 val newGridRoot = caches.rootDirectory()
                 inventorySoundPreview.stop()
                 soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
@@ -8786,9 +8789,17 @@ class ViewerHost(
                 withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                     try {
                         backgroundCache.resetPendingWrites()
+                        if (bucket == CacheBucket.SOUNDS) {
+                            inventorySoundPreview.stop()
+                        }
+                        caches.clearBucket(bucket)
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_clear_success,
+                            cacheBucketLabel(bucket),
+                        )
+                    } finally {
                         when (bucket) {
                             CacheBucket.SOUNDS -> {
-                                inventorySoundPreview.stop()
                                 sounds.clear()
                             }
 
@@ -8826,12 +8837,6 @@ class ViewerHost(
 
                             CacheBucket.STREAMING -> Unit
                         }
-                        caches.clearBucket(bucket)
-                        cacheOperationMessage(
-                            R.string.settings_cache_operation_clear_success,
-                            cacheBucketLabel(bucket),
-                        )
-                    } finally {
                         val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
@@ -8864,10 +8869,14 @@ class ViewerHost(
                     webViewStorage.clearGridStorage(activeKey)
                 }
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                inventorySoundPreview.stop()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
-                caches.clearAll()
+                try {
+                    caches.clearAll()
+                } finally {
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                }
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
@@ -8902,10 +8911,14 @@ class ViewerHost(
                             webViewStorage.clearAllGridsStorage()
                         }
                         backgroundCache.resetPendingWrites()
-                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        inventorySoundPreview.stop()
                         chatTranslationController.resetSessionState()
                         chatIntelligenceController.resetSessionState()
-                        caches.clearAllGrids()
+                        try {
+                            caches.clearAllGrids()
+                        } finally {
+                            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        }
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
