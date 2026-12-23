@@ -361,12 +361,17 @@ object LocalSimPhysics {
         var y = state.y
 
         // Resolve X axis first.
+        val travelVx = vx
+        var hitX = false
         for (c in colliders) {
             if (!verticalOverlaps(state.z, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
-                x = resolveAxis(state.x, x, vx, c.minX, c.maxX)
-                vx = 0f
+                x = resolveAxis(state.x, x, travelVx, c.minX, c.maxX)
+                hitX = true
             }
+        }
+        if (hitX) {
+            vx = 0f
         }
         val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedX != x) {
@@ -376,12 +381,17 @@ object LocalSimPhysics {
 
         // Resolve Y axis second (allows sliding along X-blocked faces and vice versa).
         y = state.y + vy * dt
+        val travelVy = vy
+        var hitY = false
         for (c in colliders) {
             if (!verticalOverlaps(state.z, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
-                y = resolveAxis(state.y, y, vy, c.minY, c.maxY)
-                vy = 0f
+                y = resolveAxis(state.y, y, travelVy, c.minY, c.maxY)
+                hitY = true
             }
+        }
+        if (hitY) {
+            vy = 0f
         }
         val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedY != y) {
