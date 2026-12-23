@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
@@ -664,10 +663,10 @@ private fun GridSearchScreenState.FilterControlsSection(
     }
 
     AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("grid_search_filter_drawer"),
@@ -1584,7 +1583,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(

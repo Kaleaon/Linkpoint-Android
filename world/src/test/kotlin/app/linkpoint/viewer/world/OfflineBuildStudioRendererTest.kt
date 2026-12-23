@@ -1960,4 +1960,149 @@ class OfflineBuildStudioRendererTest {
             val _ = tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun resolveBuildStudioRenderProfileResolvesTieredAnisotropyAcrossBatteryAndThermalStates() {
+        val highEnd = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+        )
+        assertEquals(WorldRenderOptimization.MAX_ANISOTROPY_LEVEL, highEnd.anisotropyLevel, 0.001f)
+
+        val standard = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertEquals(4f, standard.anisotropyLevel, 0.001f)
+
+        val constrained = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, constrained.anisotropyLevel, 0.001f)
+
+        val highEndPreThrottle = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertEquals(
+            WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL,
+            highEndPreThrottle.anisotropyLevel,
+            0.001f,
+        )
+
+        val standardPreThrottle = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertEquals(4f, standardPreThrottle.anisotropyLevel, 0.001f)
+
+        val batterySaver = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            batterySaverEnabled = true,
+        )
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, batterySaver.anisotropyLevel, 0.001f)
+
+        val batteryGameMode = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            gameMode = AndroidGameMode.BATTERY,
+        )
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, batteryGameMode.anisotropyLevel, 0.001f)
+
+        val throttled = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, throttled.anisotropyLevel, 0.001f)
+
+        val noPostProcessing = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = false,
+        )
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, noPostProcessing.anisotropyLevel, 0.001f)
+    }
+
+    @Test
+    fun buildStudioMipPlanGeneratesFullChainAndFallsBackToSingleLevelWhenUnsupported() {
+        val rgbaPlan = resolveDressingRoomMipPlan(
+            width = 512,
+            height = 256,
+            internalFormat = Texture.InternalFormat.RGBA8,
+            allowGpuMipmapGeneration = true,
+            formatMipmappable = true,
+        )
+        assertEquals(10, rgbaPlan.levels)
+        assertEquals(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE, rgbaPlan.usage)
+        assertTrue(rgbaPlan.generateMipmaps)
+        assertTrue(((Texture.Usage.DEFAULT or rgbaPlan.usage) and Texture.Usage.UPLOADABLE) != 0)
+
+        val srgbPlan = resolveDressingRoomMipPlan(
+            width = 256,
+            height = 256,
+            internalFormat = Texture.InternalFormat.SRGB8_A8,
+            allowGpuMipmapGeneration = true,
+            formatMipmappable = true,
+        )
+        assertEquals(9, srgbPlan.levels)
+        assertEquals(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE, srgbPlan.usage)
+        assertTrue(srgbPlan.generateMipmaps)
+
+        val nonMipmappablePlan = resolveDressingRoomMipPlan(
+            width = 512,
+            height = 512,
+            internalFormat = Texture.InternalFormat.SRGB8_A8,
+            allowGpuMipmapGeneration = true,
+            formatMipmappable = false,
+        )
+        assertEquals(1, nonMipmappablePlan.levels)
+        assertEquals(Texture.Usage.DEFAULT, nonMipmappablePlan.usage)
+        assertFalse(nonMipmappablePlan.generateMipmaps)
+
+        val softwareGlesPlan = resolveDressingRoomMipPlan(
+            width = 512,
+            height = 512,
+            internalFormat = Texture.InternalFormat.RGBA8,
+            allowGpuMipmapGeneration = false,
+            formatMipmappable = true,
+        )
+        assertEquals(1, softwareGlesPlan.levels)
+        assertEquals(Texture.Usage.DEFAULT, softwareGlesPlan.usage)
+        assertFalse(softwareGlesPlan.generateMipmaps)
+
+        val oneByOnePlan = resolveDressingRoomMipPlan(
+            width = 1,
+            height = 1,
+            internalFormat = Texture.InternalFormat.RGBA8,
+            allowGpuMipmapGeneration = true,
+            formatMipmappable = true,
+        )
+        assertEquals(1, oneByOnePlan.levels)
+        assertEquals(Texture.Usage.DEFAULT, oneByOnePlan.usage)
+        assertFalse(oneByOnePlan.generateMipmaps)
+
+        val nonColorRenderableFormats = listOf(
+            Texture.InternalFormat.ETC2_EAC_RGBA8,
+            Texture.InternalFormat.ETC2_EAC_SRGBA8,
+            Texture.InternalFormat.RGBA_ASTC_4x4,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,
+            Texture.InternalFormat.DEPTH24,
+        )
+        for (format in nonColorRenderableFormats) {
+            val fallbackPlan = resolveDressingRoomMipPlan(
+                width = 512,
+                height = 512,
+                internalFormat = format,
+                allowGpuMipmapGeneration = true,
+                formatMipmappable = true,
+            )
+            assertEquals(1, fallbackPlan.levels)
+            assertEquals(Texture.Usage.DEFAULT, fallbackPlan.usage)
+            assertFalse(fallbackPlan.generateMipmaps)
+        }
+    }
 }
