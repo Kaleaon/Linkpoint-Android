@@ -1195,6 +1195,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CAM</string>
+    <string name="shell_desktop_cam_hud_cd">Commandes du HUD caméra</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">Activer/désactiver le remplacement d\'animation</string>
     <string name="shell_desktop_dock_build">BÂTIR</string>
@@ -1231,7 +1232,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_floater_notices">Avis</string>
     <string name="shell_desktop_floater_objects">Objets</string>
     <string name="shell_desktop_floater_offline_grid">Grille hors ligne</string>
-    <string name="shell_desktop_floater_open">Ouvrir</string>
     <string name="shell_desktop_floater_outfits">Tenues</string>
     <string name="shell_desktop_floater_parcel">Parcelle</string>
     <string name="shell_desktop_floater_profile">Profil</string>
@@ -1257,11 +1257,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_menu_item_edit_profile">Mon profil</string>
     <string name="shell_desktop_menu_item_edit_redo">Rétablir</string>
     <string name="shell_desktop_menu_item_edit_undo">Annuler</string>
-    <string name="shell_desktop_menu_item_file_appearance">Studio de thèmes...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Studio de thèmes…</string>
     <string name="shell_desktop_menu_item_file_logout">Déconnexion</string>
-    <string name="shell_desktop_menu_item_file_preferences">Préférences...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Préférences…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Prendre un instantané</string>
-    <string name="shell_desktop_menu_item_file_upload">Envoyer un asset...</string>
+    <string name="shell_desktop_menu_item_file_upload">Envoyer un asset…</string>
     <string name="shell_desktop_menu_item_help_about">À propos de Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Santé de l\'avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Cache et stockage</string>
@@ -1277,6 +1277,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_menu_item_world_teleport_home">Se téléporter à la maison</string>
     <string name="shell_desktop_menu_view">Affichage</string>
     <string name="shell_desktop_menu_world">Monde</string>
+    <string name="shell_desktop_nearby_chat_label">Message du chat à proximité</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat à proximité…</string>
     <string name="shell_desktop_panel_animation_override">Remplacement d\'animation</string>
     <string name="shell_desktop_panel_area_search">Recherche de zone</string>
@@ -1292,6 +1293,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_panel_profile">Profil</string>
     <string name="shell_desktop_panel_text_mode">Mode texte</string>
     <string name="shell_desktop_say_button">DIRE</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Envoyer le chat à proximité</string>
     <string name="shell_desktop_shortcut_build_focus">Focaliser / Sélectionner</string>
     <string name="shell_desktop_shortcut_build_move">Déplacer</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
@@ -1322,6 +1324,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_upload_asset">Envoyer un asset</string>
     <string name="shell_desktop_shortcut_world_map">Carte du monde</string>
     <string name="shell_desktop_theme_studio">Studio de thèmes</string>
+    <string name="shell_desktop_window_state_active">Fenêtre active</string>
+    <string name="shell_desktop_window_state_minimized">Réduite</string>
+    <string name="shell_desktop_window_state_open">Ouverte</string>
     <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
     <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
     <string name="shell_dest_invalid_input">entrée invalide</string>

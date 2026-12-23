@@ -1342,6 +1342,7 @@
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">كاميرا HUD</string>
+    <string name="shell_desktop_cam_hud_cd">عناصر تحكم HUD الكاميرا</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">تبديل تجاوز الحركة</string>
     <string name="shell_desktop_dock_build">بناء</string>
@@ -1378,7 +1379,6 @@
     <string name="shell_desktop_floater_notices">الإشعارات</string>
     <string name="shell_desktop_floater_objects">الكائنات</string>
     <string name="shell_desktop_floater_offline_grid">الشبكة الخارجية</string>
-    <string name="shell_desktop_floater_open">فتح</string>
     <string name="shell_desktop_floater_outfits">الأزياء</string>
     <string name="shell_desktop_floater_parcel">القطعة</string>
     <string name="shell_desktop_floater_profile">الملف الشخصي</string>
@@ -1404,11 +1404,11 @@
     <string name="shell_desktop_menu_item_edit_profile">ملفي الشخصي</string>
     <string name="shell_desktop_menu_item_edit_redo">إعادة</string>
     <string name="shell_desktop_menu_item_edit_undo">تراجع</string>
-    <string name="shell_desktop_menu_item_file_appearance">استوديو السمات...</string>
+    <string name="shell_desktop_menu_item_file_appearance">استوديو السمات…</string>
     <string name="shell_desktop_menu_item_file_logout">تسجيل الخروج</string>
-    <string name="shell_desktop_menu_item_file_preferences">التفضيلات...</string>
+    <string name="shell_desktop_menu_item_file_preferences">التفضيلات…</string>
     <string name="shell_desktop_menu_item_file_snapshot">التقاط لقطة</string>
-    <string name="shell_desktop_menu_item_file_upload">رفع أصل...</string>
+    <string name="shell_desktop_menu_item_file_upload">رفع أصل…</string>
     <string name="shell_desktop_menu_item_help_about">حول Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">صحة الأفاتار</string>
     <string name="shell_desktop_menu_item_help_cache">ذاكرة التخزين المؤقت والتخزين</string>
@@ -1424,6 +1424,7 @@
     <string name="shell_desktop_menu_item_world_teleport_home">الانتقال إلى المنزل</string>
     <string name="shell_desktop_menu_view">عرض</string>
     <string name="shell_desktop_menu_world">العالم</string>
+    <string name="shell_desktop_nearby_chat_label">رسالة الدردشة القريبة</string>
     <string name="shell_desktop_nearby_chat_placeholder">الدردشة القريبة…</string>
     <string name="shell_desktop_panel_animation_override">تجاوز الحركة</string>
     <string name="shell_desktop_panel_area_search">بحث المنطقة</string>
@@ -1439,6 +1440,7 @@
     <string name="shell_desktop_panel_profile">الملف الشخصي</string>
     <string name="shell_desktop_panel_text_mode">الوضع النصي</string>
     <string name="shell_desktop_say_button">قل</string>
+    <string name="shell_desktop_send_nearby_chat_cd">إرسال الدردشة القريبة</string>
     <string name="shell_desktop_shortcut_build_focus">التركيز / التحديد</string>
     <string name="shell_desktop_shortcut_build_move">نقل</string>
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
@@ -1469,6 +1471,9 @@
     <string name="shell_desktop_shortcut_upload_asset">رفع أصل</string>
     <string name="shell_desktop_shortcut_world_map">خريطة العالم</string>
     <string name="shell_desktop_theme_studio">استوديو السمات</string>
+    <string name="shell_desktop_window_state_active">النافذة النشطة</string>
+    <string name="shell_desktop_window_state_minimized">مصغّرة</string>
+    <string name="shell_desktop_window_state_open">مفتوحة</string>
     <string name="shell_dest_account_create_failed">تعذر إنشاء الحساب: %1$s</string>
     <string name="shell_dest_account_saved">تم حفظ الحساب المحلي %1$s.</string>
     <string name="shell_dest_invalid_input">إدخال غير صالح</string>

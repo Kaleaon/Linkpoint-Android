@@ -1195,6 +1195,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CAM</string>
+    <string name="shell_desktop_cam_hud_cd">Controlli HUD fotocamera</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">Attiva o disattiva sostituzione animazioni</string>
     <string name="shell_desktop_dock_build">COSTR.</string>
@@ -1231,7 +1232,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Avvisi</string>
     <string name="shell_desktop_floater_objects">Oggetti</string>
     <string name="shell_desktop_floater_offline_grid">Grid offline</string>
-    <string name="shell_desktop_floater_open">Apri</string>
     <string name="shell_desktop_floater_outfits">Abbigliamento</string>
     <string name="shell_desktop_floater_parcel">Lotto</string>
     <string name="shell_desktop_floater_profile">Profilo</string>
@@ -1257,11 +1257,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Il mio profilo</string>
     <string name="shell_desktop_menu_item_edit_redo">Ripeti</string>
     <string name="shell_desktop_menu_item_edit_undo">Annulla</string>
-    <string name="shell_desktop_menu_item_file_appearance">Studio temi...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Studio temi…</string>
     <string name="shell_desktop_menu_item_file_logout">Disconnetti</string>
-    <string name="shell_desktop_menu_item_file_preferences">Preferenze...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Preferenze…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Scatta istantanea</string>
-    <string name="shell_desktop_menu_item_file_upload">Carica asset...</string>
+    <string name="shell_desktop_menu_item_file_upload">Carica asset…</string>
     <string name="shell_desktop_menu_item_help_about">Informazioni su Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Salute avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Cache e archiviazione</string>
@@ -1277,6 +1277,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_world_teleport_home">Teletrasporto a casa</string>
     <string name="shell_desktop_menu_view">Vista</string>
     <string name="shell_desktop_menu_world">Mondo</string>
+    <string name="shell_desktop_nearby_chat_label">Messaggio chat nelle vicinanze</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat nelle vicinanze…</string>
     <string name="shell_desktop_panel_animation_override">Sostituzione animazioni</string>
     <string name="shell_desktop_panel_area_search">Ricerca area</string>
@@ -1292,6 +1293,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_panel_profile">Profilo</string>
     <string name="shell_desktop_panel_text_mode">Modalità testo</string>
     <string name="shell_desktop_say_button">PARLA</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Invia chat nelle vicinanze</string>
     <string name="shell_desktop_shortcut_build_focus">Metti a fuoco / Seleziona</string>
     <string name="shell_desktop_shortcut_build_move">Sposta</string>
     <string name="shell_desktop_shortcut_build_rotate">Ruota</string>
@@ -1322,6 +1324,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_upload_asset">Carica asset</string>
     <string name="shell_desktop_shortcut_world_map">Mappa del mondo</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
+    <string name="shell_desktop_window_state_active">Finestra attiva</string>
+    <string name="shell_desktop_window_state_minimized">Ridotta a icona</string>
+    <string name="shell_desktop_window_state_open">Aperta</string>
     <string name="shell_dest_account_create_failed">Impossibile creare l\'account: %1$s</string>
     <string name="shell_dest_account_saved">Account locale %1$s salvato.</string>
     <string name="shell_dest_invalid_input">input non valido</string>

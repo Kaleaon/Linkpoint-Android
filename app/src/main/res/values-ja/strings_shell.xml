@@ -1097,6 +1097,7 @@
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">カメラHUD</string>
+    <string name="shell_desktop_cam_hud_cd">カメラHUDコントロール</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">アニメーションオーバーライドを切り替え</string>
     <string name="shell_desktop_dock_build">ビルド</string>
@@ -1133,7 +1134,6 @@
     <string name="shell_desktop_floater_notices">通知</string>
     <string name="shell_desktop_floater_objects">オブジェクト</string>
     <string name="shell_desktop_floater_offline_grid">オフライングリッド</string>
-    <string name="shell_desktop_floater_open">開く</string>
     <string name="shell_desktop_floater_outfits">アウトフィット</string>
     <string name="shell_desktop_floater_parcel">区画</string>
     <string name="shell_desktop_floater_profile">プロフィール</string>
@@ -1159,11 +1159,11 @@
     <string name="shell_desktop_menu_item_edit_profile">私のプロフィール</string>
     <string name="shell_desktop_menu_item_edit_redo">やり直し</string>
     <string name="shell_desktop_menu_item_edit_undo">元に戻す</string>
-    <string name="shell_desktop_menu_item_file_appearance">テーマスタジオ...</string>
+    <string name="shell_desktop_menu_item_file_appearance">テーマスタジオ…</string>
     <string name="shell_desktop_menu_item_file_logout">ログアウト</string>
-    <string name="shell_desktop_menu_item_file_preferences">環境設定...</string>
+    <string name="shell_desktop_menu_item_file_preferences">環境設定…</string>
     <string name="shell_desktop_menu_item_file_snapshot">スナップショットを撮る</string>
-    <string name="shell_desktop_menu_item_file_upload">アセットをアップロード...</string>
+    <string name="shell_desktop_menu_item_file_upload">アセットをアップロード…</string>
     <string name="shell_desktop_menu_item_help_about">Linkpoint について</string>
     <string name="shell_desktop_menu_item_help_avatar_health">アバターの健全性</string>
     <string name="shell_desktop_menu_item_help_cache">キャッシュとストレージ</string>
@@ -1179,6 +1179,7 @@
     <string name="shell_desktop_menu_item_world_teleport_home">ホームへテレポート</string>
     <string name="shell_desktop_menu_view">表示</string>
     <string name="shell_desktop_menu_world">ワールド</string>
+    <string name="shell_desktop_nearby_chat_label">近くのチャットメッセージ</string>
     <string name="shell_desktop_nearby_chat_placeholder">近くのチャット…</string>
     <string name="shell_desktop_panel_animation_override">アニメーションオーバーライド</string>
     <string name="shell_desktop_panel_area_search">エリア検索</string>
@@ -1194,6 +1195,7 @@
     <string name="shell_desktop_panel_profile">プロフィール</string>
     <string name="shell_desktop_panel_text_mode">テキストモード</string>
     <string name="shell_desktop_say_button">発言</string>
+    <string name="shell_desktop_send_nearby_chat_cd">近くのチャットを送信</string>
     <string name="shell_desktop_shortcut_build_focus">フォーカス / 選択</string>
     <string name="shell_desktop_shortcut_build_move">移動</string>
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
@@ -1224,6 +1226,9 @@
     <string name="shell_desktop_shortcut_upload_asset">アセットをアップロード</string>
     <string name="shell_desktop_shortcut_world_map">ワールドマップ</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
+    <string name="shell_desktop_window_state_active">アクティブウィンドウ</string>
+    <string name="shell_desktop_window_state_minimized">最小化</string>
+    <string name="shell_desktop_window_state_open">開いている</string>
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
     <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>
     <string name="shell_dest_invalid_input">無効な入力</string>

@@ -1195,6 +1195,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CÁM</string>
+    <string name="shell_desktop_cam_hud_cd">Controles del HUD de cámara</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">Alternar anulación de animación</string>
     <string name="shell_desktop_dock_build">CREAR</string>
@@ -1231,7 +1232,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Avisos</string>
     <string name="shell_desktop_floater_objects">Objetos</string>
     <string name="shell_desktop_floater_offline_grid">Rejilla de distribución</string>
-    <string name="shell_desktop_floater_open">Abrir</string>
     <string name="shell_desktop_floater_outfits">Atuendos</string>
     <string name="shell_desktop_floater_parcel">Parcela</string>
     <string name="shell_desktop_floater_profile">Perfil</string>
@@ -1257,11 +1257,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Mi perfil</string>
     <string name="shell_desktop_menu_item_edit_redo">Rehacer</string>
     <string name="shell_desktop_menu_item_edit_undo">Deshacer</string>
-    <string name="shell_desktop_menu_item_file_appearance">Estudio de temas...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Estudio de temas…</string>
     <string name="shell_desktop_menu_item_file_logout">Cerrar sesión</string>
-    <string name="shell_desktop_menu_item_file_preferences">Preferencias...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Preferencias…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Tomar instantánea</string>
-    <string name="shell_desktop_menu_item_file_upload">Subir recurso...</string>
+    <string name="shell_desktop_menu_item_file_upload">Subir recurso…</string>
     <string name="shell_desktop_menu_item_help_about">Acerca de Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Salud del avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Caché y almacenamiento</string>
@@ -1277,6 +1277,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_world_teleport_home">Teletransportarse a casa</string>
     <string name="shell_desktop_menu_view">Ver</string>
     <string name="shell_desktop_menu_world">Mundo</string>
+    <string name="shell_desktop_nearby_chat_label">Mensaje de chat cercano</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat cercano…</string>
     <string name="shell_desktop_panel_animation_override">Anulación de animación</string>
     <string name="shell_desktop_panel_area_search">Búsqueda de área</string>
@@ -1292,6 +1293,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_panel_profile">Perfil</string>
     <string name="shell_desktop_panel_text_mode">Modo texto</string>
     <string name="shell_desktop_say_button">DECIR</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Enviar chat cercano</string>
     <string name="shell_desktop_shortcut_build_focus">Enfocar / Seleccionar</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotar</string>
@@ -1322,6 +1324,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_upload_asset">Subir recurso</string>
     <string name="shell_desktop_shortcut_world_map">Mapa del mundo</string>
     <string name="shell_desktop_theme_studio">Estudio de temas</string>
+    <string name="shell_desktop_window_state_active">Ventana activa</string>
+    <string name="shell_desktop_window_state_minimized">Minimizada</string>
+    <string name="shell_desktop_window_state_open">Abierta</string>
     <string name="shell_dest_account_create_failed">No se pudo crear la cuenta: %1$s</string>
     <string name="shell_dest_account_saved">Cuenta local %1$s guardada.</string>
     <string name="shell_dest_invalid_input">entrada no válida</string>

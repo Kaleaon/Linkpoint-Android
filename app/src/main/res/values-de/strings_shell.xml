@@ -1146,6 +1146,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">KAM-HUD</string>
+    <string name="shell_desktop_cam_hud_cd">Kamera-HUD-Steuerung</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">Animations-Override umschalten</string>
     <string name="shell_desktop_dock_build">BAUEN</string>
@@ -1182,7 +1183,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Hinweise</string>
     <string name="shell_desktop_floater_objects">Objekte</string>
     <string name="shell_desktop_floater_offline_grid">Offline-Netz</string>
-    <string name="shell_desktop_floater_open">Öffnen</string>
     <string name="shell_desktop_floater_outfits">Outfits</string>
     <string name="shell_desktop_floater_parcel">Parzelle</string>
     <string name="shell_desktop_floater_profile">Profil</string>
@@ -1208,11 +1208,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Mein Profil</string>
     <string name="shell_desktop_menu_item_edit_redo">Wiederholen</string>
     <string name="shell_desktop_menu_item_edit_undo">Rückgängig</string>
-    <string name="shell_desktop_menu_item_file_appearance">Design-Studio...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Design-Studio…</string>
     <string name="shell_desktop_menu_item_file_logout">Abmelden</string>
-    <string name="shell_desktop_menu_item_file_preferences">Einstellungen...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Einstellungen…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Schnappschuss aufnehmen</string>
-    <string name="shell_desktop_menu_item_file_upload">Asset hochladen...</string>
+    <string name="shell_desktop_menu_item_file_upload">Asset hochladen…</string>
     <string name="shell_desktop_menu_item_help_about">Über Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Avatar-Gesundheit</string>
     <string name="shell_desktop_menu_item_help_cache">Cache &amp; Speicher</string>
@@ -1228,6 +1228,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_world_teleport_home">Nach Hause teleportieren</string>
     <string name="shell_desktop_menu_view">Ansicht</string>
     <string name="shell_desktop_menu_world">Welt</string>
+    <string name="shell_desktop_nearby_chat_label">Nachricht im Chat in der Nähe</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat in der Nähe…</string>
     <string name="shell_desktop_panel_animation_override">Animations-Override</string>
     <string name="shell_desktop_panel_area_search">Bereichssuche</string>
@@ -1243,6 +1244,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_panel_profile">Profil</string>
     <string name="shell_desktop_panel_text_mode">Textmodus</string>
     <string name="shell_desktop_say_button">SAGEN</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Chat in der Nähe senden</string>
     <string name="shell_desktop_shortcut_build_focus">Fokussieren / Auswählen</string>
     <string name="shell_desktop_shortcut_build_move">Verschieben</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
@@ -1273,6 +1275,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_upload_asset">Asset hochladen</string>
     <string name="shell_desktop_shortcut_world_map">Weltkarte</string>
     <string name="shell_desktop_theme_studio">Design-Studio</string>
+    <string name="shell_desktop_window_state_active">Aktives Fenster</string>
+    <string name="shell_desktop_window_state_minimized">Minimiert</string>
+    <string name="shell_desktop_window_state_open">Geöffnet</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>
     <string name="shell_dest_invalid_input">ungültige Eingabe</string>
