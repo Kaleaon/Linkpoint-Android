@@ -1318,6 +1318,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Das Rezzen von Objekten ist derzeit durch RLVa eingeschränkt.</string>
     <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>
@@ -2599,6 +2600,7 @@
     <string name="world_live_face_camera_denied">Kameraberechtigung für Live-Gesichtssteuerung erforderlich. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_camera_error">Live-Gesichtskamera wegen eines Kamerafehlers pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_battery">Live-Gesichtskamera im Energiesparmodus pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_paused_low_memory">Live-Gesichtskamera wegen geringem Gerätespeicher pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_privacy">Live-Gesichtskamera bei aktivem Datenschutzschild pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_lsl_preproc_button">Präprozessor</string>
@@ -3458,6 +3460,7 @@
     <string name="world_poser_capture_mode_face">Gesicht</string>
     <string name="world_poser_capture_no_face">Kein Gesichtsausdruck erkannt. Versuche besseres Licht und blicke direkt in die Kamera.</string>
     <string name="world_poser_capture_no_pose">Keine eindeutige Körperpose erkannt. Versuche besseres Licht oder eine vollständigere Ansicht der Person.</string>
+    <string name="world_poser_capture_paused_low_memory">Live-Kameraaufnahme wegen geringem Gerätespeicher pausiert.</string>
     <string name="world_poser_capture_pick_photo">Foto auswählen</string>
     <string name="world_poser_capture_pose_action">Pose erfassen</string>
     <string name="world_poser_capture_processing">3D-Posenpunkte werden erkannt…</string>

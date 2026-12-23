@@ -13,16 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -309,7 +304,7 @@ fun PoserDrawer(
                                 modifier = Modifier.size(48.dp).testTag("poser_delete_preset_${preset.id}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Delete,
+                                    LinkpointIcons.Action.Trash,
                                     contentDescription = stringResource(R.string.world_poser_delete_preset_cd, preset.name),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -475,7 +470,7 @@ fun PoserDrawer(
                         .testTag("poser_save_preset_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_poser_save))
                 }
@@ -523,6 +518,7 @@ private fun PoserPublishAndCaptureSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
 
     val showPublishDialog = rememberSaveable { mutableStateOf(false) }
     val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
@@ -645,7 +641,7 @@ private fun PoserPublishAndCaptureSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("poser_export_anim_button"),
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.world_poser_export_anim_action))
         }
@@ -718,6 +714,8 @@ private fun PoserPublishAndCaptureSection(
                 }
             },
             basePoseForRecording = poseState,
+            deviceTier = deviceTier,
+            trimEvent = host.poserCaptureTrimEvent,
             onDismiss = { showCaptureDialog.value = false },
             hasCameraHardwareOverride = hasCameraHardwareOverride,
             cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
@@ -779,7 +777,7 @@ private fun PoserTimelineSection(
                     .testTag("poser_timeline_play_button"),
             ) {
                 Icon(
-                    imageVector = if (timelineState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    imageVector = if (timelineState.isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -801,7 +799,7 @@ private fun PoserTimelineSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("poser_timeline_add_keyframe_button"),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_poser_timeline_add_keyframe))
             }
@@ -813,7 +811,7 @@ private fun PoserTimelineSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("poser_timeline_duplicate_keyframe_button"),
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_poser_timeline_duplicate_keyframe))
             }
@@ -825,7 +823,7 @@ private fun PoserTimelineSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_timeline_delete_keyframe_button"),
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_poser_timeline_delete_keyframe))
                 }

@@ -10,18 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +45,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -1152,7 +1143,7 @@ internal fun InventoryPickerBrowserContent(
                         .testTag("${testTagPrefix}_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = closeContentDescription,
                         tint = cs.onSurfaceVariant,
                     )
@@ -1193,7 +1184,7 @@ internal fun InventoryPickerBrowserContent(
                 }
             },
             label = { Text(resolvedSearchLabel) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     ThemedIconButton(
@@ -1230,7 +1221,7 @@ internal fun InventoryPickerBrowserContent(
                             .testTag("${testTagPrefix}_up"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = LinkpointIcons.Nav.Back,
                             contentDescription = resolvedUpCd,
                             tint = cs.primary,
                         )
@@ -1257,7 +1248,7 @@ internal fun InventoryPickerBrowserContent(
                         .testTag("${testTagPrefix}_refresh"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_build_studio_picker_refresh),
                         tint = cs.primary,
                     )
@@ -1355,7 +1346,7 @@ internal fun InventoryPickerBrowserContent(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Folder,
+                                    imageVector = LinkpointIcons.Inventory.Folder,
                                     contentDescription = null,
                                     tint = cs.primary,
                                 )
@@ -1387,7 +1378,7 @@ internal fun InventoryPickerBrowserContent(
                                         .testTag("${testTagPrefix}_share_folder_${folder.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Share,
+                                        imageVector = LinkpointIcons.Action.Share,
                                         contentDescription = folderAction.contentDescription,
                                         tint = if (folderAction.canTrigger) {
                                             cs.primary
@@ -1483,7 +1474,7 @@ internal fun InventoryPickerBrowserContent(
                                         .testTag("${testTagPrefix}_share_item_${item.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Share,
+                                        imageVector = LinkpointIcons.Action.Share,
                                         contentDescription = itemAction.contentDescription,
                                         tint = if (itemAction.canTrigger) {
                                             cs.primary
@@ -1502,9 +1493,9 @@ internal fun InventoryPickerBrowserContent(
 }
 
 internal fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
-    InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
-    InventoryActionLogic.ASSET_MATERIAL -> Icons.Filled.Layers
+    InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
+    InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
-    InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
-    else -> Icons.Filled.Inventory2
+    InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
+    else -> LinkpointIcons.Inventory.Object
 }

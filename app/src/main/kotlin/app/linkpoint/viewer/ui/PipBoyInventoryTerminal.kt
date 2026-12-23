@@ -93,6 +93,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -296,7 +297,7 @@ internal fun PipBoyInventoryCommandBar(
                 .fillMaxWidth()
                 .testTag("inventory_pipboy_command_bar"),
         ) {
-            val fontScale = LocalDensity.current.fontScale
+            val fontScale = currentEffectiveFontScale()
             val useTwoRows = shouldUseTwoRowPipBoyCommandBar(
                 maxWidth = maxWidth,
                 fontScale = fontScale,

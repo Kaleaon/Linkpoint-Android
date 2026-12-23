@@ -1754,7 +1754,13 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .widthIn(max = effectiveResponsiveMaxWidth(if (isWide) 1160.dp else 720.dp, LocalLinkpointLook.current.measure))
+                    .widthIn(
+                        max = effectiveResponsiveMaxWidth(
+                            maxWidth = if (isWide) 1160.dp else 720.dp,
+                            lookMeasure = LocalLinkpointLook.current.measure,
+                            respectLookMeasure = !isWide,
+                        ),
+                    )
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
@@ -2540,14 +2546,16 @@ private fun UploadStudioResponsivePanes(
                 Box(
                     modifier = Modifier
                         .weight(1.15f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     sourcePane()
                 }
                 Box(
                     modifier = Modifier
                         .weight(0.85f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     metadataPane()
                 }
@@ -2557,6 +2565,7 @@ private fun UploadStudioResponsivePanes(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
             ) {

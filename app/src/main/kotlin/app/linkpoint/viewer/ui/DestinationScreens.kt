@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Environment
 import android.provider.MediaStore
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -85,6 +86,10 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarImportResult
+import app.linkpoint.core.sim.OarLimitExceededException
+import app.linkpoint.core.sim.OarLimitType
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -131,6 +136,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -563,11 +569,19 @@ fun TransactionsScreen(
         }
     }
 
+    val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
+    val hasShellOverlayBottom = overlayBottom > 0.dp
+    val screenPadding = look.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
         ThemedToolPanel(
@@ -589,6 +603,11 @@ fun TransactionsScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("transactions_notices_list"),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 if (!isConnected) {
@@ -1213,6 +1232,8 @@ fun OfflineGridScreen(
     var confirmClearAllGrids by remember { mutableStateOf(false) }
     var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
+    val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
+
     val importOarLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -1224,7 +1245,11 @@ fun OfflineGridScreen(
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        LocalGridRuntime.importOar(input)
+                        importOarFromStream(
+                            context = ctx,
+                            input = input,
+                            limits = tierDefaults.oarReadLimits,
+                        )
                     } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
                     Result.success(fileName to imported)
                 } catch (e: CancellationException) {
@@ -1255,14 +1280,7 @@ fun OfflineGridScreen(
                     )
                 },
                 onFailure = { err ->
-                    oarNotice = ctx.getString(
-                        R.string.shell_dest_oar_import_failed,
-                        err.toUserFacingError(
-                            context = ctx,
-                            fallbackResId = R.string.shell_dest_unknown_error,
-                            logTag = "LocalGridOar",
-                        ),
-                    )
+                    oarNotice = formatOarImportError(ctx, err)
                 },
             )
         }
@@ -1343,10 +1361,17 @@ fun OfflineGridScreen(
         }
     }
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
+            .then(
+                if (hasShellOverlayBottom) {
+                    Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                } else {
+                    Modifier.padding(12.dp)
+                },
+            )
             .testTag("offline_grid_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -1356,6 +1381,7 @@ fun OfflineGridScreen(
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
                 "account" -> {
@@ -2244,11 +2270,18 @@ fun GridConsoleScreen(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+    val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
@@ -2278,6 +2311,11 @@ fun GridConsoleScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("grid_console_log_list"),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 item(key = "grid_console_severity_chips") {
@@ -2621,4 +2659,57 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal fun importOarFromStream(
+    context: Context,
+    input: InputStream,
+    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
+    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
+): OarImportResult = importer(input, limits)
+
+internal fun formatOarImportError(context: Context, error: Throwable): String {
+    val limitEx = findOarLimitExceededException(error)
+    val detail = if (limitEx != null) {
+        when (limitEx.limitType) {
+            OarLimitType.MAX_ENTRIES -> context.getString(
+                R.string.shell_dest_oar_limit_entries,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+
+            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
+                R.string.shell_dest_oar_limit_entry_size,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
+                R.string.shell_dest_oar_limit_total_size,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            OarLimitType.MAX_PRIMS -> context.getString(
+                R.string.shell_dest_oar_limit_prims,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+        }
+    } else {
+        error.toUserFacingError(
+            context = context,
+            fallbackResId = R.string.shell_dest_unknown_error,
+            logTag = "LocalGridOar",
+        )
+    }
+    return context.getString(R.string.shell_dest_oar_import_failed, detail)
+}
+
+private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is OarLimitExceededException) return current
+        current = current.cause
+        depth++
+    }
+    return null
 }
