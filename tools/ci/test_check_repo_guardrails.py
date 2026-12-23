@@ -4881,7 +4881,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 needle = f"scope: {current_scope}"
                 self.assertIn(needle, original)
                 target.write_text(
-                    original.replace(needle, "scope: app-instrumentation"),
+                    original.replace(
+                        needle,
+                        "scope: app-instrumentation\n          key-version: v3",
+                    ),
                     encoding="utf-8",
                 )
 
@@ -4906,7 +4909,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn(needle, reusable_original)
         self.assertIn(needle, bench_original)
         reusable.write_text(reusable_original.replace(needle, shared_scope), encoding="utf-8")
-        bench_refresh.write_text(bench_original.replace(needle, shared_scope), encoding="utf-8")
+        bench_refresh.write_text(
+            bench_original.replace(needle, f"{shared_scope}\n          key-version: v3"),
+            encoding="utf-8",
+        )
 
         allowed_result = self._run_guardrails(fixture)
         self.assertEqual(
@@ -4924,7 +4930,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         bp_needle = "scope: baseline-profile-refresh"
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_scope),
+            bp_original.replace(bp_needle, f"{shared_scope}\n          key-version: v3"),
             encoding="utf-8",
         )
 
