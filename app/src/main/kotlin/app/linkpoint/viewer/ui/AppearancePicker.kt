@@ -1073,11 +1073,11 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
-    PreviewCardChrome.SWISS_HAIRLINE,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
 
+    PreviewCardChrome.SWISS_HAIRLINE,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.METRO_FLAT,
     PreviewCardChrome.STANDARD,
@@ -1096,14 +1096,14 @@ internal fun previewCardBorder(
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
-        previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+        previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
 
     PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
-    previewLook.cardTopRuleWidth.coerceAtLeast(1.dp)
+    previewLook.cardTopRuleWidth
 } else {
     0.dp
 }

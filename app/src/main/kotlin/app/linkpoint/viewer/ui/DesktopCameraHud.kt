@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
@@ -123,12 +124,20 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow].
+ * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow],
+ * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
-internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudTokens): Dp = when (tokens.shadow) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 1.dp
-    ShadowPolicy.ELEVATED -> 6.dp
+internal fun resolveDesktopCameraHudShadowElevation(
+    tokens: DesktopCameraHudTokens,
+    flatOverlayChrome: Boolean = false,
+): Dp = if (flatOverlayChrome) {
+    0.dp
+} else {
+    when (tokens.shadow) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 1.dp
+        ShadowPolicy.ELEVATED -> 6.dp
+    }
 }
 
 /**
@@ -203,10 +212,14 @@ internal fun DesktopCameraHud(
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
+                    fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = layout.headerLetterSpacing.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("desktop_camera_hud_title"),
                 )
                 ThemedIconButton(
                     onClick = {

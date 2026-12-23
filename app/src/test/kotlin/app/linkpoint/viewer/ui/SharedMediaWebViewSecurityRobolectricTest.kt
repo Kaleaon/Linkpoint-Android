@@ -61,6 +61,17 @@ class SharedMediaWebViewSecurityRobolectricTest {
             ),
             "secondlife.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 10))),
             "login.agni.lindenlab.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 20))),
+            "osgrid.org" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "login.osgrid.org" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "kitely.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "grid.kitely.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "github.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "gist.github.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "api.github.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "githubusercontent.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "raw.githubusercontent.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "evilgithub.com" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "notosgrid.org" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
         )
         return ParcelMediaHttpGuard.PublicOnlyDns(
             delegate = Dns { host -> fakeRecords[host] ?: throw UnknownHostException(host) },
@@ -257,6 +268,18 @@ class SharedMediaWebViewSecurityRobolectricTest {
             "http://user@public4.example/kiosk",
             "http://secondlife.com/media",
             "http://login.agni.lindenlab.com/page",
+            "http://osgrid.org/media",
+            "http://login.osgrid.org/page",
+            "http://OSGRID.ORG./page",
+            "http://kitely.com/media",
+            "http://grid.kitely.com/page",
+            "http://github.com/org/repo",
+            "http://gist.github.com/a",
+            "http://api.github.com/repos",
+            "http://API.GITHUB.COM./repos",
+            "http://githubusercontent.com/a",
+            "http://raw.githubusercontent.com/org/repo/main/a",
+            "http://RAW.GITHUBUSERCONTENT.COM./a",
         )
 
         for (url in blockedUrls) {
@@ -278,9 +301,32 @@ class SharedMediaWebViewSecurityRobolectricTest {
             assertEquals(R.string.world_shared_media_error_non_public_address, status.message.resId)
         }
 
-        // HTTPS on trusted grid host remains allowed.
-        assertFalse(client.shouldOverrideUrlLoading(null, fakeRequest("https://secondlife.com/media", isMainFrame = true)))
-        assertEquals(listOf("https://secondlife.com/media"), forwarded)
+        // HTTPS on HTTPS-only domains and HTTP on suffix-spoofed third-party hosts remain allowed.
+        val allowedUrls = listOf(
+            "https://secondlife.com/media",
+            "https://osgrid.org/media",
+            "https://login.osgrid.org/page",
+            "https://kitely.com/media",
+            "https://grid.kitely.com/page",
+            "https://github.com/org/repo",
+            "https://gist.github.com/a",
+            "https://api.github.com/repos",
+            "https://githubusercontent.com/a",
+            "https://raw.githubusercontent.com/org/repo/main/a",
+            "http://evilgithub.com/stream",
+            "http://notosgrid.org/stream",
+        )
+        for (url in allowedUrls) {
+            assertFalse(
+                "Expected shouldOverrideUrlLoading to allow $url",
+                client.shouldOverrideUrlLoading(null, fakeRequest(url, isMainFrame = true)),
+            )
+            for (isMainFrame in listOf(true, false)) {
+                val resp = client.shouldInterceptRequest(null, fakeRequest(url, isMainFrame = isMainFrame))
+                assertNull("Expected null (allow) for $url (mainFrame=$isMainFrame)", resp)
+            }
+        }
+        assertEquals(allowedUrls, forwarded)
     }
 
     @Test

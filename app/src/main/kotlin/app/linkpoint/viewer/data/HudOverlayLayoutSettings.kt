@@ -129,11 +129,47 @@ enum class HudOverlayPaddingPreset(
 }
 
 /**
+ * One-handed thumb-arc HUD docking mode for compact portrait phones.
+ *
+ * When active (`LEFT_THUMB` or `RIGHT_THUMB`) on a flat compact portrait phone, primary movement,
+ * Cam/Fly/3D-HUD actions, top utilities, and interactive banners dock into the chosen lower thumb
+ * arc while leaving the upper viewport unobstructed. Automatically suspended on landscape phones,
+ * tablets, foldables in book/tabletop posture, and desktop floaters.
+ */
+enum class OneHandedHudMode(
+    val key: String,
+) {
+    OFF("off"),
+    LEFT_THUMB("left_thumb"),
+    RIGHT_THUMB("right_thumb"),
+    ;
+
+    val isActive: Boolean
+        get() = this != OFF
+
+    fun swapped(): OneHandedHudMode = when (this) {
+        LEFT_THUMB -> RIGHT_THUMB
+        RIGHT_THUMB -> LEFT_THUMB
+        OFF -> OFF
+    }
+
+    companion object {
+        val DEFAULT: OneHandedHudMode = OFF
+
+        fun fromKey(key: String?): OneHandedHudMode = entries.firstOrNull {
+            it.key.equals(key?.trim(), ignoreCase = true) ||
+                it.name.equals(key?.trim(), ignoreCase = true)
+        } ?: DEFAULT
+    }
+}
+
+/**
  * Persisted HUD overlay scaling, edge-padding, and custom 2D HUD cluster grid coordinates
  * applied consistently to:
  * - Worn Second Life 3D HUD attachments via [globalScale] (Filament + OpenGL ES renderers, ray picking, and TalkBack bounds).
  * - 2D World cockpit HUD overlay insets and customizable drag-to-snap grid positions (bounded safely to protect touch targets and layout gutters).
  * - Independent per-cluster 2D HUD scale factors (`0.75f..1.40f`) for all six 2D cockpit clusters.
+ * - One-handed thumb-arc HUD docking mode ([oneHandedMode]) for compact portrait phones.
  */
 data class HudOverlayLayoutSettings(
     val globalScale: Float = DEFAULT_GLOBAL_SCALE,
@@ -147,6 +183,7 @@ data class HudOverlayLayoutSettings(
     val chatBarScale: Float = DEFAULT_CLUSTER_SCALE,
     val minimapScale: Float = DEFAULT_CLUSTER_SCALE,
     val perfOverlayScale: Float = DEFAULT_CLUSTER_SCALE,
+    val oneHandedMode: OneHandedHudMode = OneHandedHudMode.DEFAULT,
 ) {
     /** Returns a copy with all fields validated and clamped within safe bounds. */
     fun normalized(): HudOverlayLayoutSettings = HudOverlayLayoutSettings(
@@ -165,6 +202,7 @@ data class HudOverlayLayoutSettings(
         chatBarScale = clampClusterScale(chatBarScale),
         minimapScale = clampClusterScale(minimapScale),
         perfOverlayScale = clampClusterScale(perfOverlayScale),
+        oneHandedMode = oneHandedMode,
     )
 
     val isDefault: Boolean
@@ -178,7 +216,8 @@ data class HudOverlayLayoutSettings(
             abs(actionClusterScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(chatBarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(minimapScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
-            abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON
+            abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            oneHandedMode == OneHandedHudMode.DEFAULT
 
     val hasCustomClusterPositions: Boolean
         get() = clusterPositions.isNotEmpty()
@@ -239,6 +278,14 @@ data class HudOverlayLayoutSettings(
         horizontalPadding = preset.horizontalPadding,
         topPadding = preset.topPadding,
         bottomPadding = preset.bottomPadding,
+    ).normalized()
+
+    fun withOneHandedMode(mode: OneHandedHudMode): HudOverlayLayoutSettings = copy(
+        oneHandedMode = mode,
+    ).normalized()
+
+    fun withSwappedOneHandedHand(): HudOverlayLayoutSettings = copy(
+        oneHandedMode = oneHandedMode.swapped(),
     ).normalized()
 
     fun withClusterPosition(

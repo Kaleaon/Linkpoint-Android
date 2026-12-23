@@ -2,11 +2,13 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
@@ -22,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentHashMap
@@ -462,6 +465,343 @@ class SharedTextureStreamerWorkerPoolTest {
             workerThreads.shutdownNow()
             scope.cancel()
             fetcherExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun selfAvatarPreparationPreemptsQueuedPreviewMipTasksOnPriorityPool() {
+        val j2kBytes = loadJ2kFixture()
+        val fetcherExecutor = Executors.newFixedThreadPool(4)
+        val scope = CoroutineScope(SupervisorJob() + fetcherExecutor.asCoroutineDispatcher())
+        val fetcher = TextureFetcher(stubHttp(j2kBytes), scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        // Use 1 owned worker thread backed by PriorityBlockingQueue so queued tasks are drained deterministically.
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 16L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            isLowRamDevice = true,
+        )
+        try {
+            assertTrue(
+                "Owned worker pool must use PriorityBlockingQueue",
+                pool.textureStreamer.isPriorityWorkerQueue(),
+            )
+            assertEquals(1, pool.textureStreamer.currentWorkerPoolMaxSize())
+
+            val blockerId = UUID.fromString("66666666-0000-0000-0000-000000000000")
+            val previewIds = listOf(
+                UUID.fromString("66666666-0000-0000-0000-000000000001"),
+                UUID.fromString("66666666-0000-0000-0000-000000000002"),
+                UUID.fromString("66666666-0000-0000-0000-000000000003"),
+            )
+            val selfAvatarId = UUID.fromString("66666666-0000-0000-0000-000000000004")
+
+            val blockerStarted = CountDownLatch(1)
+            val releaseBlocker = CountDownLatch(1)
+            val allDone = CountDownLatch(5)
+            val completionOrder = Collections.synchronizedList(ArrayList<UUID>())
+
+            pool.textureStreamer.onTexturePooled = { id, _ ->
+                completionOrder += id
+                if (id == blockerId) {
+                    blockerStarted.countDown()
+                    val _ = releaseBlocker.await(10L, TimeUnit.SECONDS)
+                }
+                allDone.countDown()
+            }
+
+            // 1. Occupy the single worker thread with blockerId.
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = blockerId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 10f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            assertTrue("Blocker task must enter worker thread", blockerStarted.await(10L, TimeUnit.SECONDS))
+
+            // 2. Enqueue 3 TIER_PREVIEW_MIP background prefetches first so they wait in PriorityBlockingQueue.
+            for ((index, previewId) in previewIds.withIndex()) {
+                assertTrue(
+                    pool.prefetchTextureMipAsync(
+                        fetcher = fetcher,
+                        id = previewId,
+                        targetMaxDimension = 32,
+                        priorityScore = index.toFloat(),
+                    ),
+                )
+            }
+            assertEquals(3, pool.pumpAsyncStreams(fetcher, maxDispatches = 8, maxConcurrentPrefetchActive = 8))
+            val deadlinePreviews = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
+            while (pool.textureStreamer.pendingWorkerTaskCount() < 3 && System.nanoTime() < deadlinePreviews) {
+                Thread.sleep(5L)
+            }
+            assertEquals(3, pool.textureStreamer.pendingWorkerTaskCount())
+
+            // 3. Submit a TIER_SELF_AVATAR texture while the 3 preview tasks are queued.
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = selfAvatarId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
+                    distanceSq = 0f,
+                    targetMaxDimension = 128,
+                    highPriority = true,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 8))
+            val deadlineAvatar = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
+            while (pool.textureStreamer.pendingWorkerTaskCount() < 4 && System.nanoTime() < deadlineAvatar) {
+                Thread.sleep(5L)
+            }
+            assertEquals(4, pool.textureStreamer.pendingWorkerTaskCount())
+
+            // 4. Release the blocker and verify TIER_SELF_AVATAR runs immediately ahead of all queued previews.
+            releaseBlocker.countDown()
+            assertTrue("All 5 preparation tasks must complete", allDone.await(10L, TimeUnit.SECONDS))
+            assertEquals(5, completionOrder.size)
+            assertEquals(blockerId, completionOrder[0])
+            assertEquals(
+                "TIER_SELF_AVATAR must preempt queued TIER_PREVIEW_MIP tasks in PriorityBlockingQueue",
+                selfAvatarId,
+                completionOrder[1],
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+            fetcherExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun unpinnedNonPreviewFilamentEntriesDropRawLevelsAndDoubleReadyQueueCapacity() {
+        val j2kBytes = loadJ2kFixture()
+        val fetcherExecutor = Executors.newFixedThreadPool(2)
+        val scope = CoroutineScope(SupervisorJob() + fetcherExecutor.asCoroutineDispatcher())
+        val fetcher = TextureFetcher(stubHttp(j2kBytes), scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        val capturingExecutor = CapturingManualExecutor()
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 64L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            streamerWorkerExecutor = capturingExecutor,
+        )
+        try {
+            // 1. Unpinned non-preview Filament entry drops raw levels and counts only overhead + prepared bytes.
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = false,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+                enabled = true,
+            )
+            val unpinnedId = UUID.fromString("77777777-0000-0000-0000-000000000001")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = unpinnedId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            capturingExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "unpinned filament task submitted",
+            ) { capturingExecutor.pendingCount >= 1 }
+            capturingExecutor.pollAll().forEach { it.run() }
+
+            val unpinnedEntry = pool.peekTexture(unpinnedId)!!
+            val unpinnedPrepared = unpinnedEntry.currentFilamentPrepared()!!
+            assertTrue("Unpinned non-preview Filament entry must drop raw levels", unpinnedEntry.data.levels.isEmpty())
+            assertEquals(SharedRenderResourcePool.TEXTURE_OBJECT_OVERHEAD_BYTES, unpinnedEntry.dataBytes)
+            assertEquals(
+                SharedRenderResourcePool.TEXTURE_OBJECT_OVERHEAD_BYTES + unpinnedPrepared.byteSize,
+                unpinnedEntry.totalBytes,
+            )
+
+            // 2. Pinned entry (backend swap pin active) retains raw levels alongside prepared buffers.
+            pool.beginBackendSwapPin()
+            val pinnedId = UUID.fromString("77777777-0000-0000-0000-000000000002")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = pinnedId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 2f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            capturingExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "pinned filament task submitted",
+            ) { capturingExecutor.pendingCount >= 1 }
+            capturingExecutor.pollAll().forEach { it.run() }
+
+            val pinnedEntry = pool.peekTexture(pinnedId)!!
+            assertNotNull(pinnedEntry.currentFilamentPrepared())
+            assertTrue("Pinned entry must retain raw bottom-up levels for zero-redecode GLES swap", pinnedEntry.data.levels.isNotEmpty())
+            assertTrue(pinnedEntry.dataBytes > SharedRenderResourcePool.TEXTURE_OBJECT_OVERHEAD_BYTES)
+            pool.endBackendSwapPin()
+
+            // 3. Preview mip entry retains raw levels.
+            val previewId = UUID.fromString("77777777-0000-0000-0000-000000000003")
+            assertTrue(pool.prefetchTextureMipAsync(fetcher, previewId, targetMaxDimension = 32, priorityScore = 1f))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            capturingExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "preview mip task submitted",
+            ) { capturingExecutor.pendingCount >= 1 }
+            capturingExecutor.pollAll().forEach { it.run() }
+
+            val previewEntry = pool.peekTexture(previewId)!!
+            assertTrue(previewEntry.data.isPreviewMip)
+            assertTrue("Preview mip entry must retain raw levels", previewEntry.data.levels.isNotEmpty())
+
+            // 4. GLES mode (enabled = false) skips preparation and retains raw levels.
+            pool.textureStreamer.updateFilamentPreparationConfig(enabled = false)
+            val glesId = UUID.fromString("77777777-0000-0000-0000-000000000004")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = glesId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 3f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            capturingExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "gles mode task submitted",
+            ) { capturingExecutor.pendingCount >= 1 }
+            capturingExecutor.pollAll().forEach { it.run() }
+
+            val glesEntry = pool.peekTexture(glesId)!!
+            assertNull(glesEntry.currentFilamentPrepared())
+            assertTrue("GLES mode must retain raw bottom-up levels", glesEntry.data.levels.isNotEmpty())
+
+            // 5. Verify 512x512 ready-queue capacity doubles at the 32 MiB maxReadyForGpuBytes cap.
+            pool.clear()
+            assertEquals(SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES, pool.textureStreamer.maxReadyForGpuBytes)
+            val raw512 = TextureData(
+                width = 512,
+                height = 512,
+                hasAlpha = false,
+                levels = listOf(ByteArray(512 * 512 * 4) { 0xCC.toByte() }),
+                usage = TextureUsage.SRGB_COLOR,
+            )
+            val preparedLevel0Rgba = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw512,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            val preparedSrgbMips = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw512,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = false,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            val raw512Linear = TextureData(
+                width = 512,
+                height = 512,
+                hasAlpha = false,
+                levels = raw512.levels,
+                usage = TextureUsage.LINEAR_DATA,
+            )
+            val preparedLevel0Rgb565 = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw512Linear,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+
+            val stripped512 = SharedTextureStreamer.stripRawLevels(raw512)
+            assertEquals(
+                SharedRenderResourcePool.TEXTURE_OBJECT_OVERHEAD_BYTES + preparedLevel0Rgba.byteSize,
+                SharedRenderResourcePool.estimateTextureBytes(stripped512) + preparedLevel0Rgba.byteSize,
+            )
+            assertTrue(
+                "Stripped 512x512 level-0 RGBA8 must be ~1.00 MiB (not 2.00 MiB)",
+                SharedRenderResourcePool.estimateTextureBytes(stripped512) + preparedLevel0Rgba.byteSize < 1_060_000L,
+            )
+            assertTrue(
+                "Stripped 512x512 10-level sRGB mip chain must be ~1.33 MiB (not 2.33 MiB)",
+                SharedRenderResourcePool.estimateTextureBytes(stripped512) + preparedSrgbMips.byteSize < 1_410_000L,
+            )
+            assertTrue(
+                "Stripped 512x512 level-0 RGB565 must be ~0.50 MiB (not 1.50 MiB)",
+                SharedRenderResourcePool.estimateTextureBytes(stripped512) + preparedLevel0Rgb565.byteSize < 530_000L,
+            )
+
+            // 31 stripped 512x512 level-0 RGBA8 entries (~31.007 MiB) fit inside the 32 MiB ready-queue cap
+            // without evicting any entry (whereas dual-buffered ~2.00 MiB entries capped out at 15-16).
+            for (i in 0 until 31) {
+                val id = UUID(0x7777_0000L, i.toLong())
+                val _ = pool.putTexture(id, stripped512, filamentPrepared = preparedLevel0Rgba)
+                assertTrue(
+                    pool.enqueueReadyForGpuIfPooled(
+                        id = id,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = i.toFloat(),
+                    ),
+                )
+            }
+            assertEquals(
+                "31 stripped 512x512 level-0 RGBA8 entries must fit inside the 32 MiB ready-queue cap",
+                31,
+                pool.stats().readyForGpuCount,
+            )
+            assertTrue(pool.textureStreamer.readyForGpuBytes <= pool.textureStreamer.maxReadyForGpuBytes)
+        } finally {
+            pool.shutdown()
+            capturingExecutor.shutdown()
+            scope.cancel()
+            fetcherExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun regressionGuardsPriorityMultiThreadPoolAndSingleBufferAccounting() {
+        val pool = SharedRenderResourcePool()
+        try {
+            assertTrue(
+                "SharedTextureStreamer must back its worker pool with PriorityBlockingQueue",
+                pool.textureStreamer.isPriorityWorkerQueue(),
+            )
+            pool.applyBudgetProfile(
+                MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = 512L * 1024L * 1024L,
+                    totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                    deviceTier = DeviceTier.HIGH_END,
+                ),
+            )
+            assertTrue(
+                "SharedTextureStreamer must not revert to single-thread execution on HIGH_END",
+                pool.textureStreamer.currentWorkerPoolMaxSize() >= 2,
+            )
+        } finally {
+            pool.shutdown()
         }
     }
 }
