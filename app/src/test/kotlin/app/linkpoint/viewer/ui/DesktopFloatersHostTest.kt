@@ -4,11 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,17 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
@@ -729,6 +736,323 @@ class DesktopFloatersHostTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertIsDisplayed()
         composeRule.onNodeWithTag("floater_resize_friends").assertIsDisplayed()
+    }
+
+    @Test
+    fun allTwentyCanonicalFloatersMapToDistinctDedicatedTargetsAndRenderDedicatedScreens() {
+        val canonicalPanels = LpLayoutModel.REGISTRY.filter { !it.bridgeExtra && it.id != "world_3d" }
+        assertEquals(20, canonicalPanels.size)
+
+        val resolvedTargets = canonicalPanels.associate { def ->
+            def.id to resolveDesktopFloaterContentTarget(def.id)
+        }
+        for ((panelId, target) in resolvedTargets) {
+            assertNotEquals(
+                "Canonical floater '$panelId' must not fall back to MoreScreen",
+                DesktopFloaterContentTarget.MORE_FALLBACK,
+                target,
+            )
+        }
+        assertEquals(
+            "All 20 canonical floaters must resolve to distinct dedicated targets",
+            20,
+            resolvedTargets.values.toSet().size,
+        )
+        assertEquals(DesktopFloaterContentTarget.SETTINGS, resolvedTargets["settings"])
+        assertEquals(DesktopFloaterContentTarget.PROFILE, resolvedTargets["profile"])
+        assertEquals(DesktopFloaterContentTarget.TELEPORT, resolvedTargets["teleport"])
+        assertEquals(DesktopFloaterContentTarget.CACHE, resolvedTargets["cache"])
+        assertEquals(DesktopFloaterContentTarget.DIAGNOSTICS, resolvedTargets["diagnostics"])
+        assertEquals(DesktopFloaterContentTarget.OFFLINE_GRID, resolvedTargets["offline_grid"])
+        assertEquals(DesktopFloaterContentTarget.GRID_CONSOLE, resolvedTargets["grid_console"])
+        assertEquals(DesktopFloaterContentTarget.GROUPS, resolvedTargets["groups"])
+        assertEquals(DesktopFloaterContentTarget.NOTICES, resolvedTargets["notices"])
+        assertNotEquals(resolvedTargets["friends"], resolvedTargets["groups"])
+        assertNotEquals(resolvedTargets["friends"], resolvedTargets["notices"])
+
+        val newlyWiredPanels = listOf(
+            "settings",
+            "profile",
+            "teleport",
+            "cache",
+            "diagnostics",
+            "offline_grid",
+            "grid_console",
+            "groups",
+            "notices",
+        )
+        var activePanelId by mutableStateOf(newlyWiredPanels.first())
+        host.floatLayoutPanel(activePanelId, LpRect(40, 40, 520, 420))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                )
+            }
+        }
+
+        for (panelId in newlyWiredPanels) {
+            composeRule.runOnIdle {
+                if (activePanelId != panelId) {
+                    host.closeLayoutPanel(activePanelId)
+                    activePanelId = panelId
+                    host.floatLayoutPanel(panelId, LpRect(40, 40, 520, 420))
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            when (panelId) {
+                "cache" -> composeRule.onNodeWithTag("cache_screen").assertExists()
+                "notices" -> composeRule.onNodeWithTag("notices_screen").assertExists()
+                else -> Unit
+            }
+        }
+    }
+
+    @Test
+    fun togglingEightPreviouslyUnmountingFloatersAndMenuActionsKeepsWorldDestinationAndHostMounted() {
+        val unmountingFloaters = listOf(
+            "groups",
+            "notices",
+            "search",
+            "settings",
+            "cache",
+            "diagnostics",
+            "offline_grid",
+            "grid_console",
+        )
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+        val nonDesktopSelections = mutableListOf<NavDestination>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                if (currentDestination == NavDestination.WORLD) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                        },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        composeRule.onNodeWithTag("fake_world_viewport").assertIsDisplayed()
+
+        for (floaterId in unmountingFloaters) {
+            composeRule.runOnIdle {
+                toggleDesktopFloaterInWorkspace(
+                    floaterId = floaterId,
+                    host = host,
+                    isDesktopFloatersMode = true,
+                    onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                    onSelectDestination = { currentDestination = it },
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals("Opening '$floaterId' must keep WORLD destination", NavDestination.WORLD, currentDestination)
+            assertNull("Opening '$floaterId' must not request tab navigation", host.pendingTabNavigation.value)
+            assertNull("Opening '$floaterId' must not request More navigation", host.pendingMoreNavigation.value)
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+            composeRule.onNodeWithTag("fake_world_viewport").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floater_$floaterId").assertIsDisplayed()
+            assertEquals(floaterId, resolveFocusedDesktopFloaterId(host.layoutState.value))
+
+            // Close it back down via toggle without unmounting host.
+            composeRule.runOnIdle {
+                toggleDesktopFloaterInWorkspace(
+                    floaterId = floaterId,
+                    host = host,
+                    isDesktopFloatersMode = true,
+                    onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                    onSelectDestination = { currentDestination = it },
+                )
+            }
+            composeRule.waitForIdle()
+            assertFalse("Closing '$floaterId' via toggle must close the panel", host.layoutState.value.panels[floaterId]?.open == true)
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        }
+
+        val menuActionToFloater = listOf(
+            DesktopMenuAction.OpenPreferences to "settings",
+            DesktopMenuAction.OpenDiagnostics to "diagnostics",
+            DesktopMenuAction.OpenCache to "cache",
+            DesktopMenuAction.OpenMyProfile to "profile",
+            DesktopMenuAction.OpenPlaces to "teleport",
+        )
+        for ((action, expectedFloaterId) in menuActionToFloater) {
+            composeRule.runOnIdle {
+                executeDesktopMenuAction(
+                    action = action,
+                    host = host,
+                    session = host.session,
+                    onOpenAppearance = {},
+                    onSelectDestination = { currentDestination = it },
+                    onToggleFloater = {},
+                    isDesktopFloatersMode = true,
+                    onOpenFloater = { id ->
+                        openDesktopFloaterInWorkspace(
+                            floaterId = id,
+                            host = host,
+                            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                        )
+                    },
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals("Menu action $action must keep WORLD destination", NavDestination.WORLD, currentDestination)
+            assertNull("Menu action $action must not request tab navigation", host.pendingTabNavigation.value)
+            assertNull("Menu action $action must not request More navigation", host.pendingMoreNavigation.value)
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floater_$expectedFloaterId").assertIsDisplayed()
+            assertEquals(expectedFloaterId, resolveFocusedDesktopFloaterId(host.layoutState.value))
+        }
+
+        // Preserve non-desktop routing when DESKTOP_FLOATERS mode is inactive.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("diagnostics")
+            executeDesktopMenuAction(
+                action = DesktopMenuAction.OpenDiagnostics,
+                host = host,
+                session = host.session,
+                onOpenAppearance = {},
+                onSelectDestination = { nonDesktopSelections += it },
+                onToggleFloater = {},
+                isDesktopFloatersMode = false,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("MORE", host.pendingTabNavigation.value?.second)
+        assertEquals("DIAGNOSTICS", host.pendingMoreNavigation.value?.second)
+        assertTrue(nonDesktopSelections.isEmpty())
+    }
+
+    @Test
+    fun titlebarClicksAndTaskbarPillsSynchronizeFocusAndMinimiseBidirectionally() {
+        host.closeLayoutPanel("radar")
+        host.closeLayoutPanel("friends")
+        host.floatLayoutPanel("friends", LpRect(40, 40, 320, 260))
+        host.floatLayoutPanel("radar", LpRect(420, 60, 320, 260))
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val layoutState by host.layoutState.collectAsStateWithLifecycle()
+                val floaters = remember(layoutState) {
+                    buildDesktopFloatersFromLayout(layoutState = layoutState)
+                }
+                val chromeState = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 0",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = currentDestination,
+                    onSelectDestination = { currentDestination = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        floaters = floaters,
+                        onFloaterPillClick = { floaterId ->
+                            clickDesktopFloaterPillInWorkspace(
+                                floaterId = floaterId,
+                                host = host,
+                                isDesktopFloatersMode = true,
+                                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                                onSelectDestination = { currentDestination = it },
+                            )
+                        },
+                    ),
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                    DesktopTaskbar(state = chromeState)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Radar was floated last, so its taskbar pill is active and friends is unfocused.
+        assertEquals("radar", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").assertIsDisplayed()
+
+        // Clicking background floater titlebar (friends) raises stackIndex and activates its taskbar pill.
+        val radarStackBefore = host.layoutState.value.panels["radar"]!!.stackIndex
+        composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
+        composeRule.waitForIdle()
+        val friendsStackAfterTitlebarClick = host.layoutState.value.panels["friends"]!!.stackIndex
+        assertTrue(friendsStackAfterTitlebarClick > radarStackBefore)
+        assertEquals("friends", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_friends_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_unfocused").assertIsDisplayed()
+
+        // Clicking unfocused taskbar pill (radar) raises radar's stackIndex above friends and activates its pill.
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_unfocused").performClick()
+        composeRule.waitForIdle()
+        val radarStackAfterPillClick = host.layoutState.value.panels["radar"]!!.stackIndex
+        assertTrue(radarStackAfterPillClick > friendsStackAfterTitlebarClick)
+        assertEquals("radar", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(NavDestination.WORLD, currentDestination)
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").assertIsDisplayed()
+
+        // Clicking the already-focused taskbar pill (radar) minimizes radar.
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_active").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["radar"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+        assertEquals("friends", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_friends_active").assertIsDisplayed()
+
+        // Clicking the minimized taskbar pill restores radar and raises it back to active focus.
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["radar"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+        assertEquals("radar", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
