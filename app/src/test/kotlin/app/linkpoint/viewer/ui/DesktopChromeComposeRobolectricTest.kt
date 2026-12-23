@@ -3534,6 +3534,237 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopMenuBar_keyboardNavigationAndActivationEmitExpectedAudioCuesWithoutPointerDuplicates() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val toggledFloaters = mutableListOf<String>()
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    onMenuAction = { dispatchedActions += it },
+                                    onToggleFloater = { toggledFloaters += it },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Pointer click on File header opens File dropdown -> single BUTTON_TAP
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // 2. Dropdown keyboard traversal, no-op silence, menu switching, and Escape close
+        capturedSounds.clear()
+        val fileDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        // MoveHome on first item is a no-op -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome on first dropdown item must stay silent", capturedSounds.isEmpty())
+
+        // DirectionDown -> SELECTION_TICK, MoveEnd -> SELECTION_TICK, MoveEnd again -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+
+        // DirectionRight switches open dropdown from File to Edit -> BUTTON_TAP
+        capturedSounds.clear()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // Escape closes Edit dropdown -> DRAWER_CLOSE and restores focus to Edit header
+        capturedSounds.clear()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit")
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        // 3. Header keyboard traversal (focus restored to Edit header)
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = editHeader.assertIsFocused()
+
+        // Escape when no menu is open -> silent
+        capturedSounds.clear()
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape with no open menu must stay silent", capturedSounds.isEmpty())
+
+        // DirectionLeft moves header focus from Edit to File -> SELECTION_TICK
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // MoveHome at index 0 is a no-op -> silent
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val _ = fileHeader.assertIsFocused()
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome at index 0 must stay silent", capturedSounds.isEmpty())
+
+        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (BUTTON_TAP)
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.UploadAsset), dispatchedActions)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+
+        // 4. Pointer click on View header + open inventory item -> single BUTTON_TAP + single TOGGLE_OFF
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_OFF),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun allTwentyOneLayoutPacksRenderDesktopBarsAndBarControlsWithAndWithoutGlassEffects() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        var activePack by mutableStateOf(LayoutPacks.ALL.first())
+        var glassEnabled by mutableStateOf(true)
+        var camHudActive by mutableStateOf(true)
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        val sentMessages = mutableListOf<String>()
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons(activeIds = setOf(DesktopDockButtonId.FLY))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopWorkspaceShell(
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = camHudActive,
+                                    dockButtons = dockButtons,
+                                    onSendNearbyChat = { sentMessages += it },
+                                    onFloaterPillClick = { clickedPills += it },
+                                    onToggleCamHud = { camHudActive = !camHudActive },
+                                    onDockButtonClick = { clickedDockButtons += it },
+                                ),
+                            ),
+                        ) {
+                            Text("21-Pack Desktop Surface Treatment Parity")
+                        }
+                    }
+                }
+            }
+        }
+
+        val interactiveSpotCheckPacks = setOf(
+            "liquid_glass",
+            "polished",
+            "orbital",
+            "psp_xmb",
+            "mac_aqua",
+            "frutiger_aero",
+            "win95",
+            "skeuomorph",
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            val adaptation = requireNotNull(Palettes.ALL.first().desktopAdaptation)
+            val expectedMenuHeight = LookResolver.resolveDesktopMenuBarChrome(adaptation, isSharpBevel).height
+            val expectedTaskbarHeight = LookResolver.resolveDesktopTaskbarChrome(adaptation, isSharpBevel).height
+
+            for (glass in listOf(true, false)) {
+                composeRule.runOnIdle {
+                    activePack = pack
+                    glassEnabled = glass
+                }
+                composeRule.waitForIdle()
+
+                val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pack ${pack.key} (glass=$glass) menu bar height (${menuBounds.height}) must be >= $expectedMenuHeight",
+                    menuBounds.height >= expectedMenuHeight - 1.dp,
+                )
+                assertTrue(
+                    "Pack ${pack.key} (glass=$glass) taskbar height (${taskbarBounds.height}) must be >= $expectedTaskbarHeight",
+                    taskbarBounds.height >= expectedTaskbarHeight - 1.dp,
+                )
+
+                val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed()
+
+                if (glass && pack.key in interactiveSpotCheckPacks) {
+                    val prevPills = clickedPills.size
+                    val prevDock = clickedDockButtons.size
+                    val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+                    val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+                    composeRule.waitForIdle()
+                    assertEquals("Pack ${pack.key} pill click must fire", prevPills + 1, clickedPills.size)
+                    assertEquals("Pack ${pack.key} dock click must fire", prevDock + 1, clickedDockButtons.size)
+                }
+            }
+        }
+    }
+
     @Test
     fun win95SharpBevelDesktopChrome_resolvesSquareIndicatorsDropdownItemsAndTelemetryStrip() {
         val win95Palette = Palettes.byKey("win95_classic")

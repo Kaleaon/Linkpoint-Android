@@ -15,8 +15,6 @@
         <domain includeSubdomains="true">secondlife.com</domain>
         <domain includeSubdomains="true">secondlife.io</domain>
         <domain includeSubdomains="true">secondlifegrid.net</domain>
-        <domain includeSubdomains="true">osgrid.org</domain>
-        <domain includeSubdomains="true">kitely.com</domain>
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">api.github.com</domain>
         <domain includeSubdomains="true">githubusercontent.com</domain>

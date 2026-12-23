@@ -19,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -483,6 +484,173 @@ class BackgroundHeartbeatWakeTest {
             sc.cancel()
             val _ = executor.shutdownNow()
             rootSim.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun eventQueueWakeBackoffAndAwaitRetryStartWaitsForQueuedHookBeforeReturning() = runTest {
+        val pollCalls = AtomicInteger(0)
+        val firstFailureRecorded = CompletableDeferred<Unit>()
+        val secondPostEntered = CompletableDeferred<Unit>()
+        val releaseQueueGate = CompletableDeferred<Unit>()
+        val longPollGate = CompletableDeferred<Unit>()
+        val http = object : app.linkpoint.core.net.Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = postWithQueuedHook(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun postWithQueuedHook(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+                onQueued: () -> Unit,
+            ): HttpResponse {
+                val attempt = pollCalls.incrementAndGet()
+                if (attempt == 1) {
+                    onQueued()
+                    throw IOException("simulated transient failure")
+                }
+                val _ = secondPostEntered.complete(Unit)
+                // Simulate switching to Dispatchers.IO before call.enqueue(...) completes.
+                releaseQueueGate.await()
+                onQueued()
+                longPollGate.await()
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val eq = EventQueue(
+            http = http,
+            url = "https://sim/eventqueue",
+            baseBackoffMs = 60_000L,
+            maxTransientFailures = 5,
+            clock = { testScheduler.currentTime },
+        )
+        val eqScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val job = eqScope.launch {
+                val _ = eq.run(
+                    scope = this,
+                    onEvent = {},
+                    onTransientFailure = { _, _ ->
+                        val _ = firstFailureRecorded.complete(Unit)
+                    },
+                )
+            }
+            runCurrent()
+            assertTrue(firstFailureRecorded.isCompleted)
+
+            val wakeDeferred = async(StandardTestDispatcher(testScheduler)) {
+                eq.wakeBackoffAndAwaitRetryStart(timeoutMs = 3_500L)
+            }
+            runCurrent()
+
+            assertTrue("Retry should have entered postWithQueuedHook", secondPostEntered.isCompleted)
+            assertFalse(
+                "wakeBackoffAndAwaitRetryStart must wait until onQueued fires after call.enqueue",
+                wakeDeferred.isCompleted,
+            )
+
+            val _ = releaseQueueGate.complete(Unit)
+            runCurrent()
+
+            assertTrue("wakeBackoffAndAwaitRetryStart should complete once onQueued fires", wakeDeferred.isCompleted)
+            assertTrue(wakeDeferred.await())
+            assertFalse("Must still not wait for held long-poll response", longPollGate.isCompleted)
+
+            val _ = longPollGate.complete(Unit)
+            runCurrent()
+            job.cancel()
+        } finally {
+            eqScope.cancel()
+        }
+    }
+
+    @Test
+    fun circuitWakeMaintenanceAndAwaitIgnoresStaleInFlightTickAndWaitsForPostWakeTick(): Unit = runBlocking {
+        val executor = Executors.newFixedThreadPool(2)
+        val asyncDispatcher = executor.asCoroutineDispatcher()
+        val sc = CoroutineScope(SupervisorJob() + asyncDispatcher)
+        val clockCalls = AtomicInteger(0)
+        val pauseFirstTick = AtomicBoolean(false)
+        val firstTickPaused = CountDownLatch(1)
+        val releaseFirstTick = CountDownLatch(1)
+        val postWakeTickEntered = CountDownLatch(1)
+        val postWakeTickFlag = AtomicBoolean(false)
+        val dummyPeer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        var circuitRef: Circuit? = null
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress(InetAddress.getByName("127.0.0.1"), dummyPeer.localPort),
+            resendIntervalMs = 60_000L,
+            ackIntervalMs = 200L,
+            monotonicClock = {
+                val call = clockCalls.incrementAndGet()
+                val wakeCount = circuitRef?.maintenanceWakeCount ?: 0L
+                if (wakeCount >= 1L && pauseFirstTick.compareAndSet(true, false)) {
+                    firstTickPaused.countDown()
+                    val _ = releaseFirstTick.await(5, TimeUnit.SECONDS)
+                } else if (postWakeTickFlag.get() && wakeCount >= 2L) {
+                    postWakeTickEntered.countDown()
+                }
+                1_000L + call
+            },
+            pingIntervalMs = 60_000L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            maintenanceDispatcher = asyncDispatcher,
+        ).also { circuitRef = it }
+        try {
+            circuit.start()
+            // Trigger an initial maintenance tick and pause it mid-tick before completion updates.
+            pauseFirstTick.set(true)
+            circuit.wakeMaintenance()
+            assertTrue("Expected initial tick to pause inside monotonicClock", firstTickPaused.await(3, TimeUnit.SECONDS))
+
+            // Start wakeMaintenanceAndAwait while the stale tick is still in flight.
+            val wakeJob = async(asyncDispatcher) {
+                circuit.wakeMaintenanceAndAwait(timeoutMs = 3_500L)
+            }
+            // Wait until wakeMaintenanceAndAwait has registered its wake generation.
+            withTimeout(2_000L) {
+                val _ = circuit.maintenanceWakeRequestCountFlow.first { it >= 2L }
+            }
+            assertFalse("wakeMaintenanceAndAwait must not complete while stale tick is paused", wakeJob.isCompleted)
+
+            // Allow the stale tick to finish, and track whether a post-wake tick executes.
+            postWakeTickFlag.set(true)
+            releaseFirstTick.countDown()
+
+            val result = withTimeout(3_000L) { wakeJob.await() }
+            assertTrue("Expected wakeMaintenanceAndAwait to succeed after post-wake tick", result)
+            assertTrue(
+                "Expected a post-wake maintenance tick to run after the stale tick completed",
+                postWakeTickEntered.await(1, TimeUnit.SECONDS),
+            )
+            assertTrue(
+                "Expected at least 2 completed maintenance wake ticks (stale + post-wake), got ${circuit.maintenanceWakeCount}",
+                circuit.maintenanceWakeCount >= 2L,
+            )
+        } finally {
+            releaseFirstTick.countDown()
+            circuit.close()
+            sc.cancel()
+            val _ = executor.shutdownNow()
+            dummyPeer.close()
         }
     }
 }
