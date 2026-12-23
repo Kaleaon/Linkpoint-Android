@@ -658,7 +658,7 @@ fun LindenPaymentModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "payment_reconnecting_banner")
@@ -727,7 +727,7 @@ fun LindenPaymentModal(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = handleDismiss,
@@ -776,8 +776,8 @@ fun LindenPaymentModal(
                             ),
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .selectableGroup(),
@@ -897,7 +897,7 @@ fun LindenPaymentModal(
                     )
                     val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else handleDismiss() },
@@ -1082,7 +1082,7 @@ fun LindenPaymentModal(
                         }
                     }
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         if (target.isAssetUploadFeeTarget()) {
                             ThemedButton(
@@ -1222,7 +1222,7 @@ private fun PaymentConfirmationSummaryRows(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = when (target) {
@@ -1520,7 +1520,7 @@ private fun PaymentTargetSummaryCard(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             PaymentTargetRecipientHeader(
                 target = target,
@@ -1678,7 +1678,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .testTag("balance_dialog_notices_list"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 item(key = "balance_reconnecting_banner") {
@@ -1697,7 +1697,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1857,7 +1857,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 item(key = "balance_external_links") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         if (buyCurrencyUrl != null) {
                             val buyButtonVariant = if (onOpenTransactions != null) {
@@ -1983,7 +1983,7 @@ private fun BalanceGuardrailSummaryCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1992,11 +1992,11 @@ private fun BalanceGuardrailSummaryCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Shield,
@@ -2131,7 +2131,7 @@ internal fun PaymentNoticeRow(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2164,7 +2164,7 @@ internal fun PaymentNoticeRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Icon(
                         imageVector = if (notice.status == PaymentStatus.FAILED) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,

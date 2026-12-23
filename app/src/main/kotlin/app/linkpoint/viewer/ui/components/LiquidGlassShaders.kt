@@ -3270,7 +3270,7 @@ fun MacAquaTrafficLights(
     val dotColors = listOf(cs.error, lp.warn, lp.ok)
     Row(
         modifier = modifier.testTag("mac_aqua_traffic_lights"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         dotColors.forEach { color ->
             Box(

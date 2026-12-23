@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -469,7 +468,7 @@ private fun AvatarRenderOverrideCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
@@ -542,7 +541,7 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, borderColor),
+        border = LocalLinkpointLook.current.borderStroke(color = borderColor),
         useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)

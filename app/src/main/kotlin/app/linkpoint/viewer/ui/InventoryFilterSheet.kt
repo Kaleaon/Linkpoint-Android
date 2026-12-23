@@ -197,7 +197,7 @@ internal fun InventoryFilterSheet(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedTextField(
                             value = if (dateFilter.sanitizedHoursAgo > 0) dateFilter.sanitizedHoursAgo.toString() else "",
@@ -236,7 +236,7 @@ internal fun InventoryFilterSheet(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         assetChipItems.forEach { (assetFilter, labelRes) ->
                             val selected = filterState.assetFilter == assetFilter &&
@@ -272,7 +272,7 @@ internal fun InventoryFilterSheet(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         extraTypeChips.forEach { chip ->
                             val selected = chip.assetType in selectedAssetTypes
@@ -302,7 +302,7 @@ internal fun InventoryFilterSheet(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         permChipItems.forEach { (permFilter, labelRes) ->
                             val selected = permFilter in filterState.permissionFilters
@@ -323,7 +323,7 @@ internal fun InventoryFilterSheet(
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_filter_section_scope),
                         style = MaterialTheme.typography.labelLarge,

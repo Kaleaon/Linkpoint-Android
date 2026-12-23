@@ -10,7 +10,6 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -607,7 +606,7 @@ fun TransactionsScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
@@ -909,7 +908,7 @@ private fun TransactionsHeroCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1036,7 +1035,7 @@ private fun TransactionsHeroCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transactions_time_window_chips"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(windows, key = { it.third }) { (window, labelRes, tagSuffix) ->
@@ -1073,7 +1072,7 @@ private fun TransactionsHeroCard(
                 if (shouldUseFourColumnMetricStrip(maxWidth, currentEffectiveFontScale())) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         TransactionsMetricTile(
                             label = inflowLabel,
@@ -1103,11 +1102,11 @@ private fun TransactionsHeroCard(
                 } else {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             TransactionsMetricTile(
                                 label = inflowLabel,
@@ -1124,7 +1123,7 @@ private fun TransactionsHeroCard(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             TransactionsMetricTile(
                                 label = netLabel,
@@ -1164,7 +1163,7 @@ private fun TransactionsMetricTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,
@@ -1379,7 +1378,7 @@ fun OfflineGridScreen(
             listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
@@ -1765,7 +1764,7 @@ private fun OfflineGridAccountPanel(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = firstNameInput,
@@ -1910,7 +1909,7 @@ private fun OfflineGridAccountPanel(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                         ThemedButton(
                             enabled = resetPasswordInput.isNotBlank(),
                             onClick = {
@@ -2315,7 +2314,7 @@ fun GridConsoleScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 item(key = "grid_console_severity_chips") {
                     ThemedFlowActionRow(
@@ -2642,10 +2641,7 @@ private fun GridConsoleSeverityToggleChip(
             containerColor = if (selected) activeContainerColor else inactiveContainerColor,
             contentColor = if (selected) activeContentColor else inactiveContentColor,
         ),
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) activeContainerColor else cs.outlineVariant,
-        ),
+        border = LocalLinkpointLook.current.borderStroke(color = if (selected) activeContainerColor else cs.outlineVariant),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
