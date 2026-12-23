@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
@@ -305,7 +304,7 @@ fun McpControlCenterScreen(
                         for (scopeMode in McpAccessScope.entries) {
                             val icon =
                                 when (scopeMode) {
-                                    McpAccessScope.LOOPBACK -> Icons.Filled.Shield
+                                    McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
                                     McpAccessScope.LAN -> Icons.Filled.Wifi
                                     McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
                                     McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
@@ -1473,7 +1472,7 @@ private fun McpKillSwitchCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
+                    imageVector = if (killEngaged) Icons.Filled.Dangerous else LinkpointIcons.System.PermissionsShield,
                     contentDescription = stringResource(
                         if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                     ),
