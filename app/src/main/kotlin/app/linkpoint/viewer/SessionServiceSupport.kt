@@ -599,6 +599,9 @@ class PowerAndWifiLockManager(
 }
 
 internal const val SESSION_RECONNECTING_WAKE_LOCK_REASON = "session_reconnecting"
+internal const val BACKGROUND_PAUSE_WAKE_LOCK_REASON = "background_pause_transition"
+internal const val BACKGROUND_PAUSE_WAKE_LOCK_TIMEOUT_MS = 15_000L
+internal const val BACKGROUND_PAUSE_TRANSITION_DELAY_MS = 10_000L
 internal const val DOZE_EXIT_WAKE_LOCK_REASON = "doze_exit_probe"
 internal const val DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS = 15_000L
 
@@ -674,6 +677,40 @@ internal fun syncReconnectWakeLockForState(
     else -> {
         if (currentlyHeld || SESSION_RECONNECTING_WAKE_LOCK_REASON in locks.activeWakeLockReasons) {
             locks.clearWakeLockReason(SESSION_RECONNECTING_WAKE_LOCK_REASON)
+        }
+        false
+    }
+}
+
+/**
+ * Keeps the `"background_pause_transition"` wake lock balanced while a connected, online,
+ * backgrounded session is waiting for the 10-second `AgentPause` transition to complete:
+ * acquires once with a bounded [BACKGROUND_PAUSE_WAKE_LOCK_TIMEOUT_MS] timeout when
+ * `state == CONNECTED && !inForeground && !agentPaused && isOnline`, and releases immediately
+ * when any condition clears (foreground return, pause completion, offline, or disconnect).
+ */
+internal fun syncBackgroundPauseWakeLockForState(
+    state: ConnectionState,
+    inForeground: Boolean,
+    agentPaused: Boolean,
+    isOnline: Boolean,
+    currentlyHeld: Boolean,
+    locks: PowerAndWifiLockManager,
+): Boolean = when {
+    state == ConnectionState.CONNECTED && !inForeground && !agentPaused && isOnline -> {
+        if (!currentlyHeld) {
+            locks.clearWakeLockReason(BACKGROUND_PAUSE_WAKE_LOCK_REASON)
+            locks.acquireHandshakeWakeLock(
+                reason = BACKGROUND_PAUSE_WAKE_LOCK_REASON,
+                timeoutMs = BACKGROUND_PAUSE_WAKE_LOCK_TIMEOUT_MS,
+            )
+        }
+        locks.isWakeLockReasonHeld(BACKGROUND_PAUSE_WAKE_LOCK_REASON)
+    }
+
+    else -> {
+        if (currentlyHeld || BACKGROUND_PAUSE_WAKE_LOCK_REASON in locks.activeWakeLockReasons) {
+            locks.clearWakeLockReason(BACKGROUND_PAUSE_WAKE_LOCK_REASON)
         }
         false
     }
@@ -842,12 +879,15 @@ internal class BackgroundKeepaliveScheduler(
     private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
     private val onHeartbeat: suspend () -> Unit,
     private val wakeAutoReconnect: suspend () -> Unit,
+    private val onPauseTransitionDue: suspend () -> Unit = {},
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val intervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+    private val pauseTransitionDelayMs: Long = BACKGROUND_PAUSE_TRANSITION_DELAY_MS,
     private val workTimeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
 ) {
     private enum class ScheduleMode {
+        PAUSE_TRANSITION,
         KEEPALIVE,
         RECONNECT_BACKOFF,
     }
@@ -883,7 +923,13 @@ internal class BackgroundKeepaliveScheduler(
                 delayMs = autoReconnectState.delayMs.coerceAtLeast(0L),
             )
         }
-        if ((state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) && agentPaused) {
+        if (state == ConnectionState.CONNECTED && !agentPaused) {
+            return ScheduleTarget(
+                mode = ScheduleMode.PAUSE_TRANSITION,
+                delayMs = pauseTransitionDelayMs.coerceAtLeast(0L),
+            )
+        }
+        if (state == ConnectionState.RECONNECTING || (state == ConnectionState.CONNECTED && agentPaused)) {
             return ScheduleTarget(
                 mode = ScheduleMode.KEEPALIVE,
                 delayMs = intervalMs,
@@ -977,6 +1023,9 @@ internal class BackgroundKeepaliveScheduler(
                             val budgetMs = workTimeoutMs.coerceIn(1L, BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS - 1L)
                             val currentState = connectionStateProvider()
                             val _ = withTimeoutOrNull(budgetMs) {
+                                if (initialTarget.mode == ScheduleMode.PAUSE_TRANSITION) {
+                                    onPauseTransitionDue()
+                                }
                                 coroutineScope {
                                     if (currentState != ConnectionState.DISCONNECTED && currentState != ConnectionState.LOGGING_OUT) {
                                         val _ = launch { onHeartbeat() }
