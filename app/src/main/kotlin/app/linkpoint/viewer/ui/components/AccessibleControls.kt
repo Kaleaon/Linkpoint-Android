@@ -40,21 +40,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -99,6 +95,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
@@ -147,6 +144,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -161,6 +159,7 @@ import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberImeVisible
+import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -1506,6 +1505,37 @@ fun Modifier.linkpointFocusable(
 }
 
 /**
+ * Automatically scrolls this control into view within any enclosing scroll container (such as a
+ * `horizontalScroll` strip) whenever keyboard or D-pad focus enters it. Guards `bringIntoView()`
+ * on placement and catches [IllegalStateException] if the outer scroll parent is not yet placed.
+ */
+@Composable
+fun Modifier.linkpointBringIntoViewOnFocus(
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var isPlaced by remember { mutableStateOf(false) }
+    return this
+        .onGloballyPositioned { coords ->
+            isPlaced = coords.isAttached && coords.size.width > 0 && coords.size.height > 0
+        }
+        .bringIntoViewRequester(bringIntoViewRequester)
+        .onFocusChanged { focusState ->
+            if (focusState.hasFocus && isPlaced) {
+                val _ = scope.launch {
+                    try {
+                        bringIntoViewRequester.bringIntoView()
+                    } catch (_: IllegalStateException) {
+                        // Outer scroll parent not yet placed in compact viewports.
+                    }
+                }
+            }
+        }
+}
+
+/**
  * Semantics property exposing whether a 2D interactive control is currently in D-pad capture mode
  * (arrows manipulate the control) versus navigation mode (arrows move focus past the control).
  */
@@ -2190,7 +2220,7 @@ fun MasterAudioMuteButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                imageVector = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(22.dp),
@@ -2439,7 +2469,7 @@ fun ThemedOverflowActionMenu(
     actions: List<OverflowMenuAction>,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(R.string.inventory_preview_more_actions),
-    icon: ImageVector = Icons.Filled.MoreVert,
+    icon: ImageVector = LinkpointIcons.Action.MoreVertical,
     iconTint: Color = LocalContentColor.current,
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
@@ -3364,7 +3394,7 @@ private fun SteppedSkinSlider(
                         .then(decTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
+                        imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
                         tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3408,7 +3438,7 @@ private fun SteppedSkinSlider(
                         .then(incTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
                         tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3710,7 +3740,7 @@ fun ThemedUndoRedoHeaderActions(
                 .testTag(undoTestTag),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Undo,
+                imageVector = LinkpointIcons.Action.Undo,
                 contentDescription = undoContentDescription,
             )
         }
@@ -3879,7 +3909,7 @@ fun ThemedEntityFilterChip(
         leadingIcon = if (selected && showSelectedCheck) {
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

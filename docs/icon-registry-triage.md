@@ -168,6 +168,7 @@ Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowl
 | `CommentsDisabled` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `ConfirmationNumber` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `ContactPage` | 1 | Pending `linkpoint-design` semantic key assignment |
+| `Dialpad` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `DragIndicator` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `FilterList` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `Fingerprint` | 1 | Pending `linkpoint-design` semantic key assignment |
@@ -184,6 +185,7 @@ Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowl
 | `LabelOff` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `LightMode` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `Lightbulb` | 1 | Pending `linkpoint-design` semantic key assignment |
+| `Minimize` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `MoreTime` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `NearMe` | 1 | Pending `linkpoint-design` semantic key assignment |
 | `NetworkCheck` | 1 | Pending `linkpoint-design` semantic key assignment |

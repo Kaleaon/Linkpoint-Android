@@ -253,4 +253,156 @@ class HingeSafeModalPaneTest {
         assertEquals(720.dp, flatStudio.maxWidth)
         assertTrue(flatStudio.twoColumn)
     }
+
+    @Test
+    fun tabletopTranslatesNonZeroContainerOriginYAndSmallerLocalHeightWithoutCrossingHinge() {
+        // 600x800dp tabletop window at 1x density with horizontal hinge [390, 410],
+        // inset by a 64px top bar and 80px bottom navigation bar -> local container [64, 720], height 656.
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+        )
+
+        val pane = resolveHingeSafeModalPane(
+            posture = tabletopPosture,
+            windowWidthPx = 600f,
+            windowHeightPx = 656f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            containerOriginX = 0f,
+            containerOriginY = 64f,
+        )
+
+        assertTrue(pane.isConstrained)
+        assertEquals(DevicePostureKind.TABLETOP, pane.postureKind)
+        assertFalse(pane.isRelocatedAboveHinge)
+        // Local hinge is [390 - 64, 410 - 64] = [326, 346]
+        assertEquals(0f, pane.leftPx, 0.01f)
+        assertEquals(346f, pane.topPx, 0.01f)
+        assertEquals(600f, pane.widthPx, 0.01f)
+        assertEquals(310f, pane.heightPx, 0.01f)
+        assertEquals(656f, pane.bottomPx, 0.01f)
+        // Verify in window coordinates: [64 + 346, 64 + 656] = [410, 720]
+        assertTrue(
+            "Lower pane window top (${64f + pane.topPx}) must stay at or below hinge bottom (${horizontalHinge.bottom})",
+            64f + pane.topPx >= horizontalHinge.bottom,
+        )
+    }
+
+    @Test
+    fun tabletopRelocatesToUpperHalfPaneWhenImeReducesLowerPaneBelowThreshold() {
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+        )
+
+        // Small IME (100px) leaves 290px >= 200px threshold -> stays in lower pane
+        val smallImePane = resolveHingeSafeModalPane(
+            posture = tabletopPosture,
+            windowWidthPx = 600f,
+            windowHeightPx = 800f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 100f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(smallImePane.isConstrained)
+        assertEquals(DevicePostureKind.TABLETOP, smallImePane.postureKind)
+        assertFalse(smallImePane.isRelocatedAboveHinge)
+        assertEquals(410f, smallImePane.topPx, 0.01f)
+        assertEquals(390f, smallImePane.heightPx, 0.01f)
+
+        // Typical soft keyboard (280px) leaves 110px < 200px threshold -> relocates above hinge
+        val largeImePane = resolveHingeSafeModalPane(
+            posture = tabletopPosture,
+            windowWidthPx = 600f,
+            windowHeightPx = 800f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 280f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(largeImePane.isConstrained)
+        assertEquals(DevicePostureKind.TABLETOP, largeImePane.postureKind)
+        assertTrue(largeImePane.isRelocatedAboveHinge)
+        assertEquals(0f, largeImePane.leftPx, 0.01f)
+        assertEquals(0f, largeImePane.topPx, 0.01f)
+        assertEquals(600f, largeImePane.widthPx, 0.01f)
+        assertEquals(390f, largeImePane.heightPx, 0.01f)
+        assertTrue(
+            "Relocated upper pane must stay above hinge top (${horizontalHinge.top})",
+            largeImePane.bottomPx <= horizontalHinge.top,
+        )
+
+        // Closing keyboard (imeBottomPx = 0f) returns modal to lower half-pane
+        val closedImePane = resolveHingeSafeModalPane(
+            posture = tabletopPosture,
+            windowWidthPx = 600f,
+            windowHeightPx = 800f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 0f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertFalse(closedImePane.isRelocatedAboveHinge)
+        assertEquals(410f, closedImePane.topPx, 0.01f)
+        assertEquals(390f, closedImePane.heightPx, 0.01f)
+    }
+
+    @Test
+    fun insetTabletopContainerRelocatesToLocalUpperPaneOnImeAndBookPostureIsUnaffectedByIme() {
+        // Inset tabletop container: originY = 64, height = 656, hinge = [390, 410] -> local [326, 346]
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+        )
+        val relocatedInset = resolveHingeSafeModalPane(
+            posture = tabletopPosture,
+            windowWidthPx = 600f,
+            windowHeightPx = 656f,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            containerOriginY = 64f,
+            imeBottomPx = 220f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(relocatedInset.isConstrained)
+        assertTrue(relocatedInset.isRelocatedAboveHinge)
+        assertEquals(0f, relocatedInset.topPx, 0.01f)
+        assertEquals(326f, relocatedInset.heightPx, 0.01f)
+        assertEquals(390f, 64f + relocatedInset.bottomPx, 0.01f)
+
+        // Book posture ignores imeBottomPx and never sets isRelocatedAboveHinge
+        val verticalHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = verticalHinge,
+            isSeparating = true,
+        )
+        val bookWithIme = resolveHingeSafeModalPane(
+            posture = bookPosture,
+            windowWidthPx = 720f,
+            windowHeightPx = 900f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 320f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(bookWithIme.isConstrained)
+        assertEquals(DevicePostureKind.BOOK, bookWithIme.postureKind)
+        assertFalse(bookWithIme.isRelocatedAboveHinge)
+        assertEquals(370f, bookWithIme.leftPx, 0.01f)
+        assertEquals(350f, bookWithIme.widthPx, 0.01f)
+    }
 }

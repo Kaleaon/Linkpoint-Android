@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.Friend
@@ -22,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -192,5 +195,68 @@ class ConferenceInviteComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         assertTrue(addToConferenceClicked)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun participantPickerSheetKeepsConfirmButtonVisibleAndClickableInCompactHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val friendsField = app.host.session.javaClass.getDeclaredField("_friends").apply { isAccessible = true }
+        val nearbyField = app.host.session.javaClass.getDeclaredField("_nearby").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val friendsFlow = friendsField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<Friend>>
+
+        @Suppress("UNCHECKED_CAST")
+        val nearbyFlow = nearbyField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<NearbyAvatar>>
+
+        val residents = (1..15).map { index ->
+            Friend(
+                id = UUID.fromString("00000000-3333-4000-8000-%012d".format(index)),
+                name = "Resident %02d".format(index),
+                online = true,
+                rightsGiven = 0,
+                rightsHas = 0,
+            )
+        }
+        nearbyFlow.value = emptyList()
+        friendsFlow.value = residents
+
+        var confirmedIds: List<UUID>? = null
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ConferenceParticipantPickerSheet(
+                        host = app.host,
+                        isConnected = true,
+                        title = "Add to conference",
+                        subtitle = "Choose residents to include",
+                        infoNote = "Starting a conference with Maya Lin and your selected residents.",
+                        confirmLabel = { count -> if (count == 0) "Start conference" else "Start conference ($count)" },
+                        excludedIds = emptySet(),
+                        onDismiss = {},
+                        onConfirm = { confirmedIds = it },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val firstId = residents.first().id
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("conference_picker_row_$firstId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(firstId), confirmedIds)
+        } finally {
+            friendsFlow.value = emptyList()
+        }
     }
 }
