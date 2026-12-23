@@ -244,6 +244,76 @@ class AgentUpdateCoordinatorTest {
     }
 
     @Test
+    fun coordinatorDeduplicatesStationaryPitchedPosesUnderLookAtPrivacy() {
+        val policies =
+            listOf(
+                LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false),
+                LookAtPrivacyPolicy(dontSendLookAtToOthers = false, dontSendAnyLookAt = true),
+            )
+        for (policy in policies) {
+            val now = AtomicLong(1_000L)
+            val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+            val eye = Vec3(100f, 100f, 30f)
+            val pitchedTarget = Vec3(101f, 100f, 31f) // +45 deg pitch up facing East
+            val initialYaw = 0f
+
+            // Initial pitched frame emits and records the privacy-neutralized snapshot
+            assertTrue(coord.updateCameraPose(eye, pitchedTarget, bodyYaw = initialYaw, lookAtPrivacy = policy))
+            val sent = coord.resolveSnapshot(fallbackPosition = eye, bodyYaw = initialYaw, lookAtPrivacy = policy)
+            assertVec3Equals(Vec3(1f, 0f, 0f), sent.atAxis, 1e-4f)
+            coord.recordSent(sent)
+
+            // Stationary pitched frames after minUpdateIntervalMs must NOT trigger redundant updates
+            now.addAndGet(500L)
+            assertFalse(coord.updateCameraPose(eye, pitchedTarget, bodyYaw = initialYaw, lookAtPrivacy = policy))
+
+            // Rotating the camera in place without moving eye or bodyYaw produces no wire delta under privacy,
+            // while raw latestSnapshot and latestLookAtTarget still track the live camera orientation.
+            now.addAndGet(500L)
+            val rotatedTarget = Vec3(100f, 101f, 32f)
+            assertFalse(coord.updateCameraPose(eye, rotatedTarget, bodyYaw = initialYaw, lookAtPrivacy = policy))
+            assertVec3Equals(rotatedTarget, coord.currentLookAtTarget!!, 1e-4f)
+            assertTrue(
+                "raw latestSnapshot must preserve live pitch while LookAt privacy is active",
+                coord.currentSnapshot!!.atAxis.z > 0.5f,
+            )
+
+            // Translating camera eye still emits immediately
+            now.addAndGet(500L)
+            val movedEye = Vec3(105f, 100f, 30f)
+            val movedTarget = Vec3(105f, 101f, 32f)
+            assertTrue(coord.updateCameraPose(movedEye, movedTarget, bodyYaw = initialYaw, lookAtPrivacy = policy))
+            coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = initialYaw, lookAtPrivacy = policy))
+
+            // Stationary pitched frames at the new eye remain deduplicated
+            now.addAndGet(500L)
+            assertFalse(coord.updateCameraPose(movedEye, movedTarget, bodyYaw = initialYaw, lookAtPrivacy = policy))
+
+            // Turning bodyYaw emits immediately because the neutralized horizontal basis rotates
+            now.addAndGet(500L)
+            val turnedYaw = (PI / 2.0).toFloat()
+            assertTrue(coord.updateCameraPose(movedEye, movedTarget, bodyYaw = turnedYaw, lookAtPrivacy = policy))
+            val turnedSent = coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = turnedYaw, lookAtPrivacy = policy)
+            assertVec3Equals(Vec3(0f, 1f, 0f), turnedSent.atAxis, 1e-4f)
+            coord.recordSent(turnedSent)
+
+            // Stationary pitched frames at the new bodyYaw remain deduplicated
+            now.addAndGet(500L)
+            assertFalse(coord.updateCameraPose(movedEye, movedTarget, bodyYaw = turnedYaw, lookAtPrivacy = policy))
+
+            // Toggling LookAt privacy off resolves and emits the preserved raw pitched orientation
+            val publicPolicy = LookAtPrivacyPolicy()
+            val rawResolved = coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = turnedYaw, lookAtPrivacy = publicPolicy)
+            assertTrue(
+                "disabling LookAt privacy must restore preserved raw pitched orientation",
+                rawResolved.atAxis.z > 0.5f,
+            )
+            now.addAndGet(500L)
+            assertTrue(coord.updateCameraPose(movedEye, movedTarget, bodyYaw = turnedYaw, lookAtPrivacy = publicPolicy))
+        }
+    }
+
+    @Test
     fun coordinatorFallsBackToRegionPositionAndPreservesDrawDistance() {
         val coord = AgentUpdateCoordinator()
         val yawWest = PI.toFloat()

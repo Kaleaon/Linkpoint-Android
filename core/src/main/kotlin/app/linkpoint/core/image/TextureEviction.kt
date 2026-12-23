@@ -314,14 +314,15 @@ open class KeyedTextureLruTracker<K : Any> {
      * Evict oldest eligible entries from the LRU head until `bytesUsed <= targetBytes`
      * or no eligible entries remain.
      *
-     * When [allowEvictUsedThisFrame] is `false`, entries marked used in the current or previous
-     * frame, or matching [isProtected], are preserved. When `true` (e.g. aggressive trim while
-     * backgrounded and stopped), all protection checks are bypassed so every resident entry is
-     * eligible for eviction.
+     * When [allowEvictUsedThisFrame] is `false`, entries marked used in the current frame, matching
+     * [isProtected], or (when [protectUsedLastFrame] is `true`) marked used in the previous frame
+     * are preserved. When `true` (e.g. aggressive trim while backgrounded and stopped), all
+     * protection checks are bypassed so every resident entry is eligible for eviction.
      */
     fun evictToBudget(
         targetBytes: Long,
         allowEvictUsedThisFrame: Boolean = false,
+        protectUsedLastFrame: Boolean = true,
         isProtected: ((K) -> Boolean)? = null,
         onEvict: (K) -> Unit,
     ) {
@@ -334,7 +335,11 @@ open class KeyedTextureLruTracker<K : Any> {
             lastEvictInspectedNodes++
             val victimId = cursor.id
             val protected = !allowEvictUsedThisFrame &&
-                (victimId in usedThisFrame || victimId in usedLastFrame || isProtected?.invoke(victimId) == true)
+                (
+                    victimId in usedThisFrame ||
+                        (protectUsedLastFrame && victimId in usedLastFrame) ||
+                        isProtected?.invoke(victimId) == true
+                    )
             if (!protected) {
                 val _ = nodes.remove(victimId)
                 unlink(cursor)
@@ -345,6 +350,24 @@ open class KeyedTextureLruTracker<K : Any> {
             }
             cursor = next
         }
+    }
+
+    /**
+     * Evict all inactive entries down to zero bytes on a region change, bypassing [usedLastFrame]
+     * protection so departed-region textures drawn on the prior frame are reclaimed immediately
+     * while still preserving [usedThisFrame] and [isProtected] entries.
+     */
+    fun evictInactiveForRegionChange(
+        isProtected: ((K) -> Boolean)? = null,
+        onEvict: (K) -> Unit,
+    ) {
+        evictToBudget(
+            targetBytes = 0L,
+            allowEvictUsedThisFrame = false,
+            protectUsedLastFrame = false,
+            isProtected = isProtected,
+            onEvict = onEvict,
+        )
     }
 
     private fun appendTail(node: Node<K>) {

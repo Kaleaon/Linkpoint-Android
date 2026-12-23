@@ -809,6 +809,8 @@ class LocalizedCoreMessagesTest {
             DirectDeliveryError.HttpFailure(500, longSnippet),
             DirectDeliveryError.InvalidResponse,
             DirectDeliveryError.LoadFailed,
+            DirectDeliveryError.MissingStockFolder,
+            DirectDeliveryError.StockFolderFetchFailed,
         )
 
         for (error in variants) {

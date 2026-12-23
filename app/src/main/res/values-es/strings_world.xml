@@ -13,7 +13,11 @@
     <string name="automation_custom_chip">Personalizado</string>
     <string name="automation_custom_cooldown_label">Enfriamiento personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Retraso personalizado (%1$d–%2$d s)</string>
-    <string name="automation_custom_range_error">Introduce un número entero entre %1$d y %2$d segundos.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Introduce un número entero entre %1$d y %2$d segundo.</item>
+        <item quantity="many">Introduce un número entero entre %1$d y %2$d segundos.</item>
+        <item quantity="other">Introduce un número entero entre %1$d y %2$d segundos.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Rutina personalizada</string>
     <string name="automation_custom_routines_heading">Rutinas personalizadas</string>
     <string name="automation_custom_seconds_chip">Personalizado: %1$ds</string>
@@ -388,6 +392,8 @@
     <string name="land_watchdog_field_box_name">Nombre de caja de alquiler</string>
     <string name="land_watchdog_field_cycle_days">Ciclo (d)</string>
     <string name="land_watchdog_field_expiry">Vencimiento (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Fecha de vencimiento</string>
+    <string name="land_watchdog_field_expiry_time">Hora de vencimiento</string>
     <string name="land_watchdog_field_parcel_name">Nombre de parcela</string>
     <string name="land_watchdog_field_slurl">SLURL de la caja de alquiler</string>
     <string name="land_watchdog_group_fallback">Terreno del grupo</string>
