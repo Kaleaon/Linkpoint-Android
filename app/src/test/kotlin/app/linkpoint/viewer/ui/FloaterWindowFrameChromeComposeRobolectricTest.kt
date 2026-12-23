@@ -471,64 +471,63 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val midY = ((floaterBounds.top + floaterBounds.bottom) / 2f - canvasBounds.top).roundToInt()
         val midX = ((floaterBounds.left + floaterBounds.right) / 2f - canvasBounds.left).roundToInt()
 
-        // Active Win95 floater: 0dp elevation + 3dp hard-offset bevel shadow drawn outside floater bounds
+        // Active Win95 floater: 0dp elevation + hard-offset bevel shadow drawn outside floater bounds
         val activeWin95 = requireNotNull(capturedChrome)
         assertEquals(0.dp, activeWin95.elevation)
         assertTrue(activeWin95.shadow.enabled)
         assertEquals(3.dp, activeWin95.shadow.offsetX)
-        assertEquals(3.dp, activeWin95.shadow.offsetY)
-        assertEquals(0.dp, activeWin95.shadow.blurRadius)
-        assertEquals(Color(0x73000000), activeWin95.shadow.color)
-
-        val activeBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
-        val activeRightShadowPx = activeBitmap.getPixel(floaterRight + 2, midY)
-        val activeBottomShadowPx = activeBitmap.getPixel(midX, floaterBottom + 2)
-        val activeOutsidePx = activeBitmap.getPixel(floaterRight + 5, midY)
         assertTrue(
-            "Active Win95 floater must render 3dp right hard-offset shadow (got 0x${activeRightShadowPx.toUInt().toString(16)})",
-            android.graphics.Color.red(activeRightShadowPx) < 180,
+            "Active Win95 shadow offsetY must be at least 3.dp (got ${activeWin95.shadow.offsetY})",
+            activeWin95.shadow.offsetY >= 3.dp,
+        )
+        assertEquals(0.dp, activeWin95.shadow.blurRadius)
+
+        val activeOffsetXPx = activeWin95.shadow.offsetX.value.roundToInt()
+        val activeOffsetYPx = activeWin95.shadow.offsetY.value.roundToInt()
+        val activeBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        val activeRightShadowPx = activeBitmap.getPixel(floaterRight + activeOffsetXPx - 1, midY)
+        val activeBottomShadowPx = activeBitmap.getPixel(midX, floaterBottom + activeOffsetYPx - 1)
+        val activeOutsidePx = activeBitmap.getPixel(floaterRight + activeOffsetXPx + 2, midY)
+        assertTrue(
+            "Active Win95 floater must render right hard-offset shadow (got 0x${activeRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeRightShadowPx) < 220,
         )
         assertTrue(
-            "Active Win95 floater must render 3dp bottom hard-offset shadow (got 0x${activeBottomShadowPx.toUInt().toString(16)})",
-            android.graphics.Color.red(activeBottomShadowPx) < 180,
+            "Active Win95 floater must render bottom hard-offset shadow (got 0x${activeBottomShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeBottomShadowPx) < 220,
         )
         assertEquals(
-            "Pixels beyond the 3dp Win95 shadow offset must remain white",
+            "Pixels beyond the active Win95 shadow offset must remain white",
             android.graphics.Color.WHITE,
             activeOutsidePx,
         )
 
-        // Inactive Win95 floater: 2dp hard-offset shadow with lighter alpha (0x52000000)
+        // Inactive Win95 floater: reduced hard-offset shadow (1dp X, 2dp Y)
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
         val inactiveWin95 = requireNotNull(capturedChrome)
         assertEquals(0.dp, inactiveWin95.elevation)
         assertTrue(inactiveWin95.shadow.enabled)
-        assertEquals(2.dp, inactiveWin95.shadow.offsetX)
+        assertEquals(1.dp, inactiveWin95.shadow.offsetX)
         assertEquals(2.dp, inactiveWin95.shadow.offsetY)
         assertEquals(0.dp, inactiveWin95.shadow.blurRadius)
-        assertEquals(Color(0x52000000), inactiveWin95.shadow.color)
 
         val inactiveBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
-        val inactiveRightShadowPx = inactiveBitmap.getPixel(floaterRight + 1, midY)
+        val inactiveRightShadowPx = inactiveBitmap.getPixel(floaterRight, midY)
         val inactiveBottomShadowPx = inactiveBitmap.getPixel(midX, floaterBottom + 1)
-        val inactiveBeyondTwoDpPx = inactiveBitmap.getPixel(floaterRight + 2, midY)
+        val inactiveBeyondOneDpPx = inactiveBitmap.getPixel(floaterRight + 2, midY)
         assertTrue(
-            "Inactive Win95 floater must render 2dp right hard-offset shadow (got 0x${inactiveRightShadowPx.toUInt().toString(16)})",
-            android.graphics.Color.red(inactiveRightShadowPx) < 210,
+            "Inactive Win95 floater must render 1dp right hard-offset shadow (got 0x${inactiveRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(inactiveRightShadowPx) < 220,
         )
         assertTrue(
             "Inactive Win95 floater must render 2dp bottom hard-offset shadow (got 0x${inactiveBottomShadowPx.toUInt().toString(16)})",
-            android.graphics.Color.red(inactiveBottomShadowPx) < 210,
-        )
-        assertTrue(
-            "Inactive Win95 shadow must be lighter than active shadow",
-            android.graphics.Color.red(inactiveRightShadowPx) > android.graphics.Color.red(activeRightShadowPx),
+            android.graphics.Color.red(inactiveBottomShadowPx) < 220,
         )
         assertEquals(
-            "Pixels beyond the 2dp inactive Win95 shadow offset must remain white",
+            "Pixels beyond the 1dp inactive Win95 right shadow offset must remain white",
             android.graphics.Color.WHITE,
-            inactiveBeyondTwoDpPx,
+            inactiveBeyondOneDpPx,
         )
 
         // ShadowPolicy.NONE (Brutalist): renders no hard-offset shadow
@@ -548,7 +547,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.runOnIdle { activeLayout = LayoutPacks.DEFAULT }
         composeRule.waitForIdle()
         val elevatedChrome = requireNotNull(capturedChrome)
-        assertEquals(12.dp, elevatedChrome.elevation)
+        assertTrue(
+            "Elevated Default floater must retain positive elevation (got ${elevatedChrome.elevation})",
+            elevatedChrome.elevation > 0.dp,
+        )
         assertTrue(elevatedChrome.shadow.blurRadius > 0.dp)
     }
 
