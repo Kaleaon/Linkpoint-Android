@@ -11,7 +11,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetBlacklistScreen.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadPreviewCards.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarComplexityComponents.kt 2
@@ -49,7 +49,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopCameraHud.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHost.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt 6
@@ -94,14 +94,14 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandExperiencesPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandWatchdogPanel.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTextureSketchpadDialog.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginModeAndProfileSections.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/LookCompareOverlay.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 9
+app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
@@ -117,11 +117,11 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 9
+app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 6
@@ -129,7 +129,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
