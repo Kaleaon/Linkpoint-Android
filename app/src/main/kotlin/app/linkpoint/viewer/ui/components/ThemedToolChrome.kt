@@ -1840,6 +1840,7 @@ fun ThemedToolPanel(
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
     fillHeight: Boolean = false,
+    weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -1954,10 +1955,10 @@ fun ThemedToolPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (fillHeight) {
-                                Modifier.weight(1f)
-                            } else {
-                                Modifier.weight(1f, fill = false)
+                            when {
+                                fillHeight -> Modifier.weight(1f)
+                                scrollableBody || embeddedInSheet || weightBody -> Modifier.weight(1f, fill = false)
+                                else -> Modifier
                             },
                         ),
                     contentAlignment = Alignment.TopCenter,
