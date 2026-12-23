@@ -1922,6 +1922,7 @@ class WorldRenderer(
     private var frameSwapPhaseNs: Long = 0L
     private var cachedDrawnDrawCalls: Int = 0
     private var cachedDrawnTriangleCount: Int = 0
+    private val frameDrawLoad = FilamentDrawLoadAccumulator()
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val bgPrepWorker = BackgroundFramePrepWorker(
@@ -2089,6 +2090,7 @@ class WorldRenderer(
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var appliedTransparentPassthrough: Boolean = false
+    private var appliedArCoreBackdrop: Boolean = false
     private var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
     private var studioLightEntity: Int? = null
     private val _studioLightThermalCapActive = MutableStateFlow(false)
@@ -2768,6 +2770,8 @@ class WorldRenderer(
 
     @Volatile private var griefPanicShieldActive: Boolean = false
 
+    @Volatile private var safeArrivalOverrideActive: Boolean = false
+
     override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
         griefGuard = coordinator
         avatarRenderer.griefGuard = coordinator
@@ -2776,7 +2780,14 @@ class WorldRenderer(
     override fun setGriefPanicShieldActive(active: Boolean) {
         if (griefPanicShieldActive == active) return
         griefPanicShieldActive = active
-        avatarRenderer.forceJellyDollNonSelf = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
+        forceSync = true
+    }
+
+    override fun setSafeArrivalOverrideActive(active: Boolean) {
+        if (safeArrivalOverrideActive == active) return
+        safeArrivalOverrideActive = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
         forceSync = true
     }
 
@@ -3619,6 +3630,7 @@ class WorldRenderer(
                 renderTarget = builtTarget
                 viewport = Viewport(0, 0, capW, capH)
                 isPostProcessingEnabled = false
+                blendMode = if (arCoreSessionActive) View.BlendMode.TRANSLUCENT else View.BlendMode.OPAQUE
                 isShadowingEnabled = view.isShadowingEnabled
                 shadowType = view.shadowType
                 fogOptions = view.fogOptions
@@ -3637,6 +3649,9 @@ class WorldRenderer(
             val gpuResources = HdrCaptureGpuResources(builtColor, builtDepth, builtTarget, builtView)
             resources = gpuResources
 
+            if (arCoreSessionActive) {
+                arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+            }
             renderer.render(builtView)
 
             val byteCount = capW * capH * 8
@@ -4497,6 +4512,11 @@ class WorldRenderer(
                             }
                         }
                     },
+                    onRenderBackgroundPass = activeArLayer?.let { layer ->
+                        { passRenderer, passWidth, passHeight ->
+                            layer.renderCameraBackground(passRenderer, passWidth, passHeight)
+                        }
+                    },
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -5246,6 +5266,9 @@ class WorldRenderer(
                     sceneDepthTexture = sceneDepthPass.depthTexture,
                 )
                 bindParticleSceneDepthMap(nextParticleDepth)
+                if (arCoreSessionActive) {
+                    arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
+                }
                 lookCompareDelegate.renderMainMonoViewWithOptionalSplitWipe(
                     renderer = renderer,
                     view = view,
@@ -5331,6 +5354,28 @@ class WorldRenderer(
         }
         cachedDrawnDrawCalls = calls
         cachedDrawnTriangleCount = tris
+    }
+
+    private fun computeTotalFrameDrawLoad(out: FilamentDrawLoadAccumulator = frameDrawLoad): FilamentDrawLoadAccumulator {
+        var particleCalls = weatherRenderer.activeDrawCalls
+        var particleTris = weatherRenderer.activeTriangleCount
+        for (i in 0 until particleBatches.size) {
+            val batch = particleBatches[i].batch
+            particleCalls += batch.activeDrawCalls
+            particleTris += batch.activeTriangleCount
+        }
+        return out.populate(
+            primAndAvatarDrawCalls = cachedDrawnDrawCalls,
+            primAndAvatarTriangles = cachedDrawnTriangleCount,
+            terrainDrawCalls = terrain.activeDrawCalls,
+            terrainTriangles = terrain.activeTriangleCount,
+            skyAndWaterDrawCalls = environmentRenderer.activeDrawCalls + waterPrimRenderer.activeDrawCalls,
+            skyAndWaterTriangles = environmentRenderer.activeTriangleCount + waterPrimRenderer.activeTriangleCount,
+            particleDrawCalls = particleCalls,
+            particleTriangles = particleTris,
+            hudDrawCalls = hudRenderer.activeDrawCalls,
+            hudTriangles = hudRenderer.activeTriangleCount,
+        )
     }
 
     private fun estimateShadowAndPassBufferBytes(): Long {
@@ -6216,6 +6261,7 @@ class WorldRenderer(
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
+        val drawLoad = computeTotalFrameDrawLoad()
         PostFrameGovernorReconciliation.recordRenderedTelemetry(
             frameTelemetry = frameTelemetry,
             frameResult = frameResult,
@@ -6223,8 +6269,8 @@ class WorldRenderer(
             avatarSkinNanos = frameAvatarSkinPhaseNs,
             uiNanos = frameUiPhaseNs,
             swapNanos = frameSwapPhaseNs,
-            drawCalls = cachedDrawnDrawCalls,
-            triangleCount = cachedDrawnTriangleCount,
+            drawCalls = drawLoad.drawCalls,
+            triangleCount = drawLoad.triangleCount,
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
@@ -7161,6 +7207,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         val keep = HashSet<Long>()
@@ -8340,6 +8387,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         ownerTransformCache.beginFrame()
@@ -13850,13 +13898,16 @@ class WorldRenderer(
         val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
         val backdropVisualsChanged =
-            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+            appliedStudioBackdrop != mode ||
+                appliedTransparentPassthrough != transparentActive ||
+                appliedArCoreBackdrop != arCoreBackdropActive
         if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
         if (backdropVisualsChanged) {
             appliedStudioBackdrop = mode
             appliedTransparentPassthrough = transparentActive
+            appliedArCoreBackdrop = arCoreBackdropActive
 
             if (transparentActive) {
                 val prev = studioSkybox
@@ -13874,10 +13925,14 @@ class WorldRenderer(
                 studioSkybox = null
                 scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
-                view.blendMode = View.BlendMode.OPAQUE
+                // Dual-view ARCore HDR passthrough: Pass 1 renders the opaque un-post-processed
+                // camera background View; Pass 2 composites this HDR post-processed View with
+                // TRANSLUCENT blendMode and clear = false so 3D geometry and shadow catchers
+                // alpha-composite over un-shifted camera pixels.
+                view.blendMode = View.BlendMode.TRANSLUCENT
                 renderer.clearOptions = Renderer.ClearOptions().apply {
-                    clear = true
-                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
                     discard = true
                 }
             } else {
@@ -14122,14 +14177,12 @@ class WorldRenderer(
             appliedSunIntensity = estimate.intensityLux
         }
         if (effectiveDynamicSkyIbl && currentPowerLoadPolicy().allowDynamicIblRebuilds) {
-            if (ibl.updateReflections(
+            if (ibl.updateThrottledShOverride(
                     engine = engine,
                     scene = scene,
                     reflections = activeLocalProbeTexture ?: reflections.reflections,
                     shOverride = estimate.shCoefficients,
-                    transitionSeconds = IndirectLightState.ARCORE_HDR_TRANSITION_DURATION_SECONDS,
                     dtSeconds = dtSeconds,
-                    minRebuildIntervalSeconds = IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS,
                 )
             ) {
                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
@@ -14827,7 +14880,7 @@ class WorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
-        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
+        val effectiveMaxParticles = if (griefPanicShieldActive || safeArrivalOverrideActive) 0 else effectsBudget.maxParticles
         val activeCubemap = activeFrameCubemapToken.pose
         val eyeX = activeCubemap?.eye?.x ?: camPos[0]
         val eyeY = activeCubemap?.eye?.y ?: camPos[1]

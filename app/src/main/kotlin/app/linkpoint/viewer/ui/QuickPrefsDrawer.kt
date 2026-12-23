@@ -359,8 +359,15 @@ fun QuickPrefsDrawer(
                 valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
                 sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
             )
+            val friendsSummary = if (maxComplexity > 0) {
+                val arcLabel = "${(maxComplexity / 1_000f).roundToInt()}k"
+                stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
+            } else {
+                stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+            }
             ThemedSwitchRow(
                 title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                summary = friendsSummary,
                 checked = alwaysShowFriends,
                 onCheckedChange = host::setAlwaysShowFriends,
                 modifier = Modifier.testTag("quick_prefs_always_show_friends"),

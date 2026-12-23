@@ -1675,8 +1675,10 @@
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
     <string name="outfits_detach_all">Detach All</string>
     <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Detaches all worn body attachments and HUDs in one step. RLVa-locked attachments stay worn.</string>
     <string name="outfits_detach_all_confirm_title">Detach all attachments?</string>
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
+    <string name="outfits_detach_all_include_huds_label">Also detach worn HUDs</string>
     <string name="outfits_diagnostics_collapse_cd">Collapse appearance diagnostics</string>
     <string name="outfits_diagnostics_expand_cd">Expand appearance diagnostics</string>
     <string name="outfits_diagnostics_section_subtitle">BoM texture rebake &amp; avatar health tools</string>
