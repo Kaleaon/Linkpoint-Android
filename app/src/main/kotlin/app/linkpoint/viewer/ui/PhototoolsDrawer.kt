@@ -77,8 +77,10 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
+import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -308,6 +310,8 @@ fun PhototoolsDrawer(
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)? = null,
     onToggleCameraPassthroughLens: () -> Unit = {},
     onRecenterCameraPassthrough: () -> Unit = {},
+    onToggleLiveLightMatch: () -> Unit = {},
+    onResetArCoreAnchor: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -541,6 +545,8 @@ fun PhototoolsDrawer(
                         onSelectStudioBackdrop = onSelectStudioBackdrop,
                         onToggleCameraPassthroughLens = onToggleCameraPassthroughLens,
                         onRecenterCameraPassthrough = onRecenterCameraPassthrough,
+                        onToggleLiveLightMatch = onToggleLiveLightMatch,
+                        onResetArCoreAnchor = onResetArCoreAnchor,
                     )
                 }
 
@@ -1239,6 +1245,8 @@ private fun PhototoolsLookTabContent(
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
     onToggleCameraPassthroughLens: () -> Unit,
     onRecenterCameraPassthrough: () -> Unit,
+    onToggleLiveLightMatch: () -> Unit,
+    onResetArCoreAnchor: () -> Unit,
 ) {
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
@@ -1546,14 +1554,37 @@ private fun PhototoolsLookTabContent(
                     onClick = onToggleCameraPassthroughLens,
                     modifier = Modifier.testTag("phototools_passthrough_switch_camera"),
                 )
-                ThemedHudChip(
-                    label = stringResource(R.string.world_phototools_passthrough_recenter),
-                    onClick = onRecenterCameraPassthrough,
-                    modifier = Modifier.testTag("phototools_passthrough_recenter"),
+                if (cameraPassthroughState.isArCoreActive) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_phototools_arcore_reset_anchor),
+                        onClick = onResetArCoreAnchor,
+                        modifier = Modifier.testTag("phototools_arcore_reset_anchor"),
+                    )
+                } else {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_phototools_passthrough_recenter),
+                        onClick = onRecenterCameraPassthrough,
+                        modifier = Modifier.testTag("phototools_passthrough_recenter"),
+                    )
+                }
+            }
+            if (cameraPassthroughState.isArCoreActive) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_phototools_arcore_live_light_match),
+                    summary = stringResource(R.string.world_phototools_arcore_live_light_match_summary),
+                    checked = cameraPassthroughState.liveLightMatchEnabled,
+                    onCheckedChange = { onToggleLiveLightMatch() },
+                    modifier = Modifier.testTag("phototools_arcore_live_light_match"),
                 )
             }
             Text(
-                text = stringResource(R.string.world_phototools_passthrough_hint),
+                text = stringResource(
+                    if (cameraPassthroughState.isArCoreActive) {
+                        R.string.world_phototools_arcore_hint
+                    } else {
+                        R.string.world_phototools_passthrough_hint
+                    },
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("phototools_passthrough_hint"),
@@ -2027,6 +2058,7 @@ private fun PhototoolsCameraTabContent(
             includeReplayArmed = true,
         )
         PhototoolsCameraRailSection(
+            cameraRig = cameraRig,
             bookmarks = bookmarks,
             savedRails = savedRails,
             railPlaybackState = railPlaybackState,
@@ -2258,43 +2290,37 @@ private fun PhototoolsVideoSettingsSection(
         !activeVideoState.isReplayArmed &&
         !activeVideoState.isBusy
     ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
         horizontalSpacing = 6.dp,
     ) {
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            allowedVideoResolutions.forEach { res ->
-                ThemedChip(
-                    selected = effectiveVideoResolution == res,
-                    enabled = videoControlsEditable,
-                    onClick = { onSelectVideoResolution(res) },
-                    label = { Text(stringResource(res.labelRes)) },
-                    modifier = Modifier.testTag("phototools_video_res_${res.key}"),
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        allowedVideoResolutions.forEach { res ->
             ThemedChip(
-                selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
+                selected = effectiveVideoResolution == res,
                 enabled = videoControlsEditable,
-                onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
-                label = { Text(stringResource(R.string.phototools_video_audio_world)) },
-                modifier = Modifier.testTag("phototools_video_audio_world"),
-            )
-            ThemedChip(
-                selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
-                enabled = videoControlsEditable,
-                onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
-                label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
-                modifier = Modifier.testTag("phototools_video_audio_mute"),
+                onClick = { onSelectVideoResolution(res) },
+                label = { Text(stringResource(res.labelRes)) },
+                modifier = Modifier.testTag("phototools_video_res_${res.key}"),
             )
         }
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedChip(
+            selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
+            enabled = videoControlsEditable,
+            onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
+            label = { Text(stringResource(R.string.phototools_video_audio_world)) },
+            modifier = Modifier.testTag("phototools_video_audio_world"),
+        )
+        ThemedChip(
+            selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
+            enabled = videoControlsEditable,
+            onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
+            label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
+            modifier = Modifier.testTag("phototools_video_audio_mute"),
+        )
     }
     if (!videoRecordingSupported) {
         Text(
@@ -2371,8 +2397,23 @@ private fun PhototoolsVideoSettingsSection(
     }
 }
 
+@StringRes
+private fun CameraRailPreset.labelRes(): Int = when (this) {
+    CameraRailPreset.ORBIT_360 -> R.string.phototools_camera_rail_preset_orbit_360
+    CameraRailPreset.ARC_180 -> R.string.phototools_camera_rail_preset_arc_180
+    CameraRailPreset.PEDESTAL_RISE -> R.string.phototools_camera_rail_preset_pedestal_rise
+    CameraRailPreset.DOLLY_PUSH_IN -> R.string.phototools_camera_rail_preset_dolly_push_in
+}
+
+@StringRes
+private fun CameraRailDirection.labelRes(): Int = when (this) {
+    CameraRailDirection.CLOCKWISE -> R.string.phototools_camera_rail_direction_cw
+    CameraRailDirection.COUNTER_CLOCKWISE -> R.string.phototools_camera_rail_direction_ccw
+}
+
 @Composable
 private fun PhototoolsCameraRailSection(
+    cameraRig: CameraRig?,
     bookmarks: List<CameraBookmark>,
     savedRails: List<CameraRail>,
     railPlaybackState: CameraRailPlaybackState,
@@ -2385,6 +2426,8 @@ private fun PhototoolsCameraRailSection(
     onStopRail: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    var selectedPreset by remember { mutableStateOf<CameraRailPreset?>(null) }
+    var selectedDirection by remember { mutableStateOf(CameraRailDirection.CLOCKWISE) }
     var selectedIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var durationSeconds by remember { mutableFloatStateOf(CameraRail.DEFAULT_DURATION_SECONDS) }
     var selectedEasing by remember { mutableStateOf(CameraRailEasing.EASE_IN_OUT) }
@@ -2393,7 +2436,7 @@ private fun PhototoolsCameraRailSection(
     val selectedKeyframes = remember(selectedIds, bookmarkById) {
         selectedIds.mapNotNull { bookmarkById[it] }.take(CameraRail.MAX_KEYFRAMES)
     }
-    val canRunDraft = selectedKeyframes.size >= CameraRail.MIN_KEYFRAMES
+    val canRunDraft = selectedPreset != null || selectedKeyframes.size >= CameraRail.MIN_KEYFRAMES
 
     Column(
         modifier = Modifier
@@ -2403,11 +2446,64 @@ private fun PhototoolsCameraRailSection(
     ) {
         ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.phototools_camera_rail_section))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.phototools_camera_rail_presets_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (direction in CameraRailDirection.entries) {
+                    ThemedChip(
+                        selected = selectedDirection == direction,
+                        onClick = { selectedDirection = direction },
+                        label = { Text(stringResource(direction.labelRes())) },
+                        modifier = Modifier.testTag("phototools_rail_direction_${direction.shortKey}"),
+                    )
+                }
+            }
+        }
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            for (preset in CameraRailPreset.entries) {
+                val isSelected = selectedPreset == preset
+                ThemedChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) {
+                            selectedPreset = null
+                        } else {
+                            selectedPreset = preset
+                            selectedIds = emptyList()
+                        }
+                    },
+                    label = { Text(stringResource(preset.labelRes())) },
+                    modifier = Modifier.testTag("phototools_rail_preset_${preset.name.lowercase()}"),
+                )
+            }
+        }
+        val activePreset = selectedPreset
         Text(
-            text = if (selectedKeyframes.isEmpty()) {
-                stringResource(R.string.phototools_camera_rail_hint)
-            } else {
-                stringResource(R.string.phototools_camera_rail_selected_count, selectedKeyframes.size)
+            text = when {
+                activePreset != null -> stringResource(
+                    R.string.phototools_camera_rail_preset_selected,
+                    stringResource(activePreset.labelRes()),
+                    stringResource(selectedDirection.labelRes()),
+                )
+
+                selectedKeyframes.isEmpty() -> stringResource(R.string.phototools_camera_rail_hint)
+
+                else -> stringResource(R.string.phototools_camera_rail_selected_count, selectedKeyframes.size)
             },
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
@@ -2422,6 +2518,7 @@ private fun PhototoolsCameraRailSection(
                         selected = isSelected,
                         enabled = isSelected || selectedKeyframes.size < CameraRail.MAX_KEYFRAMES,
                         onClick = {
+                            selectedPreset = null
                             selectedIds = if (isSelected) {
                                 selectedIds.filterNot { it == bookmark.id }
                             } else {
@@ -2462,14 +2559,35 @@ private fun PhototoolsCameraRailSection(
             savedRails.size + 1,
             durationSeconds.roundToInt(),
         )
-        fun buildDraftRail(recordOnPlay: Boolean): CameraRail = CameraRail(
-            id = UUID.randomUUID().toString(),
-            name = draftRailName,
-            keyframes = selectedKeyframes,
-            durationSeconds = durationSeconds,
-            easing = selectedEasing,
-            recordOnPlay = recordOnPlay,
-        )
+        val presetLabelText = activePreset?.let { stringResource(it.labelRes()) }
+        fun buildDraftRail(recordOnPlay: Boolean): CameraRail {
+            val preset = selectedPreset
+            if (preset != null) {
+                val presetName = "${presetLabelText ?: preset.label} (${durationSeconds.roundToInt()}s)"
+                return cameraRig?.buildProceduralRail(
+                    preset = preset,
+                    direction = selectedDirection,
+                    durationSeconds = durationSeconds,
+                    easing = selectedEasing,
+                    recordOnPlay = recordOnPlay,
+                    name = presetName,
+                ) ?: preset.buildRail(
+                    direction = selectedDirection,
+                    durationSeconds = durationSeconds,
+                    easing = selectedEasing,
+                    recordOnPlay = recordOnPlay,
+                    name = presetName,
+                )
+            }
+            return CameraRail(
+                id = UUID.randomUUID().toString(),
+                name = draftRailName,
+                keyframes = selectedKeyframes,
+                durationSeconds = durationSeconds,
+                easing = selectedEasing,
+                recordOnPlay = recordOnPlay,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2531,8 +2649,11 @@ private fun PhototoolsCameraRailSection(
             ThemedHudChip(
                 label = stringResource(R.string.phototools_camera_rail_clear),
                 icon = Icons.Filled.RestartAlt,
-                enabled = selectedIds.isNotEmpty(),
-                onClick = { selectedIds = emptyList() },
+                enabled = selectedPreset != null || selectedIds.isNotEmpty(),
+                onClick = {
+                    selectedPreset = null
+                    selectedIds = emptyList()
+                },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_rail_clear"),
@@ -2688,6 +2809,12 @@ private fun PhototoolsCaptureModeSection(
                 selectedReplayWindowSeconds = selectedReplayWindowSeconds,
                 onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
                 onShareVideoClip = onShareVideoClip,
+            )
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
             )
         }
     }
@@ -2992,6 +3119,7 @@ private fun PhototoolsDofControls(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("phototools_dof_distance_readout"),
             )
             val lockStateDescription = stringResource(
@@ -3035,6 +3163,7 @@ private fun PhototoolsDofControls(
                         },
                     ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

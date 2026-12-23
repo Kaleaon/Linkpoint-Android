@@ -4,7 +4,9 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRailCodec
+import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailEasing
+import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
@@ -177,5 +179,93 @@ class CameraRailTest {
         assertTrue(rig4.startCameraRail(rail))
         rig4.applyGyroDelta(0.05f, 0.02f)
         assertFalse(rig4.isRailPlaying)
+    }
+
+    @Test
+    fun proceduralPresetsGenerateValidRailsWithUnwrappedYawProgressionAndCodecCompatibility() {
+        val rig = CameraRig().apply {
+            yaw = 0.75f
+            pitch = 0.25f
+            distance = 4.5f
+            fovDegrees = 55f
+            rollDegrees = 0f
+        }
+
+        for (preset in CameraRailPreset.entries) {
+            for (direction in CameraRailDirection.entries) {
+                val rail = rig.buildProceduralRail(
+                    preset = preset,
+                    direction = direction,
+                    durationSeconds = 8f,
+                    easing = CameraRailEasing.LINEAR,
+                )
+                assertTrue("${preset.name} must build a valid rail", rail.isValid)
+                assertTrue(
+                    "${preset.name} must have 5..8 keyframes (got ${rail.keyframes.size})",
+                    rail.keyframes.size in 5..CameraRail.MAX_KEYFRAMES,
+                )
+
+                // Codec round-trip compatibility
+                val decoded = CameraRailCodec.decode(CameraRailCodec.encode(listOf(rail)))
+                assertEquals(1, decoded.size)
+                assertEquals(rail.keyframes.size, decoded.single().keyframes.size)
+
+                // Verify unwrapped yaw progresses monotonically in the chosen direction
+                var totalYawDelta = 0f
+                for (i in 1 until rail.keyframes.size) {
+                    val delta = CameraRig.wrapAngle(rail.keyframes[i].yaw - rail.keyframes[i - 1].yaw)
+                    assertTrue(
+                        "${preset.name} (${direction.name}) step $i delta=$delta should follow sign ${direction.sign}",
+                        delta * direction.sign > 0f,
+                    )
+                    totalYawDelta += delta
+                }
+                if (preset == CameraRailPreset.ORBIT_360) {
+                    assertEquals(direction.sign * (2.0 * PI).toFloat(), totalYawDelta, 1e-3f)
+                } else if (preset == CameraRailPreset.ARC_180) {
+                    assertEquals(direction.sign * PI.toFloat(), totalYawDelta, 1e-3f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun proceduralPresetsRespectRlvaDistanceUnlockAndForcedMouselookDuringPlayback() {
+        for (preset in CameraRailPreset.entries) {
+            val rig = CameraRig().apply {
+                yaw = 0.2f
+                pitch = 0.2f
+                distance = 4.5f
+            }
+            rig.applyDistanceLimits(minMeters = 3.0f, maxMeters = 5.0f, allowCameraUnlock = false)
+
+            val rail = rig.buildProceduralRail(
+                preset = preset,
+                direction = CameraRailDirection.CLOCKWISE,
+                durationSeconds = 4f,
+                easing = CameraRailEasing.LINEAR,
+            )
+            assertTrue("${preset.name} must start when mouselook is not forced", rig.startCameraRail(rail))
+            repeat(8) {
+                assertTrue(rig.stepCameraRail(0.5f))
+                assertEquals(
+                    "${preset.name} must stay in ORBIT when @camunlock=n",
+                    CameraMode.ORBIT,
+                    rig.mode,
+                )
+                assertTrue(
+                    "${preset.name} distance ${rig.distance} must stay within RLVa [3.0, 5.0]",
+                    rig.distance in 3.0f..5.0f,
+                )
+            }
+            assertFalse(rig.isRailPlaying)
+
+            // Forced mouselook rejects starting procedural rails
+            rig.applyDistanceLimits(minMeters = null, maxMeters = 0.0f, allowCameraUnlock = false)
+            assertFalse(
+                "${preset.name} must be rejected when mouselook is forced",
+                rig.startCameraRail(rail),
+            )
+        }
     }
 }

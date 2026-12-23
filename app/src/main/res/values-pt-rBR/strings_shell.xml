@@ -1356,6 +1356,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Forçando navegação inferior compacta em abas e SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Desativado — segue automaticamente a configuração de tela sensível ao toque, D-pad e teclado de 12 teclas.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Ativado — simula um celular flip sem tela sensível ao toque com abas inferiores compactas e dicas de teclas de função.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Teclado físico detectado — navegação inferior compacta em abas e SoftKeyBar ativos</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Teclado físico ativo — abas inferiores compactas e dicas de teclas de função permanecem ativas mesmo com a pré-visualização forçada desativada.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Detecção automática de hardware</string>
     <string name="shell_dev_keypad_mode_switch_title">Forçar modo teclado / celular flip</string>
     <string name="shell_dev_keypad_mode_title">Pré-visualização de teclado / celular flip</string>

@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.data
 
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.colorspace.ColorSpace
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import android.graphics.Bitmap
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.net.EndpointPolicy
@@ -27,12 +24,17 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
 class MapTileLoaderTest {
 
     private lateinit var tempRoot: File
@@ -47,26 +49,7 @@ class MapTileLoaderTest {
         val _ = tempRoot.deleteRecursively()
     }
 
-    private class FakeImageBitmap(
-        override val width: Int = 256,
-        override val height: Int = 256,
-        val tag: String = "",
-    ) : ImageBitmap {
-        override val config: ImageBitmapConfig = ImageBitmapConfig.Argb8888
-        override val colorSpace: androidx.compose.ui.graphics.colorspace.ColorSpace = ColorSpaces.Srgb
-        override val hasAlpha: Boolean = true
-        override fun readPixels(
-            buffer: IntArray,
-            startX: Int,
-            startY: Int,
-            width: Int,
-            height: Int,
-            bufferOffset: Int,
-            stride: Int,
-        ) = Unit
-
-        override fun prepareToDraw() = Unit
-    }
+    private fun fakeBitmap(): Bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
 
     private fun testPngBytes(): ByteArray = MapTiles.encodePng(
         width = 16,
@@ -94,8 +77,8 @@ class MapTileLoaderTest {
             val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.dynamic { activePolicy.get() })
             val loader = MapTileLoader(
                 http = http,
-                bitmapDecoder = { bytes, _ ->
-                    DecodedMapTile(FakeImageBitmap(tag = "size=${bytes.size}"), byteSize = 1024L)
+                bitmapDecoder = { _, _ ->
+                    DecodedMapTile(fakeBitmap(), byteSize = 1024L)
                 },
             )
 
@@ -140,7 +123,7 @@ class MapTileLoaderTest {
             val loader = MapTileLoader(
                 http = http,
                 maxTileResponseBytes = 1024,
-                bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(), byteSize = 512L) },
+                bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 512L) },
             )
 
             assertNull(loader.loadTileBytes(tileUrl))
@@ -170,8 +153,8 @@ class MapTileLoaderTest {
             http = http,
             maxMemoryEntries = 2,
             maxMemoryBytes = 1024L * 1024L,
-            bitmapDecoder = { bytes, _ ->
-                DecodedMapTile(FakeImageBitmap(tag = bytes.decodeToString()), byteSize = 100L)
+            bitmapDecoder = { _, _ ->
+                DecodedMapTile(fakeBitmap(), byteSize = 100L)
             },
         )
         val a = entryBounded.loadBitmap("https://map.secondlife.com/map-1-1000-1000-objects.jpg")
@@ -193,8 +176,8 @@ class MapTileLoaderTest {
             http = http,
             maxMemoryEntries = 10,
             maxMemoryBytes = 250L,
-            bitmapDecoder = { bytes, _ ->
-                DecodedMapTile(FakeImageBitmap(tag = bytes.decodeToString()), byteSize = 100L)
+            bitmapDecoder = { _, _ ->
+                DecodedMapTile(fakeBitmap(), byteSize = 100L)
             },
         )
         val _ = byteBounded.loadBitmap("https://map.secondlife.com/t1.jpg")
@@ -231,7 +214,7 @@ class MapTileLoaderTest {
                 diskCacheProvider = manager::activeMapTileDiskCache,
                 bitmapDecoder = { bytes, _ ->
                     assertArrayEquals(tileBytes, bytes)
-                    DecodedMapTile(FakeImageBitmap(tag = "ok"), byteSize = 1024L)
+                    DecodedMapTile(fakeBitmap(), byteSize = 1024L)
                 },
             )
 
@@ -310,7 +293,7 @@ class MapTileLoaderTest {
 
         val loader = MapTileLoader(
             http = slowHttp,
-            bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(), byteSize = 128L) },
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 128L) },
         )
         val url = "https://map.secondlife.com/map-1-1000-1000-objects.jpg"
         val fetchJob = async { loader.loadBitmap(url) }
@@ -340,7 +323,7 @@ class MapTileLoaderTest {
 
         val decodeStarted = CompletableDeferred<Unit>()
         val allowDecodeReturn = CompletableDeferred<Unit>()
-        val decodedBitmap = FakeImageBitmap(tag = "post-decode-race")
+        val decodedBitmap = fakeBitmap()
         val loader = MapTileLoader(
             http = http,
             bitmapDecoder = { _, _ ->
@@ -367,7 +350,7 @@ class MapTileLoaderTest {
         // 2. Direct pre-insert race window: putMemory re-checks expectedGeneration under cacheLock.
         loader.putMemory(
             url = url,
-            tile = DecodedMapTile(FakeImageBitmap(tag = "pre-insert-stale"), byteSize = 512L),
+            tile = DecodedMapTile(fakeBitmap(), byteSize = 512L),
             expectedGeneration = staleGen,
         )
         assertNull("putMemory must reject stale expectedGeneration", loader.peekMemory(url))
@@ -375,7 +358,7 @@ class MapTileLoaderTest {
         assertEquals(0L, loader.memoryBytesUsed())
 
         // 3. Matching current generation still inserts normally.
-        val freshBitmap = FakeImageBitmap(tag = "current-gen")
+        val freshBitmap = fakeBitmap()
         loader.putMemory(
             url = url,
             tile = DecodedMapTile(freshBitmap, byteSize = 512L),

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +73,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -83,6 +86,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -800,7 +805,7 @@ internal fun LocalTextureSketchpadDialog(
                         for (c in 0 until cols) {
                             val light = ((r + c) and 1) == 0
                             drawRect(
-                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2),
+                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2), // guardrail-allow-hardcoded-color: neutral alpha checkerboard backdrop for paint contrast
                                 topLeft = Offset(c * tilePx, r * tilePx),
                                 size = Size(tilePx, tilePx),
                             )
@@ -883,6 +888,18 @@ internal fun LocalTextureSketchpadDialog(
             }
 
             // Brush Size & Opacity sliders
+            val performHaptic = rememberHapticPerformer()
+            val performUiAudio = rememberUiAudioPerformer()
+            val sizeHapticTracker = remember {
+                SliderHapticTracker(initialValue = brushRadiusPx, valueRange = 2f..40f, steps = 0)
+            }
+            val opacityHapticTracker = remember {
+                SliderHapticTracker(initialValue = brushOpacity, valueRange = 0.1f..1f, steps = 0)
+            }
+            SideEffect {
+                sizeHapticTracker.sync(brushRadiusPx, 2f..40f, 0)
+                opacityHapticTracker.sync(brushOpacity, 0.1f..1f, 0)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -895,7 +912,13 @@ internal fun LocalTextureSketchpadDialog(
                 )
                 SkinSlider(
                     value = brushRadiusPx,
-                    onValueChange = { brushRadiusPx = it },
+                    onValueChange = { next ->
+                        if (sizeHapticTracker.onUserValueChange(next, 2f..40f, 0)) {
+                            performHaptic(HapticEffect.SLIDER_STEP)
+                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                        }
+                        brushRadiusPx = next
+                    },
                     valueRange = 2f..40f,
                     modifier = Modifier
                         .weight(1f)
@@ -914,7 +937,13 @@ internal fun LocalTextureSketchpadDialog(
                 )
                 SkinSlider(
                     value = brushOpacity,
-                    onValueChange = { brushOpacity = it },
+                    onValueChange = { next ->
+                        if (opacityHapticTracker.onUserValueChange(next, 0.1f..1f, 0)) {
+                            performHaptic(HapticEffect.SLIDER_STEP)
+                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                        }
+                        brushOpacity = next
+                    },
                     valueRange = 0.1f..1f,
                     modifier = Modifier
                         .weight(1f)

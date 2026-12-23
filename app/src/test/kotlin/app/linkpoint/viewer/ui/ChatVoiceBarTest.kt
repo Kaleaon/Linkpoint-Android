@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -14,12 +15,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -435,5 +442,104 @@ class ChatVoiceBarTest {
         val _ = meterNode.assertIsDisplayed()
         val stateDesc = meterNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
         assertEquals("Voice activity detected", stateDesc)
+    }
+
+    @Test
+    fun voiceControlLabelStyleHonorsBrutalistMonospaceZeroTrackingAndClampsWideUppercasePacks() {
+        val base = TextStyle(fontFamily = FontFamily.SansSerif)
+
+        val brutalistStyle = voiceControlLabelStyle(
+            baseStyle = base,
+            pack = LayoutPacks.BRUTALIST,
+            fontWeight = FontWeight.Bold,
+            fallbackLetterSpacing = 0.4.sp,
+        )
+        assertEquals(FontFamily.Monospace, brutalistStyle.fontFamily)
+        assertEquals(0.sp, brutalistStyle.letterSpacing)
+
+        for (widePack in listOf(LayoutPacks.LCARS, LayoutPacks.RULE_RAIL, LayoutPacks.PIP_BOY)) {
+            val wideStyle = voiceControlLabelStyle(
+                baseStyle = base,
+                pack = widePack,
+                fontWeight = FontWeight.Bold,
+                fallbackLetterSpacing = 0.4.sp,
+            )
+            assertEquals(widePack.displayFontFamily, wideStyle.fontFamily)
+            assertEquals(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING.sp, wideStyle.letterSpacing)
+        }
+
+        val defaultChatBarStyle = voiceControlLabelStyle(
+            baseStyle = base,
+            pack = LayoutPacks.DEFAULT,
+            fontWeight = FontWeight.Bold,
+            fallbackLetterSpacing = 0.4.sp,
+        )
+        assertEquals(FontFamily.SansSerif, defaultChatBarStyle.fontFamily)
+        assertEquals(0.4.sp, defaultChatBarStyle.letterSpacing)
+
+        val defaultCockpitStyle = voiceControlLabelStyle(
+            baseStyle = base,
+            pack = LayoutPacks.DEFAULT,
+            fontWeight = FontWeight.SemiBold,
+            fallbackLetterSpacing = 0.sp,
+        )
+        assertEquals(FontFamily.SansSerif, defaultCockpitStyle.fontFamily)
+        assertEquals(0.sp, defaultCockpitStyle.letterSpacing)
+    }
+
+    private fun assertNodeTextStyle(
+        tag: String,
+        expectedFontFamily: FontFamily,
+        expectedLetterSpacing: androidx.compose.ui.unit.TextUnit,
+    ) {
+        val node = composeRule.onNodeWithTag(tag)
+        val _ = node.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on $tag", action.action?.invoke(layouts) == true)
+        assertTrue("Expected non-empty TextLayoutResult on $tag", layouts.isNotEmpty())
+        assertEquals("Unexpected fontFamily on $tag", expectedFontFamily, layouts.first().layoutInput.style.fontFamily)
+        assertEquals("Unexpected letterSpacing on $tag", expectedLetterSpacing, layouts.first().layoutInput.style.letterSpacing)
+    }
+
+    @Test
+    fun chatVoiceBarUnderBrutalistUsesMonospaceZeroTrackingOnModeHoldAndMuteControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setVoicePttToggleMode(false)
+        host.setVoicePttEnabled(true)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.BRUTALIST,
+                ) {
+                    Box(Modifier.width(360.dp)) {
+                        ChatVoiceBar(
+                            host = host,
+                            activeSubView = "local",
+                            onOpenControls = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertNodeTextStyle("chat_voice_mode_button", FontFamily.Monospace, 0.sp)
+            assertNodeTextStyle("chat_voice_hold_to_talk_button", FontFamily.Monospace, 0.sp)
+
+            // Switch out of PTT hold mode to render the MUTE/UNMUTE control and verify its typography.
+            composeRule.runOnUiThread {
+                host.setVoicePttEnabled(false)
+                host.session.voice.setMicrophoneMuted(true)
+            }
+            composeRule.waitForIdle()
+
+            assertNodeTextStyle("chat_voice_mute_button", FontFamily.Monospace, 0.sp)
+        } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
     }
 }
