@@ -4749,6 +4749,35 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("exceeding limit 0", res.stderr + res.stdout)
 
+        # 4) Strict mode requires non-empty startup-prof.txt with zero wildcards.
+        prof_path.write_text("Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8")
+        startup_path = fixture / "app/src/main/startup-prof.txt"
+        if startup_path.exists():
+            startup_path.unlink()
+        res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("startup-prof.txt", res.stderr + res.stdout)
+
+        # 5) Present startup-prof.txt must not be empty or contain wildcards.
+        startup_path.write_text("# comment only\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("startup-prof.txt", res.stderr + res.stdout)
+
+        startup_path.write_text("HSPLapp/linkpoint/viewer/MainActivity;->**(**)**\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("exceeding limit 0", res.stderr + res.stdout)
+
+        # 6) Strict mode passes when both baseline-prof.txt and startup-prof.txt are concrete.
+        startup_path.write_text("Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8")
+        res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
+        self.assertEqual(
+            res.returncode,
+            0,
+            msg=f"Expected exit code 0 in strict mode.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+        )
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),

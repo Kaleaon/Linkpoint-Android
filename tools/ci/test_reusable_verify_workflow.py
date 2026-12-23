@@ -2003,6 +2003,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
+        self.assertIn("*generateBaselineProfile*baseline-prof.txt", runs)
+        self.assertIn("*generateStartupProfile*startup-prof.txt", runs)
+        self.assertIn("STARTUP_WILDCARD_COUNT", runs)
         self.assertIn("startup-prof.txt", runs)
         self.assertIn("GITHUB_STEP_SUMMARY", runs)
 

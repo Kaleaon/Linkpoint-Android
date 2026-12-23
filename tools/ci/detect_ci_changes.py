@@ -175,6 +175,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|macrobenchmark/"
     r"|app/src/main/AndroidManifest\.xml$"
     r"|app/src/main/baseline-prof\.txt$"
+    r"|app/src/main/startup-prof\.txt$"
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
