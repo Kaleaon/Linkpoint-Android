@@ -55,9 +55,24 @@ class BaselineProfileGenerator {
 
     @Test
     fun generateBaselineProfile() {
-        val hardwareVulkanSupported = BenchmarkConfig.probeHardwareVulkan11Support(
+        val probe = BenchmarkConfig.probeHardwareVulkan11Support(
             InstrumentationRegistry.getInstrumentation().targetContext,
-        ).isHardwareVulkan11Supported
+        )
+        val hardwareVulkanSupported = probe.isHardwareVulkan11Supported
+        if (BenchmarkConfig.resolveRequireHardwareVulkan()) {
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
+                    "but BaselineProfileGenerator is running on a software emulator",
+                !probe.isSoftwareEmulator,
+            )
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
+                    "but hardware Vulkan 1.1+ is unavailable or denylisted " +
+                    "(vulkan11=${probe.isVulkan11OrHigher}, hwLevel=${probe.hardwareLevel}, " +
+                    "denylisted=${probe.isDenylisted}, model=${probe.deviceModel}, board=${probe.board})",
+                hardwareVulkanSupported,
+            )
+        }
         val loopbackWorkloads = listOf(
             BenchmarkWorkload.DENSE_PBR,
             BenchmarkWorkload.CROWDED_AVATARS,
