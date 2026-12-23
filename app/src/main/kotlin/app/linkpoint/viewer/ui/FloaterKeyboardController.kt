@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -44,10 +43,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
-import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 
 internal const val FLOATER_KEY_STEP_DP: Float = 10f
 internal const val FLOATER_KEY_FINE_STEP_DP: Float = 1f
@@ -354,8 +356,19 @@ internal fun DesktopFloaterFrame(
     val isFocused = controller.focusedFloaterId == id
     val shape = layout.cameraHudPanelShape()
     val resizeCd = stringResource(R.string.desktop_floater_resize_handle_cd)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+    val frameBorder = if (layout.shadowPolicy == ShadowPolicy.BEVEL || isGlossChrome) {
+        null
+    } else {
+        BorderStroke(
+            width = if (isFocused) (layout.borderWidth + 1.dp).coerceAtLeast(2.dp) else layout.borderWidth.coerceAtLeast(1.dp),
+            color = if (isFocused) cs.primary else cs.outlineVariant,
+        )
+    }
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
         modifier = modifier
             .zIndex(frame.zIndex.toFloat())
             .offset(x = frame.xDp.dp, y = frame.yDp.dp)
@@ -380,22 +393,14 @@ internal fun DesktopFloaterFrame(
                 )
             }
             .focusable()
-            .then(
-                if (layout.shadowPolicy == ShadowPolicy.BEVEL) {
-                    Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-                } else {
-                    Modifier
-                },
-            )
             .semantics { paneTitle = title }
             .testTag("desktop_floater_frame_$id"),
         shape = shape,
-        color = cs.surfaceContainerHigh,
+        containerColor = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
-        border = BorderStroke(
-            width = if (isFocused) (layout.borderWidth + 1.dp).coerceAtLeast(2.dp) else layout.borderWidth.coerceAtLeast(1.dp),
-            color = if (isFocused) cs.primary else cs.outlineVariant,
-        ),
+        border = frameBorder,
+        borderColor = null,
+        useDefaultBorder = false,
         shadowElevation = if (layout.shadowPolicy == ShadowPolicy.ELEVATED) look.cardElevation else 0.dp,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

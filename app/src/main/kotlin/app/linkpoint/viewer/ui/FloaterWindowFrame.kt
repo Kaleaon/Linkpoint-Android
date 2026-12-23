@@ -74,6 +74,7 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -222,13 +223,20 @@ internal fun FloaterWindowFrame(
             }
             .testTag("desktop_floater_$panelId"),
     ) {
+        val glassEnabled = LocalGlassEffectsEnabled.current
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+        val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
+            chrome.titleBarBackground.copy(alpha = 1f)
+        } else {
+            chrome.titleBarBackground
+        }
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = chrome.border,
+            border = if (isGlossChrome) null else chrome.border,
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -241,7 +249,7 @@ internal fun FloaterWindowFrame(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(headerHeightDp)
-                        .background(chrome.titleBarBackground)
+                        .background(titleBarBackground)
                         .then(
                             if (isBevelChrome) {
                                 Modifier.bevel3DFrame(sunken = false, doubleBevel = false)

@@ -3669,6 +3669,7 @@ internal fun Modifier.themedSurfaceTreatment(
             highlight = colorScheme.onSurface,
             cornerRadius = cornerRadius,
             glassEnabled = true,
+            drawRim = drawRim,
         )
 
         surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
