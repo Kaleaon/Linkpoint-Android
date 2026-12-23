@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w1440dp-h900dp")
+@Config(qualifiers = "w1280dp-h800dp-land")
 class FloaterWindowFrameChromeComposeRobolectricTest {
 
     @get:Rule
@@ -75,7 +75,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         panelId = "chat",
                         title = "Chat",
                         rect = LpRect(40, 40, 380, 300),
-                        viewport = LpViewport(1440, 900),
+                        viewport = LpViewport(1280, 800),
                         stackIndex = 1,
                         isFocused = isFocused,
                         shaded = isShaded,
@@ -185,7 +185,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         panelId = "radar",
                         title = "Radar",
                         rect = LpRect(60, 60, 360, 280),
-                        viewport = LpViewport(1440, 900),
+                        viewport = LpViewport(1280, 800),
                         stackIndex = 2,
                         isFocused = true,
                         shaded = false,
