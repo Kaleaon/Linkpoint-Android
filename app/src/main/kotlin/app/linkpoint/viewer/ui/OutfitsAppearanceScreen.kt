@@ -22,27 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SaveAs
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,23 +48,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.Vec3
@@ -89,30 +73,20 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +120,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -748,6 +722,27 @@ private fun OutfitsAndWornTab(
                             isPinned = folder.id in pinnedIds,
                             isExpanded = folder.id in expandedOutfitIds,
                             isLoadingContents = folder.id in loadingOutfitIds,
+                            isFailedContents = folder.id in failedOutfitIds,
+                            onRetryLoadContents = {
+                                if (isConnected && folder.id !in loadingOutfitIds) {
+                                    failedOutfitIds = failedOutfitIds - folder.id
+                                    loadingOutfitIds = loadingOutfitIds + folder.id
+                                    scope.launch {
+                                        try {
+                                            val err =
+                                                executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                                    host.session.fetchInventoryFolders(listOf(folder.id))
+                                                }
+                                            if (err != null) {
+                                                failedOutfitIds = failedOutfitIds + folder.id
+                                                status = OutfitStatusMessage(err, isError = true)
+                                            }
+                                        } finally {
+                                            loadingOutfitIds = loadingOutfitIds - folder.id
+                                        }
+                                    }
+                                }
+                            },
                             isOutfitSwapBusy = isOutfitMutationBusy,
                             isThisOutfitBusy = busyOutfitId == folder.id,
                             thumbnailRevision = thumbnailRevision,
@@ -1472,246 +1467,6 @@ private fun CurrentlyWornHeaderSection(
 }
 
 @Composable
-private fun ActiveOutfitHeroCard(
-    host: ViewerHost,
-    activeOutfitTitle: String,
-    totalCurrentlyWorn: Int,
-    wornHudCount: Int,
-    isConnected: Boolean,
-    isOutfitMutationBusy: Boolean,
-    hasDetachableAttachments: Boolean,
-    canSaveInPlace: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    loading: Boolean,
-    status: OutfitStatusMessage?,
-    syncState: AppearanceSyncState,
-    onRefresh: () -> Unit,
-    onSaveAs: () -> Unit,
-    onDetachAll: () -> Unit,
-    onResetSkeleton: () -> Unit,
-    onSaveInPlace: () -> Unit,
-    onOpenDockedSwitcher: () -> Unit,
-    onOpenLayerManager: () -> Unit,
-    onRebake: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("outfits_active_hero_card"),
-        accentBarColor = cs.primary,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = cs.primaryContainer,
-                            modifier = Modifier.testTag("outfits_hero_active_badge"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_outfits_hero_active_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                        Text(
-                            text = activeOutfitTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("outfits_hero_title"),
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.settings_outfits_hero_worn_count,
-                                totalCurrentlyWorn,
-                                totalCurrentlyWorn,
-                            ),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("outfits_hero_worn_count"),
-                        )
-                        Text(
-                            text = pluralStringResource(R.plurals.settings_outfits_hero_hud_count, wornHudCount, wornHudCount),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = if (wornHudCount > 0) cs.primary else cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("outfits_hero_hud_count"),
-                        )
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onRefresh,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(
-                            minWidth = 48.dp,
-                            minHeight = 48.dp,
-                        ).testTag("outfits_refresh_button"),
-                ) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.world_outfits_refresh_cd),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.outfits_save_as),
-                    icon = Icons.Filled.SaveAs,
-                    active = true,
-                    enabled = isConnected && !isOutfitMutationBusy,
-                    accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
-                    onClick = onSaveAs,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_as_button"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.outfits_detach_all),
-                    icon = Icons.Filled.RemoveCircleOutline,
-                    enabled = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
-                    accessibilityLabel = stringResource(R.string.outfits_detach_all),
-                    onClick = onDetachAll,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_detach_all_button"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.settings_outfits_hero_reset_skeleton),
-                    icon = Icons.Filled.AccessibilityNew,
-                    enabled = isConnected && !isOutfitMutationBusy,
-                    accessibilityLabel = stringResource(R.string.settings_outfits_hero_reset_skeleton_cd),
-                    onClick = onResetSkeleton,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_reset_skeleton_button"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.outfits_save_in_place),
-                    icon = Icons.Filled.Save,
-                    enabled = canSaveInPlace,
-                    accessibilityLabel = stringResource(R.string.outfits_save_in_place_cd),
-                    onClick = onSaveInPlace,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_in_place_button"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.outfits_open_docked_switcher),
-                    icon = Icons.Filled.ViewInAr,
-                    accessibilityLabel = stringResource(R.string.outfits_open_docked_switcher_cd),
-                    onClick = onOpenDockedSwitcher,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_open_docked_switcher_button"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.bom_layer_cat_bom),
-                    icon = Icons.Filled.Layers,
-                    accessibilityLabel = stringResource(R.string.bom_layer_open_manager_cd),
-                    onClick = onOpenLayerManager,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_tab_layers"),
-                )
-            }
-
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon =
-                if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("outfits_search_clear"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.outfits_search_clear_cd),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("outfits_search_field"),
-            )
-            if (loading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.linkpointPoliteStatus(
-                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
-                        mergeDescendants = true,
-                    ),
-                ) {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                    Text(
-                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            status?.let { message ->
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (message.isError) cs.error else cs.primary,
-                    modifier = Modifier
-                        .then(
-                            if (message.isError) {
-                                Modifier.linkpointAssertiveAlert()
-                            } else {
-                                Modifier.linkpointPoliteStatus()
-                            },
-                        ).testTag("outfits_status_banner"),
-                )
-            }
-            AppearanceSyncStatusBanner(
-                syncState = syncState,
-                onRebake = onRebake,
-            )
-        }
-    }
-}
-
-@Composable
 private fun WornGroupPanel(
     title: String,
     count: Int,
@@ -1748,386 +1503,6 @@ private fun WornGroupPanel(
                 )
             }
             content()
-        }
-    }
-}
-
-@Composable
-private fun WornAttachmentRowCard(
-    entry: MergedWornAttachment,
-    resolvedSlotLabel: String,
-    matchedComplexity: AttachmentComplexity?,
-    maxAvatarComplexity: Int,
-    isHud: Boolean = false,
-    liveLocalId: Long? = null,
-    canTouch: Boolean = false,
-    onTouch: (Long) -> Unit = {},
-    canDetach: Boolean,
-    onDetach: () -> Unit,
-    onOpenActions: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
-    val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
-    val showInlineTouch = isHud && liveLocalId != null
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
-        modifier = Modifier
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                    attachmentActionsLabel,
-                    entry.name,
-                ),
-                onClick = onOpenActions,
-            )
-            .testTag("cof_attachment_row_${entry.testTagId}"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = entry.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (isHud) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                shape = MaterialTheme.shapes.extraSmall,
-                                containerColor = cs.secondaryContainer,
-                                modifier = Modifier.testTag("cof_attachment_hud_badge_${entry.testTagId}"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_outfits_hud_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = resolvedSlotLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
-                    )
-                }
-                if (matchedComplexity != null) {
-                    val isHeavy = isHeavyAttachmentComplexity(
-                        score = matchedComplexity.score,
-                        maxAvatarComplexity = maxAvatarComplexity,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.outfits_arc_item_badge,
-                            formatArcInteger(matchedComplexity.score),
-                        ),
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = if (isHeavy) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("cof_attachment_arc_${entry.testTagId}"),
-                    )
-                }
-                if (!showInlineTouch) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_info_detach),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = canDetach,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(R.string.social_info_detach),
-                            entry.name,
-                        ),
-                        onClick = onDetach,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("cof_detach_${entry.testTagId}"),
-                    )
-                }
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    actionLabel = attachmentActionsLabel,
-                    entityName = entry.name,
-                    iconSize = 20.dp,
-                    onClick = onOpenActions,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("cof_attachment_more_${entry.testTagId}"),
-                )
-            }
-            if (showInlineTouch) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    ThemedHudChip(
-                        label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
-                        active = true,
-                        enabled = canTouch,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            touchLabel,
-                            entry.name,
-                        ),
-                        onClick = { onTouch(liveLocalId) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("cof_attachment_touch_${entry.testTagId}"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_info_detach),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = canDetach,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(R.string.social_info_detach),
-                            entry.name,
-                        ),
-                        onClick = onDetach,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("cof_detach_${entry.testTagId}"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun WornAttachmentActionSheet(
-    entry: MergedWornAttachment,
-    slotLabel: String,
-    fallbackSlotLabel: String,
-    liveLocalId: Long?,
-    isConnected: Boolean,
-    isOutfitMutationBusy: Boolean,
-    onDismiss: () -> Unit,
-    onTouch: (Long) -> Unit,
-    onEditInBuildStudio: (Long) -> Unit,
-    onAttachTo: (InventoryItem) -> Unit,
-    onFindOriginal: (UUID) -> Unit,
-    onTakeOff: () -> Unit,
-    onDrop: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val subtitle = if (slotLabel != fallbackSlotLabel) {
-        stringResource(R.string.outfits_worn_attachment_sheet_subtitle, slotLabel)
-    } else {
-        slotLabel
-    }
-    val canMutate = isConnected && !isOutfitMutationBusy
-    val canActInScene = canMutate && liveLocalId != null
-    val sceneUnavailableText = stringResource(R.string.outfits_worn_attachment_scene_unavailable)
-    val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
-    val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
-    val attachToLabel = stringResource(R.string.outfits_worn_attachment_attach_to)
-    val findOriginalLabel = stringResource(R.string.inventory_action_find_original)
-    val takeOffLabel = stringResource(R.string.social_info_take_off)
-    val revealItemId = resolveWornAttachmentRevealItemId(entry)
-    val inventoryItem = entry.inventoryItem
-    val canDetach = canMutate && (entry.detachItemId != null || liveLocalId != null || entry.localId != null)
-
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        title = entry.name,
-        subtitle = subtitle,
-        modifier = Modifier.testTag("worn_attachment_action_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-        ) {
-            SafeListItem(
-                headlineContent = { Text(touchLabel) },
-                supportingContent = {
-                    Text(
-                        if (liveLocalId != null) {
-                            stringResource(R.string.outfits_worn_attachment_touch_desc)
-                        } else {
-                            sceneUnavailableText
-                        },
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Filled.TouchApp,
-                        contentDescription = null,
-                        tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canActInScene) 1f else 0.5f)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
-                    }
-                    .audioClickable(enabled = canActInScene, role = Role.Button) {
-                        liveLocalId?.let(onTouch)
-                    }
-                    .testTag("worn_attachment_action_touch"),
-            )
-            SafeListItem(
-                headlineContent = { Text(editLabel) },
-                supportingContent = {
-                    Text(
-                        if (liveLocalId != null) {
-                            stringResource(R.string.outfits_worn_attachment_edit_desc)
-                        } else {
-                            sceneUnavailableText
-                        },
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = null,
-                        tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canActInScene) 1f else 0.5f)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, entry.name)
-                    }
-                    .audioClickable(enabled = canActInScene, role = Role.Button) {
-                        liveLocalId?.let(onEditInBuildStudio)
-                    }
-                    .testTag("worn_attachment_action_edit"),
-            )
-            if (inventoryItem != null) {
-                SafeListItem(
-                    headlineContent = { Text(attachToLabel) },
-                    supportingContent = {
-                        Text(stringResource(R.string.outfits_worn_attachment_attach_to_desc))
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .alpha(if (canMutate) 1f else 0.5f)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription =
-                                AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
-                        }
-                        .audioClickable(enabled = canMutate, role = Role.Button) {
-                            onAttachTo(inventoryItem)
-                        }
-                        .testTag("worn_attachment_action_attach_to"),
-                )
-            }
-            if (revealItemId != null) {
-                SafeListItem(
-                    headlineContent = { Text(findOriginalLabel) },
-                    supportingContent = {
-                        Text(stringResource(R.string.outfits_worn_attachment_find_original_desc))
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.MyLocation,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription =
-                                AccessibleControlsDefaults.formatEntityActionLabel(findOriginalLabel, entry.name)
-                        }
-                        .audioClickable(role = Role.Button) {
-                            onFindOriginal(revealItemId)
-                        }
-                        .testTag("cof_find_original_${entry.testTagId}"),
-                )
-            }
-            if (onDrop != null && !entry.isTemporary) {
-                val dropLabel = stringResource(R.string.world_hud_action_drop)
-                SafeListItem(
-                    headlineContent = { Text(dropLabel) },
-                    supportingContent = {
-                        Text(
-                            if (liveLocalId != null) {
-                                stringResource(R.string.world_action_drop_desc)
-                            } else {
-                                sceneUnavailableText
-                            },
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
-                            contentDescription = null,
-                            tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .alpha(if (canActInScene) 1f else 0.5f)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
-                        }
-                        .audioClickable(enabled = canActInScene, role = Role.Button, onClick = onDrop)
-                        .testTag("worn_attachment_action_drop"),
-                )
-            }
-            SafeListItem(
-                headlineContent = {
-                    Text(
-                        text = takeOffLabel,
-                        color = if (canDetach) cs.error else cs.onSurfaceVariant,
-                    )
-                },
-                supportingContent = {
-                    Text(stringResource(R.string.outfits_worn_attachment_take_off_desc))
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Filled.RemoveCircleOutline,
-                        contentDescription = null,
-                        tint = if (canDetach) cs.error else cs.onSurfaceVariant,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canDetach) 1f else 0.5f)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
-                    }
-                    .audioClickable(enabled = canDetach, role = Role.Button, onClick = onTakeOff)
-                    .testTag("worn_attachment_action_take_off"),
-            )
         }
     }
 }

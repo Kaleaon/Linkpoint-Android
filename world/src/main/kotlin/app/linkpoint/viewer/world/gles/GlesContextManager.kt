@@ -122,6 +122,27 @@ object GlesVersionPolicy {
     }
 
     fun supportsUintIndices(majorVersion: Int, extensions: String?): Boolean = majorVersion >= 3 || hasExtension(extensions, EXT_ELEMENT_INDEX_UINT)
+
+    fun resolveMajorVersion(requestedMajorVersion: Int, glVersionString: String?): Int = if (requestedMajorVersion >= 3 && glVersionString?.contains("ES 3", ignoreCase = true) != true) {
+        2
+    } else {
+        requestedMajorVersion
+    }
+
+    inline fun queryExtensions(
+        majorVersion: Int,
+        queryIndexedCount: () -> Int,
+        queryIndexedExtension: (Int) -> String?,
+        queryLegacyExtensions: () -> String?,
+    ): String? = if (majorVersion >= 3) {
+        val count = queryIndexedCount().coerceAtLeast(0)
+        (0 until count)
+            .mapNotNull { queryIndexedExtension(it)?.trim()?.ifEmpty { null } }
+            .joinToString(" ")
+            .ifEmpty { null }
+    } else {
+        queryLegacyExtensions()
+    }
 }
 
 /**
@@ -554,10 +575,7 @@ class GlesContextManager {
         glRenderer = GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty().ifEmpty { "—" }
         glVersionString = GLES20.glGetString(GLES20.GL_VERSION)?.trim().orEmpty().ifEmpty { "—" }
         // Confirm the driver actually returned OpenGL ES 3.x when ES 3.0 was requested.
-        val es3Context = glMajorVersion >= 3
-        if (es3Context && !glVersionString.contains("ES 3", ignoreCase = true)) {
-            glMajorVersion = 2
-        }
+        glMajorVersion = GlesVersionPolicy.resolveMajorVersion(glMajorVersion, glVersionString)
         val tmp = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, tmp, 0)
         if (tmp[0] > 0) maxTextureSize = tmp[0]
@@ -566,16 +584,21 @@ class GlesContextManager {
         // glGetString(GL_EXTENSIONS) is not valid in core ES 3.0 (indexed queries
         // are required); strict ES 3.0 drivers return null there, silently losing
         // anisotropic filtering and the disjoint timer query. Query indexed on
-        // an ES3 context, keep the ES2 string form on ES2.
-        val extensions = if (es3Context) {
-            val extCount = IntArray(1)
-            GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extCount, 0)
-            (0 until extCount[0].coerceAtLeast(0))
-                .joinToString(" ") { GLES30.glGetStringi(GLES30.GL_EXTENSIONS, it).orEmpty() }
-                .ifEmpty { null }
-        } else {
-            GLES20.glGetString(GLES20.GL_EXTENSIONS)
-        }
+        // an ES3 context, keep the ES2 string form on ES2 (including downgraded contexts).
+        val extensions = GlesVersionPolicy.queryExtensions(
+            majorVersion = glMajorVersion,
+            queryIndexedCount = {
+                val extCount = IntArray(1)
+                GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extCount, 0)
+                extCount[0]
+            },
+            queryIndexedExtension = { index ->
+                GLES30.glGetStringi(GLES30.GL_EXTENSIONS, index)
+            },
+            queryLegacyExtensions = {
+                GLES20.glGetString(GLES20.GL_EXTENSIONS)
+            },
+        )
         supportsUintIndices = GlesVersionPolicy.supportsUintIndices(glMajorVersion, extensions)
         tmp[0] = 0
         GLES20.glGetIntegerv(GLES20.GL_NUM_COMPRESSED_TEXTURE_FORMATS, tmp, 0)

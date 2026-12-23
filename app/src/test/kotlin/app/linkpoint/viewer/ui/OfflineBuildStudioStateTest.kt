@@ -89,8 +89,9 @@ class OfflineBuildStudioStateTest {
         val p3 = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
 
         state.selectAll()
-        assertFalse(state.canUndoBatch)
-        assertFalse(state.canRedoBatch)
+        assertTrue(state.canUndo)
+        assertEquals(OfflineSceneEditKind.CREATE, state.nextUndoEntry?.kind)
+        assertFalse(state.canRedo)
 
         // Flush align MAX along X: p1 and p2 should move to x = 30f
         val flushResult = state.executeAlign(
@@ -104,26 +105,31 @@ class OfflineBuildStudioStateTest {
         assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
-        assertTrue(state.canUndoBatch)
-        assertFalse(state.canRedoBatch)
+        assertTrue(state.canUndo)
+        assertEquals(OfflineSceneEditKind.ALIGN, state.nextUndoEntry?.kind)
+        assertFalse(state.canRedo)
 
         // Undo restores original positions
-        val undone = state.undoBatchAlign()
+        val undone = state.undo()
         assertNotNull(undone)
+        assertEquals(OfflineSceneEditKind.ALIGN, undone!!.kind)
         assertEquals(10f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
         assertEquals(18f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
-        assertFalse(state.canUndoBatch)
-        assertTrue(state.canRedoBatch)
+        assertTrue(state.canUndo)
+        assertTrue(state.canRedo)
+        assertEquals(OfflineSceneEditKind.ALIGN, state.nextRedoEntry?.kind)
 
         // Redo reapplies aligned positions
-        val redone = state.redoBatchAlign()
+        val redone = state.redo()
         assertNotNull(redone)
+        assertEquals(OfflineSceneEditKind.ALIGN, redone!!.kind)
         assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+        assertFalse(state.canRedo)
 
         // Undo back to original, then test Distribute along X (outer bounds 10 and 30 -> middle at 20)
-        val _ = state.undoBatchAlign()
+        val _ = state.undo()
         val distResult = state.executeAlign(
             mode = AlignMode.DISTRIBUTE,
             axis = AlignAxis.X,
@@ -133,6 +139,178 @@ class OfflineBuildStudioStateTest {
         )
         assertEquals(1, distResult.moves.size)
         assertEquals(20f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+        assertFalse(state.canRedo)
+    }
+
+    @Test
+    fun deleteSelectedPrimsUndoAndRedoRestoresExactSnapshotsAndSelection() {
+        val state = OfflineBuildStudioState()
+        val p1 = state.createPrim(OfflinePrimShapePreset.CYLINDER, position = Vec3(12f, 14f, 26f), scale = Vec3(1f, 2f, 3f))
+        val p2 = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(20f, 22f, 28f), scale = Vec3(2f, 2f, 2f))
+        val _ = state.updateRotationEuler(p1.localId, Vec3(15f, 30f, 45f))
+        val _ = state.updatePrimParams(p1.localId) { it.copy(profileHollow = 0.4f, twist = 0.25f) }
+        val _ = state.updateFaceAppearance(p1.localId, OfflineBuildStudioState.ALL_FACES_INDEX) {
+            it.copy(color = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f), glow = 0.3f, fullbright = true)
+        }
+        val expectedP1 = state.scene.get(p1.localId)!!
+        val expectedP2 = state.scene.get(p2.localId)!!
+
+        state.selectAll()
+        state.selectReferenceLocalId(p2.localId)
+        state.selectFace(2)
+        val expectedSelection = state.selectedLocalIds
+
+        val removed = state.deleteSelectedPrims()
+        assertEquals(2, removed)
+        assertTrue(state.primsSnapshot().isEmpty())
+        assertTrue(state.selectedLocalIds.isEmpty())
+        assertNull(state.referenceLocalId)
+        assertEquals(OfflineSceneEditKind.DELETE, state.nextUndoEntry?.kind)
+
+        val undone = state.undo()
+        assertNotNull(undone)
+        assertEquals(OfflineSceneEditKind.DELETE, undone!!.kind)
+        assertEquals(2, undone.affectedPrimCount)
+
+        val restoredP1 = state.scene.get(p1.localId)!!
+        val restoredP2 = state.scene.get(p2.localId)!!
+        assertEquals(expectedP1.localId, restoredP1.localId)
+        assertEquals(expectedP1.fullId, restoredP1.fullId)
+        assertEquals(expectedP1.position, restoredP1.position)
+        assertEquals(expectedP1.rotation, restoredP1.rotation)
+        assertEquals(expectedP1.scale, restoredP1.scale)
+        assertEquals(expectedP1.params, restoredP1.params)
+        assertEquals(expectedP1.textures, restoredP1.textures)
+        assertEquals(expectedP2.localId, restoredP2.localId)
+        assertEquals(expectedP2.fullId, restoredP2.fullId)
+        assertEquals(expectedSelection, state.selectedLocalIds)
+        assertEquals(p2.localId, state.referenceLocalId)
+        assertEquals(2, state.selectedFaceIndex)
+
+        val redone = state.redo()
+        assertNotNull(redone)
+        assertEquals(OfflineSceneEditKind.DELETE, redone!!.kind)
+        assertTrue(state.primsSnapshot().isEmpty())
+        assertTrue(state.selectedLocalIds.isEmpty())
+    }
+
+    @Test
+    fun interleavedAlignAndDeleteUndoRestoresDeletedPrimThenRevertsAlignForAllThree() {
+        val state = OfflineBuildStudioState()
+        val p1 = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val p2 = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val p3 = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+
+        state.selectAll()
+        val alignResult = state.executeAlign(
+            mode = AlignMode.FLUSH,
+            axis = AlignAxis.X,
+            edge = AlignEdge.MAX,
+            anchorToRoot = false,
+        )
+        assertEquals(2, alignResult.moves.size)
+        assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+
+        state.selectPrim(p2.localId)
+        assertEquals(1, state.deleteSelectedPrims())
+        assertNull(state.scene.get(p2.localId))
+
+        // First undo restores deleted prim p2 at its aligned position
+        val firstUndo = state.undo()
+        assertEquals(OfflineSceneEditKind.DELETE, firstUndo?.kind)
+        assertNotNull(state.scene.get(p2.localId))
+        assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+
+        // Second undo reverts the alignment for all three prims without dropping p2
+        val secondUndo = state.undo()
+        assertEquals(OfflineSceneEditKind.ALIGN, secondUndo?.kind)
+        assertEquals(10f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
+        assertEquals(18f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
+    }
+
+    @Test
+    fun multiStepEditsReplayAccuratelyAndNewEditInvalidatesRedo() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(10f, 10f, 25f), scale = Vec3(1f, 1f, 1f))
+        val _ = state.updatePosition(prim.localId, Vec3(15f, 10f, 25f))
+        val _ = state.nudgePosition(prim.localId, TransformAxis.X, +1)
+        val _ = state.updateRotationEuler(prim.localId, Vec3(0f, 0f, 45f))
+        val _ = state.updateScale(prim.localId, Vec3(2f, 2f, 2f))
+        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)
+        val _ = state.updatePrimParams(prim.localId) { it.copy(profileHollow = 0.5f) }
+        val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
+
+        val undoneKinds = mutableListOf<OfflineSceneEditKind>()
+        while (state.canUndo) {
+            undoneKinds += state.undo()!!.kind
+        }
+        assertEquals(
+            listOf(
+                OfflineSceneEditKind.TEXTURE,
+                OfflineSceneEditKind.PRIM_PARAMS,
+                OfflineSceneEditKind.SHAPE_PRESET,
+                OfflineSceneEditKind.SCALE,
+                OfflineSceneEditKind.ROTATION,
+                OfflineSceneEditKind.NUDGE,
+                OfflineSceneEditKind.POSITION,
+                OfflineSceneEditKind.CREATE,
+            ),
+            undoneKinds,
+        )
+        assertTrue(state.primsSnapshot().isEmpty())
+
+        // Redo first 3 steps (CREATE, POSITION, NUDGE)
+        assertEquals(OfflineSceneEditKind.CREATE, state.redo()?.kind)
+        assertEquals(OfflineSceneEditKind.POSITION, state.redo()?.kind)
+        assertEquals(OfflineSceneEditKind.NUDGE, state.redo()?.kind)
+        assertTrue(state.canRedo)
+
+        // New edit invalidates remaining redo entries
+        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.SPHERE)
+        assertFalse(state.canRedo)
+        assertEquals(OfflineSceneEditKind.SHAPE_PRESET, state.nextUndoEntry?.kind)
+        assertEquals(OfflinePrimShapePreset.SPHERE, OfflinePrimShapePreset.fromParams(state.scene.get(prim.localId)!!.params))
+    }
+
+    @Test
+    fun undoIfTopEntryPreventsDoubleUndoAndOutOfOrderRestore() {
+        val state = OfflineBuildStudioState()
+        val p1 = state.createPrim(OfflinePrimShapePreset.BOX)
+        val _ = state.deleteSelectedPrims()
+        val deleteEntryId = state.nextUndoEntry!!.id
+
+        // Header undo restores the deleted prim
+        assertEquals(OfflineSceneEditKind.DELETE, state.undo()?.kind)
+        assertNotNull(state.scene.get(p1.localId))
+
+        // Tapping stale snackbar Undo must NOT undo the earlier CREATE entry
+        assertNull(state.undoIfTopEntry(deleteEntryId))
+        assertNotNull(state.scene.get(p1.localId))
+
+        // Delete again, then create another prim -> stale delete entry must not undo CREATE
+        val _ = state.deleteSelectedPrims()
+        val secondDeleteId = state.nextUndoEntry!!.id
+        val p2 = state.createPrim(OfflinePrimShapePreset.SPHERE)
+        assertNull(state.undoIfTopEntry(secondDeleteId))
+        assertNotNull(state.scene.get(p2.localId))
+        assertNull(state.scene.get(p1.localId))
+    }
+
+    @Test
+    fun sceneHistoryRespectsBoundedDefaultCapacity() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(position = Vec3(10f, 10f, 25f))
+        repeat(OfflineSceneHistory.DEFAULT_CAPACITY + 10) { step ->
+            val _ = state.updatePosition(prim.localId, Vec3(11f + step, 10f, 25f))
+        }
+        var undoCount = 0
+        while (state.canUndo) {
+            val _ = state.undo()
+            undoCount++
+        }
+        assertEquals(OfflineSceneHistory.DEFAULT_CAPACITY, undoCount)
     }
 
     @Test

@@ -3,12 +3,16 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +34,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -38,7 +44,9 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -57,9 +65,19 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -75,16 +93,27 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.net.InetSocketAddress
 import java.util.UUID
 
 /**
@@ -1235,36 +1264,31 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
 
         assertTrue(
             "Expected secondary pane to be omitted when collapsed",
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            "Expected posture_hinge_spacer to be omitted when collapsed",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule
             .onNodeWithTag("non_world_side_pane_toggle")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertContentDescriptionEquals(app.getString(R.string.shell_side_pane_show))
-        assertEquals(290f, primaryBounds.height.value, 2f)
-        assertEquals(20f, spacerBounds.height.value, 2f)
+        assertEquals(600f - 48f, primaryBounds.height.value, 2f)
         assertTrue(
-            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
-            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
-        )
-        assertTrue(
-            "Expected toggle top (${toggleBounds.top.value}) >= spacer bottom (${spacerBounds.bottom.value})",
-            toggleBounds.top.value >= spacerBounds.bottom.value - 1f,
+            "Expected primary bottom (${primaryBounds.bottom.value}) to meet toggle top (${toggleBounds.top.value})",
+            kotlin.math.abs(primaryBounds.bottom.value - toggleBounds.top.value) <= 2f,
         )
         assertTrue(
             "Expected horizontal toggle bar width (${toggleBounds.width.value}) >= 598dp",
             toggleBounds.width.value >= 598f,
         )
-        assertTrue(
-            "Expected toggle bottom (${toggleBounds.bottom.value}) <= 600dp viewport",
-            toggleBounds.bottom.value <= 601.5f,
-        )
+        assertEquals(600f, toggleBounds.bottom.value, 2f)
     }
 
     @Test
@@ -1310,6 +1334,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
 
         // Tap to expand
@@ -1338,13 +1365,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
         val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val collapsedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
-        assertTrue(collapsedPrimary.bottom.value <= collapsedSpacer.top.value + 1f)
-        assertTrue(collapsedToggle.top.value >= collapsedSpacer.bottom.value - 1f)
-        assertTrue(collapsedToggle.bottom.value <= 601.5f)
+        assertEquals(600f - 48f, collapsedPrimary.height.value, 2f)
+        assertTrue(kotlin.math.abs(collapsedPrimary.bottom.value - collapsedToggle.top.value) <= 2f)
+        assertEquals(600f, collapsedToggle.bottom.value, 2f)
     }
 
     @Test
@@ -2519,6 +2548,156 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    fun m3ExpressiveShellCompressedRailContrastPassesForLcarsRetroOsAndPaper() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h540dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("lcars_tng")
+        var observedPrimaryContainer = Color.Unspecified
+        var observedCompressedSelectedLabel = Color.Unspecified
+        var observedNavIndicatorShape: Shape? = null
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = true,
+                isCompactHeight = true,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                observedPrimaryContainer = cs.primaryContainer
+                observedCompressedSelectedLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onPrimaryContainer,
+                    cs.primaryContainer,
+                )
+                observedNavIndicatorShape = look.navIndicatorShape
+                M3ExpressiveShell(state = state) {
+                    Text("M3 Compact-Height Body")
+                }
+            }
+        }
+
+        for (key in listOf("lcars_tng", "retro_os", "paper")) {
+            composeRule.runOnUiThread { paletteKey = key }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_m3_expressive_rail").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsDisplayed()
+            val ratio = ColorContrast.contrastRatio(observedCompressedSelectedLabel, observedPrimaryContainer)
+            assertTrue(
+                "Expected WCAG AA >= 4.5:1 on compressed M3 rail for $key, got $ratio",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertEquals(RoundedCornerShape(999.dp), observedNavIndicatorShape)
+        }
+    }
+
+    @Test
+    fun adaptiveM3NavigationRailItemCompressedBranchUsesIndicatorContentColor() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h540dp-land")
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("lcars_tng")
+        var observedCompressionPass = 0
+        var observedPrimaryContainer = Color.Unspecified
+        var observedExpectedSelectedColor = Color.Unspecified
+        var observedSelectedContentColor = Color.Unspecified
+        var observedSelectedTextStyleColor = Color.Unspecified
+        var observedUnselectedExpectedColor = Color.Unspecified
+        var observedUnselectedContentColor = Color.Unspecified
+        var observedUnselectedTextStyleColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onSurface,
+                    cs.surfaceContainer,
+                )
+                val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+                    cs.onPrimaryContainer,
+                    cs.primaryContainer,
+                )
+                observedPrimaryContainer = cs.primaryContainer
+                observedExpectedSelectedColor = selectedCompressedRailTextColor
+                observedUnselectedExpectedColor = cs.onSurfaceVariant
+
+                Box(modifier = Modifier.height(540.dp)) {
+                    AdaptiveM3NavigationRail(
+                        containerColor = cs.surfaceContainer,
+                        contentColor = cs.onSurface,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        overflowFadeColor = cs.surfaceContainer,
+                    ) {
+                        observedCompressionPass = fitMetrics.compressionPass
+                        NavDestination.ALL_ITEMS.forEachIndexed { index, dest ->
+                            val isSelected = index == 0
+                            AdaptiveM3NavigationRailItem(
+                                selected = isSelected,
+                                onClick = {},
+                                icon = { Text("*") },
+                                label = {
+                                    if (isSelected) {
+                                        observedSelectedContentColor = LocalContentColor.current
+                                        observedSelectedTextStyleColor = LocalTextStyle.current.color
+                                    } else if (index == 1) {
+                                        observedUnselectedContentColor = LocalContentColor.current
+                                        observedUnselectedTextStyleColor = LocalTextStyle.current.color
+                                    }
+                                    Text(dest.name)
+                                },
+                                indicatorColor = cs.primaryContainer,
+                                selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                                selectedTextColor = selectedRailTextColor,
+                                unselectedTextColor = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("compressed_m3_item_${dest.testTagKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (key in listOf("lcars_tng", "retro_os", "paper")) {
+            composeRule.runOnUiThread { paletteKey = key }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Expected compressed rail pass > 0 at 540dp height for $key, got $observedCompressionPass",
+                observedCompressionPass > 0,
+            )
+            assertEquals(
+                "Selected compressed item LocalContentColor must match selectedIndicatorContentColor for $key",
+                observedExpectedSelectedColor,
+                observedSelectedContentColor,
+            )
+            assertEquals(
+                "Selected compressed item LocalTextStyle color must match selectedIndicatorContentColor for $key",
+                observedExpectedSelectedColor,
+                observedSelectedTextStyleColor,
+            )
+            val ratio = ColorContrast.contrastRatio(observedSelectedTextStyleColor, observedPrimaryContainer)
+            assertTrue(
+                "Expected rendered compressed rail label contrast >= 4.5:1 on primaryContainer for $key, got $ratio",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertEquals(observedUnselectedExpectedColor, observedUnselectedContentColor)
+            assertEquals(observedUnselectedExpectedColor, observedUnselectedTextStyleColor)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h900dp-port")
     fun bookPostureSplitHostIntegratesHeaderCollapseAndRestoresTrailingPane() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -3032,6 +3211,493 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue("Split cockpit panes must be side-by-side", dockedBounds.left >= worldBounds.right - 2.dp)
         val worldRatio = worldBounds.width.value / totalWidth
         assertTrue("Expected ~0.56 world weight ratio, got $worldRatio", worldRatio in 0.52f..0.60f)
+    }
+
+    private fun attachTestCircuit(session: ViewerSession): Pair<CoroutineScope, Circuit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        setSessionSelfId(session, UUID.randomUUID())
+        val sessionIdField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionIdField.isAccessible = true
+        sessionIdField.set(session, UUID.randomUUID())
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        circuitField.set(session, circuit)
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        return scope to circuit
+    }
+
+    private fun detachTestCircuit(session: ViewerSession, scope: CoroutineScope, circuit: Circuit) {
+        setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        circuitField.set(session, null)
+        circuit.close()
+        scope.cancel()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun inventoryDetailInspectorGuardsTrashWithConfirmUndoAndSurfacesRenameWearRezErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        val selectionState = NonWorldSplitSelectionState()
+        val snackbarHostState = SnackbarHostState()
+        val rootId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val editableItemId = UUID.randomUUID()
+        val readOnlyItemId = UUID.randomUUID()
+
+        val editableItem = InventoryItem(
+            id = editableItemId,
+            parentId = objectsFolderId,
+            name = "Desk Lamp",
+            assetId = UUID.randomUUID(),
+            assetType = 7, // Notecard (unsupported for Wear/Rez so we also exercise error surfacing)
+            invType = 7,
+            flags = 0,
+            description = "Test item",
+            creatorId = UUID.randomUUID(),
+            creationDate = 1_700_000_000,
+        )
+        val readOnlyItem = InventoryItem(
+            id = readOnlyItemId,
+            parentId = libraryRootId,
+            name = "Library Guide",
+            assetId = UUID.randomUUID(),
+            assetType = 7,
+            invType = 7,
+            flags = 0,
+            description = "Read-only library item",
+            creatorId = UUID.randomUUID(),
+            creationDate = 1_700_000_000,
+        )
+        val baseInventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = UUID(0L, 0L), name = "My Inventory", typeDefault = 8, version = 1),
+                objectsFolderId to InventoryFolder(id = objectsFolderId, parentId = rootId, name = "Objects", typeDefault = 6, version = 1),
+                trashFolderId to InventoryFolder(id = trashFolderId, parentId = rootId, name = "Trash", typeDefault = 14, version = 1),
+                libraryRootId to InventoryFolder(id = libraryRootId, parentId = UUID(0L, 0L), name = "Library", typeDefault = 8, version = 1),
+            ),
+            items = mapOf(
+                objectsFolderId to listOf(editableItem),
+                libraryRootId to listOf(readOnlyItem),
+            ),
+        )
+        setSessionFlow(app.host.session, "_inventory", baseInventory)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                        Box(Modifier.fillMaxSize()) {
+                            NonWorldSplitHost(
+                                host = app.host,
+                                destination = NavDestination.INVENTORY,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = 1024f,
+                                containerHeightPx = 768f,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                selectionState = selectionState,
+                            ) {
+                                Text("Inventory Primary")
+                            }
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Select editable item and verify Wear/Rez surface feedback in the coordinator banner
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(editableItem) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            // Trash requires confirmation dialog and does not delete before confirm
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed()
+            assertEquals(objectsFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
+            val _ = composeRule.onNodeWithTag("confirm_destructive_dismiss").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("confirm_destructive_confirm").assertDoesNotExist()
+            assertEquals(editableItemId, selectionState.selectedInventoryItemId)
+
+            // Confirming Trash moves item to Trash, clears selection, and offers Undo to restore prior folder
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
+            composeRule.waitForIdle()
+            assertNull(selectionState.selectedInventoryItemId)
+            assertEquals(trashFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
+
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(objectsFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
+            assertEquals(editableItemId, selectionState.selectedInventoryItemId)
+
+            // Failing trash keeps item selected and displays error banner
+            setSessionFlow(
+                app.host.session,
+                "_inventory",
+                baseInventory.copy(folders = baseInventory.folders - trashFolderId),
+            )
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
+            composeRule.waitForIdle()
+            assertEquals(editableItemId, selectionState.selectedInventoryItemId)
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            // Failing rename on read-only Library item keeps rename input open with draft intact and shows error
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(readOnlyItem) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inventory_rename_input").performTextReplacement("Draft Title")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_rename_save").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_rename_input").assertIsDisplayed().assertTextContains("Draft Title")
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+        } finally {
+            setSessionFlow(app.host.session, "_inventory", InventoryState())
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun outfitsDetailInspectorDisablesWhileBusyUsesOutfitLabelsAndSurfacesTypedOutcomes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        val selectionState = NonWorldSplitSelectionState()
+        val rootId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitFolderId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+
+        val shirtItem = InventoryItem(
+            id = shirtItemId,
+            parentId = outfitFolderId,
+            name = "Evening Jacket",
+            assetId = UUID.randomUUID(),
+            assetType = 5, // Clothing
+            invType = 18,
+            flags = 4, // Jacket
+            description = "",
+            creatorId = UUID.randomUUID(),
+            creationDate = 1_700_000_000,
+        )
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = UUID(0L, 0L), name = "My Inventory", typeDefault = 8, version = 1),
+                    myOutfitsId to InventoryFolder(id = myOutfitsId, parentId = rootId, name = "My Outfits", typeDefault = 48, version = 1),
+                    outfitFolderId to InventoryFolder(id = outfitFolderId, parentId = myOutfitsId, name = "Evening Look", typeDefault = 47, version = 1),
+                ),
+                items = mapOf(outfitFolderId to listOf(shirtItem)),
+            ),
+        )
+        selectionState.selectOutfitFolder(outfitFolderId)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.OUTFITS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        selectionState = selectionState,
+                    ) {
+                        Text("Outfits Primary")
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_wear")
+                .assertTextContains(app.getString(R.string.split_detail_outfit_action_wear))
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_add")
+                .assertTextContains(app.getString(R.string.split_detail_outfit_action_add))
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_remove")
+                .assertTextContains(app.getString(R.string.split_detail_outfit_action_remove))
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+
+            // Busy guard disables Wear, Add, and Remove while isOutfitMutationBusy is true
+            setSessionFlow(app.host.session, "_isOutfitMutationBusy", true)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_add").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_remove").assertIsNotEnabled()
+
+            setSessionFlow(app.host.session, "_isOutfitMutationBusy", false)
+            composeRule.waitForIdle()
+
+            // Remove on unworn outfit surfaces typed NotWorn outcome in the coordinator banner
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_remove").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            // Verify all five typed OutfitActionResult failure variants format non-blank error outcomes
+            val typedResults = listOf(
+                OutfitActionResult.BlockedByRlva("Locked by RLVa"),
+                OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE),
+                OutfitActionResult.UnsupportedItem(detail = "Not wearable"),
+                OutfitActionResult.NotWorn("Not worn"),
+                OutfitActionResult.Failed("Grid timeout"),
+            )
+            runBlocking {
+                for (result in typedResults) {
+                    val status = app.executeOutfitRemoveAction(folderName = "Evening Look") { result }
+                    assertEquals(
+                        "Unexpected isError flag for $result",
+                        result !is OutfitActionResult.NotWorn,
+                        status.isError,
+                    )
+                    assertTrue("Expected non-blank message for $result", status.text.isNotBlank())
+                }
+            }
+        } finally {
+            setSessionFlow(app.host.session, "_isOutfitMutationBusy", false)
+            setSessionFlow(app.host.session, "_inventory", InventoryState())
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun objectsDetailInspectorGuardsMuteByConnectionProvidesFeedbackAndSupportsMuteUndo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selectionState = NonWorldSplitSelectionState()
+        val snackbarHostState = SnackbarHostState()
+        val objFullId = UUID.randomUUID()
+        val obj = AreaSearchItem(
+            localId = 144L,
+            fullId = objFullId,
+            name = "Desk Speaker",
+            hoverText = null,
+            ownerName = "Builder Resident",
+            isAvatar = false,
+            isAttachment = false,
+            isScripted = true,
+            isLight = false,
+            worldPos = Vec3(120f, 130f, 24f),
+            distanceMeters = 4.5f,
+        )
+        app.host.session.scene.putForTest(SimObject(localId = 144L, fullId = objFullId))
+        selectionState.selectObject(obj)
+        setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+
+        var circuitScope: CoroutineScope? = null
+        var circuit: Circuit? = null
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                        Box(Modifier.fillMaxSize()) {
+                            NonWorldSplitHost(
+                                host = app.host,
+                                destination = NavDestination.OBJECTS,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = 1024f,
+                                containerHeightPx = 768f,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                selectionState = selectionState,
+                            ) {
+                                Text("Objects Primary")
+                            }
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsNotEnabled()
+
+            // Connect session and exercise Touch, Sit, Take, and Mute + Undo
+            val attached = attachTestCircuit(app.host.session)
+            circuitScope = attached.first
+            circuit = attached.second
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_object_action_sit").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_object_action_take").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertTrue(app.host.session.muteList.value.any { it.id == objFullId })
+
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.session.muteList.value.any { it.id == objFullId })
+        } finally {
+            setSessionFlow(app.host.session, "_muteList", emptyList<MuteEntry>())
+            app.host.session.scene.clear()
+            if (circuitScope != null && circuit != null) {
+                detachTestCircuit(app.host.session, circuitScope, circuit)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun muteListDetailInspectorUnblockShowsUndoAndResetsBannerAcrossDestinations() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        var currentDestination by mutableStateOf(NavDestination.MUTE_LIST)
+        var provideSnackbar by mutableStateOf(true)
+        val selectionState = NonWorldSplitSelectionState()
+        val snackbarHostState = SnackbarHostState()
+
+        val muteId = UUID.randomUUID()
+        val muteEntry = MuteEntry(
+            id = muteId,
+            name = "Noisy Bot",
+            type = MuteType.AGENT,
+            flags = MuteFlags.DEFAULT,
+        )
+        setSessionFlow(app.host.session, "_muteList", listOf(muteEntry))
+
+        val soundId = UUID.randomUUID()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(
+                        LocalSnackbarHostState provides if (provideSnackbar) snackbarHostState else null,
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            NonWorldSplitHost(
+                                host = app.host,
+                                destination = currentDestination,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = 1024f,
+                                containerHeightPx = 768f,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                selectionState = selectionState,
+                            ) {
+                                Text("Mute Primary")
+                            }
+                            if (provideSnackbar) {
+                                SnackbarHost(
+                                    hostState = snackbarHostState,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Unblock MuteEntry and restore via Undo snackbar
+            composeRule.runOnUiThread { selectionState.selectMuteEntry(muteEntry) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_mute_action_unblock").performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.session.muteList.value.any { it.id == muteId })
+            assertNull(selectionState.selectedMuteEntry)
+
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(app.host.session.muteList.value.any { it.id == muteId })
+            assertNotNull(selectionState.selectedMuteEntry)
+
+            // Without LocalSnackbarHostState, unblocking a blocked sound falls back to inline status banner Undo
+            composeRule.runOnUiThread {
+                provideSnackbar = false
+                assertTrue(
+                    app.host.derenderTemporary(
+                        id = soundId,
+                        name = "Siren Loop",
+                        type = AssetBlacklistType.SOUND,
+                    ),
+                )
+                selectionState.selectBlockedSound(soundId = soundId, isPermanent = false)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_mute_action_unblock").performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.assetBlacklist.value.temporaryEntries.any { it.id == soundId })
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_undo")
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue(app.host.assetBlacklist.value.temporaryEntries.any { it.id == soundId })
+
+            // Switching destination resets inline status banner so stale notices do not leak
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            composeRule.runOnUiThread { currentDestination = NavDestination.INVENTORY }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inspector_status_banner").assertDoesNotExist()
+        } finally {
+            setSessionFlow(app.host.session, "_muteList", emptyList<MuteEntry>())
+            val _ = app.host.removeFromAssetBlacklist(soundId)
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
     }
 
     private fun extractModifierShapes(modifiers: List<Modifier>): List<Shape> = modifiers.mapNotNull { modifier ->
