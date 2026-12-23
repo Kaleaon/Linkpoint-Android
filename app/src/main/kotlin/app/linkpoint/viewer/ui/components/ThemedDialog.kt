@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
@@ -265,6 +266,7 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    dimBehind: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -285,7 +287,9 @@ fun ThemedModalDialog(
         }
     }
 
-    RegisterBackdropBlurOverlay()
+    if (dimBehind) {
+        RegisterBackdropBlurOverlay()
+    }
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -295,6 +299,7 @@ fun ThemedModalDialog(
         properties = properties,
     ) {
         SyncDialogWindowSystemBars()
+        SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 Box(
