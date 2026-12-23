@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -149,6 +150,7 @@ internal fun InventoryQuickRecentsStrip(
     onToggleCollapsed: () -> Unit,
     onItemTap: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 12.dp,
 ) {
     if (recentItems.isEmpty()) return
     val toggleCd = stringResource(
@@ -161,7 +163,7 @@ internal fun InventoryQuickRecentsStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = horizontalPadding, vertical = 2.dp)
             .testTag("inventory_quick_recents_strip"),
     ) {
         Row(

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
@@ -50,6 +51,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
+internal data class InventoryScrollHeaderItem(
+    val key: String,
+    val content: @Composable () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InventoryContentListSection(
@@ -82,6 +88,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
+    leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -107,10 +114,36 @@ internal fun ColumnScope.InventoryContentListSection(
 
                 else -> stringResource(R.string.inventory_folder_empty)
             }
-            LinkpointStateBlock(
-                message = emptyMessage,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (leadingHeaderItems.isEmpty()) {
+                LinkpointStateBlock(
+                    message = emptyMessage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("inventory_content_list"),
+                ) {
+                    leadingHeaderItems.forEach { headerItem ->
+                        item(key = headerItem.key) {
+                            headerItem.content()
+                        }
+                    }
+                    item(key = "inventory_empty_state") {
+                        LinkpointStateBlock(
+                            message = emptyMessage,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                        )
+                    }
+                }
+            }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
@@ -123,6 +156,14 @@ internal fun ColumnScope.InventoryContentListSection(
                     .fillMaxWidth()
                     .testTag("inventory_content_grid"),
             ) {
+                leadingHeaderItems.forEach { headerItem ->
+                    item(
+                        key = headerItem.key,
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        headerItem.content()
+                    }
+                }
                 gridItems(folders, key = { "folder_${it.id}" }) { f ->
                     FolderGridCard(
                         host = host,
@@ -197,6 +238,11 @@ internal fun ColumnScope.InventoryContentListSection(
                 contentPadding = PaddingValues().withShellOverlayBottom(),
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
+                leadingHeaderItems.forEach { headerItem ->
+                    item(key = headerItem.key) {
+                        headerItem.content()
+                    }
+                }
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(
                         folder = f,
