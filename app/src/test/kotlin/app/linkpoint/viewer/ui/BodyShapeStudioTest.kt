@@ -200,7 +200,7 @@ class BodyShapeStudioTest {
     @Test
     fun uiContractsPreserveTestTagsUseBodyAttachmentsAndWireLivePreviewSheet() {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val bomDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
@@ -498,7 +498,7 @@ class BodyShapeStudioTest {
     @Test
     fun bodyShapeStudioWiresSyncStateUndoSnackbarAnd48dpTouchTargets() {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val buyLandSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt")
 
         // Real appearanceSyncState & connection state wiring (no optimistic syncedMessage).
@@ -690,7 +690,7 @@ class BodyShapeStudioTest {
 
     @Test
     fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
         val prefsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
@@ -717,7 +717,7 @@ class BodyShapeStudioTest {
     @Test
     fun saveAsNewAndFailedBakeContractsAreWired() {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") +
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
             readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
 
         assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
@@ -873,7 +873,7 @@ class BodyShapeStudioTest {
     @Test
     fun sharedAppearanceDraftContractRemovesLocalStateAndDisposableEffectLeak() {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
         assertTrue("ViewerHost must own shared AppearanceDraftController", hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
