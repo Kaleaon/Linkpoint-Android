@@ -12,6 +12,7 @@ import java.util.UUID
 enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     LOCAL_CHAT(UiSoundCategory.CHAT),
     PRIVATE_IM(UiSoundCategory.IM_AND_GROUPS),
+    VIP_FRIEND_IM(UiSoundCategory.IM_AND_GROUPS),
     IM_AND_GROUPS(UiSoundCategory.IM_AND_GROUPS),
     INVENTORY_AND_COMMERCE(UiSoundCategory.INVENTORY_AND_COMMERCE),
     WORLD_EVENTS(UiSoundCategory.WORLD_EVENTS),
