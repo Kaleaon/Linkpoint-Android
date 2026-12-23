@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
     <string name="mcp_bridge_relay_status_off">Desactivado</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · reintento en %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Sin conexión · esperando red</string>
     <string name="mcp_bridge_relay_token_matches_bearer">El token de registro del relé debe ser distinto del token Bearer local de MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">El token de registro del relé debe tener al menos 16 caracteres.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host de enlace local o de metadatos en la nube bloqueado.</string>

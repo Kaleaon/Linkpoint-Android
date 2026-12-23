@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Déconnecté</string>
     <string name="mcp_bridge_relay_status_off">Désactivé</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconnexion (%1$s)… · nouvel essai dans %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Hors ligne · en attente du réseau</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Le jeton d\'enregistrement du relais doit être distinct du jeton Bearer MCP local.</string>
     <string name="mcp_bridge_relay_token_too_short">Le jeton d\'enregistrement du relais doit comporter au moins 16 caractères.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Hôte link-local ou de métadonnées cloud bloqué.</string>
