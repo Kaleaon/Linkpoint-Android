@@ -221,6 +221,7 @@ fun FeaturedDesignCombo.localizedLabelResOrNull(): Int? = labelRes ?: when (id) 
     "m3_expressive_dark" -> R.string.settings_theme_combo_m3_expressive_dark_label
     "lcars_tng" -> R.string.settings_theme_combo_lcars_tng_label
     "art_deco_gold" -> R.string.settings_theme_combo_art_deco_gold_label
+    "skeuomorph_cassette" -> R.string.settings_theme_combo_skeuomorph_cassette_label
     else -> null
 }
 

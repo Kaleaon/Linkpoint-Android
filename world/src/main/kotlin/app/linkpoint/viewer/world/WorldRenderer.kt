@@ -4327,6 +4327,7 @@ class WorldRenderer(
     private var arCoreEglBridge: ArCoreEglFrameBridge? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
+    private var arCoreConsecutiveTransferErrors: Int = 0
     private var arCoreCustomProjection: DoubleArray? = null
     private var arCoreLightingOverrideActive: Boolean = false
     private var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -5309,7 +5310,8 @@ class WorldRenderer(
                     near = CAMERA_NEAR.toDouble(),
                     far = CAMERA_FAR.toDouble(),
                     deviceTier = deviceTier,
-                    gpuOverloadedOrConserve = lowBudgetOrOverloaded,
+                    gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                     postProcessingSupported = postProcessingSupported,
                 )
             },
@@ -14090,6 +14092,7 @@ class WorldRenderer(
         if (!arCoreSessionActive) {
             layer.setVisible(true)
             arCoreSessionActive = true
+            arCoreConsecutiveTransferErrors = 0
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
@@ -14129,13 +14132,25 @@ class WorldRenderer(
         ) ?: return
 
         payload.acquiredBuffer?.let { acquired ->
-            val _ = layer.submitCameraHardwareBuffer(
+            val submitted = layer.submitCameraHardwareBuffer(
                 hardwareBuffer = acquired.hardwareBuffer,
                 width = acquired.width,
                 height = acquired.height,
                 releaseExecutor = bridge.bufferReleaseExecutor,
                 onReleased = Runnable { acquired.release() },
             )
+            var transferFailedOver = false
+            arCoreConsecutiveTransferErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
+                submitted = submitted,
+                consecutiveErrors = arCoreConsecutiveTransferErrors,
+                onFailover = { message ->
+                    teardownArCorePassthroughResources()
+                    arCorePassthroughRequested = false
+                    onArCoreSessionError?.invoke(message)
+                    transferFailedOver = true
+                },
+            )
+            if (transferFailedOver) return
         }
 
         val snapshot = payload.snapshot
@@ -14190,6 +14205,7 @@ class WorldRenderer(
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
                 arCoreSessionActive = false
+                arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 lastAppliedFov = -1.0
             },
@@ -16291,6 +16307,7 @@ class WorldRenderer(
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
                 arCoreSessionActive = false
+                arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 arCoreLightingOverrideActive = false
                 studioLightEntity?.let { entity ->
