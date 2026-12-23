@@ -1000,6 +1000,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             preflight_runs,
             "preflight must not run serial unittest discover steps",
         )
+        self.assertNotIn(
+            "run_helper_tests.py",
+            preflight_runs,
+            "preflight must not run helper tests inline",
+        )
 
         self.assertIn("ci-helper-tests", self._jobs)
         helper_job = self._jobs["ci-helper-tests"]
@@ -1022,8 +1027,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for step in helper_steps
             if isinstance(step, dict)
         )
-        self.assertIn("python3 -m unittest discover -s tools/ci", helper_runs)
-        self.assertIn("python3 -m unittest discover -s tools/opensim", helper_runs)
+        self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)

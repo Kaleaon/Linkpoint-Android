@@ -147,10 +147,7 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          python3 -m unittest discover -s tools/ci >"${log_file}" 2>&1 || status=$?
-          if [ "${status}" -eq 0 ]; then
-            python3 -m unittest discover -s tools/opensim >>"${log_file}" 2>&1 || status=$?
-          fi
+          python3 tools/ci/run_helper_tests.py >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
