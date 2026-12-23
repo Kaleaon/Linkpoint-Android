@@ -758,7 +758,7 @@ internal fun Main(
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
-    var desktopCameraHudVisible by rememberSaveable { mutableStateOf(true) }
+    val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
     val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -823,8 +823,8 @@ internal fun Main(
                     },
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
                     desktopCameraHudVisible = desktopCameraHudVisible,
-                    onToggleDesktopCameraHud = { desktopCameraHudVisible = !desktopCameraHudVisible },
-                    onDismissDesktopCameraHud = { desktopCameraHudVisible = false },
+                    onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
+                    onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                 )
             }
         }
@@ -1428,7 +1428,7 @@ internal fun Main(
                                 destination == NavDestination.WORLD &&
                                 isDesktopHudViewport(maxWidth, shellHeight)
                             ) {
-                                { desktopCameraHudVisible = !desktopCameraHudVisible }
+                                host::toggleDesktopCameraHudVisible
                             } else {
                                 null
                             },
