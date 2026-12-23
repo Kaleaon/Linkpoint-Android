@@ -129,12 +129,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 )
             }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -196,7 +197,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
@@ -276,7 +277,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
@@ -364,7 +365,7 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
-private fun InventoryBulkActionBar(
+internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
     outfitMutationBusy: Boolean = false,
@@ -388,6 +389,7 @@ private fun InventoryBulkActionBar(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("inventory_bulk_action_bar"),
     ) {
         Column(

@@ -32,8 +32,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -970,6 +972,145 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
+    fun worldViewport320x533UltraCompactMeetsUnobstructedBudgetAndCollapsedHeader() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        isCompactHeight = false,
+                        isUltraCompactWidth = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("world_full_bleed_surface"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+
+        composeRule.onNodeWithText("Ahern (128, 128, 24)").assertDoesNotExist()
+        assertTrue(
+            "[320x533] Collapsed header height ${topBarBounds.height} must be within " +
+                "$SHELL_COMPACT_HEADER_MIN_HEIGHT..$SHELL_COMPACT_HEADER_MAX_HEIGHT",
+            topBarBounds.height.value >= SHELL_COMPACT_HEADER_MIN_HEIGHT.value - 0.5f &&
+                topBarBounds.height.value <= SHELL_COMPACT_HEADER_MAX_HEIGHT.value + 0.5f,
+        )
+
+        val rootArea = rectAreaDp2(rootBounds)
+        val chromeArea = rectAreaDp2(topBarBounds) +
+            rectAreaDp2(dockBounds) -
+            intersectionAreaDp2(topBarBounds, dockBounds)
+        val unobstructedFraction = 1f - (chromeArea / rootArea)
+        assertTrue(
+            "[320x533] Expected unobstructed World viewport >= ${LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION}, " +
+                "got ${"%.4f".format(unobstructedFraction)} " +
+                "(root=${rootBounds.width}x${rootBounds.height}, " +
+                "topBar=${topBarBounds.width}x${topBarBounds.height}, " +
+                "dock=${dockBounds.width}x${dockBounds.height})",
+            unobstructedFraction >= LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "[320x533] Tab ${dest.name} width ${tabBounds.width} must be >= 48.dp",
+                tabBounds.width.value >= 47.5f,
+            )
+            assertTrue(
+                "[320x533] Tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height.value >= 47.5f,
+            )
+        }
+    }
+
+    @Test
+    fun overflowingLandscapeRailOverlaysStayWithinRailBounds() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail").getUnclippedBoundsInRoot()
+        val bottomOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_bottom")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Bottom overflow overlay ($bottomOverlayBounds) must stay within rail bounds ($railBounds)",
+            bottomOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                bottomOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                bottomOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                bottomOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+
+        repeat(4) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val topOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_top")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Top overflow overlay ($topOverlayBounds) must stay within rail bounds ($railBounds)",
+            topOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                topOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                topOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                topOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+    }
+
+    @Test
     fun landscapeNonWorldContentClearsStatusNavAndEndCutoutWithoutDoubleCountingStartRail() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1461,5 +1602,83 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
         assertEquals("Restoring online state must reset topOverlayInsetDp to 0.dp", 0.dp, measuredInsets.calculateTopPadding())
         assertEquals("Restoring online state must reset LocalShellTopOverlayInsetReporter to 0.dp", 0.dp, reportedTopInsetDp)
+    }
+
+    private fun assertWideTabletTopBarPreservesTitleWidth(
+        qualifiers: String,
+        viewportLabel: String,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPrivacyShieldManualEnabled(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] Wide LiquidGlass top bar (${topBarBounds.width}) must stay within 400.dp pill cap",
+                topBarBounds.width.value <= 401f,
+            )
+
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] LiquidGlass title slot (${titleSlotBounds.width}) must retain readable width (>= 120.dp) even with Privacy Shield active",
+                titleSlotBounds.width.value >= 120f,
+            )
+            composeRule.onNodeWithText("World").assertIsDisplayed()
+        } finally {
+            app.host.setPrivacyShieldManualEnabled(false)
+        }
+    }
+
+    @Test
+    fun wideTablet768dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w768dp-h1024dp-port",
+            viewportLabel = "768x1024",
+        )
+    }
+
+    @Test
+    fun wideTablet1024dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1024dp-h768dp-land",
+            viewportLabel = "1024x768",
+        )
+    }
+
+    @Test
+    fun wideTablet1280dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1280dp-h800dp-land",
+            viewportLabel = "1280x800",
+        )
     }
 }

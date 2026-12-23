@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.Process
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.FlagSet
@@ -272,6 +273,27 @@ fun interface MediaSessionFactory {
 }
 
 /**
+ * Validates whether a Media3 [MediaSession.ControllerInfo] caller is trusted to trigger
+ * background headset Push-to-Talk microphone activation.
+ *
+ * Permits only trusted system/Bluetooth media-button dispatchers, Linkpoint's own UID, or
+ * Media3's media notification controller so untrusted third-party apps binding to the exported
+ * [ParcelAudioMediaLibraryService] cannot forge `KEYCODE_HEADSETHOOK` intents to open the mic.
+ */
+@OptIn(UnstableApi::class)
+fun isTrustedHeadsetPttMediaButtonCaller(
+    session: MediaSession,
+    controllerInfo: MediaSession.ControllerInfo,
+    selfUid: Int = Process.myUid(),
+): Boolean {
+    val uid = controllerInfo.uid
+    if (uid == Process.SYSTEM_UID || uid == Process.BLUETOOTH_UID || uid == selfUid) {
+        return true
+    }
+    return session.isMediaNotificationController(controllerInfo)
+}
+
+/**
  * [MediaSession.Callback] that intercepts `ACTION_MEDIA_BUTTON` events for background headset
  * Push-to-Talk before falling back to Media3's default parcel-audio transport handling.
  */
@@ -284,7 +306,9 @@ class ParcelAudioMediaSessionCallback(
         controllerInfo: MediaSession.ControllerInfo,
         intent: Intent,
     ): Boolean {
-        if (onMediaButtonEvent(intent)) return true
+        if (isTrustedHeadsetPttMediaButtonCaller(session, controllerInfo) && onMediaButtonEvent(intent)) {
+            return true
+        }
         return super.onMediaButtonEvent(session, controllerInfo, intent)
     }
 }
