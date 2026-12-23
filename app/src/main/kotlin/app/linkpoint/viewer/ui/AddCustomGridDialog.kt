@@ -55,7 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -448,54 +448,22 @@ internal fun AddCustomGridDialog(
                 modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
             )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.custom_grid_allow_cleartext_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
-                )
-                Text(
-                    stringResource(R.string.custom_grid_allow_cleartext_detail),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedSwitch(
-                checked = allowCleartextCaps,
-                onCheckedChange = { allowCleartextCaps = it },
-                enabled = !probing,
-                modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.custom_grid_allow_insecure_tls_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
-                )
-                Text(
-                    stringResource(R.string.custom_grid_allow_insecure_tls_detail),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedSwitch(
-                checked = allowInsecureTls,
-                onCheckedChange = { allowInsecureTls = it },
-                enabled = !probing,
-                modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
-            )
-        }
+        ThemedSwitchRow(
+            title = stringResource(R.string.custom_grid_allow_cleartext_title),
+            summary = stringResource(R.string.custom_grid_allow_cleartext_detail),
+            checked = allowCleartextCaps,
+            onCheckedChange = { allowCleartextCaps = it },
+            enabled = !probing,
+            modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.custom_grid_allow_insecure_tls_title),
+            summary = stringResource(R.string.custom_grid_allow_insecure_tls_detail),
+            checked = allowInsecureTls,
+            onCheckedChange = { allowInsecureTls = it },
+            enabled = !probing,
+            modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
+        )
         if (!isEditMode) {
             ThemedTextField(
                 value = nicknameText,
