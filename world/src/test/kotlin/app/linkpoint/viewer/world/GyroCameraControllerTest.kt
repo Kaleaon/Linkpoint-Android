@@ -373,6 +373,8 @@ class GyroCameraControllerTest {
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
             File("../app/src/main/kotlin/$relativePath"),
+            File("viewer-data/src/main/kotlin/$relativePath"),
+            File("../viewer-data/src/main/kotlin/$relativePath"),
         )
         val file = candidates.first { it.exists() }
         val files = when (file.name) {

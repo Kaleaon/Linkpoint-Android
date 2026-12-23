@@ -2008,7 +2008,7 @@ class AdaptiveOptimizationPipelineTest {
         )
         assertTrue(
             filamentSource.contains(
-                "projFrustum.intersectsSphere(pos.x, pos.y, pos.z, newR)\n                    )\n            ) {\n                projectorShadowSceneMotionDirty = true",
+                "anyProjectorFrustumIntersects(pos.x, pos.y, pos.z, newR)\n                    )\n            ) {\n                projectorShadowSceneMotionDirty = true",
             ),
         )
         assertTrue(
