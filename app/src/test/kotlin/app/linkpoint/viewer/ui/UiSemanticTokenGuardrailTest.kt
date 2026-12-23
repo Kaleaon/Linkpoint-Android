@@ -255,6 +255,7 @@ class UiSemanticTokenGuardrailTest {
     private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
+    private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -3688,6 +3689,74 @@ class UiSemanticTokenGuardrailTest {
                 "SampleLcars.kt:4: Text(\"W900\", fontWeight = FontWeight.W900)",
                 "SampleLcars.kt:5: Text(\"Numeric 701\", fontWeight = FontWeight(701))",
                 "SampleLcars.kt:6: Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            ),
+            violations,
+        )
+    }
+
+    private fun findFixedHeightModifierViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(fixedHeightModifierRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun desktopChromeTextControlsUseAdaptiveHeights() {
+        val uiDir = resolveUiDir()
+        val targetPaths = listOf(
+            "DesktopChrome.kt",
+            "components/DesktopChromeControls.kt",
+        )
+        val violations = targetPaths.flatMap { relPath ->
+            val file = File(uiDir, relPath)
+            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+            findFixedHeightModifierViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found fixed `.height(...)` modifier(s) in desktop chrome sources " +
+                "(use `.heightIn(min = ...)` with vertical padding so bars and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopChromeFixedHeightGuardrailRejectsFixedHeightsAndAllowsAdaptiveOrIntrinsic() {
+        val sampleLines = listOf(
+            "Modifier.height(32.dp)",
+            "Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
+            "Modifier.heightIn(min = DESKTOP_MENU_BAR_HEIGHT)",
+            "Modifier.height(IntrinsicSize.Min)",
+            "// Modifier.height(26.dp)",
+            "/* Modifier.height(40.dp) */",
+        )
+        val violations = findFixedHeightModifierViolations("SampleDesktopChrome.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 fixed-height violations, got: $violations",
+            listOf(
+                "SampleDesktopChrome.kt:1: Modifier.height(32.dp)",
+                "SampleDesktopChrome.kt:2: Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
             ),
             violations,
         )
