@@ -55,6 +55,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
@@ -1596,5 +1598,223 @@ class WorldPresentationAndCockpitTest {
 
         assertEquals("Tapping Exit Mouselook should return CameraRig to ORBIT", CameraMode.ORBIT, cameraRig.mode)
         composeRule.onNodeWithTag("world_touch_cockpit_exit_mouselook_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `WorldTouchCockpit disables drive deck and posture buttons and blocks callbacks when inputEnabled is false`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                isSeated = false,
+                isGroundSitting = false,
+                isFlying = false,
+                movementControlStyle = MovementControlStyle.DPAD,
+                joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                parcelAllowsFly = true,
+                rlvaCanFly = true,
+                rlvaCanAlwaysRun = true,
+                rlvaCanSitGround = true,
+                inputEnabled = false,
+            ),
+        )
+        var styleToggles = 0
+        var horizontalModeToggles = 0
+        val forwardPulses = mutableListOf<Int>()
+        val turnPulses = mutableListOf<Int>()
+        val strafePulses = mutableListOf<Int>()
+        val verticalPulses = mutableListOf<Int>()
+        var flyToggles = 0
+        var runToggles = 0
+        var groundSits = 0
+
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onPulseForwardStep = { forwardPulses += it },
+                        onPulseTurnStep = { turnPulses += it },
+                        onPulseStrafeStep = { strafePulses += it },
+                        onPulseVerticalStep = { verticalPulses += it },
+                        onToggleFly = { flyToggles++ },
+                        onToggleAlwaysRun = { runToggles++ },
+                        onSitOnGround = { groundSits++ },
+                        onToggleMovementStyle = { styleToggles++ },
+                        onToggleHorizontalMode = { horizontalModeToggles++ },
+                    ),
+                )
+            }
+        }
+
+        val gatedTags = listOf(
+            "world_touch_cockpit_movement_style_toggle",
+            "world_touch_cockpit_horizontal_mode_toggle",
+            "world_touch_cockpit_move_forward",
+            "world_touch_cockpit_move_back",
+            "world_touch_cockpit_move_left",
+            "world_touch_cockpit_move_right",
+            "world_touch_cockpit_move_up",
+            "world_touch_cockpit_move_down",
+            "world_touch_cockpit_fly_toggle",
+            "world_touch_cockpit_always_run_toggle",
+            "world_touch_cockpit_sit_ground",
+        )
+
+        for (tag in gatedTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val _ = node.assertIsNotEnabled()
+            val _ = node.performClick()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, styleToggles)
+        assertEquals(0, horizontalModeToggles)
+        assertTrue(forwardPulses.isEmpty())
+        assertTrue(turnPulses.isEmpty())
+        assertTrue(strafePulses.isEmpty())
+        assertTrue(verticalPulses.isEmpty())
+        assertEquals(0, flyToggles)
+        assertEquals(0, runToggles)
+        assertEquals(0, groundSits)
+
+        // Re-enabling input re-enables all drive deck and posture row controls.
+        driveState = driveState.copy(inputEnabled = true)
+        composeRule.waitForIdle()
+        for (tag in gatedTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun `WorldTouchCockpit cancels active holds and resets directional and vertical press timing when inputEnabled becomes false`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                isSeated = false,
+                isFlying = true,
+                movementControlStyle = MovementControlStyle.DPAD,
+                inputEnabled = true,
+                touchFirePressed = true,
+            ),
+        )
+        val driveInteractions = TouchCockpitDriveInteractions()
+        val joystickStates = mutableListOf<TouchJoystickState>()
+        var verticalCancels = 0
+        val fireStates = mutableListOf<Boolean>()
+        val forwardPulses = mutableListOf<Int>()
+        val verticalPulses = mutableListOf<Int>()
+
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveInteractions = driveInteractions,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onTouchJoystickStateChange = { joystickStates += it },
+                        onPulseForwardStep = { forwardPulses += it },
+                        onPulseVerticalStep = { verticalPulses += it },
+                        onCancelVerticalStep = { verticalCancels++ },
+                        onTouchFirePressedChange = { fireStates += it },
+                    ),
+                )
+            }
+        }
+
+        // Hold directional button past the sustained-hold threshold, then disable input as a modal opens.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_forward").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+
+        // Opening a modal overlay disables input, cancels active holds, and clears stored press timestamps.
+        driveState = driveState.copy(inputEnabled = false)
+        composeRule.waitForIdle()
+
+        assertEquals(TouchJoystickState.NEUTRAL, joystickStates.lastOrNull())
+        assertTrue("Disabling input must cancel active vertical steps", verticalCancels >= 1)
+        assertEquals(false, fireStates.lastOrNull())
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_forward").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        // After closing the overlay, a direct click must trigger a forward step pulse rather than being
+        // suppressed by a stale pre-overlay pressStartedAtMs timestamp.
+        driveState = driveState.copy(inputEnabled = true)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_forward").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1), forwardPulses)
+
+        // Repeat for the vertical button: hold past threshold, disable input, release, re-enable, then click.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_up").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+
+        val cancelsBeforeSecondDisable = verticalCancels
+        driveState = driveState.copy(inputEnabled = false)
+        composeRule.waitForIdle()
+        assertTrue("Disabling input again must cancel active vertical steps", verticalCancels > cancelsBeforeSecondDisable)
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_up").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        driveState = driveState.copy(inputEnabled = true)
+        composeRule.waitForIdle()
+
+        val cancelsBeforeClick = verticalCancels
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_up").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1), verticalPulses)
+        assertEquals(
+            "Cleared pressStartedAtMs should trigger step click rather than sustained-hold release",
+            cancelsBeforeClick,
+            verticalCancels,
+        )
     }
 }

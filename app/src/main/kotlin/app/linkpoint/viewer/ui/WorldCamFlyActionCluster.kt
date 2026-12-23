@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -631,7 +632,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
 }
 
 @Composable
-private fun VerticalMovementButton(
+internal fun VerticalMovementButton(
     label: String,
     interactionSource: MutableInteractionSource,
     onStepClick: () -> Unit,
@@ -639,6 +640,8 @@ private fun VerticalMovementButton(
     testTag: String,
     minHeight: Dp = HUD_MIN_TOUCH_TARGET,
     enabled: Boolean = true,
+    shape: Shape? = null,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val performHaptic = rememberHapticPerformer()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -649,7 +652,7 @@ private fun VerticalMovementButton(
         }
     }
     LaunchedEffect(isPressed) {
-        if (isPressed) {
+        if (isPressed && enabled) {
             pressStartedAtMs = SystemClock.uptimeMillis()
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
@@ -667,6 +670,7 @@ private fun VerticalMovementButton(
         },
         enabled = enabled,
         interactionSource = interactionSource,
+        shape = shape,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
@@ -674,7 +678,7 @@ private fun VerticalMovementButton(
             .testTag(testTag),
         variant = ThemedButtonVariant.TONAL,
     ) {
-        Text(label)
+        Text(label, maxLines = maxLines)
     }
 }
 
