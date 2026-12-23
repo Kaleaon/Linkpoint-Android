@@ -271,6 +271,206 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun preflightRequiresActiveMatchingGroupOnGroupOnlyParcels() {
+        val plan = StudioPlan(
+            name = "Gazebo",
+            prims = listOf(StudioPlanPrim(name = "Roof")),
+        )
+        val parcelGroupId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val otherGroupId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val memberGroups = listOf(
+            GroupInfo(
+                id = parcelGroupId,
+                name = "Builders",
+                acceptNotices = true,
+                powers = ParcelGroupPowers.LAND_ALLOW_CREATE,
+            ),
+            GroupInfo(
+                id = otherGroupId,
+                name = "Visitors",
+                acceptNotices = true,
+                powers = 0L,
+            ),
+        )
+
+        val setToGroupParcel = defaultParcel(
+            ownerId = OTHER_ID,
+            groupId = parcelGroupId,
+            ownerIsGroup = false,
+            parcelFlags = ParcelFlags.CREATE_GROUP_OBJECTS,
+        )
+        val noActiveGroup = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = setToGroupParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = memberGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(noActiveGroup.canRez)
+        assertFalse(noActiveGroup.canCreateObjects)
+        assertTrue(noActiveGroup.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+
+        val wrongActiveGroup = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = setToGroupParcel,
+            selfId = SELF_ID,
+            activeGroupId = otherGroupId,
+            groups = memberGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(wrongActiveGroup.canRez)
+        assertTrue(wrongActiveGroup.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+
+        val activeGroupMatchesSetParcel = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = setToGroupParcel,
+            selfId = SELF_ID,
+            activeGroupId = parcelGroupId,
+            groups = memberGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertTrue(activeGroupMatchesSetParcel.canRez)
+        assertTrue(activeGroupMatchesSetParcel.canCreateObjects)
+
+        val groupOwnedParcel = defaultParcel(
+            ownerId = parcelGroupId,
+            groupId = parcelGroupId,
+            ownerIsGroup = true,
+            parcelFlags = 0L,
+        )
+        val inactiveOnGroupOwned = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = groupOwnedParcel,
+            selfId = SELF_ID,
+            activeGroupId = otherGroupId,
+            groups = memberGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(inactiveOnGroupOwned.canRez)
+        assertTrue(inactiveOnGroupOwned.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+
+        val nullActiveOnGroupOwned = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = groupOwnedParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = memberGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(nullActiveOnGroupOwned.canRez)
+        assertTrue(nullActiveOnGroupOwned.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+    }
+
+    @Test
+    fun preflightRejectsNilUuidParcelGroupEvenWhenActiveGroupIsNilUuid() {
+        val plan = StudioPlan(
+            name = "NilGroupCheck",
+            prims = listOf(StudioPlanPrim(name = "Cube")),
+        )
+        val nilUuid = UUID(0L, 0L)
+        val nilGroups = listOf(
+            GroupInfo(
+                id = nilUuid,
+                name = "None",
+                acceptNotices = false,
+                powers = ParcelGroupPowers.LAND_ALLOW_CREATE,
+            ),
+        )
+
+        val nilFlagParcel = defaultParcel(
+            ownerId = OTHER_ID,
+            groupId = nilUuid,
+            ownerIsGroup = false,
+            parcelFlags = ParcelFlags.CREATE_GROUP_OBJECTS,
+        )
+        val deniedFlagParcel = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = nilFlagParcel,
+            selfId = SELF_ID,
+            activeGroupId = nilUuid,
+            groups = nilGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(deniedFlagParcel.canRez)
+        assertTrue(deniedFlagParcel.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+
+        val nilOwnerParcel = defaultParcel(
+            ownerId = nilUuid,
+            groupId = nilUuid,
+            ownerIsGroup = true,
+            parcelFlags = 0L,
+        )
+        val deniedOwnerParcel = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = nilOwnerParcel,
+            selfId = SELF_ID,
+            activeGroupId = nilUuid,
+            groups = nilGroups,
+            rlvaAllowsRez = true,
+            plan = plan,
+        )
+        assertFalse(deniedOwnerParcel.canRez)
+        assertTrue(deniedOwnerParcel.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+    }
+
+    @Test
+    fun rezPlanBlocksBeforePaidTextureUploadsWhenParcelGroupIsInactive() = runTest {
+        val parcelGroupId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val session = FakeStudioPlanRezSession(
+            initialParcel = defaultParcel(
+                ownerId = OTHER_ID,
+                groupId = parcelGroupId,
+                ownerIsGroup = false,
+                parcelFlags = ParcelFlags.CREATE_GROUP_OBJECTS,
+            ),
+            initialActiveGroupId = null,
+            initialGroups = listOf(
+                GroupInfo(
+                    id = parcelGroupId,
+                    name = "Builders",
+                    acceptNotices = true,
+                    powers = ParcelGroupPowers.LAND_ALLOW_CREATE,
+                ),
+            ),
+        )
+        val (registered, _) = session.localTextures.register(
+            displayName = "Plaster",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4),
+            hasAlpha = false,
+            pngBytes = byteArrayOf(1, 2, 3),
+        )
+        val plan = StudioPlan(
+            name = "TexturedBox",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Wall",
+                    textures = TextureEntry(
+                        default = FaceAppearance(registered.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session)
+        val outcome = coordinator.rezPlan(plan = plan, uploadLocalTextures = true)
+
+        assertTrue("Expected Blocked, got $outcome", outcome is StudioPlanRezOutcome.Blocked)
+        val blocked = outcome as StudioPlanRezOutcome.Blocked
+        assertTrue(blocked.preflight.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
+        assertTrue("Expected no texture uploads or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+    }
+
+    @Test
     fun streamsPrimsSequentiallyAndLinksWithRootPrimFirst() = runTest {
         val session = FakeStudioPlanRezSession()
         val coordinator = StudioPlanRezCoordinator(session)
