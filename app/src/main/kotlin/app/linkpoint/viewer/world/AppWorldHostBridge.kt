@@ -23,6 +23,9 @@ object AppWorldHostBridge {
         if (installed) return
         synchronized(this) {
             if (installed) return
+            ViewerContractStringBridge.install(
+                stringProvider = ViewerContractStringResourceProvider(::resolveContractStringRes),
+            )
             WorldHostBridge.install(
                 performHaptic = { view, cue, enabled ->
                     LinkpointHaptics.perform(view, cue.toHapticEffect(), enabled)
@@ -198,5 +201,56 @@ object AppWorldHostBridge {
         WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_RECORD -> R.string.world_video_error_storage_record
         WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_SAVE_REPLAY -> R.string.world_video_error_storage_save_replay
         WorldStringKey.WORLD_VIEWPORT_3D_CD -> R.string.world_viewport_3d_cd
+    }
+
+    private fun resolveContractStringRes(key: ViewerContractStringKey): Int = when (key) {
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_FXAA -> R.string.enum_anti_aliasing_mode_fxaa
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_FXAA_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_fxaa_short_label
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_MSAA_4X -> R.string.enum_anti_aliasing_mode_msaa_4x
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_MSAA_4X_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_msaa_4x_short_label
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_NONE -> R.string.enum_anti_aliasing_mode_none
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_NONE_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_none_short_label
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_TAA -> R.string.enum_anti_aliasing_mode_taa
+        ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_TAA_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_taa_short_label
+        ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_AUTO_SHORT_LABEL -> R.string.enum_filament_graphics_api_auto_short_label
+        ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_OPENGL_ES_SHORT_LABEL -> R.string.enum_filament_graphics_api_opengl_es_short_label
+        ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_VULKAN_SHORT_LABEL -> R.string.enum_filament_graphics_api_vulkan_short_label
+        ViewerContractStringKey.ENUM_RENDER_ENGINE_BACKEND_FILAMENT_SHORT_LABEL -> R.string.enum_render_engine_backend_filament_short_label
+        ViewerContractStringKey.ENUM_RENDER_ENGINE_BACKEND_OPENGL_ES_SHORT_LABEL -> R.string.enum_render_engine_backend_opengl_es_short_label
+        ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_JPEG -> R.string.enum_snapshot_format_jpeg
+        ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_PNG -> R.string.enum_snapshot_format_png
+        ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_ULTRA_HDR -> R.string.enum_snapshot_format_ultra_hdr
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_HIGH -> R.string.enum_ssao_quality_high
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_HIGH_SHORT_LABEL -> R.string.enum_ssao_quality_high_short_label
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_LOW -> R.string.enum_ssao_quality_low
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_LOW_SHORT_LABEL -> R.string.enum_ssao_quality_low_short_label
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_MEDIUM -> R.string.enum_ssao_quality_medium
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_MEDIUM_SHORT_LABEL -> R.string.enum_ssao_quality_medium_short_label
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_OFF -> R.string.enum_ssao_quality_off
+        ViewerContractStringKey.ENUM_SSAO_QUALITY_OFF_SHORT_LABEL -> R.string.enum_ssao_quality_off_short_label
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_ADAPTIVE -> R.string.enum_v_sync_mode_adaptive
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_ADAPTIVE_SHORT_LABEL -> R.string.enum_v_sync_mode_adaptive_short_label
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_ADAPTIVE_SUMMARY -> R.string.enum_v_sync_mode_adaptive_summary
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_LOW_LATENCY -> R.string.enum_v_sync_mode_low_latency
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_LOW_LATENCY_SHORT_LABEL -> R.string.enum_v_sync_mode_low_latency_short_label
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_LOW_LATENCY_SUMMARY -> R.string.enum_v_sync_mode_low_latency_summary
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_STRICT -> R.string.enum_v_sync_mode_strict
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_STRICT_SHORT_LABEL -> R.string.enum_v_sync_mode_strict_short_label
+        ViewerContractStringKey.ENUM_V_SYNC_MODE_STRICT_SUMMARY -> R.string.enum_v_sync_mode_strict_summary
+        ViewerContractStringKey.FILAMENT_API_AUTO_NAME -> R.string.filament_api_auto_name
+        ViewerContractStringKey.FILAMENT_API_AUTO_SUBTITLE -> R.string.filament_api_auto_subtitle
+        ViewerContractStringKey.FILAMENT_API_OPENGL_ES_NAME -> R.string.filament_api_opengl_es_name
+        ViewerContractStringKey.FILAMENT_API_OPENGL_ES_SUBTITLE -> R.string.filament_api_opengl_es_subtitle
+        ViewerContractStringKey.FILAMENT_API_VULKAN_NAME -> R.string.filament_api_vulkan_name
+        ViewerContractStringKey.FILAMENT_API_VULKAN_SUBTITLE -> R.string.filament_api_vulkan_subtitle
+        ViewerContractStringKey.FRAME_RATE_CAP_24 -> R.string.frame_rate_cap_24
+        ViewerContractStringKey.FRAME_RATE_CAP_30 -> R.string.frame_rate_cap_30
+        ViewerContractStringKey.FRAME_RATE_CAP_45 -> R.string.frame_rate_cap_45
+        ViewerContractStringKey.FRAME_RATE_CAP_60 -> R.string.frame_rate_cap_60
+        ViewerContractStringKey.FRAME_RATE_CAP_AUTO -> R.string.frame_rate_cap_auto
+        ViewerContractStringKey.RENDER_ENGINE_FILAMENT_NAME -> R.string.render_engine_filament_name
+        ViewerContractStringKey.RENDER_ENGINE_FILAMENT_SUBTITLE -> R.string.render_engine_filament_subtitle
+        ViewerContractStringKey.RENDER_ENGINE_GLES_NAME -> R.string.render_engine_gles_name
+        ViewerContractStringKey.RENDER_ENGINE_GLES_SUBTITLE -> R.string.render_engine_gles_subtitle
     }
 }
