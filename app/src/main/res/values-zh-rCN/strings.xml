@@ -984,10 +984,15 @@
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d项目</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">文件夹 · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">资料库（只读） · %1$s</string>
+    <string name="inventory_folder_meta_system">系统文件夹 · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
     <string name="inventory_indexing_progress">索引文件夹(%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">已附着 · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">已穿戴 · %1$s图层</string>
     <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
     <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
@@ -1753,6 +1758,11 @@
     <string name="radar_alerts_section_delivery">推送方式</string>
     <string name="radar_alerts_section_zones">提醒区域</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
+    <string name="relative_age_days_ago">%1$s天前</string>
+    <string name="relative_age_hours_ago">%1$s小时前</string>
+    <string name="relative_age_just_now">刚刚</string>
+    <string name="relative_age_minutes_ago">%1$s分钟前</string>
+    <string name="relative_age_months_ago">%1$s个月前</string>
     <string name="render_engine_status_gpu">检测出GPU: %1$s 活性: %2$s</string>
     <string name="render_fallback_dismiss_cd">解职 提交退职通知</string>
     <string name="render_fallback_settings_action">图形设置</string>
