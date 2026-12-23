@@ -149,6 +149,12 @@
     <string name="commerce_grid_search_region_dialog_title">Фильтр по региону</string>
     <string name="commerce_grid_search_region_input_label">Название региона</string>
     <string name="commerce_grid_search_reset_filters">Сбросить</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s результат</item>
+        <item quantity="few">%1$s результата</item>
+        <item quantity="many">%1$s результатов</item>
+        <item quantity="other">%1$s результатов</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s роль</item>
         <item quantity="few">%1$s роли</item>

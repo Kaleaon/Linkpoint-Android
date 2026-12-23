@@ -146,6 +146,10 @@
     <string name="commerce_grid_search_region_dialog_title">Filter by Region</string>
     <string name="commerce_grid_search_region_input_label">Region name</string>
     <string name="commerce_grid_search_reset_filters">Reset</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s result</item>
+        <item quantity="other">%1$s results</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s role</item>
         <item quantity="other">%1$s roles</item>
