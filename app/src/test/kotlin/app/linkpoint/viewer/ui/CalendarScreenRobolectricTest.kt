@@ -3,11 +3,14 @@ package app.linkpoint.viewer.ui
 import android.Manifest
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -15,13 +18,17 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -31,6 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class CalendarScreenRobolectricTest {
@@ -44,6 +53,7 @@ class CalendarScreenRobolectricTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         EventReminderStore.clearAllForTesting(app)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events")
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
 
@@ -227,8 +237,11 @@ class CalendarScreenRobolectricTest {
             CalendarScreen(host = app.host)
         }
 
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_sheet").assertIsDisplayed()
+
         composeRule.onNodeWithTag("calendar_title_input").performScrollTo().performTextInput("Grid Gala")
-        composeRule.onNodeWithTag("calendar_start_input").performScrollTo().performTextInput("2027-06-15 20:00")
         val _ = composeRule.onNodeWithTag("calendar_remind_me_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -243,6 +256,143 @@ class CalendarScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("calendar_exact_alarm_settings_button")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarScreenSwitchesBetweenEventsAndLandWatchdogTabs() {
+        composeRule.setContent {
+            CalendarScreen(host = app.host)
+        }
+
+        val _ = composeRule.onNodeWithTag("calendar_tab_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("calendar_tab_events").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("land_watchdog_panel").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("calendar_tab_watchdog").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("watchdog", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CALENDAR))
+        val _ = composeRule.onNodeWithTag("calendar_tab_watchdog").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("land_watchdog_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("calendar_new_event_button").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("calendar_tab_events").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("events", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CALENDAR))
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("land_watchdog_panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun calendarScreenHidesTabsWhenHostIsNull() {
+        composeRule.setContent {
+            CalendarScreen(host = null)
+        }
+
+        composeRule.onNodeWithTag("calendar_tab_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("land_watchdog_panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun newEventSheetSupportsNativePickersDurationPresetsAndReminderCreation() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val fixedNowMs = Instant.parse("2026-11-05T19:10:00Z").toEpochMilli()
+
+        composeRule.setContent {
+            CalendarScreen(host = app.host, clock = { fixedNowMs })
+        }
+
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_sheet").assertIsDisplayed()
+
+        // Open and confirm native Material3 DatePickerDialog.
+        val _ = composeRule.onNodeWithTag("calendar_start_date_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_start_date_button_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("calendar_start_date_button_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calendar_start_date_button_dialog").assertDoesNotExist()
+
+        // Open and confirm native Material3 TimePicker dialog.
+        val _ = composeRule.onNodeWithTag("calendar_start_time_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_start_time_button_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("calendar_start_time_button_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calendar_start_time_button_dialog").assertDoesNotExist()
+
+        // Tap duration preset chips and verify custom duration field updates immediately.
+        val _ = composeRule.onNodeWithTag("calendar_duration_chip_30").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_minutes_input").assertTextContains("30")
+
+        val _ = composeRule.onNodeWithTag("calendar_duration_chip_90").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_minutes_input").assertTextContains("90")
+
+        val _ = composeRule.onNodeWithTag("calendar_duration_chip_120").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_minutes_input").assertTextContains("120")
+
+        // Enter custom numeric duration and verify non-digits are filtered out.
+        composeRule.onNodeWithTag("calendar_minutes_input").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("calendar_minutes_input").performTextInput("45abc")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_minutes_input").assertTextContains("45")
+
+        // Enter title and schedule reminder.
+        composeRule.onNodeWithTag("calendar_title_input").performScrollTo().performTextInput("Sunset Concert")
+        val _ = composeRule.onNodeWithTag("calendar_remind_me_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("event_reminder_lead_15").performClick()
+        composeRule.waitForIdle()
+
+        val saved = EventReminderStore.loadAll(app)
+        assertEquals(1, saved.size)
+        assertEquals("Sunset Concert", saved.first().title)
+        assertEquals(45L * 60_000L, saved.first().endTimeUtcMs - saved.first().startTimeUtcMs)
+        val _ = composeRule.onNodeWithTag("calendar_status_feedback")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.event_reminder_scheduled_feedback))
+    }
+
+    @Test
+    fun nextHalfHourAndValidateCalendarFormHandleStructuredAndStringInputs() {
+        val beforeHalf = Instant.parse("2026-11-05T19:12:45Z").toEpochMilli()
+        assertEquals(
+            LocalDateTime.of(2026, 11, 5, 19, 30, 0),
+            nextHalfHourLocalDateTime(nowMs = beforeHalf, zoneId = ZoneOffset.UTC),
+        )
+        val afterHalf = Instant.parse("2026-11-05T19:30:00Z").toEpochMilli()
+        assertEquals(
+            LocalDateTime.of(2026, 11, 5, 20, 0, 0),
+            nextHalfHourLocalDateTime(nowMs = afterHalf, zoneId = ZoneOffset.UTC),
+        )
+
+        val structuredValid = validateCalendarForm(
+            title = "Jazz Night",
+            startDateTime = LocalDateTime.of(2026, 11, 5, 19, 30),
+            minutes = "60",
+            zoneId = ZoneOffset.UTC,
+        )
+        assertTrue(structuredValid.isValid)
+        assertEquals(Instant.parse("2026-11-05T19:30:00Z"), structuredValid.startAt)
+        assertEquals(60L, structuredValid.durationMinutes)
+        assertNull(structuredValid.startError)
+
+        val stringInvalid = validateCalendarForm(
+            title = "Jazz Night",
+            start = "not-a-date",
+            minutes = "60",
+            zoneId = ZoneOffset.UTC,
+        )
+        assertFalse(stringInvalid.isValid)
+        assertNotNull(stringInvalid.startError)
     }
 
     @Test

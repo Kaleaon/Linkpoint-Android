@@ -430,6 +430,8 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("currentBudget.allowWaterRefraction"))
         assertTrue(filamentSource.contains("currentBudget.allowSpotShadows"))
         assertTrue(filamentSource.contains("sunCascadeReduction"))
+        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(glesSource.contains("currentBudget.allowSpotShadows"))
     }
 
     @Test
