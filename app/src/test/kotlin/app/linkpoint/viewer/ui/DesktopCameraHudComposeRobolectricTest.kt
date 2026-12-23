@@ -451,6 +451,64 @@ class DesktopCameraHudComposeRobolectricTest {
         assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
     }
 
+    @Test
+    fun desktopCameraHudReportsMeasuredDimensionsUnderLargeFontScale() {
+        var measuredWidthPx = 0
+        var measuredHeightPx = 0
+        var measuredTaskbarWidthPx = 0
+        var measuredTaskbarHeightPx = 0
+        var densityScale = 1f
+
+        composeRule.setContent {
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            densityScale = baseDensity.density
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = 1.6f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    Box(Modifier.size(840.dp, 480.dp)) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {},
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            onSizeMeasured = { w, h ->
+                                measuredWidthPx = w
+                                measuredHeightPx = h
+                            },
+                        )
+                        DesktopCameraHudTaskbarToggle(
+                            visible = true,
+                            onToggle = {},
+                            modifier = Modifier.align(Alignment.BottomStart),
+                            onSizeMeasured = { w, h ->
+                                measuredTaskbarWidthPx = w
+                                measuredTaskbarHeightPx = h
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val measuredWidthDp = measuredWidthPx / densityScale
+        val measuredHeightDp = measuredHeightPx / densityScale
+        assertTrue(
+            "Expected measured DesktopCameraHud width >= ${DESKTOP_CAMERA_HUD_WIDTH.value}dp, got ${measuredWidthDp}dp",
+            measuredWidthDp >= DESKTOP_CAMERA_HUD_WIDTH.value,
+        )
+        assertTrue(
+            "Expected positive measured DesktopCameraHud height, got ${measuredHeightDp}dp",
+            measuredHeightDp > 0f,
+        )
+        assertTrue("Expected positive taskbar toggle width, got $measuredTaskbarWidthPx", measuredTaskbarWidthPx > 0)
+        assertTrue("Expected positive taskbar toggle height, got $measuredTaskbarHeightPx", measuredTaskbarHeightPx > 0)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,
