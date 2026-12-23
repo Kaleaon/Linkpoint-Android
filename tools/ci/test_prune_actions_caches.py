@@ -228,6 +228,59 @@ class PruneActionsCachesTest(unittest.TestCase):
         )
         self.assertEqual(reasons[111], "legacy-app-build-config-cache-v2")
 
+    def test_prunes_superseded_v3_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
+        caches = [
+            # main app-test-and-lint: keep newest (202), prune older (201).
+            _cache(201, "gradle-config-cache-v3-Linux-app-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(202, "gradle-config-cache-v3-Linux-app-test-and-lint-hash2-sha2-1", created_at="2026-12-22T00:00:00Z"),
+            # main wear-test-and-lint: keep newest (204), prune older (203).
+            _cache(203, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(204, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha2-2", created_at="2026-12-22T00:00:00Z"),
+            # main core-and-mockgrid composite scope: keep newest (206), prune older (205).
+            _cache(
+                205,
+                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha1-1",
+                created_at="2026-12-21T00:00:00Z",
+            ),
+            _cache(
+                206,
+                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha2-1",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # PR #42 app-lint-debug: keep newest (208), prune older (207).
+            _cache(
+                207,
+                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha1-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-21T00:00:00Z",
+            ),
+            _cache(
+                208,
+                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha2-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # PR #99 app-lint-debug: separate PR ref, single entry -> keep (209).
+            _cache(
+                209,
+                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha3-1",
+                ref="refs/pull/99/merge",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {201, 203, 205, 207})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[201], "superseded-gradle-config-cache-v3:app-test-and-lint")
+        self.assertEqual(reasons[203], "superseded-gradle-config-cache-v3:wear-test-and-lint")
+        self.assertEqual(
+            reasons[205],
+            "superseded-gradle-config-cache-v3:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+        )
+        self.assertEqual(reasons[207], "superseded-pr-gradle-config-cache-v3:app-lint-debug")
+
     def test_prunes_superseded_v2_instrumentation_and_baseline_scopes_independently(self) -> None:
         caches = [
             # app-instrumentation: keep newest (202), prune older (201).
