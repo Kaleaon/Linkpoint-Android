@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1677,6 +1676,7 @@ internal class InventoryUiState(
     var pendingDemoTrashPlan by mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null)
     var showBulkMovePicker by mutableStateOf(false)
     var showBulkSharePicker by mutableStateOf(false)
+    var showBulkPermissionsSheet by mutableStateOf(false)
     var confirmBulkPermanentDelete by mutableStateOf(false)
     var bulkFailureDetails by mutableStateOf<List<String>>(emptyList())
     var asyncVisible by mutableStateOf<InventoryVisibleEntries?>(null)

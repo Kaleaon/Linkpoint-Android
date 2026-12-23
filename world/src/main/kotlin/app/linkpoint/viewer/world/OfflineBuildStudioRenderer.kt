@@ -25,14 +25,11 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
-import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SculptKind
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
@@ -1195,7 +1192,7 @@ class OfflineBuildStudioRenderer(
             destroy()
             return
         }
-        val _ = trimCoordinator.executeNormalTrim(
+        val result = trimCoordinator.executeNormalTrim(
             cancelTextureLoad = {
                 textureLoadGeneration++
                 textureLoadJob?.cancel()
@@ -1203,7 +1200,16 @@ class OfflineBuildStudioRenderer(
             },
             clearPrimScene = ::clearPrimScene,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio memory trim ($tier); deferring GPU teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1236,6 +1242,9 @@ class OfflineBuildStudioRenderer(
                 }
             },
         )
+        if (!result.completed) {
+            pendingTrim.request(tier)
+        }
     }
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
