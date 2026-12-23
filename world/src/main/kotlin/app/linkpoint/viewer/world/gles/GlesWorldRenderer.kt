@@ -383,8 +383,8 @@ class GlesWorldRenderer(
     private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
     private val waterPrimSyncCache = SharedWaterPrimSyncCache(
-        includeDisplacers = false,
-        computeUnderwater = false,
+        includeDisplacers = true,
+        computeUnderwater = true,
     )
     private val scratchWaterWallItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
@@ -4265,7 +4265,7 @@ class GlesWorldRenderer(
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         if (!effectiveFilter.showWater || effectiveFilter.isolatedLocalId != null) {
             waterPrimSyncCache.clear()
-            waterPrimRenderer.sync(emptyList(), isEs3 = useEs3Pipeline)
+            waterPrimRenderer.sync(emptyList(), isEs3 = useEs3Pipeline, displacers = emptyList())
             waterHiddenLocalIds = emptySet()
             if (prevHidden.isNotEmpty()) retainedDrawCache.invalidate()
             return
@@ -4298,9 +4298,10 @@ class GlesWorldRenderer(
                         geometry = planned.geometry,
                         rotation = planned.rotation,
                         walls = planned.walls,
+                        underwater = planned.underwater,
                     )
                 }
-                waterPrimRenderer.sync(entries, isEs3 = useEs3Pipeline)
+                waterPrimRenderer.sync(entries, isEs3 = useEs3Pipeline, displacers = result.displacers)
                 waterHiddenLocalIds = result.hiddenLocalIds
                 if (result.hiddenLocalIds != prevHidden) retainedDrawCache.invalidate()
             }
@@ -5702,6 +5703,7 @@ class GlesWorldRenderer(
                 refractColorTexId = if (refractCaptured) post?.waterRefractionColorTexId ?: 0 else 0,
                 refractDepthTexId = if (refractCaptured) post?.waterRefractionDepthTexId ?: 0 else 0,
                 planarReflectionTexId = if (canRunPlanarReflection) waterReflectionPass?.reflectionTextureId ?: 0 else 0,
+                regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                 counters = frameCounters,
             )
             waterPrimRenderer.collectWallDrawItems(

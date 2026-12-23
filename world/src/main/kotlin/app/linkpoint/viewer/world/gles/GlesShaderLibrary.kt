@@ -1935,6 +1935,23 @@ object GlesShaderCatalog {
             } else {
                 ""
             }
+        val displacerHelper =
+            indentBlock(
+                """
+                bool displacerCut(${d.highp} vec2 p, ${d.highp} vec4 rect, float wake, ${d.highp} float time, inout vec2 wakeSlope) {
+                    ${d.highp} vec2 toEdge = p - clamp(p, rect.xy, rect.zw);
+                    ${d.highp} float sd = length(toEdge);
+                    if (sd <= 0.0) return true;
+                    if (wake > 0.0 && sd < 1.0) {
+                        float falloff = 1.0 - sd;
+                        vec2 dir = toEdge / max(sd, 1e-4);
+                        wakeSlope += dir * (wake / 10.0) * 0.15 * falloff * sin(sd * 6.0 - time * 3.0);
+                    }
+                    return false;
+                }
+                """,
+                "                ",
+            )
         val waterColorHelpers =
             if (isEs3) {
                 indentBlock(
@@ -1955,13 +1972,80 @@ object GlesShaderCatalog {
             } else {
                 ""
             }
-        val waterColorBody =
+        val es3ColorPrelude =
             if (isEs3) {
                 indentBlock(
                     """
                     vec3 fogLin = srgbToLinear(uFogColor);
-                    vec3 skyLin = (uLinearOutput > 0.5) ? max(uSkyColor, vec3(0.0)) : srgbToLinear(uSkyColor);
                     vec3 zenithLin = (uLinearOutput > 0.5) ? max(uZenithColor, vec3(0.0)) : srgbToLinear(uZenithColor);
+                    """,
+                    "                    ",
+                )
+            } else {
+                ""
+            }
+        val es3OutputConvert =
+            if (isEs3) {
+                "if (uLinearOutput < 0.5) waterCol = linearToSrgb(acesFilm(waterCol));"
+            } else {
+                ""
+            }
+        val underwaterFogColorVar = if (isEs3) "fogLin" else "uFogColor"
+        val underwaterZenithVar = if (isEs3) "zenithLin" else "uZenithColor"
+        val underwaterBody =
+            indentBlock(
+                """
+                vec3 uwFogBase = $underwaterFogColorVar;
+                vec3 uwZenith = $underwaterZenithVar;
+                vec3 uwColor = clamp(uwFogBase * (uUnderwaterOptics.yzw + uLightColor * 0.6) * 1.6, 0.0, 1.0);
+                vec3 view = -viewDir;
+                float es = -view.z;
+                float e0 = max(uWaterHeight - uCameraPos.z, 0.0);
+                float l = max(distanceToCamera, 0.1);
+                float kd = uFogDensity;
+                float ks = uUnderwaterParams.y;
+                float t1 = -kd * pow(0.98, ks * e0);
+                float t2 = kd + ks * es;
+                float t3 = pow(0.98, t2 * l) - 1.0;
+                float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
+                float fogL = pow(max(clamp(inscatter, 0.0, 1.0), 1e-6), 1.0 / 1.7);
+                float fogD = pow(0.98, l * kd);
+                float volumetric = 0.0;
+                if (uUnderwaterParams.z > 0.5) {
+                    float sunAlign = max(dot(view, lDir), 0.0);
+                    volumetric = sunAlign * sunAlign;
+                }
+                uwColor = uwColor * fogD + uwFogBase * fogL * (1.0 + uUnderwaterParams.z * volumetric);
+                float facing = max(-viewDir.z, 0.12);
+                float uwOpacity = clamp(1.0 - exp(-kd * 0.6 / facing), 0.45, 0.97);
+                if (uUnderwaterParams.w > 0.001) {
+                    float snellWeight = clamp(uUnderwaterParams.w, 0.0, 1.0);
+                    float upCos = clamp(-viewDir.z, 0.0, 1.0);
+                    float snellWindow = smoothstep(0.58, 0.74, upCos);
+                    float depthTrans = exp(-e0 * kd * 0.12) * fogD;
+                    vec3 skyTransmit = uwZenith * depthTrans;
+                    vec3 tirColor = uwColor * 0.68 + uwFogBase * 0.18;
+                    vec3 snellColor = mix(tirColor, mix(uwColor, skyTransmit, 0.55), snellWindow);
+                    uwColor = mix(uwColor, snellColor, snellWeight);
+                    uwOpacity = mix(uwOpacity, mix(min(uwOpacity + 0.18, 0.98), max(uwOpacity * 0.72, 0.28), snellWindow), snellWeight);
+                }
+                if (uUnderwaterOptics.x > 0.001) {
+                    float meniscus = clamp(uUnderwaterOptics.x, 0.0, 1.0);
+                    float rimBase = clamp(1.0 - abs(viewDir.z), 0.0, 1.0);
+                    float rim = rimBase * rimBase * rimBase;
+                    uwColor += (uwZenith * 0.25 + uwFogBase * 0.35) * rim * meniscus;
+                    uwOpacity = mix(uwOpacity, max(uwOpacity * 0.82, 0.38), meniscus * 0.5);
+                }
+                waterCol = uwColor;
+                alpha = uwOpacity;
+                """,
+                "                        ",
+            )
+        val waterColorBody =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    vec3 skyLin = (uLinearOutput > 0.5) ? max(uSkyColor, vec3(0.0)) : srgbToLinear(uSkyColor);
                     vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
                     vec3 reflDir = reflect(-viewDir, n);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
@@ -1986,8 +2070,6 @@ object GlesShaderCatalog {
                     }
 
                     float shoreFade = terrainShoreFade;
-                    vec3 waterCol;
-                    float alpha;
                     if (uWaterPassFlags.x > 0.5) {
                         vec3 worldOffset = vec3(n.xy, 0.0);
                         if (uRefractionParams.w > 0.001) {
@@ -2039,12 +2121,11 @@ object GlesShaderCatalog {
                         waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * (spec * sunShadow);
                         alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
                     }
-                    highp float dist = length(vWorldPos - uCameraPos);
+                    highp float dist = distanceToCamera;
                     float fog = clamp(1.0 - exp(-dist * max(uFogDensity * 0.004, 0.0015)), 0.0, 0.85);
                     waterCol = mix(waterCol, skyLin, fog);
-                    if (uLinearOutput < 0.5) waterCol = linearToSrgb(acesFilm(waterCol));
                     """,
-                    "                    ",
+                    "                        ",
                 )
             } else {
                 indentBlock(
@@ -2058,13 +2139,13 @@ object GlesShaderCatalog {
                         float terrainZ = uTerrainHeightRange.x + texture2D(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
                         shoreFade = smoothstep(0.0, 1.6, max(uWaterHeight - terrainZ, 0.0));
                     }
-                    vec3 waterCol = mix(uFogColor, analyticSky, fresnel) + uLightColor * (spec * shoreFade);
-                    float dist = length(vWorldPos - uCameraPos);
+                    waterCol = mix(uFogColor, analyticSky, fresnel) + uLightColor * (spec * shoreFade);
+                    float dist = distanceToCamera;
                     float fog = clamp(1.0 - exp(-dist * max(uFogDensity * 0.004, 0.0015)), 0.0, 0.85);
                     waterCol = mix(waterCol, uSkyColor, fog);
-                    float alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
+                    alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
                     """,
-                    "                    ",
+                    "                        ",
                 )
             }
         return GlesShaderPair(
@@ -2113,40 +2194,68 @@ object GlesShaderCatalog {
                 uniform vec3 uLightColor;
                 uniform vec2 uFresnelParams;
                 uniform vec4 uWaveDirs;
+                uniform vec4 uUnderwaterParams;
+                uniform vec4 uUnderwaterOptics;
+                uniform float uDisplacerCount;
+                uniform ${d.highp} vec4 uDisplacerRect0;
+                uniform ${d.highp} vec4 uDisplacerRect1;
+                uniform ${d.highp} vec4 uDisplacerRect2;
+                uniform ${d.highp} vec4 uDisplacerRect3;
+                uniform vec4 uDisplacerWakes;
                 $es3UniformDecls
                 ${d.outDecl}
+                $displacerHelper
                 $waterColorHelpers
                 void main() {
-                    ${d.highp} vec2 p = vWorldPos.xy * 0.085;
-                    ${d.highp} vec2 uv1 = p + uWaveDirs.xy * (uTime * 0.08);
-                    ${d.highp} vec2 uv2 = p * 1.45 + uWaveDirs.zw * (uTime * 0.06);
-                    vec3 n;
-                    if (uUseNormalMap > 0.5) {
-                        ${d.highp} vec2 nuv1 = vec2(uv1.x, mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY));
-                        ${d.highp} vec2 nuv2 = vec2(uv2.x, mix(uv2.y, 1.0 - uv2.y, uNormalMapFlipY));
-                        vec3 n1 = ${d.texFn}(uNormalMap, nuv1).xyz * 2.0 - 1.0;
-                        vec3 n2 = ${d.texFn}(uNormalMap, nuv2).xyz * 2.0 - 1.0;
-                        n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
-                    } else {
-                        $proceduralWaves
+                    vec2 wakeSlope = vec2(0.0);
+                    if (uDisplacerCount > 0.5) {
+                        if (displacerCut(vWorldPos.xy, uDisplacerRect0, uDisplacerWakes.x, uTime, wakeSlope)) discard;
+                        if (uDisplacerCount > 1.5 && displacerCut(vWorldPos.xy, uDisplacerRect1, uDisplacerWakes.y, uTime, wakeSlope)) discard;
+                        if (uDisplacerCount > 2.5 && displacerCut(vWorldPos.xy, uDisplacerRect2, uDisplacerWakes.z, uTime, wakeSlope)) discard;
+                        if (uDisplacerCount > 3.5 && displacerCut(vWorldPos.xy, uDisplacerRect3, uDisplacerWakes.w, uTime, wakeSlope)) discard;
                     }
-                    if (uUseRippleMap > 0.5) {
-                        ${d.highp} vec2 rippleUv = (vWorldPos.xy - uRippleBounds.xy) * uRippleBounds.z + vec2(0.5);
-                        if (rippleUv.x > 0.01 && rippleUv.x < 0.99 && rippleUv.y > 0.01 && rippleUv.y < 0.99) {
-                            vec2 localSlope = ${d.texFn}(uRippleMap, rippleUv).rg * 2.0 - 1.0;
-                            float edgeDist = length(rippleUv - vec2(0.5));
-                            float edgeFade = smoothstep(0.5, 0.34, edgeDist);
-                            n = normalize(vec3(n.xy - localSlope * (uRippleBounds.w * edgeFade), n.z));
-                        }
-                    }
-                    vec3 viewDir = normalize(uCameraPos - vWorldPos);
-                    if (uCameraPos.z < uWaterHeight) n = -n;
-                    float ndv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);
-                    float fresnel = clamp(uFresnelParams.y + uFresnelParams.x * pow(1.0 - ndv, 4.0), 0.06, 0.95);
+                    ${d.highp} vec3 toCamera = uCameraPos - vWorldPos;
+                    ${d.highp} float distanceToCamera = length(toCamera);
+                    vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
                     vec3 lDir = normalize(uLightDir);
-                    vec3 halfVec = normalize(lDir + viewDir);
-                    $specExpr
-                    $waterColorBody
+                    $es3ColorPrelude
+                    vec3 waterCol;
+                    float alpha;
+                    if (uUnderwaterParams.x > 0.5) {
+                        $underwaterBody
+                    } else {
+                        ${d.highp} vec2 p = vWorldPos.xy * 0.085;
+                        ${d.highp} vec2 uv1 = p + uWaveDirs.xy * (uTime * 0.08);
+                        ${d.highp} vec2 uv2 = p * 1.45 + uWaveDirs.zw * (uTime * 0.06);
+                        vec3 n;
+                        if (uUseNormalMap > 0.5) {
+                            ${d.highp} vec2 nuv1 = vec2(uv1.x, mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY));
+                            ${d.highp} vec2 nuv2 = vec2(uv2.x, mix(uv2.y, 1.0 - uv2.y, uNormalMapFlipY));
+                            vec3 n1 = ${d.texFn}(uNormalMap, nuv1).xyz * 2.0 - 1.0;
+                            vec3 n2 = ${d.texFn}(uNormalMap, nuv2).xyz * 2.0 - 1.0;
+                            n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
+                        } else {
+                            $proceduralWaves
+                        }
+                        if (uUseRippleMap > 0.5) {
+                            ${d.highp} vec2 rippleUv = (vWorldPos.xy - uRippleBounds.xy) * uRippleBounds.z + vec2(0.5);
+                            if (rippleUv.x > 0.01 && rippleUv.x < 0.99 && rippleUv.y > 0.01 && rippleUv.y < 0.99) {
+                                vec2 localSlope = ${d.texFn}(uRippleMap, rippleUv).rg * 2.0 - 1.0;
+                                float edgeDist = length(rippleUv - vec2(0.5));
+                                float edgeFade = smoothstep(0.5, 0.34, edgeDist);
+                                n = normalize(vec3(n.xy - localSlope * (uRippleBounds.w * edgeFade), n.z));
+                            }
+                        }
+                        if (uDisplacerCount > 0.5) {
+                            n = normalize(vec3(n.xy + wakeSlope, n.z));
+                        }
+                        float ndv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);
+                        float fresnel = clamp(uFresnelParams.y + uFresnelParams.x * pow(1.0 - ndv, 4.0), 0.06, 0.95);
+                        vec3 halfVec = normalize(lDir + viewDir);
+                        $specExpr
+                        $waterColorBody
+                    }
+                    $es3OutputConvert
                     ${d.outAssign} = vec4(waterCol, alpha);
                 }
             """.trimIndent(),
