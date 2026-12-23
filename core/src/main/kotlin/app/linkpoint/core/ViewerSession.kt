@@ -33374,6 +33374,21 @@ class ViewerSession(
     }
 
     /**
+     * Assign a new estate covenant notecard by asset UUID (or pass [Messages.NULL_UUID] to reset
+     * the covenant) via `EstateOwnerMessage("estatechangecovenantid", ...)`, then request a
+     * refreshed covenant reply.
+     */
+    fun changeEstateCovenant(assetId: UUID) {
+        sendEstateOwnerMessage("estatechangecovenantid", listOf(assetId.toString()))
+        requestEstateCovenant()
+    }
+
+    /** Send an estate-wide instant message to residents across all regions in the estate. */
+    fun sendEstateMessage(senderName: String, message: String) {
+        sendEstateOwnerMessage("instantmessage", listOf(senderName, message))
+    }
+
+    /**
      * Commit estate-level settings via the `EstateChangeInfo` HTTPS capability when available,
      * falling back to UDP `EstateOwnerMessage("estatechangeinfo", ...)` on OpenSim or if the
      * capability is unavailable.
