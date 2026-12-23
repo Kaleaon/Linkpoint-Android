@@ -285,6 +285,7 @@ data class EstateSettingsState(
     val blockFlyOver: Boolean get() = (estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L
     val sunFixed: Boolean get() = (estateFlags and RegionFlags.SUN_FIXED) != 0L
     val allowAccessOverride: Boolean get() = (estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L
+    val denyBots: Boolean get() = (estateFlags and RegionFlags.DENY_BOTS) != 0L
 }
 
 /** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
@@ -566,6 +567,11 @@ sealed interface SessionNoticeReason {
     data class AncestorContainsProtectedFolder(
         val folderName: String,
         val protectedChildName: String,
+    ) : SessionNoticeReason
+    data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
+    data class AncestorContainsWornItem(
+        val folderName: String,
+        val wornItemName: String,
     ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
@@ -1516,6 +1522,34 @@ internal class InventoryLandmarkIndex private constructor(
     }
 }
 
+/**
+ * Scoped inventory projection for the Outfits screen, updated only when the Current Outfit Folder,
+ * My Outfits folder, active base outfit link, or saved outfit folders/contents change.
+ */
+data class OutfitsInventorySnapshot(
+    val cofId: UUID? = null,
+    val myOutfitsId: UUID? = null,
+    val activeBaseOutfitId: UUID? = null,
+    val activeOutfitTitle: String? = null,
+    val cofItems: List<InventoryItem> = emptyList(),
+    val savedOutfitFolders: List<InventoryFolder> = emptyList(),
+    val outfitFolderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
+    val cofLoaded: Boolean = false,
+    val myOutfitsLoaded: Boolean = false,
+    val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+) {
+    val loadedFolderIds: Set<UUID>
+        get() = buildSet {
+            if (cofLoaded && cofId != null) {
+                val _ = add(cofId)
+            }
+            if (myOutfitsLoaded && myOutfitsId != null) {
+                val _ = add(myOutfitsId)
+            }
+            val _ = addAll(loadedOutfitFolderIds)
+        }
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,
@@ -2434,6 +2468,92 @@ data class InventoryState(
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
+
+    /**
+     * Returns the set of actively worn inventory item IDs by unioning:
+     * 1. [wornWearables] entry item IDs and their resolved `AT_LINK` targets when loaded,
+     * 2. [wornAttachmentIds] and their resolved `AT_LINK` targets when loaded, and
+     * 3. items and resolved `AT_LINK` targets inside the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`),
+     *    skipping folder links (`AT_LINK_FOLDER = 25`).
+     */
+    fun activeWornItemIds(
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+    ): Set<UUID> {
+        val result = LinkedHashSet<UUID>()
+        val zeroUuid = UUID(0L, 0L)
+        fun addWithResolved(id: UUID) {
+            if (id == zeroUuid) return
+            val _ = result.add(id)
+            val found = findItem(id) ?: return
+            if (found.assetType == 24) {
+                val targetId = linkTargetId(found)
+                if (targetId != zeroUuid) {
+                    val _ = result.add(targetId)
+                }
+            }
+        }
+        for (entries in wornWearables.values) {
+            for (entry in entries) {
+                addWithResolved(entry.itemId)
+            }
+        }
+        for (attachmentId in wornAttachmentIds) {
+            addWithResolved(attachmentId)
+        }
+        val cofId = currentOutfitFolderId()
+        if (cofId != null) {
+            for (folderId in subtreeFolderIds(cofId)) {
+                for (raw in items[folderId].orEmpty()) {
+                    if (raw.assetType == 25 || effectiveAssetType(raw) == 25) continue
+                    if (raw.id != zeroUuid) {
+                        val _ = result.add(raw.id)
+                    }
+                    if (raw.assetType == 24) {
+                        val targetId = linkTargetId(raw)
+                        if (targetId != zeroUuid) {
+                            val _ = result.add(targetId)
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Returns the first loaded item inside [folderId]'s subtree whose ID is in [activeWornItemIds],
+     * or `null` when no loaded descendant item is actively worn.
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun firstWornDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded item inside [folderId]'s subtree is in [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun hasWornDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
 
     /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.

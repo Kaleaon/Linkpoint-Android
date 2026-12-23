@@ -87,25 +87,26 @@ private fun BuildStudioPbrCapabilityBanner(message: String) {
 
 @Composable
 internal fun BuildStudioPbrSection(
-    host: ViewerHost,
+    backend: BuildMutationBackend,
     liveObject: SimObject,
     faceIdx: Int,
     faceCount: Int,
     sceneVersion: Long,
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    isConnected: Boolean = backend.canMutate,
+    host: ViewerHost? = null,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
     colorSampler: BuildStudioColorSamplerState? = null,
     onClose: () -> Unit = {},
 ) {
-    val session = host.session
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val hasModifyCap = remember(capabilities) { BuildStudioTextureLogic.hasModifyMaterialCapability(capabilities) }
+    val hasModifyCap = remember(capabilities, backend.isLiveSession) {
+        !backend.isLiveSession || BuildStudioTextureLogic.hasModifyMaterialCapability(capabilities)
+    }
     val capabilityUnavailableMsg = stringResource(R.string.world_build_studio_pbr_capability_unavailable)
     val pickMaterialTitle = stringResource(R.string.world_build_studio_picker_title_material)
     val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
@@ -124,17 +125,17 @@ internal fun BuildStudioPbrSection(
     val faceMaterialId = sceneFaceMaterialId ?: appliedBaseMaterialOverride
     val faceOverride =
         remember(liveObject.localId, inspectionFaceIdx, sceneVersion) {
-            session.scene.overridesFor(liveObject.localId)?.get(inspectionFaceIdx)
+            backend.scene.overridesFor(liveObject.localId)?.get(inspectionFaceIdx)
         }
 
     var fetchedBaseMaterial by remember(faceMaterialId) {
-        mutableStateOf<GltfMaterial?>(faceMaterialId?.let { host.materials.peek(it) })
+        mutableStateOf<GltfMaterial?>(faceMaterialId?.let { host?.materials?.peek(it) })
     }
     var loadingBaseMaterial by remember(faceMaterialId) { mutableStateOf(false) }
     val baseMaterialLoadFailedMsg = stringResource(R.string.world_build_studio_base_material_load_failed)
     LaunchedEffect(faceMaterialId) {
         val matId = faceMaterialId
-        if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID) {
+        if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID || host == null) {
             fetchedBaseMaterial = null
             loadingBaseMaterial = false
             return@LaunchedEffect
@@ -218,10 +219,6 @@ internal fun BuildStudioPbrSection(
     val controlsEnabled = isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
     fun applyBaseMaterial(parsed: UUID) {
-        if (!session.isConnected()) {
-            onStatus(disconnectedMsg, true)
-            return
-        }
         if (!hasModifyCap) {
             onStatus(capabilityUnavailableMsg, true)
             return
@@ -236,33 +233,30 @@ internal fun BuildStudioPbrSection(
         scope.launch {
             pbrCommitInFlight = true
             try {
-                var queuedAny = false
-                for (side in targetFaces) {
-                    val queued =
-                        try {
-                            session.queueFaceMaterialApply(objectId, side, parsed)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            false
-                        }
-                    if (queued) queuedAny = true
-                }
+                var errorReported = false
                 val flushed =
-                    queuedAny &&
-                        try {
-                            session.flushMaterialUpdates()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            false
-                        }
+                    try {
+                        backend.applyBaseMaterial(
+                            localId = liveObject.localId,
+                            objectId = objectId,
+                            faceIndices = targetFaces,
+                            materialId = parsed,
+                            onError = { msg ->
+                                errorReported = true
+                                onStatus(msg, true)
+                            },
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
                 if (flushed) {
                     appliedBaseMaterialOverride = parsed
-                    host.materials.request(parsed)
+                    host?.materials?.request(parsed)
                     onSceneVersionRefresh()
                     onStatus(pbrContext.getString(R.string.world_build_studio_status_applied_base_material, targetLabel), false)
-                } else {
+                } else if (!errorReported) {
                     onStatus(pbrContext.getString(R.string.world_build_studio_status_failed_base_material, targetLabel), true)
                 }
             } finally {
@@ -272,10 +266,6 @@ internal fun BuildStudioPbrSection(
     }
 
     fun commitPbrEdit(edit: MaterialEdit) {
-        if (!session.isConnected()) {
-            onStatus(disconnectedMsg, true)
-            return
-        }
         when (val plan = BuildStudioTextureLogic.preparePbrCommit(editorState, edit, hasModifyCap, pbrCommitInFlight)) {
             is PbrCommitPlan.Blocked -> {
                 if (plan.reason == PbrBlockReason.MISSING_CAPABILITY) {
@@ -297,9 +287,19 @@ internal fun BuildStudioPbrSection(
                 scope.launch {
                     pbrCommitInFlight = true
                     try {
+                        var errorReported = false
                         val succeeded =
                             try {
-                                session.commitFacesMaterialEdit(objectId, targetFaces, plan.document)
+                                backend.commitFacesMaterialEdit(
+                                    localId = liveObject.localId,
+                                    objectId = objectId,
+                                    faceIndices = targetFaces,
+                                    material = plan.document,
+                                    onError = { msg ->
+                                        errorReported = true
+                                        onStatus(msg, true)
+                                    },
+                                )
                             } catch (e: CancellationException) {
                                 editorState = previousState
                                 throw e
@@ -315,7 +315,7 @@ internal fun BuildStudioPbrSection(
                         if (succeeded) {
                             onSceneVersionRefresh()
                             onStatus(pbrContext.getString(R.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
-                        } else {
+                        } else if (!errorReported) {
                             onStatus(pbrContext.getString(R.string.world_build_studio_status_commit_pbr_failed, targetLabel), true)
                         }
                     } finally {
@@ -329,15 +329,17 @@ internal fun BuildStudioPbrSection(
     if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
 
     // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
-    BuildStudioPbrScannerCard(
-        host = host,
-        liveObject = liveObject,
-        faceIdx = faceIdx,
-        inspectionFaceIdx = inspectionFaceIdx,
-        onStatus = onStatus,
-        onSceneVersionRefresh = onSceneVersionRefresh,
-        onClose = onClose,
-    )
+    if (host != null) {
+        BuildStudioPbrScannerCard(
+            host = host,
+            liveObject = liveObject,
+            faceIdx = faceIdx,
+            inspectionFaceIdx = inspectionFaceIdx,
+            onStatus = onStatus,
+            onSceneVersionRefresh = onSceneVersionRefresh,
+            onClose = onClose,
+        )
+    }
 
     // Base Material Card
     ThemedSurface(
@@ -492,7 +494,7 @@ internal fun BuildStudioPbrSection(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_pbr_base_uuid"),
                 )
             }
@@ -528,10 +530,6 @@ internal fun BuildStudioPbrSection(
                     enabled = isConnected && !pbrCommitInFlight,
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
-                        if (!session.isConnected()) {
-                            onStatus(disconnectedMsg, true)
-                            return@ThemedButton
-                        }
                         if (!hasModifyCap) {
                             onStatus(capabilityUnavailableMsg, true)
                             return@ThemedButton
@@ -546,32 +544,29 @@ internal fun BuildStudioPbrSection(
                         scope.launch {
                             pbrCommitInFlight = true
                             try {
-                                var queuedAny = false
-                                for (side in targetFaces) {
-                                    val queued =
-                                        try {
-                                            session.queueFaceMaterialApply(objectId, side, Llsd.NIL_UUID)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            false
-                                        }
-                                    if (queued) queuedAny = true
-                                }
+                                var errorReported = false
                                 val flushed =
-                                    queuedAny &&
-                                        try {
-                                            session.flushMaterialUpdates()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            false
-                                        }
+                                    try {
+                                        backend.applyBaseMaterial(
+                                            localId = liveObject.localId,
+                                            objectId = objectId,
+                                            faceIndices = targetFaces,
+                                            materialId = Llsd.NIL_UUID,
+                                            onError = { msg ->
+                                                errorReported = true
+                                                onStatus(msg, true)
+                                            },
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        false
+                                    }
                                 if (flushed) {
                                     appliedBaseMaterialOverride = null
                                     onSceneVersionRefresh()
                                     onStatus(pbrContext.getString(R.string.world_build_studio_status_cleared_pbr_override, targetLabel), false)
-                                } else {
+                                } else if (!errorReported) {
                                     onStatus(pbrContext.getString(R.string.world_build_studio_status_failed_clear_pbr_override, targetLabel), true)
                                 }
                             } finally {
@@ -828,7 +823,7 @@ private fun PbrTextureSlotRow(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
-    host: ViewerHost,
+    host: ViewerHost?,
     assetDisplayNames: Map<UUID, String>,
     onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
@@ -965,7 +960,7 @@ private fun PbrTextureSlotRow(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("${testTagPrefix}_input"),
                 )
                 ThemedButton(

@@ -119,6 +119,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -152,6 +153,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -181,6 +184,7 @@ import kotlin.math.roundToInt
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
 internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
 internal val SHELL_COMPACT_NARROW_WIDTH_THRESHOLD: Dp = 400.dp
+internal val SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD: Dp = 480.dp
 internal const val SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD: Float = 1.15f
 internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
@@ -1236,15 +1240,100 @@ internal enum class ShellTabLabelCasing {
 }
 
 /**
+ * Returns `true` when this [LayoutPack] uses monospace or Terminal compact navigation labels that
+ * require abbreviated compact tab labels up to [SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD].
+ */
+internal fun LayoutPack.usesMonospaceCompactNavLabels(): Boolean = navChrome == NavChrome.BOTTOM_TERMINAL ||
+    bodyFontFamily == PackFontRegistry.JETBRAINS_MONO ||
+    bodyFontFamily == PackFontRegistry.SHARE_TECH_MONO ||
+    bodyFontFamily == PackFontRegistry.MONOSPACE
+
+/**
  * Returns `true` when a compact bottom bar tab should render its abbreviated
  * [NavDestination.compactShortLabelRes] instead of full [NavDestination.labelRes]:
- * non-scrollable compact bars on narrow widths (`< 400.dp`), never wide rails or scrollable bars.
+ * non-scrollable compact bars below `400.dp` (or below `480.dp` for monospace/Terminal bars),
+ * never wide rails or scrollable bars.
  */
 internal fun shouldUseCompactShortTabLabel(
     windowWidthDp: Dp,
     isScrollable: Boolean,
     useRailLabel: Boolean = false,
-): Boolean = !useRailLabel && !isScrollable && windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+    useMonospaceShortLabelThreshold: Boolean = false,
+): Boolean {
+    if (useRailLabel || isScrollable) return false
+    val threshold = if (useMonospaceShortLabelThreshold) {
+        SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD
+    } else {
+        SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+    }
+    return windowWidthDp < threshold
+}
+
+/**
+ * Measures the non-scrollable compact tab labels for [items] against the equal-weight slot text
+ * budget and returns `true` when any tab would still visually overflow (for example at elevated
+ * font scales or in unshortened locales), allowing [AdaptiveCompactNavBar] to fall back to
+ * horizontal scrolling with full unclipped labels.
+ */
+@Composable
+internal fun rememberCompactNavBarNeedsOverflowScroll(
+    items: List<NavDestination>,
+    labelStyle: TextStyle,
+    casing: ShellTabLabelCasing,
+    barHorizontalPadding: Dp,
+    interTabSpacing: Dp,
+    tabHorizontalPadding: Dp,
+    activePrefix: String = "",
+    availableWidthDp: Dp = rememberWindowWidthDp(),
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
+): Boolean {
+    if (items.isEmpty() || availableWidthDp <= 0.dp) return false
+    val density = LocalDensity.current
+    val slotWidthDp = (availableWidthDp - barHorizontalPadding * 2 - interTabSpacing * (items.size - 1)) / items.size
+    val textBudgetPx = with(density) { (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp).toPx() }
+    val useCompactShortLabel = shouldUseCompactShortTabLabel(
+        windowWidthDp = availableWidthDp,
+        isScrollable = false,
+        useRailLabel = false,
+        useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
+    )
+    val labels = items.map { dest ->
+        val raw = stringResource(
+            resolveTabLabelRes(
+                destination = dest,
+                useRailLabel = false,
+                useCompactShortLabel = useCompactShortLabel,
+            ),
+        )
+        when (casing) {
+            ShellTabLabelCasing.DEFAULT -> raw
+            ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
+            ShellTabLabelCasing.LOWERCASE -> raw.lowercase()
+        }
+    }
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, labelStyle, activePrefix, textBudgetPx, textMeasurer) {
+        val prefixWidthPx = if (activePrefix.isNotEmpty()) {
+            textMeasurer.measure(
+                text = activePrefix,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+        } else {
+            0
+        }
+        labels.any { label ->
+            val labelWidthPx = textMeasurer.measure(
+                text = label,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+            prefixWidthPx + labelWidthPx > textBudgetPx
+        }
+    }
+}
 
 /**
  * Resolves the localized string resource for a [NavDestination] tab label.
@@ -1267,29 +1356,39 @@ internal fun resolveTabLabelRes(
 internal fun Modifier.compactTabFullLabelSemantics(
     destination: NavDestination,
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
     val windowWidthDp = rememberWindowWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
-        !shouldUseCompactShortTabLabel(windowWidthDp = windowWidthDp, isScrollable = isScrollable)
+        !shouldUseCompactShortTabLabel(
+            windowWidthDp = windowWidthDp,
+            isScrollable = isScrollable,
+            useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
+        )
     ) {
         return this
     }
+    val shortLabel = stringResource(destination.compactShortLabelRes)
     val fullLabel = stringResource(destination.labelRes)
+    if (shortLabel.equals(fullLabel, ignoreCase = true)) {
+        return this
+    }
     return semantics { contentDescription = fullLabel }
 }
 
 /**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
  *
- * Non-scrollable narrow compact bars (`< 400.dp`) resolve [NavDestination.compactShortLabelRes]
- * while preserving full [NavDestination.labelRes] in TalkBack semantics and in scrollable or
- * wide-rail layouts.
+ * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
+ * resolve [NavDestination.compactShortLabelRes] while preserving full [NavDestination.labelRes]
+ * in TalkBack semantics and in scrollable or wide-rail layouts.
  */
 @Composable
 internal fun localizedTabLabel(
     destination: NavDestination,
     casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
     useRailLabel: Boolean = false,
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
     val windowWidthDp = rememberWindowWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
@@ -1297,6 +1396,7 @@ internal fun localizedTabLabel(
         windowWidthDp = windowWidthDp,
         isScrollable = isScrollable,
         useRailLabel = useRailLabel,
+        useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
     )
     val raw = stringResource(
         resolveTabLabelRes(
@@ -1460,6 +1560,23 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
  */
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+
+/**
+ * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges
+ * (navigation bar, bottom/side display cutouts, and the soft keyboard).
+ *
+ * Unions [safeAreaChromeInsets] and [WindowInsets.ime] before padding and consuming the combined
+ * inset once so navigation bar padding and keyboard padding never stack.
+ */
+@Composable
+internal fun Modifier.safeBottomBarOrImePadding(): Modifier {
+    val insets = safeAreaChromeInsets()
+        .union(WindowInsets.ime)
+        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    return this
+        .windowInsetsPadding(insets)
+        .consumeWindowInsets(insets)
+}
 
 internal data class DecoratedChromeSurfaceStyle(
     val containerColor: Color,
