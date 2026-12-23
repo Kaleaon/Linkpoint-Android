@@ -408,6 +408,7 @@ data class ResolvedFloaterChrome(
     val isSweepDesk: Boolean,
     val isTitlebarChrome: Boolean,
     val isBevelFrame: Boolean,
+    val isGlassChrome: Boolean = false,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val isStargateTacticalFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
@@ -1687,6 +1688,11 @@ object LookResolver {
         val effectiveOverlayShadowPolicy = overlayShadowPolicyFor(layout)
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+        val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
+        val isGlassChrome = !isBevelFrame &&
+            !isSweepDesk &&
+            !isTitlebarChrome &&
+            (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val headerStyle = desktopAdaptation.windowChrome.headerStyle
@@ -1708,6 +1714,11 @@ object LookResolver {
                     bottomEnd = 14.dp,
                     bottomStart = 14.dp,
                 )
+            }
+
+            isGlassChrome -> {
+                val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
+                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
             isGeometricStepped -> RectangleShape
@@ -1785,11 +1796,50 @@ object LookResolver {
         }
 
         val titleBarBackground: Color = when {
+            isGlassChrome && isActive -> ColorContrast.compositeOver(
+                foreground = colorScheme.primaryContainer.copy(alpha = 0.38f),
+                background = windowSurface,
+            ).copy(alpha = 0.82f)
+
+            isGlassChrome -> ColorContrast.compositeOver(
+                foreground = colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
+                background = windowSurface,
+            ).copy(alpha = 0.78f)
+
             isActive -> colorScheme.primary
+
             isTitlebarChrome -> colorScheme.secondary
+
             else -> colorScheme.surfaceContainerHigh
         }
         val titleBarForeground: Color = when {
+            isGlassChrome -> {
+                val opaqueTint = titleBarBackground.copy(alpha = 1f)
+                val compositedTitleBg = ColorContrast.compositeOver(titleBarBackground, windowSurface)
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+                val preferred = if (isActive) colorScheme.onPrimaryContainer else colorScheme.onSurface
+                val candidate = ColorContrast.bestOnGlossedColor(
+                    base = compositedTitleBg,
+                    highlight = glossHighlight,
+                    preferred = preferred,
+                    alternate = colorScheme.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                val glossedComposited = ColorContrast.aeroGlossCompositedSurface(compositedTitleBg, glossHighlight)
+                if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
+                    ColorContrast.contrastRatio(candidate, glossedComposited) >= ColorContrast.WCAG_AA_TEXT
+                ) {
+                    candidate
+                } else {
+                    ColorContrast.ensureMinContrastAgainstBoth(
+                        fg = candidate,
+                        bg1 = glossedComposited,
+                        bg2 = opaqueTint,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+
             isActive -> ColorContrast.bestOnColor(
                 container = titleBarBackground,
                 preferred = colorScheme.onPrimary,
@@ -1897,6 +1947,7 @@ object LookResolver {
             isSweepDesk = isSweepDesk,
             isTitlebarChrome = isTitlebarChrome,
             isBevelFrame = isBevelFrame,
+            isGlassChrome = isGlassChrome,
             headerStyle = headerStyle,
             isStargateTacticalFrame = isStargateTacticalFrame,
             shadowPolicy = shadowPolicy,

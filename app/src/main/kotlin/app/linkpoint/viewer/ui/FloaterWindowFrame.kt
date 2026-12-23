@@ -81,6 +81,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -291,7 +292,14 @@ internal fun FloaterWindowFrame(
             }
             .testTag("desktop_floater_$panelId"),
     ) {
+        val glassEnabled = LocalGlassEffectsEnabled.current
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+        val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
+            chrome.titleBarBackground.copy(alpha = 1f)
+        } else {
+            chrome.titleBarBackground
+        }
         val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
@@ -299,7 +307,7 @@ internal fun FloaterWindowFrame(
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = chrome.border,
+            border = if (isGlossChrome) null else chrome.border,
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -336,7 +344,7 @@ internal fun FloaterWindowFrame(
                         .fillMaxWidth()
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
-                        .background(chrome.titleBarBackground)
+                        .background(titleBarBackground)
                         .then(
                             if (isBevelChrome) {
                                 Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
