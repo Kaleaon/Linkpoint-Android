@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,6 +76,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
@@ -377,6 +379,62 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsEnabled()
             .performClick()
         assertTrue(importClicked)
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriLoadsValidArchiveWithinByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val archive = OxpArchive(
+            name = "BoundedBuild",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Bounded Root",
+                ),
+            ),
+        )
+        val file = File(app.cacheDir, "bounded-valid-${UUID.randomUUID()}.oxp")
+        try {
+            file.outputStream().use { out ->
+                val _ = OxpArchiveCodec.write(archive, out)
+            }
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+            )
+            assertTrue(result is OxpUriLoadResult.Success)
+            val success = result as OxpUriLoadResult.Success
+            assertEquals("BoundedBuild", success.archive.name)
+            assertEquals(1, success.archive.linkset.size)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriRejectsFileExceedingByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val file = File(app.cacheDir, "bounded-oversized-${UUID.randomUUID()}.oxp")
+        try {
+            file.writeBytes(ByteArray(2048) { 0x5A })
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+                maxBytes = 512L,
+            )
+            assertTrue(result is OxpUriLoadResult.Error)
+            val error = result as OxpUriLoadResult.Error
+            assertEquals(
+                app.getString(
+                    R.string.world_oxp_import_load_error,
+                    app.getString(R.string.settings_backup_restore_too_large, 1L),
+                ),
+                error.message,
+            )
+        } finally {
+            val _ = file.delete()
+        }
     }
 
     @Test
@@ -707,6 +765,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
+        override val inventory = MutableStateFlow(InventoryState())
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
 
         var quoteCallCount = 0

@@ -9,11 +9,13 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -22,15 +24,18 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -1304,6 +1309,270 @@ class PerGridCacheIsolationTest {
                 withTimeout(5_000) { gesture2Cancelled.await() }
             }
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pendingRemoverWithStaleDirGenerationPreservesNewGridPendingWrites() = runBlocking {
+        val baseDir = File(tempRoot, "pending-remover-stale-gen")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        val scope = CoroutineScope(SupervisorJob())
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+        )
+        val writerPaused = CountDownLatch(1)
+        val allowWriterResume = CountDownLatch(1)
+        try {
+            val sharedKey = "tex_shared_pending"
+            val osgridPayload = "osgrid-pending-texture".toByteArray()
+            engine.beforeDiskWrite = { bucket, key ->
+                if (bucket == CacheBucket.TEXTURES && key == sharedKey) {
+                    writerPaused.countDown()
+                    val _ = allowWriterResume.await(5, TimeUnit.SECONDS)
+                }
+            }
+            engine.start()
+
+            val agniDirGen = manager.textures.dirGeneration()
+
+            // Switch to OSgrid and enqueue a pending write paused before disk flush.
+            engine.resetPendingWrites()
+            assertTrue(manager.switchGrid(osgridKey))
+            engine.resetPendingWrites()
+
+            manager.textures.put(sharedKey, osgridPayload)
+            assertTrue("Expected writerJob to pause while write is pending", writerPaused.await(5, TimeUnit.SECONDS))
+
+            // Both a stale removeKeys and a direct stale pendingRemover invocation must leave OSgrid's pending write intact.
+            val stalePurge = manager.textures.removeKeys(listOf(sharedKey), expectedDirGeneration = agniDirGen)
+            assertEquals(0, stalePurge.filesRemoved)
+            manager.textures.pendingRemover?.invoke(sharedKey, agniDirGen)
+
+            assertArrayEquals(
+                "Pending reader must still serve OSgrid's in-flight write after stale removal",
+                osgridPayload,
+                manager.textures.get(sharedKey),
+            )
+
+            allowWriterResume.countDown()
+            engine.flushPendingWrites()
+
+            assertArrayEquals(
+                "OSgrid disk cache must retain its flushed entry after stale removal",
+                osgridPayload,
+                manager.textures.get(sharedKey),
+            )
+        } finally {
+            allowWriterResume.countDown()
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun capabilityAssetCacheDecodeFailureEvictionRaceAcrossGridSwitchPreservesNewGridDiskEntry() = runBlocking {
+        val baseDir = File(tempRoot, "cap-decode-eviction-race")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        val sharedId = UUID.randomUUID()
+        val cacheKey = "anim_$sharedId"
+        val corruptAgniBytes = "corrupt-agni-anim".toByteArray()
+        val validOsgridBytes = "valid-osgrid-anim".toByteArray()
+        manager.meshesAssets.putImmediate(cacheKey, corruptAgniBytes)
+        val agniDirGen = manager.meshesAssets.dirGeneration()
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val decodeStarted = CountDownLatch(1)
+        val allowDecodeFail = CountDownLatch(1)
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { null },
+                queryParam = "animation_id",
+                label = "Anim",
+                diskCache = manager.meshesAssets,
+                cacheKeyPrefix = "anim",
+            ) { bytes ->
+                if (bytes.contentEquals(corruptAgniBytes)) {
+                    decodeStarted.countDown()
+                    val _ = allowDecodeFail.await(5, TimeUnit.SECONDS)
+                    throw IllegalArgumentException("Corrupt Agni bytes")
+                }
+                bytes
+            }
+
+            // Start request on Agni; it hits Agni's poisoned disk entry and pauses in decode().
+            val deferred = cache.request(sharedId)!!
+            assertTrue("Expected decode to start on Agni disk bytes", decodeStarted.await(5, TimeUnit.SECONDS))
+
+            // Switch grids to OSgrid and populate OSgrid's disk cache with valid bytes for the same UUID.
+            assertTrue(manager.switchGrid(osgridKey))
+            manager.meshesAssets.putImmediate(cacheKey, validOsgridBytes)
+
+            // Let Agni's decode throw without clearing CapabilityAssetCache first to exercise expectedDirGeneration.
+            allowDecodeFail.countDown()
+            val result = withTimeout(5_000L) { deferred.await() }
+            assertTrue("Poisoned Agni decode should fail", result.isFailure)
+
+            // Also verify CapabilityAssetCache.evict with stale agniDirGen preserves OSgrid's disk entry.
+            cache.evict(sharedId, expectedDirGeneration = agniDirGen)
+            withTimeout(5_000L) {
+                scope.coroutineContext[Job]!!.children.toList().joinAll()
+            }
+
+            assertArrayEquals(
+                "OSgrid disk entry must survive Agni decode-failure eviction race",
+                validOsgridBytes,
+                manager.meshesAssets.get(cacheKey),
+            )
+        } finally {
+            allowDecodeFail.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun meshAndTextureDecodeFailureEvictionRaceAcrossGridSwitchPreservesNewGridDiskEntries() = runBlocking {
+        val baseDir = File(tempRoot, "mesh-tex-decode-eviction-race")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        val sharedMeshId = UUID.randomUUID()
+        val sharedTexId = UUID.randomUUID()
+        val meshKey = "mesh_$sharedMeshId"
+        val texKey = "tex_$sharedTexId"
+        val corruptMeshBytes = "corrupt-agni-mesh".toByteArray()
+        val validOsgridMeshBytes = "valid-osgrid-mesh".toByteArray()
+        val corruptTexBytes = "not-a-valid-j2k-stream".toByteArray()
+        val validOsgridTexBytes = "valid-osgrid-texture".toByteArray()
+
+        manager.meshesAssets.putImmediate(meshKey, corruptMeshBytes)
+
+        val meshDecodeStarted = CountDownLatch(1)
+        val allowMeshDecodeFail = CountDownLatch(1)
+        val texHttpStarted = CompletableDeferred<Unit>()
+        val allowTexHttpFinish = CompletableDeferred<Unit>()
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if ("texture_id=" in url) {
+                    val _ = texHttpStarted.complete(Unit)
+                    allowTexHttpFinish.await()
+                    return HttpResponse(200, corruptTexBytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val meshFetcher = MeshFetcher(
+                http = http,
+                scope = scope,
+                capability = { null },
+                diskCache = manager.meshesAssets,
+            )
+            meshFetcher.meshDecoder = { _, _, _ ->
+                meshDecodeStarted.countDown()
+                val _ = allowMeshDecodeFail.await(5, TimeUnit.SECONDS)
+                throw IllegalArgumentException("Corrupt Agni mesh")
+            }
+
+            val textureFetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/viewer_asset" },
+                diskCache = manager.textures,
+            )
+
+            // Launch both Agni requests before switching grids.
+            val meshDeferred = meshFetcher.request(sharedMeshId)!!
+            assertTrue("Expected texture request to queue", textureFetcher.request(sharedTexId))
+            assertTrue("Expected mesh decode to start on Agni bytes", meshDecodeStarted.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000L) { texHttpStarted.await() }
+
+            // Switch to OSgrid and populate OSgrid's disk caches for the same UUIDs.
+            assertTrue(manager.switchGrid(osgridKey))
+            manager.meshesAssets.putImmediate(meshKey, validOsgridMeshBytes)
+            manager.textures.putImmediate(texKey, validOsgridTexBytes)
+
+            // Let both Agni decodes fail and fire their async disk-eviction coroutines.
+            allowMeshDecodeFail.countDown()
+            val _ = allowTexHttpFinish.complete(Unit)
+
+            val meshResult = withTimeout(5_000L) { meshDeferred.await() }
+            assertTrue("Agni mesh decode should fail", meshResult.isFailure)
+
+            // Wait for all texture decode and fire-and-forget eviction coroutines launched on scope to complete.
+            withTimeout(5_000L) {
+                scope.coroutineContext[Job]!!.children.toList().joinAll()
+            }
+            assertNotNull("Agni texture decode should record failure", textureFetcher.failure(sharedTexId))
+
+            assertArrayEquals(
+                "OSgrid mesh disk entry must survive Agni MeshFetcher decode-failure eviction",
+                validOsgridMeshBytes,
+                manager.meshesAssets.get(meshKey),
+            )
+            assertArrayEquals(
+                "OSgrid texture disk entry must survive Agni TextureFetcher decode-failure eviction",
+                validOsgridTexBytes,
+                manager.textures.get(texKey),
+            )
+        } finally {
+            allowMeshDecodeFail.countDown()
+            val _ = allowTexHttpFinish.complete(Unit)
             scope.cancel()
         }
     }

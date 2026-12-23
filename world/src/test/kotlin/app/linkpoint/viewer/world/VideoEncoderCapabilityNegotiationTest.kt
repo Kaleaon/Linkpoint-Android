@@ -148,6 +148,7 @@ class VideoEncoderCapabilityNegotiationTest {
             customProjectionMatrix: DoubleArray?,
             onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
             onRestoreDisplayAspect: (() -> Unit)?,
+            onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)?,
         ): Boolean = onRender?.invoke(resolution.width, resolution.height, 0) ?: true
 
         override fun renderFrame(
@@ -168,6 +169,7 @@ class VideoEncoderCapabilityNegotiationTest {
             customProjectionMatrix: DoubleArray?,
             onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
             onRestoreDisplayAspect: (() -> Unit)?,
+            onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)?,
         ): Boolean = onRender?.invoke(encodedWidth, encodedHeight, orientationHintDegrees) ?: true
 
         override fun destroy(flushAfter: Boolean): Boolean {
