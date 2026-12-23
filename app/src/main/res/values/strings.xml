@@ -869,6 +869,7 @@
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
     <string name="inventory_bulk_past_moved">Moved</string>
+    <string name="inventory_bulk_past_permissions">Updated</string>
     <string name="inventory_bulk_past_restored">Restored</string>
     <string name="inventory_bulk_past_shared">Shared</string>
     <string name="inventory_bulk_past_trashed">Moved to Trash</string>
@@ -879,6 +880,56 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Delete Permanently</string>
     <string name="inventory_bulk_permanent_delete_title">Delete permanently?</string>
+    <string name="inventory_bulk_permissions">Permissions</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Apply to %1$d item</item>
+        <item quantity="other">Apply to %1$d items</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">No matching items</string>
+    <string name="inventory_bulk_permissions_asset_all">All</string>
+    <string name="inventory_bulk_permissions_asset_animations">Animations</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Body Parts</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Clothing</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Gestures</string>
+    <string name="inventory_bulk_permissions_asset_materials">Materials</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Notecards</string>
+    <string name="inventory_bulk_permissions_asset_objects">Objects</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Scripts</string>
+    <string name="inventory_bulk_permissions_asset_settings">Settings</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Sounds</string>
+    <string name="inventory_bulk_permissions_asset_textures">Textures</string>
+    <string name="inventory_bulk_permissions_asset_types">Asset Types</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Canceled after updating %1$d of %2$d items</item>
+        <item quantity="other">Canceled after updating %1$d of %2$d items</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Canceled before updating any items</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Copy or Transfer must stay enabled</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Everyone Copy</string>
+    <string name="inventory_bulk_permissions_failed">Could not update permissions. Please try again.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Group &amp; Everyone</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">%1$d item found</item>
+        <item quantity="other">%1$d items found</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d matching item</item>
+        <item quantity="other">%1$d matching items</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Loading subfolders…</string>
+    <string name="inventory_bulk_permissions_next_owner">Next Owner</string>
+    <string name="inventory_bulk_permissions_progress">Updating permissions (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d read-only skipped</item>
+        <item quantity="other">%1$d read-only skipped</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Share with Group</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Could not load subfolders to inspect permissions.</string>
+    <string name="inventory_bulk_permissions_title">Bulk Permissions</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
     <string name="inventory_bulk_restore">Restore</string>
@@ -894,6 +945,7 @@
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
+    <string name="inventory_bulk_verb_permissions">Updating permissions</string>
     <string name="inventory_bulk_verb_purging">Deleting permanently</string>
     <string name="inventory_bulk_verb_restoring">Restoring</string>
     <string name="inventory_bulk_verb_sharing">Sharing</string>

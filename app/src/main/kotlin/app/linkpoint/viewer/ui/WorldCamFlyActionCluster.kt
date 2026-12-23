@@ -27,9 +27,9 @@ import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -60,6 +61,7 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -121,6 +123,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     detachedSessionHuds: List<HudOption>,
     onOpenHudMenu: () -> Unit,
     onSizeChanged: (Int, Int) -> Unit,
+    hudLowerOffsetActive: Boolean = false,
+    onToggleHudLowerOffset: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val hostWindowView = LocalView.current
@@ -298,6 +302,37 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
                 }
             }
+            val renderHudLowerOffsetChip: (@Composable () -> Unit)? = onToggleHudLowerOffset?.let { onToggle ->
+                {
+                    val lowerOffsetCd = stringResource(R.string.world_hud_lower_offset_cd)
+                    val lowerOffsetState = stringResource(
+                        if (hudLowerOffsetActive) {
+                            R.string.world_hud_lower_offset_active_state
+                        } else {
+                            R.string.world_hud_lower_offset_normal_state
+                        },
+                    )
+                    ThemedChip(
+                        selected = hudLowerOffsetActive,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onToggle()
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        leadingIcon = {
+                            Icon(Icons.Filled.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(stringResource(R.string.world_hud_lower_offset_chip)) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
+                            .semantics {
+                                contentDescription = lowerOffsetCd
+                                stateDescription = lowerOffsetState
+                            }
+                            .testTag("world_hud_lower_offset_toggle"),
+                    )
+                }
+            }
             if (isNarrowActionStack) {
                 // On narrow phones (< 430dp), collapse worn-HUD scale/pan buttons behind Adjust HUD until active.
                 AnimatedVisibility(
@@ -325,26 +360,11 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         }
                     }
                 }
-                ThemedChip(
-                    selected = hudEditLayoutMode,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onHudEditLayoutModeChange(!hudEditLayoutMode)
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    leadingIcon = {
-                        Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text(stringResource(R.string.world_world_adjust_hud)) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
-                        .testTag("world_hud_adjust_toggle"),
-                )
-            } else {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    renderHudLowerOffsetChip?.invoke()
                     ThemedChip(
                         selected = hudEditLayoutMode,
                         onClick = {
@@ -353,7 +373,29 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         },
                         shape = MaterialTheme.shapes.small,
                         leadingIcon = {
-                            Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(stringResource(R.string.world_world_adjust_hud)) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
+                            .testTag("world_hud_adjust_toggle"),
+                    )
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    renderHudLowerOffsetChip?.invoke()
+                    ThemedChip(
+                        selected = hudEditLayoutMode,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onHudEditLayoutModeChange(!hudEditLayoutMode)
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        leadingIcon = {
+                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier
@@ -632,7 +674,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
 }
 
 @Composable
-private fun VerticalMovementButton(
+internal fun VerticalMovementButton(
     label: String,
     interactionSource: MutableInteractionSource,
     onStepClick: () -> Unit,
@@ -640,6 +682,8 @@ private fun VerticalMovementButton(
     testTag: String,
     minHeight: Dp = HUD_MIN_TOUCH_TARGET,
     enabled: Boolean = true,
+    shape: Shape? = null,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val performHaptic = rememberHapticPerformer()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -650,7 +694,7 @@ private fun VerticalMovementButton(
         }
     }
     LaunchedEffect(isPressed) {
-        if (isPressed) {
+        if (isPressed && enabled) {
             pressStartedAtMs = SystemClock.uptimeMillis()
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
@@ -668,6 +712,7 @@ private fun VerticalMovementButton(
         },
         enabled = enabled,
         interactionSource = interactionSource,
+        shape = shape,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
@@ -675,7 +720,7 @@ private fun VerticalMovementButton(
             .testTag(testTag),
         variant = ThemedButtonVariant.TONAL,
     ) {
-        Text(label)
+        Text(label, maxLines = maxLines)
     }
 }
 
