@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
@@ -92,8 +92,8 @@ fun WardrobeLayerPickerSheet(
     wearEnabled: Boolean = true,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
