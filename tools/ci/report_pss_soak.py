@@ -25,7 +25,11 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import load_json_strict
+from strict_json import (
+    load_json_strict,
+    require_valid_commit_sha,
+    validate_threshold_workflow_alignment,
+)
 
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
@@ -296,7 +300,10 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
         raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
-    _require_non_empty_str(provenance, "commitSha", f"Baseline {source!r} provenance")
+    require_valid_commit_sha(
+        provenance.get("commitSha"),
+        f"Baseline {source!r} provenance.commitSha",
+    )
     ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
     _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
@@ -391,6 +398,21 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
                 )
 
     return data
+
+
+def validate_baseline_workflow_alignment(
+    baseline_doc: dict[str, Any],
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Verify baseline defaults match pss-soak-baseline-refresh.yml defaults and env fallbacks."""
+    validate_threshold_workflow_alignment(
+        baseline_doc,
+        workflow_path,
+        baseline_source=baseline_source,
+        job_id="refresh-pss-soak-baseline",
+    )
 
 
 def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
@@ -1015,6 +1037,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Validate a PSS soak baseline JSON file schema and exit.",
     )
     ap.add_argument(
+        "--check-refresh-workflow",
+        default="",
+        help=(
+            "Optional refresh workflow YAML path to check against baseline defaults when "
+            "using --validate-baseline."
+        ),
+    )
+    ap.add_argument(
         "--soft-threshold-pct",
         type=float,
         default=None,
@@ -1077,9 +1107,20 @@ def main(argv: list[str] | None = None) -> int:
         try:
             doc = load_baseline(args.validate_baseline)
             assert doc is not None
+            if args.check_refresh_workflow:
+                validate_baseline_workflow_alignment(
+                    doc,
+                    args.check_refresh_workflow,
+                    baseline_source=args.validate_baseline,
+                )
+            extra = (
+                f", aligned with {args.check_refresh_workflow}"
+                if args.check_refresh_workflow
+                else ""
+            )
             print(
                 f"OK: validated PSS soak baseline {args.validate_baseline} "
-                f"({len(doc['backends'])} backend(s))."
+                f"({len(doc['backends'])} backend(s){extra})."
             )
             return 0
         except (OSError, ValueError, json.JSONDecodeError) as exc:
