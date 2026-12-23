@@ -4784,15 +4784,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         reusable = fixture / ".github/workflows/reusable-verify.yml"
         bench_refresh = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
-        needle = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
-        shared_key_prefix = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-allowlisted-probe-"
+        reusable_needle = (
+            "gradle-config-cache-v3-${{ runner.os }}-benchmarks-"
+            "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+            "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+            "'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}"
+        )
+        bench_needle = (
+            "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
+            "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+            "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+            "'gradle/signing.gradle.kts') }}"
+        )
+        shared_key = (
+            "gradle-config-cache-v2-${{ runner.os }}-benchmarks-allowlisted-probe-"
+            "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+            "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+            "'gradle/signing.gradle.kts') }}"
+        )
 
         reusable_original = reusable.read_text(encoding="utf-8")
         bench_original = bench_refresh.read_text(encoding="utf-8")
-        self.assertIn(needle, reusable_original)
-        self.assertIn(needle, bench_original)
-        reusable.write_text(reusable_original.replace(needle, shared_key_prefix), encoding="utf-8")
-        bench_refresh.write_text(bench_original.replace(needle, shared_key_prefix), encoding="utf-8")
+        self.assertIn(reusable_needle, reusable_original)
+        self.assertIn(bench_needle, bench_original)
+        reusable.write_text(reusable_original.replace(reusable_needle, shared_key), encoding="utf-8")
+        bench_refresh.write_text(bench_original.replace(bench_needle, shared_key), encoding="utf-8")
 
         allowed_result = self._run_guardrails(fixture)
         self.assertEqual(
@@ -4807,10 +4823,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         # Adding an unallowlisted job to the same shared key must still fail.
         baseline_profile = fixture / ".github/workflows/baseline-profile-refresh.yml"
         bp_original = baseline_profile.read_text(encoding="utf-8")
-        bp_needle = "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
+        bp_needle = (
+            "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
+            "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+            "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+            "'gradle/signing.gradle.kts') }}"
+        )
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_key_prefix),
+            bp_original.replace(bp_needle, shared_key),
             encoding="utf-8",
         )
 
