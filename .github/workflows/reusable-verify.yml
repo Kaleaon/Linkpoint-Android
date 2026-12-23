@@ -403,6 +403,7 @@ jobs:
           :app:testNativeTexcomp
           :app:testNativeJ2k
           :app:testNativeVorbis
+          :viewer-contracts:testDebugUnitTest
           :world:testDebugUnitTest
           :viewer-data:testDebugUnitTest
           :media-audio:testDebugUnitTest
@@ -422,6 +423,7 @@ jobs:
         run: |
           python3 tools/ci/report_junit.py \
             --title "Android Library Unit Tests" \
+            --results-dir viewer-contracts/build/test-results/testDebugUnitTest \
             --results-dir world/build/test-results/testDebugUnitTest \
             --results-dir viewer-data/build/test-results/testDebugUnitTest \
             --results-dir media-audio/build/test-results/testDebugUnitTest \
@@ -433,6 +435,8 @@ jobs:
         with:
           name: app-checks-reports-${{ github.run_attempt }}
           path: |
+            viewer-contracts/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-contracts/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
             viewer-data/build/test-results/testDebugUnitTest/**/*.xml
@@ -633,6 +637,7 @@ jobs:
       - name: Run Android Library Debug Lint
         run: >-
           ./gradlew
+          :viewer-contracts:lintDebug
           :world:lintDebug
           :viewer-data:lintDebug
           :media-audio:lintDebug
@@ -648,6 +653,7 @@ jobs:
         with:
           name: lib-lint-debug-reports-${{ github.run_attempt }}
           path: |
+            viewer-contracts/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
@@ -772,6 +778,7 @@ jobs:
       - name: Run Android Release Lint
         run: >-
           ./gradlew
+          :viewer-contracts:lintRelease
           :world:lintRelease
           :viewer-data:lintRelease
           :media-audio:lintRelease
@@ -789,6 +796,7 @@ jobs:
           name: app-lint-release-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
+            viewer-contracts/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
