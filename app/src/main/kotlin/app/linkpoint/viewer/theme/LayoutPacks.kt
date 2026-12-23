@@ -413,11 +413,15 @@ data class DesktopCameraHudTokens(
             cornerProfile: CornerProfile,
             shadowPolicy: ShadowPolicy,
         ): DesktopCameraHudTokens {
-            val isSharp = cornerProfile == CornerProfile.SHARP ||
+            val collapseToZero = (cornerProfile == CornerProfile.SHARP && (cornerSmall == 0.dp || cornerMedium == 0.dp)) ||
                 (cornerSmall == 0.dp && cornerMedium == 0.dp)
             return DesktopCameraHudTokens(
-                panelRadius = if (isSharp) 0.dp else cornerMedium.coerceIn(4.dp, 16.dp),
-                buttonRadius = if (isSharp) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
+                panelRadius = when {
+                    collapseToZero -> 0.dp
+                    cornerProfile == CornerProfile.SHARP -> cornerMedium.coerceIn(2.dp, 16.dp)
+                    else -> cornerMedium.coerceIn(4.dp, 16.dp)
+                },
+                buttonRadius = if (collapseToZero) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
                 shadow = shadowPolicy,
             )
         }
@@ -463,6 +467,10 @@ data class LayoutPack(
         get() = cornerProfile == CornerProfile.SHARP ||
             (cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp)
 
+    /** True when overlays collapse to strict 0dp corners (sharp profile with zero small or medium corner tokens). */
+    private val collapsesToZeroCornerRadius: Boolean
+        get() = isSharpCorners && (cornerSmall == 0.dp || cornerMedium == 0.dp)
+
     /**
      * Pack-aware monospace font family for telemetry overlays, script editors, and debug consoles.
      * Resolves to [PackFontRegistry.SHARE_TECH_MONO] for Pip-Boy, [PackFontRegistry.JETBRAINS_MONO]
@@ -479,7 +487,7 @@ data class LayoutPack(
             else -> PackFontRegistry.MONOSPACE
         }
 
-    /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on sharp packs. */
+    /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on zero-radius sharp packs. */
     fun topSheetShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(
             topStart = cornerLarge.coerceAtLeast(8.dp),
@@ -488,7 +496,7 @@ data class LayoutPack(
             bottomEnd = cornerSmall.coerceAtLeast(4.dp),
         )
 
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(
             topStart = cornerLarge,
@@ -498,7 +506,7 @@ data class LayoutPack(
         )
     }
 
-    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on sharp packs. */
+    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on zero-radius sharp packs. */
     fun startDockedDrawerShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(
             topStart = cornerMedium.coerceAtLeast(6.dp),
@@ -507,7 +515,7 @@ data class LayoutPack(
             bottomEnd = 0.dp,
         )
 
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(
             topStart = cornerMedium,
@@ -517,10 +525,11 @@ data class LayoutPack(
         )
     }
 
-    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on sharp packs, capsule pill otherwise. */
+    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on zero-radius sharp packs, micro-radius bar on sharp micro-radius packs, capsule pill otherwise. */
     fun dragHandleShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
+        isSharpCorners -> RoundedCornerShape(cornerSmall)
         else -> RoundedCornerShape(999.dp)
     }
 

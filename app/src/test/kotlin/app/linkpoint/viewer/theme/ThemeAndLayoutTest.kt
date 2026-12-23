@@ -863,6 +863,26 @@ class ThemeAndLayoutTest {
         assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
         assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
 
+        // Press preserves its explicit 2/3/6dp micro-radii across top sheets, docked drawers,
+        // and drag handles instead of collapsing to 0dp on CornerProfile.SHARP.
+        val press = LayoutPacks.PRESS
+        assertEquals(2.dp, press.cornerSmall)
+        assertEquals(3.dp, press.cornerMedium)
+        assertEquals(6.dp, press.cornerLarge)
+        val pressTopSheet = press.topSheetShape() as RoundedCornerShape
+        assertEquals(6f, pressTopSheet.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(6f, pressTopSheet.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressTopSheet.bottomStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressTopSheet.bottomEnd.toPx(sampleSize, density), 0.001f)
+        val pressDrawer = press.startDockedDrawerShape() as RoundedCornerShape
+        assertEquals(3f, pressDrawer.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, pressDrawer.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(3f, pressDrawer.bottomStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, pressDrawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+        val pressHandle = press.dragHandleShape() as RoundedCornerShape
+        assertEquals(2f, pressHandle.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressHandle.topEnd.toPx(sampleSize, density), 0.001f)
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)

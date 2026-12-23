@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,9 +23,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
 @Composable
@@ -290,20 +293,33 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
-                    )
-                }
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = resolveActiveTopBanner(
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldHudTopOverlay(
+                    boxScope = this,
+                    metrics = metrics,
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeTopBanner = activeTopBanner,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldViewportFocusModeHintSlot(
+                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    activeTopBanner = activeTopBanner,
+                    hudFocused = composeHudFocused,
+                    hudTopClearance = hudTopClearance,
+                )
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
@@ -311,9 +327,72 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                 )
-                if (isDesktopViewport && !zenMode) {
-                    val endOffset = 12.dp + extraHudPadH + trailingDrawerClearance
-                    val taskbarBottomOffset = 6.dp + extraHudPadBottom
+                if (isDesktopViewport && !zenMode && !imeVisible) {
+                    val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
+                    val bottomEndClusterVisible = if (camFlyOnTrailingEdge) {
+                        hudVisibility.showActionCluster || hud2dEditLayoutMode
+                    } else {
+                        hudVisibility.showMovementPad || hud2dEditLayoutMode
+                    }
+                    val (fallbackPadWidth, fallbackPadHeight) = computeMovementPadFallbackSizeDp(
+                        isNarrowToolbar = isNarrowActionStack,
+                        useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                        autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                        movementPadRevealed = movementPadRevealed,
+                        joystickDiameterDp = joystickDiameter,
+                        isTabletViewport = isTabletViewport,
+                        movementPadScale = hudOverlayLayout.movementPadScale,
+                    )
+                    val hasWornHud = displayedHud != null && rlvaCanShowHud
+                    val fallbackActionWidth = (
+                        computeActionClusterFallbackWidthDp(
+                            compactActionRows = isNarrowActionStack,
+                            isSeated = isSeated,
+                            isGroundSitting = isGroundSitting,
+                            isFlying = isFlying,
+                            hasWornHud = hasWornHud,
+                            hudAdjustActive = hudEditLayoutMode,
+                        ).value * hudOverlayLayout.actionClusterScale
+                        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                    val fallbackActionHeight = computeActionClusterFallbackHeightDp(
+                        compactActionRows = isNarrowActionStack,
+                        isSeated = isSeated,
+                        isGroundSitting = isGroundSitting,
+                        isFlying = isFlying,
+                        hasWornHud = hasWornHud,
+                        hudAdjustActive = hudEditLayoutMode,
+                        actionClusterScale = hudOverlayLayout.actionClusterScale,
+                    )
+                    val desktopCameraHudPlacement = computeDesktopCameraHudPlacement(
+                        viewportWidthDp = maxWidth,
+                        viewportHeightDp = maxHeight,
+                        hudTopClearance = hudTopClearance,
+                        hudBottomClearance = hudBottomClearance,
+                        extraHorizontalInsetDp = extraHudPadH,
+                        extraBottomInsetDp = extraHudPadBottom,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        bottomEndClusterVisible = bottomEndClusterVisible,
+                        measuredBottomEndClusterHeight = if (camFlyOnTrailingEdge) {
+                            with(density) { actionClusterHeightPx.toDp() }
+                        } else {
+                            with(density) { movementPadHeightPx.toDp() }
+                        },
+                        fallbackBottomEndClusterHeight = if (camFlyOnTrailingEdge) {
+                            fallbackActionHeight
+                        } else {
+                            fallbackPadHeight
+                        },
+                        measuredBottomEndClusterWidth = if (camFlyOnTrailingEdge) {
+                            with(density) { actionClusterWidthPx.toDp() }
+                        } else {
+                            with(density) { movementPadWidthPx.toDp() }
+                        },
+                        fallbackBottomEndClusterWidth = if (camFlyOnTrailingEdge) {
+                            fallbackActionWidth
+                        } else {
+                            fallbackPadWidth
+                        },
+                    )
                     if (desktopCameraHudVisible) {
                         DesktopCameraHud(
                             camMode = camMode,
@@ -328,8 +407,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(
-                                    end = endOffset,
-                                    bottom = taskbarBottomOffset + DESKTOP_TASKBAR_HEIGHT + 8.dp,
+                                    end = desktopCameraHudPlacement.panelEndPaddingDp,
+                                    bottom = desktopCameraHudPlacement.panelBottomPaddingDp,
                                 ),
                         )
                     }
@@ -339,8 +418,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(
-                                end = endOffset,
-                                bottom = taskbarBottomOffset,
+                                end = desktopCameraHudPlacement.taskbarEndPaddingDp,
+                                bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
                             ),
                     )
                 }
