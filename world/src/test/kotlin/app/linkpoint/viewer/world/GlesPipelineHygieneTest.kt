@@ -129,8 +129,8 @@ class GlesPipelineHygieneTest {
     fun offscreenColorFormatPolicyProbesHdrFloatTargetsWithRgba8Fallback() {
         assertEquals(
             listOf(
-                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
                 GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
                 GlesOffscreenFormatPolicy.SPEC_RGBA8,
             ),
             GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = true),
@@ -140,18 +140,18 @@ class GlesPipelineHygieneTest {
             GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = false),
         )
 
-        // Prefers RGBA16F when supported.
-        val rgba16f = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true) { true }
-        assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA16F, rgba16f)
-        assertTrue(rgba16f!!.isHdrFloat)
-
-        // Falls back to R11F_G11F_B10F when RGBA16F is rejected.
-        val r11g11b10 =
-            GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true) {
-                it != GlesOffscreenFormatPolicy.SPEC_RGBA16F
-            }
+        // Prefers 32-bit R11F_G11F_B10F when supported.
+        val r11g11b10 = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true) { true }
         assertEquals(GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F, r11g11b10)
         assertTrue(r11g11b10!!.isHdrFloat)
+
+        // Falls back to RGBA16F when R11F_G11F_B10F is rejected.
+        val rgba16f =
+            GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true) {
+                it != GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F
+            }
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA16F, rgba16f)
+        assertTrue(rgba16f!!.isHdrFloat)
 
         // Falls back to RGBA8 when all floating-point targets are rejected.
         val rgba8 = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true) { !it.isHdrFloat }
@@ -162,6 +162,27 @@ class GlesPipelineHygieneTest {
         val es2 = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = false) { true }
         assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2, es2)
         assertFalse(es2!!.isHdrFloat)
+
+        // 4-channel RGBA HDR targets (e.g. SSR) probe RGBA16F then RGBA8 on ES 3.0.
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(isEs3 = true, requireHdr = true),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(isEs3 = true, requireHdr = false),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2),
+            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(isEs3 = false, requireHdr = true),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2),
+            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(isEs3 = false, requireHdr = false),
+        )
     }
 
     @Test
@@ -186,7 +207,7 @@ class GlesPipelineHygieneTest {
         assertEquals(listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8.label), probedEs3Sdr)
 
         val hdrTarget = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true, requireHdr = true) { true }
-        assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA16F, hdrTarget)
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F, hdrTarget)
         assertTrue(hdrTarget!!.isHdrFloat)
     }
 

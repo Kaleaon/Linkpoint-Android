@@ -253,6 +253,8 @@ class DevicePowerDisplayMonitor(
 
     @Volatile private var thermalOverrideForTesting: ThermalSensorOverride? = null
 
+    @Volatile private var gameModeOverrideForTesting: AndroidGameMode? = null
+
     private val thermalHeadroomPollRunnable = object : Runnable {
         override fun run() {
             if (!started) return
@@ -368,6 +370,16 @@ class DevicePowerDisplayMonitor(
         refresh(displayOverride = null)
     }
 
+    /**
+     * Test-only hook to inject deterministic Android Game Mode transitions in Robolectric/emulator
+     * tests where `GameManager` lacks a Robolectric shadow. Pass `null` to restore live reads.
+     */
+    @VisibleForTesting
+    fun setGameModeOverrideForTesting(override: AndroidGameMode?) {
+        gameModeOverrideForTesting = override
+        refresh(displayOverride = null)
+    }
+
     fun refresh(displayOverride: Display? = null, batteryIntent: Intent? = null) {
         _telemetry.value = readCurrentSnapshot(
             displayOverride = displayOverride,
@@ -474,7 +486,7 @@ class DevicePowerDisplayMonitor(
         val thermalThrottling = osThermalThrottling ||
             (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
         val isWideColorGamut = runCatching { display?.isWideColorGamut == true }.getOrDefault(false)
-        val gameMode = gameModeBridge.queryGameMode()
+        val gameMode = gameModeOverrideForTesting ?: gameModeBridge.queryGameMode()
 
         return DisplayPowerTelemetry(
             refreshRateHz = refreshHz,

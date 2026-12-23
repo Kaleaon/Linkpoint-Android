@@ -423,6 +423,9 @@
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
+    <string name="radar_always_render_toggle_enable">Always Render</string>
+    <string name="radar_always_render_toggle_enable_cd">Always render %1$s in full detail</string>
+    <string name="radar_always_render_toggle_restore_cd">Restore automatic rendering for %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

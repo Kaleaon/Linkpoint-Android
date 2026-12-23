@@ -29,6 +29,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -629,6 +630,72 @@ data class McpUiInteractResult(
     }
 }
 
+/**
+ * Android-free PixelCopy lifecycle helper shared by [McpUiAutomation.pixelCopyWindow] and JVM
+ * unit tests. Guards [recycle] to run at most once, catches synchronous [IllegalArgumentException]
+ * and [RuntimeException] throws from [requestCopy] while rethrowing [CancellationException], and
+ * preserves listener-owned recycling on timeout.
+ */
+internal suspend fun <T : Any> awaitMcpPixelCopy(
+    bitmap: T,
+    timeoutMs: Long = 3_000L,
+    successCode: Int = 0,
+    errorUnknownCode: Int = 1,
+    recycle: (T) -> Unit,
+    requestCopy: (bitmap: T, onFinished: (Int) -> Unit) -> Unit,
+): T? {
+    val recycled = AtomicBoolean(false)
+    fun recycleOnce() {
+        if (recycled.compareAndSet(false, true)) {
+            recycle(bitmap)
+        }
+    }
+    val result = withTimeoutOrNull(timeoutMs) {
+        suspendCancellableCoroutine<Int> { continuation ->
+            try {
+                requestCopy(bitmap) { copyResult ->
+                    if (continuation.isActive) {
+                        continuation.resume(copyResult)
+                    } else {
+                        // Timed out or cancelled while PixelCopy was still
+                        // writing: the listener owns recycling now, exactly once.
+                        recycleOnce()
+                    }
+                }
+            } catch (ce: CancellationException) {
+                recycleOnce()
+                throw ce
+            } catch (_: IllegalArgumentException) {
+                recycleOnce()
+                if (continuation.isActive) {
+                    continuation.resume(errorUnknownCode)
+                }
+            } catch (_: RuntimeException) {
+                recycleOnce()
+                if (continuation.isActive) {
+                    continuation.resume(errorUnknownCode)
+                }
+            }
+        }
+    }
+    return when (result) {
+        successCode -> bitmap
+
+        null -> {
+            // Timeout: PixelCopy may still write into the bitmap, so do not
+            // recycle here; the listener above recycles when it fires.
+            null
+        }
+
+        else -> {
+            // Failure code: the listener already fired (or requestCopy failed
+            // synchronously), so recycling is safe.
+            recycleOnce()
+            null
+        }
+    }
+}
+
 object McpUiAutomation {
 
     @Volatile
@@ -1165,42 +1232,19 @@ object McpUiAutomation {
 
     private suspend fun pixelCopyWindow(activity: Activity, width: Int, height: Int): Bitmap? {
         val bitmap = createBitmap(width, height)
-        val recycled = AtomicBoolean(false)
-        fun recycleOnce() {
-            if (recycled.compareAndSet(false, true)) bitmap.recycle()
-        }
-        val result = withTimeoutOrNull(3_000L) {
-            suspendCancellableCoroutine<Int> { continuation ->
-                PixelCopy.request(
-                    activity.window,
-                    bitmap,
-                    { copyResult ->
-                        if (continuation.isActive) {
-                            continuation.resume(copyResult)
-                        } else {
-                            // Timed out or cancelled while PixelCopy was still
-                            // writing: the listener owns recycling now, exactly once.
-                            recycleOnce()
-                        }
-                    },
-                    Handler(Looper.getMainLooper()),
-                )
-            }
-        }
-        return when {
-            result == PixelCopy.SUCCESS -> bitmap
-
-            result == null -> {
-                // Timeout: PixelCopy may still write into the bitmap, so do not
-                // recycle here; the listener above recycles when it fires.
-                null
-            }
-
-            else -> {
-                // Failure code: the listener already fired, so recycling is safe.
-                recycleOnce()
-                null
-            }
+        return awaitMcpPixelCopy(
+            bitmap = bitmap,
+            timeoutMs = 3_000L,
+            successCode = PixelCopy.SUCCESS,
+            errorUnknownCode = PixelCopy.ERROR_UNKNOWN,
+            recycle = Bitmap::recycle,
+        ) { target, onFinished ->
+            PixelCopy.request(
+                activity.window,
+                target,
+                { copyResult -> onFinished(copyResult) },
+                Handler(Looper.getMainLooper()),
+            )
         }
     }
 
