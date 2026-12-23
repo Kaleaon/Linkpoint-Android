@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -1408,6 +1409,31 @@ internal fun SyncDialogWindowDimBehind(dimBehind: Boolean) {
 }
 
 @Composable
+internal fun rememberPlatformDynamicColorScheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+): ColorScheme? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return null
+    }
+    val context = LocalContext.current
+    // Reading LocalConfiguration.current alongside live Android 12+ system color resources ensures
+    // same-polarity wallpaper updates re-evaluate the tokens and refresh the dynamic scheme,
+    // while unrelated configuration changes (e.g., rotation or keyboard) with identical tokens
+    // reuse the cached ColorScheme without rebuilding.
+    val uiMode = LocalConfiguration.current.uiMode
+    val systemAccent1 = colorResource(android.R.color.system_accent1_500)
+    val systemAccent2 = colorResource(android.R.color.system_accent2_500)
+    val systemNeutral1 = colorResource(android.R.color.system_neutral1_500)
+    return remember(context, darkTheme, uiMode, systemAccent1, systemAccent2, systemNeutral1) {
+        if (darkTheme) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+    }
+}
+
+@Composable
 fun LinkpointTheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
@@ -1419,7 +1445,6 @@ fun LinkpointTheme(
     uiEffectsState: UiEffectsState? = null,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
     val uiMode = LocalConfiguration.current.uiMode
     val hasActiveCustomTheme = customTheme != null && customTheme.active && customTheme.colors.isNotEmpty()
@@ -1435,14 +1460,8 @@ fun LinkpointTheme(
     val effectivePalette = remember(resolvedBasePalette.key, resolvedBasePalette.c, customTheme) {
         CustomThemeCodec.mergeWithPalette(resolvedBasePalette, customTheme)
     }
-    val rawDynamicScheme = if (useMaterialYouDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        remember(context, systemDarkTheme, uiMode) {
-            if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-        }
+    val rawDynamicScheme = if (useMaterialYouDynamic) {
+        rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
     } else {
         null
     }

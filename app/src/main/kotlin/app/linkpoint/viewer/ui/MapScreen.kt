@@ -126,6 +126,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1726,6 +1727,7 @@ private fun WorldMapCanvasPanel(
             PipBoyMapTerrainScrimOverlay(
                 isPipBoy = isPipBoyMap,
                 background = cs.background,
+                isLight = LocalLinkpoint.current.isLight,
                 testTagValue = "world_map_pipboy_scrim",
             )
 
@@ -3205,6 +3207,13 @@ private fun WorldMapLiveOverlayContent(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val pinPalette = rememberWorldMapPinPalette()
     val reticleHalo = pinPalette.halo
     val reticleInk = cs.primary
@@ -3220,8 +3229,10 @@ private fun WorldMapLiveOverlayContent(
 
         drawPipBoyMapScopeOverlay(
             isPipBoy = isPipBoy,
-            primary = cs.primary,
-            reticleStroke = lp.trackOutline,
+            primary = pipBoyTokens.scopeCardinalTick,
+            reticleStroke = pipBoyTokens.scopeMinorTick,
+            crosshairColor = pipBoyTokens.scopeCrosshair,
+            haloColor = pipBoyTokens.scopeHalo,
         )
 
         // Nearby avatars rendered as green circles on the current region
@@ -3592,6 +3603,7 @@ internal fun MiniMapView(
                 PipBoyMapTerrainScrimOverlay(
                     isPipBoy = isPipBoy,
                     background = cs.background,
+                    isLight = lp.isLight,
                     testTagValue = "map_mini_pipboy_scrim",
                 )
                 MiniMapRadarCanvas(
@@ -3705,6 +3717,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val okColor = lp.ok
     val reticleHalo = cs.surface
     val reticleInk = cs.primary
@@ -3715,8 +3734,10 @@ internal fun MiniMapRadarCanvas(
         val ch = size.height
         drawPipBoyMapScopeOverlay(
             isPipBoy = isPipBoy,
-            primary = cs.primary,
-            reticleStroke = lp.trackOutline,
+            primary = pipBoyTokens.scopeCardinalTick,
+            reticleStroke = pipBoyTokens.scopeMinorTick,
+            crosshairColor = pipBoyTokens.scopeCrosshair,
+            haloColor = pipBoyTokens.scopeHalo,
         )
         for (a in nearbyState.value) {
             val ax = (a.x / 256f).coerceIn(0f, 1f) * cw
