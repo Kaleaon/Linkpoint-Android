@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import glob
+import hashlib
 import json
 import math
 import os
@@ -28,6 +29,7 @@ if _CI_DIR not in sys.path:
 from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
@@ -137,6 +139,16 @@ def _is_ci_environment() -> bool:
 
 def is_valid_run_id(run_id: Any) -> bool:
     return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def is_valid_sha256_hex(value: Any) -> bool:
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value.strip()))
+
+
+def compute_benchmarks_digest(benchmarks: dict[str, Any]) -> str:
+    """Return a deterministic SHA-256 hex digest of a baseline's benchmarks mapping."""
+    canonical = json.dumps(benchmarks, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _default_env_commit() -> dict[str, str]:
@@ -262,6 +274,7 @@ def _aggregate_opensim_workload_samples(
                     "direction": bucket["direction"],
                     "sampleCount": len(values),
                     "median": _percentile(values, 50.0),
+                    "p05": _percentile(values, 5.0),
                     "p95": _percentile(values, 95.0),
                     "min": min(values),
                     "max": max(values),
@@ -356,14 +369,20 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
         raise ValueError(f"Benchmark case {suite}::{metric} has invalid sampleCount {sample_count!r}")
 
     median = raw.get("median")
+    p05_raw = raw.get("p05")
     p95 = raw.get("p95")
     if not isinstance(median, (int, float)) or isinstance(median, bool) or not math.isfinite(float(median)):
         raise ValueError(f"Benchmark case {suite}::{metric} has invalid median {median!r}")
+    p05: float | None = None
+    if p05_raw is not None:
+        if not isinstance(p05_raw, (int, float)) or isinstance(p05_raw, bool) or not math.isfinite(float(p05_raw)):
+            raise ValueError(f"Benchmark case {suite}::{metric} has invalid p05 {p05_raw!r}")
+        p05 = float(p05_raw)
     if not isinstance(p95, (int, float)) or isinstance(p95, bool) or not math.isfinite(float(p95)):
         raise ValueError(f"Benchmark case {suite}::{metric} has invalid p95 {p95!r}")
 
     commit = raw.get("commit") if isinstance(raw.get("commit"), dict) else (fallback_commit or {})
-    return {
+    normalized: dict[str, Any] = {
         "key": f"{suite}::{metric}",
         "suite": suite,
         "metric": metric,
@@ -380,6 +399,9 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
             "timestampUtc": str(commit.get("timestampUtc") or ""),
         },
     }
+    if p05 is not None:
+        normalized["p05"] = p05
+    return normalized
 
 
 MACROBENCHMARK_TIMING_METRICS = (
@@ -725,6 +747,13 @@ def validate_baseline_document(
                     f"Baseline file {source!r} commit.runId must be a positive integer GitHub Actions run ID string "
                     f"(got {run_id_val!r})"
                 )
+        if "benchmarksSha256" in commit_info or require_run_provenance:
+            digest_val = commit_info.get("benchmarksSha256")
+            if not is_valid_sha256_hex(digest_val):
+                raise ValueError(
+                    f"Baseline file {source!r} commit.benchmarksSha256 must be a 64-character lowercase "
+                    f"hexadecimal SHA-256 digest (got {digest_val!r})"
+                )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -861,6 +890,8 @@ def validate_baseline_document(
             )
 
         entry_median = _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
+        if "p05" in entry:
+            _require_finite_number(entry.get("p05"), f"Baseline entry {key!r} p05")
         entry_p95 = _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
 
         entry_soft = default_soft
@@ -1009,6 +1040,18 @@ def validate_baseline_document(
                 f"{dense_prefetch_key!r} and {sparse_prefetch_key!r} "
                 f"(median={dense_entry['median']}, p95={dense_entry['p95']}); "
                 f"record distinct empirically measured distributions."
+            )
+
+    if require_run_provenance:
+        commit_info = data.get("commit")
+        assert isinstance(commit_info, dict)
+        expected_digest = str(commit_info.get("benchmarksSha256") or "").strip()
+        actual_digest = compute_benchmarks_digest(benchmarks)
+        if expected_digest != actual_digest:
+            raise ValueError(
+                f"Baseline file {source!r} commit.benchmarksSha256 ({expected_digest}) "
+                f"does not match computed benchmarks digest ({actual_digest}); "
+                f"regenerate via benchmark-baseline-refresh.yml instead of hand-patching entries."
             )
 
     return data
@@ -1285,6 +1328,22 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
+    if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
+        recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
+        if recorded_digest_raw is not None:
+            recorded_digest = str(recorded_digest_raw).strip()
+            actual_digest = compute_benchmarks_digest(baseline["benchmarks"])
+            if recorded_digest != actual_digest:
+                warnings.append({
+                    "key": "benchmark_baseline",
+                    "kind": "baseline_provenance_mismatch",
+                    "message": (
+                        f"Committed benchmark baseline 'benchmarks' payload digest ({actual_digest[:12]}...) "
+                        f"diverges from commit.benchmarksSha256 ({recorded_digest[:12]}...); "
+                        f"entries appear hand-patched outside a CI refresh. Refresh via benchmark-baseline-refresh.yml."
+                    ),
+                })
+
     if ci_active and isinstance(baseline, dict):
         commit_info = baseline.get("commit")
         if not isinstance(commit_info, dict):
@@ -1420,6 +1479,14 @@ def compare_against_baseline(
             continue
 
         base_median = float(base.get("median", 0.0))
+        base_p05_raw = base.get("p05")
+        base_p05 = (
+            float(base_p05_raw)
+            if isinstance(base_p05_raw, (int, float))
+            and not isinstance(base_p05_raw, bool)
+            and math.isfinite(float(base_p05_raw))
+            else None
+        )
         base_p95_raw = base.get("p95")
         base_p95 = (
             float(base_p95_raw)
@@ -1481,10 +1548,65 @@ def compare_against_baseline(
         else:
             status = STATUS_OK
 
+        actual_p05_raw = rec.get("p05")
+        actual_p05 = (
+            float(actual_p05_raw)
+            if isinstance(actual_p05_raw, (int, float))
+            and not isinstance(actual_p05_raw, bool)
+            and math.isfinite(float(actual_p05_raw))
+            else None
+        )
+        p05_delta_pct: float | None = None
+        p05_regression_pct: float | None = None
+        if base_p05 is not None and actual_p05 is not None:
+            p05_regression_pct = compute_regression_pct(actual_p05, base_p05, direction)
+            p05_delta_pct = _raw_delta_pct(actual_p05, base_p05)
+
         actual_p95 = rec["p95"]
         p95_delta_pct: float | None = None
         p95_regression_pct: float | None = None
         if base_p95 is not None:
+            p95_regression_pct = compute_regression_pct(actual_p95, base_p95, direction)
+            p95_delta_pct = _raw_delta_pct(actual_p95, base_p95)
+
+        use_p05_tail = direction == "higher_is_better" and base_p05 is not None and actual_p05 is not None
+        if use_p05_tail:
+            assert base_p05 is not None and actual_p05 is not None and p05_regression_pct is not None
+            p05_noise_floor = resolve_noise_floor(
+                base_p05,
+                rec["unit"],
+                metric_override=metric_min_abs_override,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
+            p05_abs_diff = abs(actual_p05 - base_p05)
+            if p05_abs_diff >= p05_noise_floor:
+                if p05_regression_pct >= p95_hard_pct:
+                    status = _merge_status(status, STATUS_FAIL)
+                    failures.append({
+                        "key": key,
+                        "kind": "p05_regression",
+                        "message": (
+                            f"Hard p05 regression in {key}: p05={actual_p05:.4f} {rec['unit']} "
+                            f"vs baseline p05={base_p05:.4f} {rec['unit']} "
+                            f"({p05_regression_pct:+.1f}% regression, hard threshold={p95_hard_pct:.1f}%)."
+                        ),
+                    })
+                elif p05_regression_pct >= p95_soft_pct:
+                    status = _merge_status(status, STATUS_WARN)
+                    warnings.append({
+                        "key": key,
+                        "kind": "p05_soft_regression",
+                        "message": (
+                            f"Soft p05 regression in {key}: p05={actual_p05:.4f} {rec['unit']} "
+                            f"vs baseline p05={base_p05:.4f} {rec['unit']} "
+                            f"({p05_regression_pct:+.1f}% regression, soft threshold={p95_soft_pct:.1f}%)."
+                        ),
+                    })
+        elif base_p95 is not None:
+            assert p95_regression_pct is not None
             p95_noise_floor = resolve_noise_floor(
                 base_p95,
                 rec["unit"],
@@ -1495,8 +1617,6 @@ def compare_against_baseline(
                 allow_uncapped=allow_uncapped,
             )
             p95_abs_diff = abs(actual_p95 - base_p95)
-            p95_regression_pct = compute_regression_pct(actual_p95, base_p95, direction)
-            p95_delta_pct = _raw_delta_pct(actual_p95, base_p95)
             if p95_abs_diff >= p95_noise_floor:
                 if p95_regression_pct >= p95_hard_pct:
                     status = _merge_status(status, STATUS_FAIL)
@@ -1566,12 +1686,17 @@ def compare_against_baseline(
             "sampleCount": rec["sampleCount"],
             "baselineMedian": base_median,
             "actualMedian": actual_median,
+            "baselineP05": base_p05,
+            "actualP05": actual_p05,
             "baselineP95": base_p95,
             "actualP95": actual_p95,
             "deltaPct": raw_delta_pct,
             "regressionPct": regression_pct,
+            "p05DeltaPct": p05_delta_pct,
+            "p05RegressionPct": p05_regression_pct,
             "p95DeltaPct": p95_delta_pct,
             "p95RegressionPct": p95_regression_pct,
+            "tailMetric": "p05" if use_p05_tail else "p95",
             "effectiveNoiseFloor": median_noise_floor,
             "status": status,
             "softThresholdPct": soft_pct,
@@ -1665,13 +1790,13 @@ def extract_p95_only_rerun_suites(
     parse_errors: list[dict[str, str]],
     file_count: int,
 ) -> list[str]:
-    """Return sorted unique suite names when failures are exclusively p95_regression."""
+    """Return sorted unique suite names when failures are exclusively tail regressions (p95 or p05)."""
     if file_count == 0 or parse_errors:
         return []
     failures = comparison.get("failures") or []
     if not failures:
         return []
-    if any(item.get("kind") != "p95_regression" for item in failures):
+    if any(item.get("kind") not in ("p95_regression", "p05_regression") for item in failures):
         return []
     rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
     suites: set[str] = set()
@@ -1809,9 +1934,13 @@ def apply_p95_confirmation(
     cleared_keys: set[str] = set()
 
     for item in failures:
-        if item.get("kind") != "p95_regression":
+        failure_kind = item.get("kind")
+        if failure_kind not in ("p95_regression", "p05_regression"):
             remaining_failures.append(item)
             continue
+
+        is_p05 = failure_kind == "p05_regression"
+        tail_label = "p05" if is_p05 else "p95"
 
         key = str(item.get("key") or "")
         row = rows_by_key.get(key)
@@ -1825,40 +1954,40 @@ def apply_p95_confirmation(
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
         base_median = float(base.get("median", 0.0))
-        base_p95_raw = base.get("p95")
-        base_p95 = (
-            float(base_p95_raw)
-            if isinstance(base_p95_raw, (int, float))
-            and not isinstance(base_p95_raw, bool)
-            and math.isfinite(float(base_p95_raw))
+        base_tail_raw = base.get(tail_label)
+        base_tail = (
+            float(base_tail_raw)
+            if isinstance(base_tail_raw, (int, float))
+            and not isinstance(base_tail_raw, bool)
+            and math.isfinite(float(base_tail_raw))
             else None
         )
-        if base_p95 is None:
+        if base_tail is None:
             remaining_failures.append(item)
             continue
 
-        pass1_p95 = row.get("actualP95")
-        pass1_p95_reg = row.get("p95RegressionPct")
+        pass1_tail = row.get("actualP05" if is_p05 else "actualP95")
+        pass1_tail_reg = row.get("p05RegressionPct" if is_p05 else "p95RegressionPct")
         hard_pct = float(base.get("hardThresholdPct", default_hard))
         p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
         metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
         allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
 
-        if confirm_rec is None:
+        if confirm_rec is None or (is_p05 and confirm_rec.get("p05") is None):
             remaining_failures.append({
                 "key": key,
-                "kind": "p95_regression",
+                "kind": failure_kind,
                 "message": (
                     f"{item['message']} "
-                    f"Confirmation rerun did not produce a report for {key}; keeping FAIL."
+                    f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
                 ),
             })
             continue
 
-        confirm_p95 = float(confirm_rec["p95"])
+        confirm_tail = float(confirm_rec[tail_label])
         confirm_median = float(confirm_rec["median"])
-        p95_noise_floor = resolve_noise_floor(
-            base_p95,
+        tail_noise_floor = resolve_noise_floor(
+            base_tail,
             unit,
             metric_override=metric_min_abs_override,
             default_min_abs=default_min_abs,
@@ -1875,46 +2004,50 @@ def apply_p95_confirmation(
             min_delta_rel_cap=default_min_rel_cap,
             allow_uncapped=allow_uncapped,
         )
-        confirm_p95_abs_diff = abs(confirm_p95 - base_p95)
-        confirm_p95_reg = compute_regression_pct(confirm_p95, base_p95, direction)
-        confirm_p95_delta = _raw_delta_pct(confirm_p95, base_p95)
+        confirm_tail_abs_diff = abs(confirm_tail - base_tail)
+        confirm_tail_reg = compute_regression_pct(confirm_tail, base_tail, direction)
+        confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
         confirm_med_abs_diff = abs(confirm_median - base_median)
         confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
 
-        row["confirmP95"] = confirm_p95
-        row["confirmP95DeltaPct"] = confirm_p95_delta
+        if is_p05:
+            row["confirmP05"] = confirm_tail
+            row["confirmP05DeltaPct"] = confirm_tail_delta
+        else:
+            row["confirmP95"] = confirm_tail
+            row["confirmP95DeltaPct"] = confirm_tail_delta
 
-        pass1_p95_str = f"{float(pass1_p95):.4f} {unit}".strip() if pass1_p95 is not None else "n/a"
-        pass1_reg_str = f"{float(pass1_p95_reg):+.1f}%" if pass1_p95_reg is not None else "n/a"
+        pass1_tail_str = f"{float(pass1_tail):.4f} {unit}".strip() if pass1_tail is not None else "n/a"
+        pass1_reg_str = f"{float(pass1_tail_reg):+.1f}%" if pass1_tail_reg is not None else "n/a"
 
-        confirm_p95_breached = confirm_p95_abs_diff >= p95_noise_floor and confirm_p95_reg >= p95_hard_pct
+        confirm_tail_breached = confirm_tail_abs_diff >= tail_noise_floor and confirm_tail_reg >= p95_hard_pct
         confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
 
-        if not confirm_p95_breached and not confirm_med_breached:
+        if not confirm_tail_breached and not confirm_med_breached:
             cleared_keys.add(key)
             warnings.append({
                 "key": key,
-                "kind": "p95_confirmation_cleared",
+                "kind": f"{tail_label}_confirmation_cleared",
                 "message": (
-                    f"Transient p95 spike in {key} cleared on confirmation rerun: "
-                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
-                    f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%) "
-                    f"vs baseline p95={base_p95:.4f} {unit} (hard threshold={p95_hard_pct:.1f}%)."
+                    f"Transient {tail_label} spike in {key} cleared on confirmation rerun: "
+                    f"pass1 {tail_label}={pass1_tail_str} ({pass1_reg_str}), "
+                    f"confirm {tail_label}={confirm_tail:.4f} {unit} ({confirm_tail_reg:+.1f}%) "
+                    f"vs baseline {tail_label}={base_tail:.4f} {unit} (hard threshold={p95_hard_pct:.1f}%)."
                 ),
             })
         else:
             reason = (
                 f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
-                if confirm_med_breached and not confirm_p95_breached
-                else f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+                if confirm_med_breached and not confirm_tail_breached
+                else f"confirm {tail_label}={confirm_tail:.4f} {unit} ({confirm_tail_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
             )
             remaining_failures.append({
                 "key": key,
-                "kind": "p95_regression",
+                "kind": failure_kind,
                 "message": (
-                    f"Confirmed hard p95 regression in {key}: "
-                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
-                    f"{reason} vs baseline p95={base_p95:.4f} {unit}."
+                    f"Confirmed hard {tail_label} regression in {key}: "
+                    f"pass1 {tail_label}={pass1_tail_str} ({pass1_reg_str}), "
+                    f"{reason} vs baseline {tail_label}={base_tail:.4f} {unit}."
                 ),
             })
 
@@ -2027,6 +2160,11 @@ def build_baseline_document(
             "direction": rec["direction"],
             "sampleCount": rec["sampleCount"],
             "median": round(rec["median"], 6),
+            **(
+                {"p05": round(rec["p05"], 6)}
+                if rec.get("p05") is not None
+                else {}
+            ),
             "p95": round(rec["p95"], 6),
         }
         prev = existing_benchmarks.get(key)
@@ -2059,6 +2197,8 @@ def build_baseline_document(
                     if not exceeds_rel_cap and not blinds_soft:
                         entry["minDeltaAbs"] = prev["minDeltaAbs"]
         benchmarks[key] = entry
+
+    commit_meta["benchmarksSha256"] = compute_benchmarks_digest(benchmarks)
 
     out_doc: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
@@ -2447,7 +2587,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
-        help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
+        help=(
+            "Do not exit non-zero on median or p95 regression failures "
+            "(missing benchmarks, missing renderer trace metrics, CPU-only fallback rejections, "
+            "and parse errors still fail)."
+        ),
     )
     ap.add_argument(
         "--step-outcome",
@@ -2625,11 +2769,11 @@ def main(argv: list[str] | None = None) -> int:
     if file_count == 0 or parse_errors:
         return 1
     if comparison["failures"]:
-        has_non_regression_timing_failure = any(
-            item.get("kind") == "cpu_only_fallback_rejected"
+        has_non_regression_failure = any(
+            item.get("kind") not in ("regression", "p95_regression")
             for item in comparison["failures"]
         )
-        if has_non_regression_timing_failure or not args.no_fail_on_regression:
+        if has_non_regression_failure or not args.no_fail_on_regression:
             return 1
     return 0
 

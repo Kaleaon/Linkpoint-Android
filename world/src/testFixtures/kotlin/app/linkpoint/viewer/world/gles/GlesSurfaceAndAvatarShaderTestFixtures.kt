@@ -64,6 +64,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uAlphaCutoff",
             "uGlow",
             "uFullbright",
+            "uPremulAlpha",
             "uEmissiveFactor",
             "uEmissiveMask",
             "uLightDir",
@@ -93,6 +94,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uUvRot",
             "uAlphaCutoff",
             "uGlow",
+            "uPremulAlpha",
             "uFogColor",
             "uFogDensity",
             "uFogHeightFalloff",
@@ -117,6 +119,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uAlphaCutoff",
             "uGlow",
             "uFullbright",
+            "uPremulAlpha",
             "uEmissiveFactor",
             "uEmissiveMask",
             "uLightDir",
@@ -145,6 +148,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uFillColor",
             "uSilhouetteParams",
             "uRevealParams",
+            "uPremulAlpha",
         )
 
         GlesShaderProgramId.HUD -> listOf(
