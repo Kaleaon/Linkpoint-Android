@@ -29,6 +29,7 @@ import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GameModeBridge
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.ThermalHeadroomPoller
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncMode
@@ -47,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -161,7 +163,36 @@ class ThermalStabilityInstrumentationTest {
 
     @Test
     fun filamentThermalStabilityAndDiagnosticsExport() {
-        runLiveBackendThermalStability(backendName = "filament", useGles = false)
+        runLiveBackendThermalStability(
+            backendName = "filament",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun filamentVulkanThermalStabilityAndDiagnosticsExport() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val isSoftwareEmulator = isSoftwareEmulatorBuild()
+        assumeTrue(
+            "Skipping Filament Vulkan thermal stability test on software emulator / swiftshader_indirect",
+            !isSoftwareEmulator,
+        )
+        val capability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+        val hardwareVulkanSupported = capability.isVulkan11OrHigher &&
+            capability.hardwareLevel >= 0 &&
+            !RenderBackendProbe.isVulkanDriverDenylisted(capability)
+        assumeTrue(
+            "Skipping Filament Vulkan thermal stability test: hardware Vulkan 1.1+ unavailable or denylisted " +
+                "(vulkan11=${capability.isVulkan11OrHigher}, hwLevel=${capability.hardwareLevel}, " +
+                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})",
+            hardwareVulkanSupported,
+        )
+        runLiveBackendThermalStability(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+        )
     }
 
     @Test
@@ -172,6 +203,7 @@ class ThermalStabilityInstrumentationTest {
     private fun runLiveBackendThermalStability(
         backendName: String,
         useGles: Boolean,
+        requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue("Expected LinkpointApp application instance", context is LinkpointApp)
@@ -219,14 +251,18 @@ class ThermalStabilityInstrumentationTest {
         watchdog.name = "thermal-stability-watchdog-$backendName"
         watchdog.start()
 
+        val execConfig = resolveExecutionConfig(
+            isSoftwareEmulator = isSoftwareEmulatorBuild(),
+            detectedDeviceTier = app.deviceTier,
+        )
         val profile = MemoryBudgetProfile.forAndroidContext(
             context = app,
             vramBudgetMb = host.prefs.vramBudgetMb,
-            deviceTier = DeviceTier.STANDARD,
+            deviceTier = execConfig.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
             regionCount = MOCK_GRID_REGION_COUNT,
-            textureSizePx = MOCK_GRID_TEXTURE_SIZE_PX,
+            textureSizePx = execConfig.textureSizePx,
         ).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
@@ -345,7 +381,7 @@ class ThermalStabilityInstrumentationTest {
                                 materialFetcher = host.materials,
                                 sharedPool = host.sharedRenderPool,
                                 memoryBudgetProfile = profile,
-                                deviceTier = DeviceTier.STANDARD,
+                                deviceTier = execConfig.deviceTier,
                             )
                             renderer.backgroundWarmupEnabled = false
                             glesRenderer = renderer
@@ -362,9 +398,9 @@ class ThermalStabilityInstrumentationTest {
                                 sculpts = host.sculpts,
                                 materialFetcher = host.materials,
                                 sharedPool = host.sharedRenderPool,
-                                requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                requestedFilamentApi = requestedFilamentApi,
                                 memoryBudgetProfile = profile,
-                                deviceTier = DeviceTier.STANDARD,
+                                deviceTier = execConfig.deviceTier,
                             )
                             renderer.backgroundWarmupEnabled = false
                             filamentRenderer = renderer
@@ -383,6 +419,13 @@ class ThermalStabilityInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
+                    assertEquals(
+                        "Expected Filament renderer to initialize with Vulkan backend",
+                        FilamentBackendApi.VULKAN,
+                        filamentRenderer?.activeFilamentApi,
+                    )
+                }
 
                 try {
                     host.login(
@@ -433,32 +476,12 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
-                    val isSoftwareEmulator = isSoftwareEmulatorBuild()
-                    val executionProfile = if (isSoftwareEmulator) {
-                        EXECUTION_PROFILE_SOFTWARE_EMULATOR
-                    } else {
-                        EXECUTION_PROFILE_PHYSICAL_DEVICE
-                    }
-                    val nominalMaxPacingRatio = if (isSoftwareEmulator) {
-                        EMULATOR_NOMINAL_MAX_PACING_RATIO
-                    } else {
-                        HARDWARE_NOMINAL_MAX_PACING_RATIO
-                    }
-                    val elevatedMaxPacingRatio = if (isSoftwareEmulator) {
-                        EMULATOR_ELEVATED_MAX_PACING_RATIO
-                    } else {
-                        HARDWARE_ELEVATED_MAX_PACING_RATIO
-                    }
-                    val throttlingMaxPacingRatio = if (isSoftwareEmulator) {
-                        EMULATOR_THROTTLING_MAX_PACING_RATIO
-                    } else {
-                        HARDWARE_THROTTLING_MAX_PACING_RATIO
-                    }
-                    val recoveryMaxPacingRatio = if (isSoftwareEmulator) {
-                        EMULATOR_RECOVERY_MAX_PACING_RATIO
-                    } else {
-                        HARDWARE_RECOVERY_MAX_PACING_RATIO
-                    }
+                    val isSoftwareEmulator = execConfig.isSoftwareEmulator
+                    val executionProfile = execConfig.executionProfile
+                    val nominalMaxPacingRatio = execConfig.nominalMaxPacingRatio
+                    val elevatedMaxPacingRatio = execConfig.elevatedMaxPacingRatio
+                    val throttlingMaxPacingRatio = execConfig.throttlingMaxPacingRatio
+                    val recoveryMaxPacingRatio = execConfig.recoveryMaxPacingRatio
 
                     val powerManager = context.getSystemService(PowerManager::class.java)
                     val osBatterySaverActive = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
@@ -474,7 +497,7 @@ class ThermalStabilityInstrumentationTest {
                     markStage("warmup")
                     applyThermalOverride(nominalOverride)
                     val warmupStartMs = System.currentTimeMillis()
-                    val warmupDeadlineMs = warmupStartMs + WARMUP_MAX_DURATION_MS
+                    val warmupDeadlineMs = warmupStartMs + execConfig.warmupMaxDurationMs
                     var settledWarmupSamples = 0
                     var lastWarmupEmaMs = Float.NaN
                     var lastWarmupRatio = Float.NaN
@@ -495,7 +518,7 @@ class ThermalStabilityInstrumentationTest {
                             settledWarmupSamples = 0
                         }
                         val nowMs = System.currentTimeMillis()
-                        val minElapsed = (nowMs - warmupStartMs) >= WARMUP_MIN_DURATION_MS
+                        val minElapsed = (nowMs - warmupStartMs) >= execConfig.warmupMinDurationMs
                         if ((minElapsed && settledWarmupSamples >= WARMUP_SETTLED_CONSECUTIVE_SAMPLES) || nowMs >= warmupDeadlineMs) {
                             break
                         }
@@ -580,7 +603,7 @@ class ThermalStabilityInstrumentationTest {
 
                         // Capture sustained samples across the phase so AdaptiveFrameGovernor hysteresis
                         // (DEFAULT_STEP_UP_FRAMES = 45) can settle and live transitions are observed.
-                        val sampleTiers = ArrayList<String>(SAMPLES_PER_PHASE)
+                        val sampleTiers = ArrayList<String>(execConfig.samplesPerPhase)
                         var maxEmaFrameTimeMs = 0f
                         var lastSnapshot: SceneDiagnosticsSnapshot? = null
 
@@ -606,27 +629,31 @@ class ThermalStabilityInstrumentationTest {
 
                         if (phase.name == "recovery") {
                             // Poll until live tier recovery reaches FULL (bounded for SwiftShader),
-                            // then ensure at least SAMPLES_PER_PHASE total samples for stability.
-                            val recoveryDeadline = System.currentTimeMillis() + RECOVERY_STEP_UP_TIMEOUT_MS
+                            // then ensure at least execConfig.samplesPerPhase total samples for stability.
+                            val recoveryDeadline = System.currentTimeMillis() +
+                                maxOf(
+                                    RECOVERY_STEP_UP_TIMEOUT_MS,
+                                    execConfig.samplesPerPhase * execConfig.phaseSampleIntervalMs + 5_000L,
+                                )
                             var recoveredToFull = false
                             var sampleIdx = 0
                             while (true) {
-                                if (sampleIdx > 0) Thread.sleep(PHASE_SAMPLE_INTERVAL_MS)
+                                if (sampleIdx > 0) Thread.sleep(execConfig.phaseSampleIntervalMs)
                                 val snap = recordSample()
                                 val tier = requireNotNull(snap.thermalGovernor).budgetTier
                                 if (tier == BudgetTier.FULL.name) {
                                     recoveredToFull = true
                                 }
                                 sampleIdx++
-                                val enoughSamples = sampleIdx >= SAMPLES_PER_PHASE
+                                val enoughSamples = sampleIdx >= execConfig.samplesPerPhase
                                 val timedOut = System.currentTimeMillis() >= recoveryDeadline
                                 if ((recoveredToFull && enoughSamples) || timedOut) {
                                     break
                                 }
                             }
                         } else {
-                            repeat(SAMPLES_PER_PHASE) { sampleIdx ->
-                                if (sampleIdx > 0) Thread.sleep(PHASE_SAMPLE_INTERVAL_MS)
+                            repeat(execConfig.samplesPerPhase) { sampleIdx ->
+                                if (sampleIdx > 0) Thread.sleep(execConfig.phaseSampleIntervalMs)
                                 val _ = recordSample()
                             }
                         }
@@ -771,13 +798,22 @@ class ThermalStabilityInstrumentationTest {
                         governorRamp.sawPreferPowerEfficiencyTrue &&
                         governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery
 
+                    val activeGraphicsApi = if (useGles) {
+                        "GLES"
+                    } else {
+                        filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
+                    }
                     val report = ThermalStabilityReport(
                         schemaVersion = 1,
                         suiteName = "ThermalStabilityInstrumentationTest",
                         backend = backendName,
+                        activeGraphicsApi = activeGraphicsApi,
                         deviceSdkInt = Build.VERSION.SDK_INT,
+                        deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
                         isSoftwareEmulator = isSoftwareEmulator,
+                        phaseSampleCount = execConfig.samplesPerPhase,
+                        phaseSampleIntervalMs = execConfig.phaseSampleIntervalMs,
                         phases = phaseSummaries,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
@@ -1093,14 +1129,33 @@ class ThermalStabilityInstrumentationTest {
         val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
     )
 
+    private data class ThermalExecutionConfig(
+        val executionProfile: String,
+        val isSoftwareEmulator: Boolean,
+        val deviceTier: DeviceTier,
+        val textureSizePx: Int,
+        val samplesPerPhase: Int,
+        val phaseSampleIntervalMs: Long,
+        val warmupMinDurationMs: Long,
+        val warmupMaxDurationMs: Long,
+        val nominalMaxPacingRatio: Float,
+        val elevatedMaxPacingRatio: Float,
+        val throttlingMaxPacingRatio: Float,
+        val recoveryMaxPacingRatio: Float,
+    )
+
     @Serializable
     private data class ThermalStabilityReport(
         val schemaVersion: Int,
         val suiteName: String,
         val backend: String,
+        val activeGraphicsApi: String,
         val deviceSdkInt: Int,
+        val deviceTier: String,
         val executionProfile: String,
         val isSoftwareEmulator: Boolean,
+        val phaseSampleCount: Int,
+        val phaseSampleIntervalMs: Long,
         val phases: List<ThermalPhaseSummary>,
         val oscillationCount: Int,
         val maxAllowedOscillations: Int,
@@ -1111,13 +1166,18 @@ class ThermalStabilityInstrumentationTest {
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
         private const val MOCK_GRID_REGION_COUNT = 6
-        private const val MOCK_GRID_TEXTURE_SIZE_PX = 128
-        private const val WARMUP_MIN_DURATION_MS = 600L
-        private const val WARMUP_MAX_DURATION_MS = 15_000L
+        private const val EMULATOR_GRID_TEXTURE_SIZE_PX = 128
+        private const val HARDWARE_GRID_TEXTURE_SIZE_PX = 256
+        private const val EMULATOR_WARMUP_MIN_DURATION_MS = 600L
+        private const val EMULATOR_WARMUP_MAX_DURATION_MS = 15_000L
+        private const val HARDWARE_WARMUP_MIN_DURATION_MS = 2_000L
+        private const val HARDWARE_WARMUP_MAX_DURATION_MS = 10_000L
         private const val WARMUP_POLL_INTERVAL_MS = 200L
         private const val WARMUP_SETTLED_CONSECUTIVE_SAMPLES = 3
-        private const val SAMPLES_PER_PHASE = 8
-        private const val PHASE_SAMPLE_INTERVAL_MS = 200L
+        private const val EMULATOR_SAMPLES_PER_PHASE = 8
+        private const val EMULATOR_PHASE_SAMPLE_INTERVAL_MS = 200L
+        private const val HARDWARE_SAMPLES_PER_PHASE = 24
+        private const val HARDWARE_PHASE_SAMPLE_INTERVAL_MS = 500L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
         private const val RECOVERY_STEP_UP_TIMEOUT_MS = 15_000L
         private const val HARDWARE_NOMINAL_MAX_PACING_RATIO = 1.50f
@@ -1135,6 +1195,41 @@ class ThermalStabilityInstrumentationTest {
         private const val MAX_LIVE_OSCILLATIONS = 4
         private const val MAX_RAMP_OSCILLATIONS = 6
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
+
+        private fun resolveExecutionConfig(
+            isSoftwareEmulator: Boolean,
+            detectedDeviceTier: DeviceTier,
+        ): ThermalExecutionConfig = if (isSoftwareEmulator) {
+            ThermalExecutionConfig(
+                executionProfile = EXECUTION_PROFILE_SOFTWARE_EMULATOR,
+                isSoftwareEmulator = true,
+                deviceTier = DeviceTier.STANDARD,
+                textureSizePx = EMULATOR_GRID_TEXTURE_SIZE_PX,
+                samplesPerPhase = EMULATOR_SAMPLES_PER_PHASE,
+                phaseSampleIntervalMs = EMULATOR_PHASE_SAMPLE_INTERVAL_MS,
+                warmupMinDurationMs = EMULATOR_WARMUP_MIN_DURATION_MS,
+                warmupMaxDurationMs = EMULATOR_WARMUP_MAX_DURATION_MS,
+                nominalMaxPacingRatio = EMULATOR_NOMINAL_MAX_PACING_RATIO,
+                elevatedMaxPacingRatio = EMULATOR_ELEVATED_MAX_PACING_RATIO,
+                throttlingMaxPacingRatio = EMULATOR_THROTTLING_MAX_PACING_RATIO,
+                recoveryMaxPacingRatio = EMULATOR_RECOVERY_MAX_PACING_RATIO,
+            )
+        } else {
+            ThermalExecutionConfig(
+                executionProfile = EXECUTION_PROFILE_PHYSICAL_DEVICE,
+                isSoftwareEmulator = false,
+                deviceTier = detectedDeviceTier,
+                textureSizePx = HARDWARE_GRID_TEXTURE_SIZE_PX,
+                samplesPerPhase = HARDWARE_SAMPLES_PER_PHASE,
+                phaseSampleIntervalMs = HARDWARE_PHASE_SAMPLE_INTERVAL_MS,
+                warmupMinDurationMs = HARDWARE_WARMUP_MIN_DURATION_MS,
+                warmupMaxDurationMs = HARDWARE_WARMUP_MAX_DURATION_MS,
+                nominalMaxPacingRatio = HARDWARE_NOMINAL_MAX_PACING_RATIO,
+                elevatedMaxPacingRatio = HARDWARE_ELEVATED_MAX_PACING_RATIO,
+                throttlingMaxPacingRatio = HARDWARE_THROTTLING_MAX_PACING_RATIO,
+                recoveryMaxPacingRatio = HARDWARE_RECOVERY_MAX_PACING_RATIO,
+            )
+        }
 
         private val EMULATOR_HARDWARE_TOKENS = listOf(
             "goldfish",

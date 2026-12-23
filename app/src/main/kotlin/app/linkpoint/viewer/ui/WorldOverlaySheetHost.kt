@@ -450,7 +450,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = hudBottomClearance,
                         ),
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = metrics.imeBottomInsetDp,
                         resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -533,7 +533,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = hudBottomClearance,
                         ),
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = metrics.imeBottomInsetDp,
                         resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -782,7 +782,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         bottom = 6.dp + extraHudPadBottom,
                     ),
                     trailingDrawerClearanceDp = trailingDrawerClearance,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = metrics.imeBottomInsetDp,
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,
@@ -1037,6 +1037,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 onOpenHudLayoutSettings = {
                                     activeTool = ActiveWorldTool.NONE
                                     onOpenHudLayoutSettings()
+                                },
+                                onOpenAvatarRenderSettings = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    onOpenMoreDestination(MoreScreen.AVATAR_RENDER_SETTINGS.name)
                                 },
                                 onEdit2dHudLayout = {
                                     activeTool = ActiveWorldTool.NONE
@@ -1813,6 +1817,20 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                             hudEditLayoutMode = true
                             hudMenuOpen = false
+                        },
+                        loupeModeEnabled = hudLoupeModeEnabled,
+                        macroRecordModeEnabled = hudMacroRecordModeEnabled,
+                        onToggleLoupeMode = {
+                            hudLoupeModeEnabled = !hudLoupeModeEnabled
+                            if (hudLoupeModeEnabled) {
+                                hudMenuOpen = false
+                            }
+                        },
+                        onToggleMacroRecordMode = {
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            if (hudMacroRecordModeEnabled) {
+                                hudMenuOpen = false
+                            }
                         },
                         onDismiss = { hudMenuOpen = false },
                     )

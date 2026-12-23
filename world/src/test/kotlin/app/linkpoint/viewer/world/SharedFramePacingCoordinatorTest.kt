@@ -1063,6 +1063,97 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `FilamentGpuCompletionTracker pairs inline endFrame callbacks without FIFO shift and rolls back on throw`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+
+        // Discarding on an empty tracker is a safe no-op.
+        assertFalse(tracker.discardLatestSubmission())
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Helper modeling the pre-endFrame submission recording + catch rollback + post-endFrame consume contract.
+        fun submitFrame(
+            swapStartNs: Long,
+            consumeNowNs: Long,
+            useNativeCompletionCallback: Boolean = true,
+            endFrame: () -> Unit,
+        ): Long {
+            val recorded = useNativeCompletionCallback && tracker.recordSubmission(swapStartNs)
+            try {
+                endFrame()
+            } catch (t: Throwable) {
+                if (recorded) {
+                    val _ = tracker.discardLatestSubmission()
+                }
+                throw t
+            }
+            return if (useNativeCompletionCallback) {
+                tracker.consumeLatestGpuExecutionNanos(consumeNowNs)
+            } else {
+                SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+        }
+
+        // Frame 1: inline completion fires synchronously during endFrame() -> measured on the same frame with zero pending slots left.
+        val frame1Duration = submitFrame(swapStartNs = 100_000_000L, consumeNowNs = 103_000_000L) {
+            assertEquals(2_500_000L, tracker.onFrameCompleted(102_500_000L))
+        }
+        assertEquals(2_500_000L, frame1Duration)
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Frame 2: inline completion with identical nanosecond timestamp (0ns) pops FIFO safely and reports UNMEASURED.
+        val frame2Duration = submitFrame(swapStartNs = 116_000_000L, consumeNowNs = 116_000_000L) {
+            assertEquals(0L, tracker.onFrameCompleted(116_000_000L))
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, frame2Duration)
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Frame 3: asynchronous completion does not fire during endFrame(); Frame 4 completes Frame 3 inline before Frame 4 finishes.
+        val frame3Duration = submitFrame(swapStartNs = 132_000_000L, consumeNowNs = 133_000_000L) {
+            // GPU still busy; no callback yet.
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, frame3Duration)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 4: endFrame() throws while Frame 3 is still pending -> rollback removes Frame 4 without disturbing Frame 3.
+        var caught = false
+        try {
+            val _ = submitFrame(swapStartNs = 148_000_000L, consumeNowNs = 149_000_000L) {
+                throw IllegalStateException("simulated endFrame failure")
+            }
+        } catch (_: IllegalStateException) {
+            caught = true
+        }
+        assertTrue(caught)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 5: Frame 3 finishes during Frame 5's endFrame() -> paired strictly with Frame 3's 132ms timestamp (no 1-frame shift).
+        val frame5Observed = submitFrame(swapStartNs = 164_000_000L, consumeNowNs = 166_000_000L) {
+            assertEquals(7_000_000L, tracker.onFrameCompleted(139_000_000L))
+        }
+        assertEquals(7_000_000L, frame5Observed)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 5 then completes -> paired strictly with Frame 5's 164ms timestamp.
+        assertEquals(4_500_000L, tracker.onFrameCompleted(168_500_000L))
+        assertEquals(0, tracker.activeSubmissionCount)
+        assertEquals(4_500_000L, tracker.consumeLatestGpuExecutionNanos(170_000_000L))
+
+        // When native completion callbacks are disabled, no submission is recorded and duration remains UNMEASURED.
+        val disabledDuration = submitFrame(
+            swapStartNs = 180_000_000L,
+            consumeNowNs = 181_000_000L,
+            useNativeCompletionCallback = false,
+        ) {
+            // No callback attached.
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, disabledDuration)
+        assertEquals(0, tracker.activeSubmissionCount)
+    }
+
+    @Test
     fun `healthy Filament frames with asynchronous gpuExecutionNanos evaluate pipelined maxOf without false VSync step-downs`() {
         val coordinator = createCoordinator()
         val _ = coordinator.syncDisplayTelemetry(
