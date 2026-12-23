@@ -8712,13 +8712,18 @@ internal data class GlesOffscreenReflectionCaptureColorSpace(
  * fallback mode), preventing double ACES tone mapping and double sRGB encoding.
  */
 internal fun resolveGlesOffscreenReflectionCaptureColorSpace(
-    @Suppress("UNUSED_PARAMETER") sceneLinearOutput: Boolean,
-): GlesOffscreenReflectionCaptureColorSpace = GlesOffscreenReflectionCaptureColorSpace(
-    wantHdrColorTarget = true,
-    directToneMap = false,
-    linearOutput = true,
-    toneMapEnabled = 0f,
-)
+    sceneLinearOutput: Boolean,
+): GlesOffscreenReflectionCaptureColorSpace {
+    val mode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(
+        mainSceneDirectToneMap = !sceneLinearOutput,
+    )
+    return GlesOffscreenReflectionCaptureColorSpace(
+        wantHdrColorTarget = mode.wantHdrColorTarget,
+        directToneMap = mode.directToneMap,
+        linearOutput = mode.linearOutput,
+        toneMapEnabled = mode.toneMapEnabled,
+    )
+}
 
 /**
  * Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode].

@@ -2161,6 +2161,7 @@ class ReportBenchmarksTest(unittest.TestCase):
 
         non_zero_count = 0
         zero_count = 0
+        uncapped_keys: list[str] = []
         for key, entry in baseline["benchmarks"].items():
             med = float(entry["median"])
             if med == 0.0:
@@ -2180,15 +2181,39 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=default_rel_cap,
                 allow_uncapped=allow_uncapped,
             )
-            if entry["metric"] == "heapDeltaMb":
-                self.assertTrue(allow_uncapped, f"{key} must enable allowUncappedNoiseFloor")
+            if allow_uncapped:
+                uncapped_keys.append(key)
+                self.assertEqual(
+                    entry["metric"],
+                    "heapDeltaMb",
+                    f"Only heapDeltaMb entries may opt into allowUncappedNoiseFloor (found {key})",
+                )
+                expected_floor = min(
+                    unit_floors["MiB"],
+                    abs(med) * report_benchmarks.MAX_UNCAPPED_NOISE_FLOOR_REL_CAP,
+                )
+                self.assertAlmostEqual(eff_floor, expected_floor, places=6)
                 self.assertAlmostEqual(eff_floor, 8.0, places=4)
             else:
+                self.assertNotEqual(
+                    entry["metric"],
+                    "heapDeltaMb",
+                    f"heapDeltaMb entry {key} must opt into allowUncappedNoiseFloor",
+                )
                 self.assertLess(
                     eff_floor,
                     soft_abs,
                     f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
                 )
+        self.assertEqual(
+            sorted(uncapped_keys),
+            [
+                "crowded-avatars::heapDeltaMb",
+                "dense-pbr::heapDeltaMb",
+                "sparse-baseline::heapDeltaMb",
+                "teleport-churn::heapDeltaMb",
+            ],
+        )
         self.assertEqual(non_zero_count, 30)
         self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
@@ -2235,23 +2260,36 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("dense-pbr::materialDecodeTotalMs", stdout_buf.getvalue())
 
-        # Single healthy sparse-baseline PR run with --min-samples 1 and --fail-on-new emits zero warnings
-        with tempfile.TemporaryDirectory() as tmp:
-            report_path = os.path.join(tmp, "sparse-baseline.json")
-            summary_path = os.path.join(tmp, "summary.md")
+        def _sparse_payload(heap_delta_mb: float) -> dict[str, object]:
             payload: dict[str, object] = {"profile": "sparse-baseline"}
             for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]:
-                payload[metric] = baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"]
-            _write_json(report_path, payload)
+                payload[metric] = (
+                    heap_delta_mb
+                    if metric == "heapDeltaMb"
+                    else baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"]
+                )
+            return payload
+
+        base_heap = float(baseline["benchmarks"]["sparse-baseline::heapDeltaMb"]["median"])
+
+        # 3-sample healthy sparse-baseline run with --min-samples 3 and --fail-on-new emits zero warnings
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = os.path.join(tmp, "reports")
+            summary_path = os.path.join(tmp, "summary.md")
+            for idx in range(1, 4):
+                _write_json(
+                    os.path.join(reports_dir, f"sample-{idx}.json"),
+                    _sparse_payload(base_heap),
+                )
 
             stdout_buf = io.StringIO()
             with mock.patch.object(sys, "stdout", stdout_buf):
                 rc = report_benchmarks.main([
                     "--title", "OpenSim Workload Benchmark (sparse-baseline)",
-                    "--results-dir", report_path,
+                    "--results-dir", reports_dir,
                     "--baseline", opensim_path,
                     "--suite", "sparse-baseline",
-                    "--min-samples", "1",
+                    "--min-samples", "3",
                     "--fail-on-new",
                     "--summary-file", summary_path,
                 ])
@@ -2261,6 +2299,54 @@ class ReportBenchmarksTest(unittest.TestCase):
                 summary = fh.read()
             self.assertIn("`PASSED`", summary)
             self.assertNotIn("Insufficient sample count", summary)
+
+        # 3-sample run with minor GC jitter within the 8.0 MiB uncapped noise floor passes cleanly
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = os.path.join(tmp, "reports-noisy")
+            summary_path = os.path.join(tmp, "summary-noisy.md")
+            for idx, heap_val in enumerate((base_heap, base_heap + 2.0, base_heap + 7.5), start=1):
+                _write_json(
+                    os.path.join(reports_dir, f"sample-{idx}.json"),
+                    _sparse_payload(heap_val),
+                )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (sparse-baseline)",
+                    "--results-dir", reports_dir,
+                    "--baseline", opensim_path,
+                    "--suite", "sparse-baseline",
+                    "--min-samples", "3",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+
+        # 3-sample run with a sustained retained-memory leak > 8.0 MiB above baseline triggers a hard failure
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = os.path.join(tmp, "reports-leak")
+            summary_path = os.path.join(tmp, "summary-leak.md")
+            for idx, heap_val in enumerate((base_heap + 10.0, base_heap + 12.0, base_heap + 14.0), start=1):
+                _write_json(
+                    os.path.join(reports_dir, f"sample-{idx}.json"),
+                    _sparse_payload(heap_val),
+                )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (sparse-baseline)",
+                    "--results-dir", reports_dir,
+                    "--baseline", opensim_path,
+                    "--suite", "sparse-baseline",
+                    "--min-samples", "3",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("::error title=sparse-baseline%3A%3AheapDeltaMb::", stdout_buf.getvalue())
 
     def test_opensim_workload_profile_scoped_extraction_and_uncapped_heap_floor(self) -> None:
         opensim_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
