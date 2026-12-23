@@ -173,7 +173,6 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -4522,7 +4521,9 @@ private fun LcarsSplitFrameShell(
                                                 }
                                                 .padding(horizontal = 6.dp, vertical = if (isCompressed) 0.dp else 4.dp)
                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(
+                                                LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(4.dp),
+                                            ),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
