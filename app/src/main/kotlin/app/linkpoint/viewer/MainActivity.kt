@@ -523,12 +523,12 @@ class MainActivity :
         val baseCallback = window.callback ?: return
         window.callback = wrapKeyInterceptingWindowCallback(
             baseCallback = baseCallback,
+            keyboardShortcutGroups = { buildDesktopKeyboardShortcutGroups(this) },
             onPointerCaptureChanged = { hasCapture ->
                 if (::host.isInitialized) {
                     host.worldInput.setPointerCaptured(hasCapture)
                 }
             },
-            provideKeyboardShortcutGroups = { buildDesktopKeyboardShortcutGroups(this) },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
             val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
@@ -889,6 +889,9 @@ class MainActivity :
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
             host.setRenderEngineBackend(backend)
         }
+        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
+            host.setPbrMaterialsEnabled(true)
+        }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
             host.debugTab.value = resolvedTab
@@ -929,6 +932,15 @@ class MainActivity :
             tosAccepted = true,
         )
     }
+}
+
+internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+    val normalized = workloadExtra
+        ?.trim()
+        ?.lowercase()
+        ?.replace('_', '-')
+        ?: return false
+    return normalized == "dense-pbr" || normalized == "teleport-churn"
 }
 
 internal fun resolveApplicationLabel(
@@ -1003,9 +1015,9 @@ internal fun handleWindowFocusChanged(
 
 internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
+    keyboardShortcutGroups: () -> List<KeyboardShortcutGroup> = { emptyList() },
     onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
     onPointerCaptureChanged: (Boolean) -> Unit = {},
-    provideKeyboardShortcutGroups: () -> List<KeyboardShortcutGroup> = { emptyList() },
     onKeyEvent: (KeyEvent) -> Boolean,
 ): Window.Callback = object : Window.Callback by baseCallback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -1029,7 +1041,7 @@ internal fun wrapKeyInterceptingWindowCallback(
         deviceId: Int,
     ) {
         baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data?.addAll(provideKeyboardShortcutGroups())
+        data?.addAll(keyboardShortcutGroups())
     }
 }
 

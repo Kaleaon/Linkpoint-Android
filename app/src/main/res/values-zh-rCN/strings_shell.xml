@@ -308,6 +308,8 @@
     <string name="more_inventory_subtitle">文件夹、可穿戴物品( R)</string>
     <string name="more_mcp_agent_label">MCP 代理服务器</string>
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
+    <string name="more_my_land_label">我的土地</string>
+    <string name="more_my_land_subtitle">自有地块、配额与群组捐赠</string>
     <string name="more_offline_grid_label">离线网格</string>
     <string name="more_offline_grid_subtitle">本地单区域沙盒主机</string>
     <string name="more_outfits_label">外观, 穿戴和外形</string>
@@ -1116,9 +1118,9 @@
     <string name="shell_desktop_panel_text_mode">文本模式</string>
     <string name="shell_desktop_say_button">发送</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边栏</string>
-    <string name="shell_desktop_shortcut_group_build">建造模式</string>
-    <string name="shell_desktop_shortcut_group_floaters">浮动面板与窗口</string>
-    <string name="shell_desktop_shortcut_group_menu">桌面菜单</string>
+    <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">浮动面板与窗口</string>
     <string name="shell_desktop_shortcut_nearby_chat">附近聊天</string>
     <string name="shell_desktop_shortcut_preferences">首选项</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">切换建造工具</string>

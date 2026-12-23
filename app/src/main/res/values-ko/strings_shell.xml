@@ -308,6 +308,8 @@
     <string name="more_inventory_subtitle">폴더, 착용 가능 및 항목</string>
     <string name="more_mcp_agent_label">MCP 에이전트 서버</string>
     <string name="more_mcp_agent_subtitle">로컬 AI 브리지, 권한 및 킬 스위치</string>
+    <string name="more_my_land_label">내 토지</string>
+    <string name="more_my_land_subtitle">소유 구획, 티어 한도 및 그룹 기부</string>
     <string name="more_offline_grid_label">Offline 그리드</string>
     <string name="more_offline_grid_subtitle">로컬 단일 방향 샌드박스 호스팅</string>
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>
@@ -1116,9 +1118,9 @@
     <string name="shell_desktop_panel_text_mode">텍스트 모드</string>
     <string name="shell_desktop_say_button">말하기</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">사이드 패널 전환</string>
-    <string name="shell_desktop_shortcut_group_build">빌드 모드</string>
-    <string name="shell_desktop_shortcut_group_floaters">플로터 및 창</string>
-    <string name="shell_desktop_shortcut_group_menu">데스크톱 메뉴</string>
+    <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">플로터 및 창</string>
     <string name="shell_desktop_shortcut_nearby_chat">주변 채팅</string>
     <string name="shell_desktop_shortcut_preferences">환경설정</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">빌드 도구 전환</string>

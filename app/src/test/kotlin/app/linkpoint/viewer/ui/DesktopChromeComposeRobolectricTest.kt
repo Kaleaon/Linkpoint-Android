@@ -358,8 +358,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun buildDesktopKeyboardShortcutGroups_registersDesktopMenuBuildAndFloaterGroups() {
-        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val groups = buildDesktopKeyboardShortcutGroups(context)
+        val groups = buildDesktopKeyboardShortcutGroups(ApplicationProvider.getApplicationContext())
         assertEquals(
             listOf("Desktop Menu", "Build Mode", "Floaters & Windows"),
             groups.map { it.label.toString() },
@@ -390,7 +389,7 @@ class DesktopChromeComposeRobolectricTest {
         val germanContext = baseContext.createConfigurationContext(germanConfig)
         val groups = buildDesktopKeyboardShortcutGroups(germanContext)
         assertEquals(
-            listOf("Desktop-Menü", "Baumodus", "Fenster & Schwebefenster"),
+            listOf("Desktop-Menü", "Baumodus", "Floater & Fenster"),
             groups.map { it.label.toString() },
         )
         val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }

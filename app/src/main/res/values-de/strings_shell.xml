@@ -316,6 +316,8 @@
     <string name="more_inventory_subtitle">Ordner, Wearables und Artikel</string>
     <string name="more_mcp_agent_label">MCP-Agent-Server</string>
     <string name="more_mcp_agent_subtitle">Local AI Bridge, Berechtigungen &amp; Kill Switch</string>
+    <string name="more_my_land_label">Mein Land</string>
+    <string name="more_my_land_subtitle">Eigene Parzellen, Kontingent &amp; Gruppenbeiträge</string>
     <string name="more_offline_grid_label">Offline-Netz</string>
     <string name="more_offline_grid_subtitle">Hosten Sie lokale Single-Region-Sandbox</string>
     <string name="more_outfits_label">Bekleidung, Abnutzung und Form</string>
@@ -1162,9 +1164,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_panel_text_mode">Textmodus</string>
     <string name="shell_desktop_say_button">SAGEN</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Seitenbereich wechseln</string>
-    <string name="shell_desktop_shortcut_group_build">Baumodus</string>
-    <string name="shell_desktop_shortcut_group_floaters">Fenster &amp; Schwebefenster</string>
-    <string name="shell_desktop_shortcut_group_menu">Desktop-Menü</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Desktop-Menü</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Floater &amp; Fenster</string>
     <string name="shell_desktop_shortcut_nearby_chat">Chat in der Nähe</string>
     <string name="shell_desktop_shortcut_preferences">Einstellungen</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Bauwerkzeuge umschalten</string>

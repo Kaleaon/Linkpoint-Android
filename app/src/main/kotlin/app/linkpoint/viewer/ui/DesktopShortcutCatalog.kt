@@ -14,9 +14,9 @@ import app.linkpoint.viewer.input.WorldAction
  * Categorized groups for Android's system Keyboard Shortcuts sheet (`Meta + /`).
  */
 internal enum class DesktopShortcutSheetGroup(@param:StringRes val labelRes: Int) {
-    DESKTOP_MENU(R.string.shell_desktop_shortcut_group_menu),
-    BUILD_MODE(R.string.shell_desktop_shortcut_group_build),
-    FLOATERS_AND_WINDOWS(R.string.shell_desktop_shortcut_group_floaters),
+    DESKTOP_MENU(R.string.shell_desktop_shortcut_group_desktop_menu),
+    BUILD_MODE(R.string.shell_desktop_shortcut_group_build_mode),
+    FLOATERS_AND_WINDOWS(R.string.shell_desktop_shortcut_group_floaters_windows),
 }
 
 /**

@@ -79,14 +79,11 @@ class KeyInterceptingWindowCallbackTest {
         val base = RecordingWindowCallback(dispatchKeyResult = false)
         val wrapped = wrapKeyInterceptingWindowCallback(
             baseCallback = base,
-            provideKeyboardShortcutGroups = {
-                listOf(
-                    KeyboardShortcutGroup("Desktop Menu", emptyList()),
-                    KeyboardShortcutGroup("Build Mode", emptyList()),
-                    KeyboardShortcutGroup("Floaters & Windows", emptyList()),
-                )
+            keyboardShortcutGroups = {
+                listOf("One", "Two", "Three").map { KeyboardShortcutGroup(it, emptyList()) }
             },
-        ) { false }
+            onKeyEvent = { false },
+        )
 
         wrapped.onPointerCaptureChanged(true)
         wrapped.onWindowFocusChanged(true)
