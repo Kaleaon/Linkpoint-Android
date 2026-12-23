@@ -1,5 +1,6 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.XmlRpc
@@ -45,7 +46,6 @@ import java.util.Properties
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -62,6 +62,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Resource budget configuration for [LocalGridServer] scaled by [app.linkpoint.core.DeviceTier]. */
+data class LocalGridServerConfig(
+    val maxHttpWorkers: Int = LocalGridServer.MAX_HTTP_WORKERS,
+    val maxHttpQueueCapacity: Int = LocalGridServer.MAX_HTTP_QUEUE_CAPACITY,
+    val maxHttpBodyBytes: Int = LocalGridServer.DEFAULT_MAX_BODY_BYTES,
+    val udpSocketBufferBytes: Int = LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES,
+) {
+    init {
+        require(maxHttpWorkers > 0) { "maxHttpWorkers must be positive" }
+        require(maxHttpQueueCapacity > 0) { "maxHttpQueueCapacity must be positive" }
+        require(maxHttpBodyBytes > 0) { "maxHttpBodyBytes must be positive" }
+        require(udpSocketBufferBytes > 0) { "udpSocketBufferBytes must be positive" }
+    }
+}
+
 /**
  * A deliberately small, single-region OpenSimulator-compatible runtime for Linkpoint visitors.
  *
@@ -77,6 +92,7 @@ class LocalGridServer(
     private val bindAddress: String = "127.0.0.1",
     private val inviteCode: String? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    val config: LocalGridServerConfig = LocalGridServerConfig(),
 ) : AutoCloseable {
     data class Endpoint(val host: String, val httpPort: Int, val udpPort: Int) {
         val loginUrl: String get() = "http://$host:$httpPort/login"
@@ -206,13 +222,15 @@ class LocalGridServer(
     @Volatile var lastActivityAtMs: Long = clock()
 
     @Volatile private var lastSimStatsSentAtMs: Long = 0L
-    private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
-    private val workers: ExecutorService = ThreadPoolExecutor(
-        MAX_HTTP_WORKERS,
-        MAX_HTTP_WORKERS,
-        30L,
+    private val mapTileLock = Any()
+
+    @Volatile private var cachedMapTilePng: ByteArray? = null
+    private val workers: ThreadPoolExecutor = ThreadPoolExecutor(
+        config.maxHttpWorkers,
+        config.maxHttpWorkers,
+        DEFAULT_HTTP_WORKER_KEEP_ALIVE_SECONDS,
         TimeUnit.SECONDS,
-        ArrayBlockingQueue(MAX_HTTP_QUEUE_CAPACITY),
+        ArrayBlockingQueue(config.maxHttpQueueCapacity),
         { runnable ->
             Thread(runnable, "linkpoint-local-grid-http-worker-${httpWorkerIds.incrementAndGet()}").apply {
                 isDaemon = true
@@ -234,6 +252,13 @@ class LocalGridServer(
 
     val endpoint: Endpoint get() = Endpoint(advertisedHost, http?.localPort ?: httpPort, udp?.localPort ?: udpPort)
     val connectedPeerCount: Int get() = peerByAgent.size
+    internal val httpWorkerMaxPoolSize: Int get() = workers.maximumPoolSize
+    internal val httpQueueCapacity: Int get() = config.maxHttpQueueCapacity
+    internal val maxHttpBodyBytes: Int get() = config.maxHttpBodyBytes
+    internal val targetUdpBufferBytes: Int get() = config.udpSocketBufferBytes
+    internal val hasCachedMapTile: Boolean get() = cachedMapTilePng != null
+    internal val trackedLoginFailureCount: Int get() = loginFailures.size
+    internal val currentHttpKeepAliveMs: Long get() = workers.getKeepAliveTime(TimeUnit.MILLISECONDS)
     internal val isPhysicsLoopActive: Boolean
         get() = synchronized(physicsLock) {
             physicsTask?.let { !it.isCancelled && !it.isDone } == true
@@ -250,9 +275,10 @@ class LocalGridServer(
             httpSocket.reuseAddress = true
             httpSocket.bind(InetSocketAddress(address, httpPort), 32)
             udpSocket.reuseAddress = true
+            val targetUdpBuffer = config.udpSocketBufferBytes
             val _ = runCatching {
-                if (udpSocket.receiveBufferSize < 1024 * 1024) udpSocket.receiveBufferSize = 1024 * 1024
-                if (udpSocket.sendBufferSize < 1024 * 1024) udpSocket.sendBufferSize = 1024 * 1024
+                udpSocket.receiveBufferSize = targetUdpBuffer
+                udpSocket.sendBufferSize = targetUdpBuffer
             }
             udpSocket.bind(InetSocketAddress(address, udpPort))
         } catch (e: Exception) {
@@ -332,12 +358,37 @@ class LocalGridServer(
     )
 
     /** Imports scene prims from a `.oar` archive stream and broadcasts them to connected peers. */
-    fun importOar(input: InputStream): OarImportResult {
-        val result = LocalGridOarCodec.importOar(input)
+    fun importOar(
+        input: InputStream,
+        limits: OarReadLimits = OarReadLimits(),
+    ): OarImportResult {
+        val result = LocalGridOarCodec.importOar(input, limits)
         if (result.prims.isNotEmpty()) {
             replaceSceneObjects(result.prims)
         }
         return result
+    }
+
+    /**
+     * Reclaims cached server memory and idle worker resources in response to an Android
+     * memory-trim signal without disconnecting active peers.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        synchronized(mapTileLock) {
+            cachedMapTilePng = null
+        }
+        val now = clock()
+        loginFailures.entries.removeIf { (_, bucket) ->
+            val expired = bucket.blockedUntilMs in 1..now ||
+                (bucket.blockedUntilMs == 0L && now - bucket.lastFailureAtMs >= LOGIN_LOCKOUT_MS)
+            expired || (tier == MemoryTrimTier.AGGRESSIVE && bucket.blockedUntilMs <= now)
+        }
+        workers.purge()
+        when (tier) {
+            MemoryTrimTier.MODERATE -> Unit
+            MemoryTrimTier.NORMAL -> workers.setKeepAliveTime(1L, TimeUnit.SECONDS)
+            MemoryTrimTier.AGGRESSIVE -> workers.setKeepAliveTime(1L, TimeUnit.MILLISECONDS)
+        }
     }
 
     /** Exports the local region's current scene prims into a versioned `.pfs` ZIP package. */
@@ -389,6 +440,9 @@ class LocalGridServer(
             sceneObjects = nextPrims
             sceneColliders = newColliders
             prev
+        }
+        synchronized(mapTileLock) {
+            cachedMapTilePng = null
         }
         val newByLocalId = nextPrims.associateBy { it.localId }
         val newFullIds = nextPrims.mapTo(HashSet(nextPrims.size)) { it.fullId }
@@ -577,7 +631,7 @@ class LocalGridServer(
             if (split > 0) headers[line.substring(0, split).trim().lowercase()] = line.substring(split + 1).trim()
         }
         val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length !in 0..MAX_BODY_BYTES) return writeHttp(socket, 413, "text/plain", ByteArray(0))
+        if (length !in 0..config.maxHttpBodyBytes) return writeHttp(socket, 413, "text/plain", ByteArray(0))
         val body = ByteArray(length)
         var read = 0
         while (read < length) {
@@ -2034,9 +2088,16 @@ class LocalGridServer(
         val span = 1 shl (zoom - 1)
         val coversLocal = REGION_X in tileX until (tileX + span) && REGION_Y in tileY until (tileY + span)
         return if (coversLocal) {
-            HttpResponse(200, "image/png", localMapTilePng)
+            HttpResponse(200, "image/png", getOrGenerateMapTilePng())
         } else {
             HttpResponse(404, "text/plain", ByteArray(0))
+        }
+    }
+
+    private fun getOrGenerateMapTilePng(): ByteArray {
+        cachedMapTilePng?.let { return it }
+        return synchronized(mapTileLock) {
+            cachedMapTilePng ?: generateTerrainMapTilePng().also { cachedMapTilePng = it }
         }
     }
 
@@ -2095,6 +2156,9 @@ class LocalGridServer(
             peerByCircuit.clear()
             capabilityOwners.clear()
             loginFailures.clear()
+            synchronized(mapTileLock) {
+                cachedMapTilePng = null
+            }
         }
         val current = Thread.currentThread()
         try {
@@ -2212,11 +2276,13 @@ class LocalGridServer(
         const val SPAWN_Z = TERRAIN_HEIGHT + LocalSimPhysics.STANDING_HALF_HEIGHT
         const val MAX_HTTP_WORKERS = 16
         const val MAX_HTTP_QUEUE_CAPACITY = 32
+        const val DEFAULT_MAX_BODY_BYTES = 1 * 1024 * 1024
+        const val DEFAULT_UDP_SOCKET_BUFFER_BYTES = 1 * 1024 * 1024
         const val MAX_LOGIN_FAILURES = 5
         const val LOGIN_LOCKOUT_MS = 60_000L
+        private const val DEFAULT_HTTP_WORKER_KEEP_ALIVE_SECONDS = 30L
         private const val MAX_TRACKED_AUTH_IPS = 256
         private const val MAX_HEADER_BYTES = 16 * 1024
-        private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val EVENT_QUEUE_POLL_MS = 8_000L
         private val MAP_TILE_REGEX = Regex("""map-(\d+)-(\d+)-(\d+)-objects\.jpg""")
         private val REGION_ID = UUID.nameUUIDFromBytes("linkpoint-local-region".toByteArray(Charsets.UTF_8))

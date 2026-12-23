@@ -341,6 +341,7 @@ class FilamentAtmosphereMaterialsTest {
             "particle_screen.mat",
             "weather_precip.mat",
             "beacon.mat",
+            "flat.mat",
         )
         val exposureInPremultipliedBaseColor = Regex("""material\.baseColor\s*=\s*vec4\([^\n]*getExposure\(\)""")
         for (name in unlitSceneShaders) {
@@ -377,13 +378,12 @@ class FilamentAtmosphereMaterialsTest {
                 "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
         )
 
-        for (hudName in listOf("flat.mat")) {
-            val hudFragment = MatFileParser.parse(readCanonicalMat(hudName)).fragmentCode
-            assertFalse(
-                "$hudName HUD/UI overlay shader must not scale output by getExposure()",
-                "getExposure()" in hudFragment,
-            )
-        }
+        val flatFragment = MatFileParser.parse(readCanonicalMat("flat.mat")).fragmentCode
+        assertTrue(
+            "flat.mat must clamp alpha and premultiply exposed RGB by alpha for Filament transparent blending",
+            "float alpha = clamp(materialParams.uColor.a, 0.0, 1.0);" in flatFragment &&
+                "material.baseColor = vec4(materialParams.uColor.rgb * getExposure() * alpha, alpha);" in flatFragment,
+        )
     }
 
     @Test
