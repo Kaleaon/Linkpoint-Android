@@ -31,7 +31,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -305,13 +304,13 @@ fun SnapshotPreviewSheet(
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
 
-    val connState by host.session.state.collectAsState()
-    val caps by host.session.capabilities.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val caps by host.session.capabilities.collectAsStateWithLifecycle()
     val hasProfileFeedCreds by host.session.hasProfileFeedSupport.collectAsStateWithLifecycle()
-    val inventory by host.session.inventory.collectAsState()
-    val deviceTier by host.deviceTierState.collectAsState()
-    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
         batterySaverEnabled = batterySaverEnabled,
         telemetry = powerTelemetry,
