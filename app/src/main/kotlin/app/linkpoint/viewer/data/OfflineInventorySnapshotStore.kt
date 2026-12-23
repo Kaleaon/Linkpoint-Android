@@ -197,7 +197,8 @@ class OfflineInventorySnapshotStore(
 
     /**
      * Upsert a cached notecard metadata entry for [accountScope]. Deduplicates by `assetId`
-     * (preserving the most recent `lastReadAtMs` and non-blank metadata) and enforces bounded
+     * (preserving the most recent `lastReadAtMs` and non-blank metadata), replaces any stale
+     * entry sharing the same non-null `itemId` under a different `assetId`, and enforces bounded
      * per-account and total disk quotas.
      */
     fun recordCachedNotecard(
@@ -215,8 +216,13 @@ class OfflineInventorySnapshotStore(
                 title = entry.title.trim().ifEmpty { DEFAULT_NOTECARD_TITLE }.take(MAX_TITLE_CHARS),
                 folderPath = entry.folderPath.trim().take(MAX_PATH_CHARS),
             )
+            val normalizedItemId = normalizedEntry.itemId
             val merged = LinkedHashMap<String, CachedNotecardIndexEntry>(existing.size + 1)
             for (item in existing) {
+                val existingItemId = item.itemId?.trim()?.takeIf { it.isNotEmpty() }
+                if (normalizedItemId != null && existingItemId == normalizedItemId && item.assetId != cleanAssetId) {
+                    continue
+                }
                 merged[item.assetId] = item
             }
             val prior = merged[cleanAssetId]

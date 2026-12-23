@@ -104,7 +104,8 @@ enum class AdaptiveSheetArchetype {
 
     /**
      * `world-hud-drawer` (e.g. World tools, worn HUDs, map legend): bottom sheet `< 600.dp`,
-     * `340.dp` trailing side sheet `600..1023.dp`, `360.dp` centered modal `>= 1024.dp`.
+     * `340.dp` trailing side sheet `600..1023.dp`, `360.dp` trailing side sheet `>= 1024.dp`,
+     * rendered with a transparent scrim so the live 3D scene remains un-dimmed.
      */
     WORLD_HUD_DRAWER,
 
@@ -194,7 +195,7 @@ fun resolveAdaptiveSheetSpec(
             )
 
             else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                 maxWidth = 360.dp,
                 twoColumn = false,
             )
@@ -253,6 +254,21 @@ fun resolveAdaptiveSheetSpec(
         maxWidth = clampedMaxWidth,
         twoColumn = clampedTwoColumn,
     )
+}
+
+/**
+ * Pure, JVM-testable scrim color resolver for adaptive [ThemedBottomSheet] presentations.
+ *
+ * [AdaptiveSheetArchetype.WORLD_HUD_DRAWER] uses [Color.Transparent] so the live 3D viewport and
+ * world map remain un-dimmed beside the trailing side drawer while preserving tap-outside dismissal.
+ */
+internal fun adaptiveSheetScrimColorFor(
+    archetype: AdaptiveSheetArchetype,
+    scrimBaseColor: Color,
+): Color = if (archetype == AdaptiveSheetArchetype.WORLD_HUD_DRAWER) {
+    Color.Transparent
+} else {
+    scrimBaseColor.copy(alpha = 0.55f)
 }
 
 /**
@@ -720,6 +736,8 @@ fun ThemedBottomSheet(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    scrimTestTag: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ThemedBottomSheetImpl(
@@ -745,6 +763,8 @@ fun ThemedBottomSheet(
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
         archetype = archetype,
+        scrimTestTag = scrimTestTag,
+        footer = footer,
         content = content,
     )
 }
@@ -774,6 +794,7 @@ fun ThemedBottomSheet(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    scrimTestTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ThemedBottomSheetImpl(
@@ -799,6 +820,8 @@ fun ThemedBottomSheet(
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
         archetype = archetype,
+        scrimTestTag = scrimTestTag,
+        footer = null,
         content = content,
     )
 }
@@ -828,6 +851,8 @@ private fun ThemedBottomSheetImpl(
     restoreFocusRequester: FocusRequester?,
     focusKey: Any?,
     archetype: AdaptiveSheetArchetype,
+    scrimTestTag: String?,
+    footer: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -889,8 +914,8 @@ private fun ThemedBottomSheetImpl(
 
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
     val sheetCloseSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
-    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?) -> Unit =
-        { surfaceModifier, displayDragHandle, surfaceInsetsModifier ->
+    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?, Boolean, Boolean) -> Unit =
+        { surfaceModifier, displayDragHandle, surfaceInsetsModifier, applySurfaceImePadding, applyPaneTitle ->
             app.linkpoint.viewer.ui.RegisterSoftKeys(
                 right = if (canDismiss) {
                     app.linkpoint.viewer.ui.SoftKeyAction(
@@ -939,10 +964,10 @@ private fun ThemedBottomSheetImpl(
                         Modifier
                     },
                     accentColor = accentColor,
-                    paneTitleText = paneTitleText,
+                    paneTitleText = if (applyPaneTitle) paneTitleText else null,
                     showDragHandle = displayDragHandle,
                     applyNavigationBarsPadding = true,
-                    applyImePadding = true,
+                    applyImePadding = applySurfaceImePadding,
                     shape = adaptiveSheetShape,
                     insetsModifier = surfaceInsetsModifier,
                 ) {
@@ -965,6 +990,7 @@ private fun ThemedBottomSheetImpl(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
+                                footer = footer,
                                 content = content,
                             )
                         } else {
@@ -1079,12 +1105,15 @@ private fun ThemedBottomSheetImpl(
                             bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
                             showDragHandle,
                             null,
+                            true,
+                            true,
                         )
                     }
                 }
             } else {
                 ThemedModalDialog(
                     onDismissRequest = handleDismissRequest,
+                    paneTitle = paneTitleText.orEmpty(),
                     properties = DialogProperties(
                         usePlatformDefaultWidth = false,
                         decorFitsSystemWindows = false,
@@ -1094,6 +1123,7 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    hingeSafe = false,
                     registerSoftKeys = false,
                     showSoftKeyBar = false,
                 ) { _ ->
@@ -1101,7 +1131,7 @@ private fun ThemedBottomSheetImpl(
                         paneContentAlignment = Alignment.BottomCenter,
                         fillWindowWhenUnconstrained = true,
                         scrimColor = cs.scrim.copy(alpha = 0.55f),
-                        scrimTestTag = "adaptive_bottom_sheet_scrim",
+                        scrimTestTag = scrimTestTag ?: "adaptive_bottom_sheet_scrim",
                         onScrimClick = {
                             if (currentCanDismiss || currentOnDismissBlocked != null) {
                                 handleDismissRequest()
@@ -1124,6 +1154,8 @@ private fun ThemedBottomSheetImpl(
                                     .testTag("adaptive_bottom_sheet"),
                                 showDragHandle,
                                 null,
+                                true,
+                                false,
                             )
                         }
                     }
@@ -1132,8 +1164,10 @@ private fun ThemedBottomSheetImpl(
         }
 
         AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> {
+            val trailingScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
+                paneTitle = paneTitleText.orEmpty(),
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false,
@@ -1143,14 +1177,16 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
+                dimBehind = trailingScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.CenterEnd,
                     fillWindowWhenUnconstrained = true,
-                    scrimColor = cs.scrim.copy(alpha = 0.55f),
-                    scrimTestTag = "adaptive_trailing_side_sheet_scrim",
+                    scrimColor = trailingScrimColor,
+                    scrimTestTag = scrimTestTag ?: "adaptive_trailing_side_sheet_scrim",
                     onScrimClick = {
                         if (currentCanDismiss || currentOnDismissBlocked != null) {
                             handleDismissRequest()
@@ -1178,6 +1214,8 @@ private fun ThemedBottomSheetImpl(
                                 .testTag("adaptive_trailing_side_sheet"),
                             false,
                             Modifier.safeAreaChromePadding(WindowInsetsSides.End + WindowInsetsSides.Vertical),
+                            true,
+                            false,
                         )
                     }
                 }
@@ -1185,8 +1223,10 @@ private fun ThemedBottomSheetImpl(
         }
 
         AdaptiveSheetPresentation.CENTERED_MODAL -> {
+            val centeredScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
+                paneTitle = paneTitleText.orEmpty(),
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false,
@@ -1196,14 +1236,16 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
+                dimBehind = centeredScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
                     fillWindowWhenUnconstrained = true,
-                    scrimColor = cs.scrim.copy(alpha = 0.55f),
-                    scrimTestTag = "adaptive_centered_modal_scrim",
+                    scrimColor = centeredScrimColor,
+                    scrimTestTag = scrimTestTag ?: "adaptive_centered_modal_scrim",
                     onScrimClick = {
                         if (currentCanDismiss || currentOnDismissBlocked != null) {
                             handleDismissRequest()
@@ -1226,6 +1268,7 @@ private fun ThemedBottomSheetImpl(
                         modifier = Modifier
                             .fillMaxSize()
                             .safeAreaChromePadding()
+                            .imePadding()
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1244,6 +1287,8 @@ private fun ThemedBottomSheetImpl(
                                     .testTag("adaptive_centered_modal"),
                                 false,
                                 Modifier,
+                                false,
+                                false,
                             )
                         }
                     }

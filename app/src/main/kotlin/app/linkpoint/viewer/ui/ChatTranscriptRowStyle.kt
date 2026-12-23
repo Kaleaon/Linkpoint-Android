@@ -74,6 +74,7 @@ internal fun resolveChatTranscriptRowVisuals(
             isKeywordMatch = isKeywordMatch,
             isHistorical = isHistorical,
             isActiveSearchMessage = isActiveSearchMessage,
+            isOutgoing = isOutgoing,
         ),
         effectiveBodyColor = resolveEffectiveTranscriptBodyColor(
             look = look,
@@ -93,6 +94,7 @@ internal data class ChatTranscriptRowSurfaceStyle(
     val bottomRuleColor: Color,
     val startAccentBarWidth: Dp,
     val startAccentBarColor: Color,
+    val borderColor: Color? = null,
 ) {
     val useDefaultBorder: Boolean
         get() = bottomRuleWidth == 0.dp && startAccentBarWidth == 0.dp
@@ -107,6 +109,7 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
     isKeywordMatch: Boolean,
     isHistorical: Boolean,
     isActiveSearchMessage: Boolean,
+    isOutgoing: Boolean = false,
 ): ChatTranscriptRowSurfaceStyle {
     if (look.look.card == CardStyle.QUIET) {
         val baseRuleWidth = look.cardBottomRuleWidth.coerceAtLeast(1.dp)
@@ -159,6 +162,63 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         }
     }
 
+    if (look.look.card == CardStyle.FLAT) {
+        val accentBarWidth = look.cardAccentBarWidth.coerceAtLeast(4.dp)
+        val rawAccentColor = when {
+            isActiveSearchMessage -> colorScheme.secondary
+
+            isKeywordMatch -> if (isHistorical) {
+                resolvedAlertStyle.historicalBubbleBorder
+            } else {
+                resolvedAlertStyle.bubbleBorder
+            }
+
+            isOutgoing -> look.cardAccentBarColor
+
+            else -> null
+        }
+        val effectiveBubbleBg = ColorContrast.compositeOver(bubbleBg, colorScheme.background)
+        val resolvedAccentColor = rawAccentColor?.let { raw ->
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = raw,
+                bg1 = colorScheme.background,
+                bg2 = effectiveBubbleBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: Color.Transparent
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = bubbleBg,
+            border = null,
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = if (rawAccentColor != null) accentBarWidth else 0.dp,
+            startAccentBarColor = resolvedAccentColor,
+        )
+    }
+
+    if (look.look.card == CardStyle.RULE) {
+        val ruleAccent = when {
+            isActiveSearchMessage -> colorScheme.secondary
+
+            isKeywordMatch -> if (isHistorical) {
+                resolvedAlertStyle.historicalBubbleBorder
+            } else {
+                resolvedAlertStyle.bubbleBorder
+            }
+
+            else -> null
+        }
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = look.cardSurface,
+            border = null,
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
+            borderColor = ruleAccent,
+        )
+    }
+
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
         border = look.borderStroke(
@@ -207,7 +267,7 @@ internal fun resolveEffectiveTranscriptBodyColor(
         isHistorical -> colorScheme.onSurface.copy(alpha = 0.86f)
         else -> colorScheme.onSurface
     }
-    return if (look.look.card == CardStyle.QUIET && isKeywordMatch) {
+    return if ((look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) && isKeywordMatch) {
         ColorContrast.ensureMinContrast(
             fg = bodyColor,
             bg = colorScheme.surface,
