@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +33,7 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -191,7 +189,7 @@ internal fun BuildStudioGridFrameBar(
                         .testTag("build_grid_options_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Tune,
+                        imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -492,7 +490,7 @@ internal fun BuildStudioGridOptionsDialog(
                             .testTag("build_grid_opt_precision_dec"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Remove,
+                            imageVector = LinkpointIcons.Action.Decrease,
                             contentDescription = stringResource(R.string.world_build_studio_grid_precision_dec_cd),
                         )
                     }
@@ -514,7 +512,7 @@ internal fun BuildStudioGridOptionsDialog(
                             .testTag("build_grid_opt_precision_inc"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = LinkpointIcons.Action.Add,
                             contentDescription = stringResource(R.string.world_build_studio_grid_precision_inc_cd),
                         )
                     }

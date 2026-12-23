@@ -31,6 +31,16 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun rememberErrorRecoveryBannerActive(host: ViewerHost): Boolean {
+    val isOnline by host.errorRecoveryManager.isOnline.collectAsStateWithLifecycle()
+    val isRetrying by host.errorRecoveryManager.isRetrying.collectAsStateWithLifecycle()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val autoReconnectState by host.autoReconnectState.collectAsStateWithLifecycle()
+    val isReconnecting = sessionState == ConnectionState.RECONNECTING || autoReconnectState.isActive
+    return !isOnline || isRetrying || isReconnecting
+}
+
+@Composable
 fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
     val isOnline by host.errorRecoveryManager.isOnline.collectAsStateWithLifecycle()
     val isRetrying by host.errorRecoveryManager.isRetrying.collectAsStateWithLifecycle()

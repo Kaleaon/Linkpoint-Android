@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -1844,6 +1845,7 @@ private fun PbrColorEyedropperActionRow(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
+                            .linkpointBringIntoViewOnFocus()
                             .audioClickable(enabled = enabled, role = Role.Button) {
                                 onApplySrgb(swatch)
                             }

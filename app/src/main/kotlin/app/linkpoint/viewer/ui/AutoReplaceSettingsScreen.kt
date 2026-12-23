@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,13 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -102,6 +99,7 @@ internal fun AutoReplaceSettingsScreen(
     host: ViewerHost,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInModal: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
 
@@ -215,7 +213,7 @@ internal fun AutoReplaceSettingsScreen(
             .fillMaxSize()
             .testTag("auto_replace_settings_screen"),
         containerColor = cs.surface,
-        contentWindowInsets = safeAreaChromeInsets(),
+        contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
         topBar = {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
@@ -226,7 +224,7 @@ internal fun AutoReplaceSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .safeTopBarPadding()
+                        .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
                         .defaultMinSize(minHeight = 64.dp)
                         .padding(horizontal = densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +238,7 @@ internal fun AutoReplaceSettingsScreen(
                             .testTag("auto_replace_back_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = LinkpointIcons.Nav.Back,
                             contentDescription = stringResource(R.string.settings_auto_replace_back_cd),
                         )
                     }
@@ -341,7 +339,7 @@ internal fun AutoReplaceSettingsScreen(
                             .testTag("auto_replace_export_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Download,
+                            imageVector = LinkpointIcons.Action.Download,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -403,7 +401,7 @@ internal fun AutoReplaceSettingsScreen(
                             .testTag("auto_replace_new_list_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = LinkpointIcons.Action.Add,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -473,7 +471,7 @@ internal fun AutoReplaceSettingsScreen(
                                 .testTag("auto_replace_add_entry_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = LinkpointIcons.Action.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -636,7 +634,7 @@ private fun AutoReplaceListCard(
                     .testTag("auto_replace_delete_list_${list.name}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Delete,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = stringResource(
                         R.string.settings_auto_replace_delete_list_cd,
                         list.name,
@@ -713,7 +711,7 @@ private fun AutoReplaceEntriesCard(
                                 .testTag("auto_replace_edit_entry_$keyword"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Edit,
+                                imageVector = LinkpointIcons.Action.Edit,
                                 contentDescription = stringResource(
                                     R.string.settings_auto_replace_edit_entry_cd,
                                     keyword,
@@ -896,7 +894,7 @@ private fun AutoReplaceEntryEditorDialog(
                             .testTag("auto_replace_delete_entry_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Delete,
+                            imageVector = LinkpointIcons.Action.Trash,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

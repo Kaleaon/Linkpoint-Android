@@ -142,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
@@ -1903,11 +1904,12 @@ private fun SharedMediaAddressBar(
             )
         }
     } else {
+        val look = LocalLinkpointLook.current
         val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
         ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            shape = look.cardShape,
             containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2009,6 +2011,7 @@ internal fun SharedMediaStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val isError = status.isError
     val containerColor = if (isError) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
@@ -2018,9 +2021,10 @@ internal fun SharedMediaStatusBanner(
         Modifier.linkpointPoliteStatus()
     }
     ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
         containerColor = containerColor,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier)

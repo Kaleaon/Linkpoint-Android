@@ -153,7 +153,7 @@ internal fun StylusHoverReticleOverlay(
             val maxBottomEdgePx = maxHeightPx - safeBottomPx - marginPx
 
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,

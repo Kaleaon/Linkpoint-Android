@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -1837,7 +1836,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     .testTag("balance_dialog_open_transactions_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AccountBalanceWallet,
+                    imageVector = LinkpointIcons.System.Wallet,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

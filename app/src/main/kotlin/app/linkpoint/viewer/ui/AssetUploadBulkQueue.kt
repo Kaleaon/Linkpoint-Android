@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1504,7 +1505,7 @@ internal class BulkUploadController(
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
-    var nextItemId by mutableStateOf(1)
+    var nextItemId by mutableIntStateOf(1)
     var preparing by mutableStateOf(false)
     var quoteState by mutableStateOf<BatchUploadQuoteState>(BatchUploadQuoteState.Idle)
     var batchDirPath by mutableStateOf<String?>(null)

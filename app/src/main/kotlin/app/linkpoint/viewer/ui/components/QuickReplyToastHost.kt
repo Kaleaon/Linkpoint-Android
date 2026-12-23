@@ -6,9 +6,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -414,13 +413,11 @@ private fun QuickReplyToastCard(
                     )
                 }
             }
-            BoxWithConstraints(
+            Layout(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
-            ) {
-                val stackActions = maxWidth < QUICK_REPLY_COMPACT_STACK_THRESHOLD
-                val field: @Composable (Modifier) -> Unit = { fieldModifier ->
+                content = {
                     ThemedTextField(
                         value = item.draft,
                         onValueChange = onDraftChange,
@@ -431,12 +428,10 @@ private fun QuickReplyToastCard(
                         keyboardActions = KeyboardActions(
                             onSend = { if (sendEnabled) onSend() },
                         ),
-                        modifier = fieldModifier
+                        modifier = Modifier
                             .onFocusChanged { onFocusChange(it.isFocused) }
                             .testTag("quick_reply_field_${item.conversationKey}"),
                     )
-                }
-                val openButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = onOpen,
                         variant = ThemedButtonVariant.TEXT,
@@ -446,8 +441,6 @@ private fun QuickReplyToastCard(
                     ) {
                         Text(stringResource(R.string.quick_reply_open))
                     }
-                }
-                val sendButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = onSend,
                         enabled = sendEnabled,
@@ -457,31 +450,66 @@ private fun QuickReplyToastCard(
                     ) {
                         Text(stringResource(R.string.quick_reply_send))
                     }
-                }
+                },
+            ) { measurables, constraints ->
+                val maxW = constraints.maxWidth
+                val spacingPx = densityTokens.listSpacing.roundToPx()
+                val stackActions = maxW < QUICK_REPLY_COMPACT_STACK_THRESHOLD.roundToPx()
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 if (stackActions) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        field(Modifier.fillMaxWidth())
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        ) {
-                            openButton()
-                            sendButton()
+                    val fieldPlaceable = measurables[0].measure(loose.copy(minWidth = maxW, maxWidth = maxW))
+                    val openPlaceable = measurables[1].measure(loose)
+                    val sendPlaceable = measurables[2].measure(loose)
+                    val actionsRowWidth = openPlaceable.width + spacingPx + sendPlaceable.width
+                    if (actionsRowWidth <= maxW) {
+                        val actionsRowHeight = maxOf(openPlaceable.height, sendPlaceable.height)
+                        val totalHeight = fieldPlaceable.height + spacingPx + actionsRowHeight
+                        layout(maxW, totalHeight) {
+                            fieldPlaceable.placeRelative(0, 0)
+                            val actionsY = fieldPlaceable.height + spacingPx
+                            val startX = (maxW - actionsRowWidth).coerceAtLeast(0)
+                            openPlaceable.placeRelative(
+                                x = startX,
+                                y = actionsY + (actionsRowHeight - openPlaceable.height) / 2,
+                            )
+                            sendPlaceable.placeRelative(
+                                x = startX + openPlaceable.width + spacingPx,
+                                y = actionsY + (actionsRowHeight - sendPlaceable.height) / 2,
+                            )
+                        }
+                    } else {
+                        val totalHeight = fieldPlaceable.height + spacingPx +
+                            openPlaceable.height + spacingPx + sendPlaceable.height
+                        layout(maxW, totalHeight) {
+                            fieldPlaceable.placeRelative(0, 0)
+                            val openY = fieldPlaceable.height + spacingPx
+                            openPlaceable.placeRelative(
+                                x = (maxW - openPlaceable.width).coerceAtLeast(0),
+                                y = openY,
+                            )
+                            sendPlaceable.placeRelative(
+                                x = (maxW - sendPlaceable.width).coerceAtLeast(0),
+                                y = openY + openPlaceable.height + spacingPx,
+                            )
                         }
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        field(Modifier.weight(1f))
-                        openButton()
-                        sendButton()
+                    val openPlaceable = measurables[1].measure(loose)
+                    val sendPlaceable = measurables[2].measure(loose)
+                    val fieldWidth = (maxW - openPlaceable.width - sendPlaceable.width - spacingPx * 2)
+                        .coerceAtLeast(0)
+                    val fieldPlaceable = measurables[0].measure(
+                        loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth),
+                    )
+                    val rowHeight = maxOf(fieldPlaceable.height, openPlaceable.height, sendPlaceable.height)
+                    layout(maxW, rowHeight) {
+                        fieldPlaceable.placeRelative(0, (rowHeight - fieldPlaceable.height) / 2)
+                        val openX = fieldPlaceable.width + spacingPx
+                        openPlaceable.placeRelative(openX, (rowHeight - openPlaceable.height) / 2)
+                        sendPlaceable.placeRelative(
+                            openX + openPlaceable.width + spacingPx,
+                            (rowHeight - sendPlaceable.height) / 2,
+                        )
                     }
                 }
             }

@@ -19,9 +19,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedStatusCard
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 
@@ -76,17 +77,16 @@ internal fun SimulatorReconnectingBanner(
     modifier: Modifier = Modifier,
     testTag: String = "simulator_reconnecting_banner",
 ) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    ThemedSurface(
+    ThemedStatusCard(
+        tone = StatusBadgeTone.WARNING,
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = lp.warn.copy(alpha = 0.14f),
-        border = LocalLinkpointLook.current.borderStroke(color = lp.warn.copy(alpha = 0.55f)),
+        blendFraction = 0.14f,
         modifier = modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()
             .testTag(testTag),
-    ) {
+    ) { colors ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -97,13 +97,13 @@ internal fun SimulatorReconnectingBanner(
             Icon(
                 imageVector = Icons.Filled.SyncProblem,
                 contentDescription = null,
-                tint = lp.warn,
+                tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = stringResource(R.string.shell_reconnecting_simulator_notice),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = colors.primaryTextColor,
             )
         }
     }

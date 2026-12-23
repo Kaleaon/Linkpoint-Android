@@ -22,10 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -62,6 +60,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -195,6 +194,9 @@ internal fun WorldMapPhotoMemorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
     var selectedIndex by remember(pin) { mutableIntStateOf(0) }
     var pendingRemoveEntry by remember(pin) { mutableStateOf<SnapshotJournalEntry?>(null) }
@@ -228,8 +230,8 @@ internal fun WorldMapPhotoMemorySheet(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(activeEntry.capturedAtEpochMs) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
+    val formattedDate = remember(activeEntry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, activeLocale)
             .format(Date(activeEntry.capturedAtEpochMs))
     }
     val coordLabel = remember(activeEntry, pin) {
@@ -311,7 +313,7 @@ internal fun WorldMapPhotoMemorySheet(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
+                        imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -346,10 +348,11 @@ internal fun WorldMapPhotoMemorySheet(
                     horizontalSpacing = 8.dp,
                 ) {
                     pin.entries.forEachIndexed { idx, entry ->
-                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt) {
+                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt, activeLocaleTags, activeLocale) {
                             WorldMapPhotoMemoryLogic.formatChipTimestamp(
                                 capturedAtEpochMs = entry.capturedAtEpochMs,
                                 allCapturedAtEpochMs = allCapturedAt,
+                                locale = activeLocale,
                             )
                         }
                         ThemedHudChip(
@@ -385,7 +388,7 @@ internal fun WorldMapPhotoMemorySheet(
                             .testTag("world_map_photo_memory_copy_slurl"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -407,7 +410,7 @@ internal fun WorldMapPhotoMemorySheet(
                         .testTag("world_map_photo_memory_teleport"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Bolt,
+                        imageVector = LinkpointIcons.World.TeleportZap,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

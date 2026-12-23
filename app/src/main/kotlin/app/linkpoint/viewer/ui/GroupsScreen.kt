@@ -8,10 +8,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +40,7 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -360,7 +357,7 @@ internal fun GroupChatSilencePreferenceRow(
                 )
             }
             Icon(
-                imageVector = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                imageVector = if (activeRule != null) LinkpointIcons.Comms.NotificationsMuted else LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
                 tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
             )
@@ -509,7 +506,7 @@ internal fun GroupMemberCard(
                         .testTag("group_member_menu_btn_$agentId"),
                 ) {
                     Icon(
-                        Icons.Filled.MoreVert,
+                        LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.group_member_actions_cd),
                     )
                 }
@@ -823,7 +820,7 @@ internal fun PostGroupNoticeDialogContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_post_notice_pick_attachment"),
                 ) {
-                    Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.group_post_notice_pick_attachment))
                 }

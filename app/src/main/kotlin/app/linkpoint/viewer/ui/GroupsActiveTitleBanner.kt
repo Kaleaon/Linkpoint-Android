@@ -7,8 +7,6 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +25,7 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -270,7 +269,7 @@ internal fun GroupListCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_info_group_action_roles),
-                    icon = Icons.Filled.Shield,
+                    icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onOpenRoles,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -285,9 +284,9 @@ internal fun GroupListCard(
                         },
                     ),
                     icon = if (group.acceptNotices) {
-                        Icons.Filled.Notifications
+                        LinkpointIcons.Comms.Notifications
                     } else {
-                        Icons.Filled.NotificationsOff
+                        LinkpointIcons.Comms.NotificationsMuted
                     },
                     checked = group.acceptNotices,
                     onClick = onToggleNotices,

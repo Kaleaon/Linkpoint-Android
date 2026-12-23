@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
 import androidx.compose.material.icons.filled.AlignHorizontalCenter
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +44,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -161,7 +161,7 @@ internal fun BuildStudioAlignTab(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
                         tint = cs.primary,
                     )
@@ -187,7 +187,7 @@ internal fun BuildStudioAlignTab(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
                         tint = cs.primary,
                     )

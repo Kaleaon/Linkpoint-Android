@@ -3,19 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 
 /**
  * Canonical 12-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
@@ -55,7 +49,7 @@ enum class NavDestination(
         label = "Radar",
         labelRes = R.string.tab_radar,
         railLabelRes = R.string.tab_radar,
-        icon = Icons.Filled.Radar,
+        icon = LinkpointIcons.Nav.Radar,
         isCompactPrimary = false,
         testTagKey = "radar",
     ),
@@ -63,7 +57,7 @@ enum class NavDestination(
         label = "Map",
         labelRes = R.string.tab_map,
         railLabelRes = R.string.tab_map,
-        icon = Icons.Filled.Map,
+        icon = LinkpointIcons.Nav.WorldMap,
         isCompactPrimary = true,
         testTagKey = "map",
     ),
@@ -80,7 +74,7 @@ enum class NavDestination(
         labelRes = R.string.tab_inventory,
         railLabelRes = R.string.tab_inventory_rail,
         compactShortLabelRes = R.string.tab_inventory_rail,
-        icon = Icons.Filled.Inventory2,
+        icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",
     ),
@@ -88,7 +82,7 @@ enum class NavDestination(
         label = "Outfits",
         labelRes = R.string.tab_outfits,
         railLabelRes = R.string.tab_outfits,
-        icon = Icons.Filled.Checkroom,
+        icon = LinkpointIcons.Avatar.Outfit,
         isCompactPrimary = false,
         testTagKey = "outfits",
     ),
@@ -112,7 +106,7 @@ enum class NavDestination(
         label = "Transactions",
         labelRes = R.string.tab_transactions,
         railLabelRes = R.string.tab_transactions_rail,
-        icon = Icons.Filled.AccountBalanceWallet,
+        icon = LinkpointIcons.System.Wallet,
         isCompactPrimary = false,
         testTagKey = "transactions",
     ),
@@ -120,7 +114,7 @@ enum class NavDestination(
         label = "Mute List",
         labelRes = R.string.tab_mute_list,
         railLabelRes = R.string.tab_mute_list_rail,
-        icon = Icons.AutoMirrored.Filled.VolumeOff,
+        icon = LinkpointIcons.Media.VolumeMuted,
         isCompactPrimary = false,
         testTagKey = "mute_list",
     ),
@@ -128,7 +122,7 @@ enum class NavDestination(
         label = "More",
         labelRes = R.string.tab_more,
         railLabelRes = R.string.tab_more,
-        icon = Icons.Filled.MoreHoriz,
+        icon = LinkpointIcons.Nav.MoreOverflow,
         isCompactPrimary = true,
         testTagKey = "more",
     ),

@@ -23,11 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -59,6 +56,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -129,7 +127,7 @@ internal fun OfflineTravelJournalTab(
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -320,6 +318,9 @@ private fun OfflineJournalEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
 
     val thumbnailBitmap by produceState<Bitmap?>(
@@ -355,8 +356,8 @@ private fun OfflineJournalEntryCard(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(entry.capturedAtEpochMs) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
+    val formattedDate = remember(entry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, activeLocale)
             .format(Date(entry.capturedAtEpochMs))
     }
 
@@ -387,7 +388,7 @@ private fun OfflineJournalEntryCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
+                        imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -465,7 +466,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_copy_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = LinkpointIcons.Action.Copy,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -486,7 +487,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_share_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Share,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

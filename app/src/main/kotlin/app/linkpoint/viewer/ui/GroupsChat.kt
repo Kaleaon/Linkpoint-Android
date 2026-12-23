@@ -277,8 +277,8 @@ internal fun GroupsChat(
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()

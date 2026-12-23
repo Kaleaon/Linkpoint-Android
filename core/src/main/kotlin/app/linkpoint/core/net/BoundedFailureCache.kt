@@ -143,8 +143,7 @@ internal class BoundedFailureCache<K : Any>(
         return if (base > cap / factor) cap else (base * factor).coerceAtMost(cap)
     }
 
-    private fun Entry.isCoolingDown(nowMs: Long): Boolean =
-        nowMs - failedAtMs < cooldownMs(attempts)
+    private fun Entry.isCoolingDown(nowMs: Long): Boolean = nowMs - failedAtMs < cooldownMs(attempts)
 
     fun record(key: K, error: Throwable): FailureTombstone? {
         val tombstone = FailureTombstone.from(error) ?: return null

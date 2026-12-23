@@ -25,12 +25,12 @@ import java.io.File
 import java.util.TimeZone
 
 /**
- * Parameterized phone Roborazzi visual snapshot suite covering all 23 canonical screens in
- * [CatalogScreenRegistry.ENTRIES] across four phone configurations:
- * 1. Compact phone portrait (`w360dp-h800dp`, 1.0x font scale)
- * 2. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale)
- * 3. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale)
- * 4. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity])
+ * Parameterized phone Roborazzi visual snapshot suite covering unique phone configurations not
+ * already owned by [CatalogFormFactorVisualSnapshotTest]:
+ * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
+ * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
+ * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
+ *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -73,10 +73,12 @@ class PhoneCatalogVisualSnapshotTest {
         }
     }
 
-    private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+    private fun captureCatalogScreens(
+        entries: List<CatalogScreenEntry>,
+        config: FormFactorMatrixConfig,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val entries = CatalogScreenRegistry.ENTRIES
-        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+        assertTrue("Expected non-empty screen list for ${config.name}", entries.isNotEmpty())
 
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
@@ -111,20 +113,10 @@ class PhoneCatalogVisualSnapshotTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
-                name = "compactPhone360dp",
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
+    private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+        val entries = CatalogScreenRegistry.ENTRIES
+        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+        captureCatalogScreens(entries = entries, config = config)
     }
 
     @Test
@@ -161,9 +153,12 @@ class PhoneCatalogVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale150PercentPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
+    fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
+        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
+        captureCatalogScreens(
+            entries = nonOverlappingEntries,
+            config = FormFactorMatrixConfig(
                 name = "fontScale150Phone360dp",
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,

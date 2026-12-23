@@ -74,8 +74,8 @@ open class FakeWorldRenderEngine(
     override var activeBeacon: WorldBeacon? = null
     override var cubemapPoseOverride: CameraPose? = null
     override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapPoseOverride != null
-    override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
-    override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
+    override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
+    override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null

@@ -189,7 +189,7 @@ internal fun InventoryFilterSheet(
                                 selected = selected,
                                 enabled = enabled,
                                 onClick = { onToggleExtraAssetType(chip) },
-                                label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                label = { Text(stringResource(chip.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = if (selected) {
                                     { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else {

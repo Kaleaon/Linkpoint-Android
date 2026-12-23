@@ -16,27 +16,25 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -65,11 +64,13 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
 import java.net.URI
@@ -257,7 +259,7 @@ fun GridSplashPanel(
                 onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
             }
         },
     ) {
@@ -279,7 +281,7 @@ fun GridSplashPanel(
             )
             ThemedHudChip(
                 label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
-                icon = Icons.Filled.Explore,
+                icon = LinkpointIcons.World.Compass,
                 active = activeTab == GridSplashTab.DESTINATIONS,
                 selected = activeTab == GridSplashTab.DESTINATIONS,
                 role = Role.Tab,
@@ -288,7 +290,7 @@ fun GridSplashPanel(
             )
             ThemedHudChip(
                 label = stringResource(GridSplashTab.INFO.labelRes),
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 active = activeTab == GridSplashTab.INFO,
                 selected = activeTab == GridSplashTab.INFO,
                 role = Role.Tab,
@@ -445,55 +447,91 @@ fun GridSplashPanel(
         }
         val webController = rememberSlurlWebViewController()
         val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+        val density = LocalDensity.current
+        val containerSize = LocalWindowInfo.current.containerSize
+        val windowWidthDp = with(density) { containerSize.width.toDp() }
+        val windowHeightDp = with(density) { containerSize.height.toDp() }
+        val tabletMaxHeightDp = if (windowHeightDp > 0.dp) {
+            (windowHeightDp * 0.85f).coerceAtMost(760.dp)
+        } else {
+            760.dp
+        }
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
             overlayTestTag = "grid_splash_web_dialog_overlay",
         ) { headerFocusRequester, dismissOverlay ->
-            ThemedToolPanel(
-                title = dialogTitle,
-                subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
-                onClose = dismissOverlay,
-                headerFocusRequester = headerFocusRequester,
-                fillHeight = true,
-                headerActions = {
-                    ThemedIconButton(
-                        onClick = { webController.goBack() },
-                        enabled = webController.canGoBack,
+            HingeSafeModalFrame(
+                paneContentAlignment = Alignment.Center,
+                fillWindowWhenUnconstrained = false,
+                paneTestTag = "hinge_safe_grid_splash_web_dialog_pane",
+            ) { activePane ->
+                val bounds = resolveTabletModalBounds(
+                    windowWidthDp = windowWidthDp,
+                    windowHeightDp = windowHeightDp,
+                    safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
+                    safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
+                    tabletMaxWidthDp = 720.dp,
+                    desktopMaxWidthDp = 840.dp,
+                    tabletMaxHeightDp = tabletMaxHeightDp,
+                    phoneMaxHeightDp = Dp.Unspecified,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeAreaChromePadding()
+                        .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThemedToolPanel(
+                        title = dialogTitle,
+                        subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
+                        onClose = dismissOverlay,
+                        headerFocusRequester = headerFocusRequester,
+                        fillHeight = true,
+                        headerActions = {
+                            ThemedIconButton(
+                                onClick = { webController.goBack() },
+                                enabled = webController.canGoBack,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_splash_webview_back"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.Back,
+                                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                                )
+                            }
+                        },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("grid_splash_webview_back"),
+                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
+                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures {}
+                            }
+                            .testTag("grid_splash_web_dialog"),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                        SlurlWebView(
+                            url = targetUrl,
+                            reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                            gridCacheKey = GridCacheKey.fromGrid(grid),
+                            webViewStorage = host.webViewStorage,
+                            audioFocusCoordinator = host.audioFocusCoordinator,
+                            controller = webController,
+                            contentDescription = webViewDescription,
+                            appLanguageTag = appLanguageTag,
+                            onSlurlSelected = { dest ->
+                                onSelectDestination(dest)
+                                dismissOverlay()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag(webTag),
                         )
                     }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .safeAreaChromePadding()
-                    .padding(12.dp)
-                    .testTag("grid_splash_web_dialog"),
-            ) {
-                SlurlWebView(
-                    url = targetUrl,
-                    reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
-                    gridCacheKey = GridCacheKey.fromGrid(grid),
-                    webViewStorage = host.webViewStorage,
-                    audioFocusCoordinator = host.audioFocusCoordinator,
-                    controller = webController,
-                    contentDescription = webViewDescription,
-                    appLanguageTag = appLanguageTag,
-                    onSlurlSelected = { dest ->
-                        onSelectDestination(dest)
-                        dismissOverlay()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag(webTag),
-                )
+                }
             }
         }
     }
@@ -579,7 +617,7 @@ internal fun GridInfoDetails(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Warning,
+                            imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
@@ -598,7 +636,7 @@ internal fun GridInfoDetails(
                             .testTag("grid_info_retry"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.action_retry))
                     }
@@ -676,7 +714,7 @@ internal fun GridInfoDetails(
                 .testTag("grid_info_refresh_btn"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.shell_grid_splash_refresh_live_grid_info))
         }
@@ -925,7 +963,7 @@ internal fun SlurlWebViewErrorFallback(
                                 .testTag("slurl_webview_copy_link"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                         }
