@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,7 @@ import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.evaluateStudioPlanPreflight
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -392,7 +391,7 @@ private fun RezStudioPlanPickerSection(
                     .testTag("rez_studio_plan_pick_file_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = LinkpointIcons.Inventory.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
