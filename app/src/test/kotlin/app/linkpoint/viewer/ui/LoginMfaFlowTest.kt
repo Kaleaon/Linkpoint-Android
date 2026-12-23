@@ -532,6 +532,15 @@ class LoginMfaFlowTest {
         assertEquals("https://help.example.org/support", LoginRecoveryUiLogic.helpUrl(loopbackGrid))
         assertTrue(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, loopbackGrid))
         assertTrue(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, loopbackGrid))
+
+        // Per-grid opt-in allowCleartextCaps preserves OpenSim http:// support URLs while still rejecting userinfo.
+        val cleartextAllowedGrid = cleartextGrid.copy(allowCleartextCaps = true)
+        assertEquals("http://cleartext.example/register", LoginRecoveryUiLogic.registerUrl(cleartextAllowedGrid))
+        assertEquals("http://cleartext.example/reset", LoginRecoveryUiLogic.passwordUrl(cleartextAllowedGrid))
+        assertEquals("http://cleartext.example/help", LoginRecoveryUiLogic.helpUrl(cleartextAllowedGrid))
+        assertTrue(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, cleartextAllowedGrid))
+        assertTrue(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, cleartextAllowedGrid))
+        assertNull(LoginRecoveryUiLogic.registerUrl(userInfoGrid.copy(allowCleartextCaps = true)))
     }
 
     @Test
