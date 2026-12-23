@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -306,12 +307,14 @@ internal fun FloaterWindowFrame(
         }
         val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
+        val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
+            ?: if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome) null else chrome.border,
+            border = if (isGlossChrome || isGeometricSteppedChrome) null else chrome.border,
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -331,7 +334,9 @@ internal fun FloaterWindowFrame(
                         isGeometricSteppedChrome -> {
                             Modifier
                                 .artDecoSteppedFrame(
+                                    fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
+                                    isFocused = isFocused,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -561,6 +566,8 @@ internal fun FloaterWindowFrame(
                     if (isGeometricSteppedChrome) {
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                            fallbackAccent = artDecoAccentColor,
+                            isFocused = isFocused,
                         )
                     } else {
                         ThemedHorizontalDivider()
