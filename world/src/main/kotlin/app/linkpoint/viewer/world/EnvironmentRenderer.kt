@@ -886,6 +886,18 @@ class EnvironmentRenderer(
         waterDriver.bindRefractionMap(texture, depthTexture)
     }
 
+    /**
+     * Bind or unbind the dedicated planar water reflection texture and `proj * view` matrix into
+     * the region water via [WaterMaterialDriver].
+     */
+    fun bindPlanarReflectionMap(
+        texture: Texture?,
+        reflectionMatrix: FloatArray?,
+        maxLod: Float = 0f,
+    ) {
+        waterDriver.bindPlanarReflectionMap(texture, reflectionMatrix, maxLod)
+    }
+
     /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
     fun rebindWaterSamplers() {
         waterDriver.rebindNormalMapSamplers()
