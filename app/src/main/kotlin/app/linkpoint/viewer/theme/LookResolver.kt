@@ -497,6 +497,8 @@ data class LcarsChromeTokens(
     val worldBadgeHorizontalPadding: Dp = 8.dp,
     val worldBadgeVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
+    val sliderSegmentGap: Dp = 4.dp,
+    val sliderSegmentHeight: Dp = 12.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val pillShape: Shape = RoundedCornerShape(999.dp),
     val worldBadgeShape: Shape = RoundedCornerShape(
@@ -527,6 +529,9 @@ enum class FloaterActionButtonStyle {
 
     /** 24dp pill-rounded outlined buttons (`HeadStyle.SWEEP`, LCARS). */
     PILL,
+
+    /** Left-aligned glossy traffic-light gel controls (`NavChrome.MAC_AQUA`). */
+    TRAFFIC_LIGHT,
 
     /** 24dp outlined buttons using `layout.cornerSmall` radius (standard layouts). */
     OUTLINED,
@@ -563,6 +568,7 @@ data class ResolvedFloaterChrome(
     val isBevelFrame: Boolean,
     val isGlassChrome: Boolean = false,
     val isStargateTacticalFrame: Boolean = false,
+    val isMacAquaChrome: Boolean = false,
     val isCyberpunkCornerTicksFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
@@ -602,7 +608,8 @@ data class ResolvedFloaterChrome(
             !isBevelFrame &&
             !isTitlebarChrome &&
             !isSweepDesk &&
-            !isStargateTacticalFrame
+            !isStargateTacticalFrame &&
+            !isMacAquaChrome
 }
 
 /**
@@ -1105,6 +1112,8 @@ object LookResolver {
             worldBadgeHorizontalPadding = density.cardPadding,
             worldBadgeVerticalPadding = density.rowVerticalPadding,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
+            sliderSegmentGap = 4.dp * scale,
+            sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             worldBadgeShape = RoundedCornerShape(
                 topStart = medium,
                 bottomStart = medium,
@@ -2398,14 +2407,18 @@ object LookResolver {
         val isEditorialPress = isPressEditorialLayout(layout)
         val rawHeaderStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
         val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
-        val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
+        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
+        val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
-            (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
+            (
+                layout.look.head == HeadStyle.SWEEP ||
+                    (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
+                ) &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
         val isFlatWireframe = isFlatWireframeOverlay(layout)
-        val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
         val isSharpFlatWireframe = isFlatWireframe &&
             layout.cornerProfile == CornerProfile.SHARP &&
@@ -2413,6 +2426,13 @@ object LookResolver {
             cornerStyle == DesktopCornerStyle.SHARP
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isMacAquaChrome = !isEditorialPress &&
+            !isBevelFrame &&
+            !isSweepDesk &&
+            !isTitlebarChrome &&
+            !isStargateTacticalFrame &&
+            (layout.navChrome == NavChrome.MAC_AQUA || isAquaPorcelainTreatment)
+        val windowSurface = if (isMacAquaChrome) colorScheme.surfaceContainerLowest else colorScheme.surface
         val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
@@ -2420,17 +2440,24 @@ object LookResolver {
             !isBevelFrame &&
             !isTitlebarChrome &&
             !isSweepDesk &&
-            !isStargateTacticalFrame
+            !isStargateTacticalFrame &&
+            !isMacAquaChrome
         val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
         val isGlassChrome = !isEditorialPress &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
             !isGeometricStepped &&
+            !isMacAquaChrome &&
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
+
+            isMacAquaChrome -> {
+                val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
+                if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
+            }
 
             isChamferFrame -> CutCornerShape(
                 if (isShaded) {
@@ -2534,6 +2561,8 @@ object LookResolver {
         }
 
         val titleBarBackground: Color = when {
+            isMacAquaChrome -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
+
             isGlassChrome && isActive -> ColorContrast.compositeOver(
                 foreground = colorScheme.primaryContainer.copy(alpha = 0.38f),
                 background = windowSurface,
@@ -2572,7 +2601,43 @@ object LookResolver {
             }
         }
         val opaqueTitleBarBackground = ColorContrast.compositeOver(titleBarBackground, windowSurface)
-        val titleBarForeground: Color = if (isGlassChrome) {
+        val titleBarForeground: Color = if (isMacAquaChrome) {
+            val pinstripeBase = colorScheme.surfaceContainerHigh
+            val pinstripeStripe = ColorContrast.compositeOver(
+                foreground = colorScheme.onSurface.copy(alpha = 0.10f),
+                background = pinstripeBase,
+            )
+            val preferred = if (isActive) colorScheme.onSurface else colorScheme.onSurfaceVariant
+            val candidate = ColorContrast.bestOnColor(
+                container = opaqueTitleBarBackground,
+                preferred = preferred,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val meetsAll = ColorContrast.contrastRatio(candidate, opaqueTitleBarBackground) >= ColorContrast.WCAG_AA_TEXT &&
+                ColorContrast.contrastRatio(candidate, pinstripeBase) >= ColorContrast.WCAG_AA_TEXT &&
+                ColorContrast.contrastRatio(candidate, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT
+            if (meetsAll) {
+                candidate
+            } else {
+                val safeAgainstHeaderAndPinstripe = ColorContrast.ensureMinContrastAgainstBoth(
+                    fg = candidate,
+                    bg1 = opaqueTitleBarBackground,
+                    bg2 = pinstripeBase,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                if (ColorContrast.contrastRatio(safeAgainstHeaderAndPinstripe, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT) {
+                    safeAgainstHeaderAndPinstripe
+                } else {
+                    ColorContrast.ensureMinContrastAgainstBoth(
+                        fg = safeAgainstHeaderAndPinstripe,
+                        bg1 = opaqueTitleBarBackground,
+                        bg2 = pinstripeStripe,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        } else if (isGlassChrome) {
             val opaqueTint = titleBarBackground.copy(alpha = 1f)
             val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
             val preferred = if (isActive) colorScheme.onPrimaryContainer else colorScheme.onSurface
@@ -2681,6 +2746,7 @@ object LookResolver {
         val actionButtonStyle = when {
             isTitlebarChrome -> FloaterActionButtonStyle.BEVEL
             isSweepDesk -> FloaterActionButtonStyle.PILL
+            isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
             else -> FloaterActionButtonStyle.OUTLINED
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
@@ -2722,6 +2788,7 @@ object LookResolver {
             isBevelFrame = isBevelFrame,
             isGlassChrome = isGlassChrome,
             isStargateTacticalFrame = isStargateTacticalFrame,
+            isMacAquaChrome = isMacAquaChrome,
             isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
             shadowPolicy = shadowPolicy,
             headerStyle = headerStyle,

@@ -380,9 +380,14 @@ internal class GlesPlanarReflectionCullingState {
     var activePlanarMirror: ResolvedPlanarMirror? = null
         private set
     val reflectionOnlyLocalIds = HashSet<Long>()
+    val waterReflectionOnlyLocalIds = HashSet<Long>()
+    val localProbeOnlyLocalIds = HashSet<Long>()
+    val planarMirrorOnlyLocalIds = HashSet<Long>()
     val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
 
     private var cacheValid = false
     private var eyeX = 0f
@@ -457,10 +462,24 @@ internal class GlesPlanarReflectionCullingState {
 
     fun recordReflectionOnlyCandidates(candidates: List<SceneDrawCandidate>) {
         reflectionOnlyLocalIds.clear()
+        waterReflectionOnlyLocalIds.clear()
+        localProbeOnlyLocalIds.clear()
+        planarMirrorOnlyLocalIds.clear()
         for (i in candidates.indices) {
             val c = candidates[i]
             if (c.reflectionOnly) {
-                val _ = reflectionOnlyLocalIds.add(c.obj.localId)
+                val id = c.obj.localId
+                val _ = reflectionOnlyLocalIds.add(id)
+                val mask = c.visibilityMask
+                if ((mask and SceneDrawCandidate.PASS_WATER_REFLECTION) != 0) {
+                    val _ = waterReflectionOnlyLocalIds.add(id)
+                }
+                if ((mask and SceneDrawCandidate.PASS_LOCAL_PROBE) != 0) {
+                    val _ = localProbeOnlyLocalIds.add(id)
+                }
+                if ((mask and SceneDrawCandidate.PASS_PLANAR_MIRROR) != 0) {
+                    val _ = planarMirrorOnlyLocalIds.add(id)
+                }
             }
         }
     }
@@ -538,10 +557,27 @@ internal class GlesPlanarReflectionCullingState {
     fun filterMainTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterDrawItemsForMainPass(transparent, reflectionOnlyLocalIds, mainTransparentScratch)
 
     fun filterReflectionOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForReflectionPass(
-        opaque,
-        reflectionFrustumCuller,
-        if (localProbeCullingVolume == null && planarMirrorFrustumCuller == null) reflectionOnlyLocalIds else emptySet(),
-        reflOpaqueScratch,
+        opaqueItems = opaque,
+        reflectionCuller = reflectionFrustumCuller,
+        reflectionOnlyLocalIds = waterReflectionOnlyLocalIds,
+        out = reflOpaqueScratch,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    )
+
+    fun filterPlanarMirrorOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+        opaqueItems = opaque,
+        out = planarMirrorOpaqueScratch,
+        frustumCuller = planarMirrorFrustumCuller,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+    )
+
+    fun filterLocalProbeOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+        opaqueItems = opaque,
+        out = localProbeOpaqueScratch,
+        probeVolume = localProbeCullingVolume,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        localProbeOnlyLocalIds = localProbeOnlyLocalIds,
     )
 
     fun reset() {
@@ -551,5 +587,8 @@ internal class GlesPlanarReflectionCullingState {
         activePlanarMirror = null
         cacheValid = false
         reflectionOnlyLocalIds.clear()
+        waterReflectionOnlyLocalIds.clear()
+        localProbeOnlyLocalIds.clear()
+        planarMirrorOnlyLocalIds.clear()
     }
 }

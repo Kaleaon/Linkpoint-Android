@@ -801,6 +801,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="parcel_shared_media_title">Médias partagés</string>
+    <string name="persistent_map_mini_footer">Nord en haut · portée %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nouveau message de groupe</string>
@@ -2061,6 +2062,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_label_distance">Distance</string>
     <string name="split_detail_label_flags">Indicateurs</string>
     <string name="split_detail_label_folders">Dossiers</string>
+    <string name="split_detail_label_heading">Cap</string>
     <string name="split_detail_label_items">Éléments</string>
     <string name="split_detail_label_nearby_objects">Objets proches</string>
     <string name="split_detail_label_position">Position</string>
