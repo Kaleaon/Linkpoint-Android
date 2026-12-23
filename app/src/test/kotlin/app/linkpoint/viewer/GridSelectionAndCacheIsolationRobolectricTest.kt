@@ -3,7 +3,9 @@ package app.linkpoint.viewer
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
@@ -957,5 +959,140 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         )
         assertTrue(labels.all { it.isNotBlank() })
         assertEquals(4, labels.toSet().size)
+    }
+
+    @Test
+    fun routineSweepsAndGlobalBudgetPreserveUserStoresWhileLowDiskReachesTierFourLast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimit = host.caches.totalLimitBytes()
+        val originalPolicy = host.caches.diskSpacePolicy()
+        val originalOutbox = host.offlineOutboxStore
+        val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val testOutboxRoot = File(app.filesDir, "test_outbox_eviction_${UUID.randomUUID()}")
+        val testOutbox = OfflineOutboxStore(
+            rootDir = testOutboxRoot,
+            keyProvider = { aesKey },
+            peerFlushScheduler = { _, _ -> },
+        )
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Preservation Resident")
+        val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+        val draft = NotecardDraft(draftKey, "Important Draft", "Do not evict on routine sweep", 1_000L)
+        val ledgerRecord = LindenLedgerRecord(
+            recordKey = "tx_preserve_1",
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = null,
+            targetName = "Preservation Vendor",
+            isResident = false,
+            amount = 250,
+            timestampMs = 1_700_000_000_000L,
+        )
+        val meta = SnapshotMetadata(
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+            gridX = 1000,
+            gridY = 1000,
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        try {
+            host.offlineOutboxStore = testOutbox
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+
+            assertTrue(host.notecardDraftStore.save(agniScope, draftKey, draft))
+            val _ = host.lindenLedgerStore.upsert(agniScope, ledgerRecord)
+            assertTrue(
+                host.offlineOutboxStore.enqueueNotecardDraft(agniScope, "Queued Note", "", "Keep me safe")
+                    is OfflineOutboxResult.Ok,
+            )
+            val snapEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("evict_thumb.jpg", Uri.parse("content://media/501")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 4 },
+            )
+            host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 })
+            assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).isFile)
+            assertTrue(host.caches.textures.bytesUsed() >= 32L * 1024L)
+
+            // 1. Lower budget below preserved user store size and call enforceGlobalBudget():
+            //    expendable thumbnails and active-grid textures reclaim, preserved user stores stay intact.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = 0L,
+                    highWaterRatio = 0.90f,
+                    lowWaterRatio = 0.75f,
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 0L,
+                ),
+            )
+            host.caches.setTotalLimitBytes(128L)
+            host.caches.enforceGlobalBudget()
+
+            assertFalse(
+                "Expendable snapshot thumbnail should be reclaimed by enforceGlobalBudget",
+                host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).exists(),
+            )
+            assertEquals("Active-grid texture bucket should be reclaimed by enforceGlobalBudget", 0L, host.caches.textures.bytesUsed())
+            assertEquals("Notecard draft must survive enforceGlobalBudget", draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals("Linden ledger must survive enforceGlobalBudget", 1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals("Offline outbox must survive enforceGlobalBudget", 1, host.offlineOutboxStore.loadItems(agniScope).size)
+            assertEquals("Snapshot journal index must survive enforceGlobalBudget", 1, host.snapshotJournalStore.loadEntries(agniScope).size)
+
+            // 2. Re-seed expendable thumbnail and active texture, then run CACHE_HIGH_WATER and MANUAL_MAINTENANCE sweeps:
+            //    both reclaim expendable caches only and preserve all user stores.
+            val snapEntry2 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("evict_thumb2.jpg", Uri.parse("content://media/502")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 5 },
+            )
+            host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 })
+            val highWaterSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
+            assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry2.id).exists())
+            assertEquals(0L, host.caches.textures.bytesUsed())
+            assertEquals(draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals(1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
+
+            val manualSummary = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertEquals(PurgeReason.NONE, manualSummary.reason)
+            assertEquals(0L, manualSummary.bytesFreed)
+            assertEquals(draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals(1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
+
+            // 3. Under critical LOW_DISK_SPACE emergency, active-grid caches drain first and Tier 4 preserved stores can reclaim.
+            host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 })
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 0L,
+                ),
+            )
+            val lowDiskSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
+            assertEquals(PurgeReason.LOW_DISK_SPACE, lowDiskSummary.reason)
+            assertEquals(0L, host.caches.textures.bytesUsed())
+            assertFalse("Notecard draft should reclaim in Tier 4 under LOW_DISK_SPACE", host.notecardDraftStore.exists(agniScope, draftKey))
+            assertTrue("Linden ledger should reclaim in Tier 4 under LOW_DISK_SPACE", host.lindenLedgerStore.loadAll(agniScope).isEmpty())
+        } finally {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+            val _ = host.notecardDraftStore.clear(agniScope, draftKey)
+            host.lindenLedgerStore.clear(agniScope)
+            val _ = testOutboxRoot.deleteRecursively()
+            host.offlineOutboxStore = originalOutbox
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.caches.setTotalLimitBytes(originalLimit)
+        }
     }
 }

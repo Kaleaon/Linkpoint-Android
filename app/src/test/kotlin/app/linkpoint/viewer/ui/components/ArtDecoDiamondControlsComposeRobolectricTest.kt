@@ -74,8 +74,6 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
     fun artDecoDiamondCheckboxRendersCheckIconAndPreservesToggleSemantics() {
         var checked by mutableStateOf(true)
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
-        var capturedPrimary by mutableStateOf(Color.Unspecified)
-        var capturedOnPrimary by mutableStateOf(Color.Unspecified)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -83,8 +81,6 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
                 layout = artDecoPack,
             ) {
                 capturedLook = LocalLinkpointLook.current
-                capturedPrimary = MaterialTheme.colorScheme.primary
-                capturedOnPrimary = MaterialTheme.colorScheme.onPrimary
 
                 Column(
                     modifier = Modifier
@@ -112,10 +108,10 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
         assertEquals(CheckboxControlStyle.ART_DECO_DIAMOND, look.controlProfile.checkboxStyle)
         assertEquals(RadioControlStyle.ART_DECO_DIAMOND, look.controlProfile.radioStyle)
 
-        val contrast = ColorContrast.contrastRatio(capturedOnPrimary, capturedPrimary)
+        val contrast = ColorContrast.contrastRatio(look.controlThumbOn, look.controlTrackOn)
         assertTrue(
-            "Checked Art Deco checkmark tint (onPrimary) must have non-zero contrast against primary (got $contrast)",
-            contrast > 1.0f,
+            "Checked Art Deco checkmark tint (controlThumbOn) must meet WCAG AA contrast against controlTrackOn (got $contrast)",
+            contrast >= ColorContrast.WCAG_AA_TEXT,
         )
 
         val standalone = composeRule.onNodeWithTag("artdeco_standalone_checkbox")
@@ -167,8 +163,6 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
     @Test
     fun artDecoDiamondPixelsRenderCheckmarkAndResolvedControlBorder() {
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
-        var capturedPrimary by mutableStateOf(Color.Unspecified)
-        var capturedOnPrimary by mutableStateOf(Color.Unspecified)
         var capturedSurface by mutableStateOf(Color.Unspecified)
         var capturedView by mutableStateOf<View?>(null)
 
@@ -178,8 +172,6 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
                 layout = artDecoPack,
             ) {
                 capturedLook = LocalLinkpointLook.current
-                capturedPrimary = MaterialTheme.colorScheme.primary
-                capturedOnPrimary = MaterialTheme.colorScheme.onPrimary
                 capturedSurface = MaterialTheme.colorScheme.surface
                 capturedView = LocalView.current
 
@@ -209,12 +201,28 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
         val look = requireNotNull(capturedLook)
         assertEquals(
             look.controlBorder,
-            artDecoDiamondBorderColor(active = false, activeColor = capturedPrimary, resolved = look),
+            artDecoDiamondBorderColor(active = false, resolved = look),
         )
         assertEquals(
-            capturedPrimary,
-            artDecoDiamondBorderColor(active = true, activeColor = capturedPrimary, resolved = look),
+            look.controlTrackOn,
+            artDecoDiamondBorderColor(active = true, resolved = look),
         )
+
+        val checkedColors = resolveArtDecoCheckboxColors(look, checked = true)
+        assertEquals(look.controlTrackOn, checkedColors.boxFill)
+        assertEquals(look.controlTrackOn, checkedColors.border)
+        assertEquals(look.controlThumbOn, checkedColors.checkTint)
+
+        val uncheckedColors = resolveArtDecoCheckboxColors(look, checked = false)
+        assertEquals(Color.Transparent, uncheckedColors.boxFill)
+        assertEquals(look.controlBorder, uncheckedColors.border)
+
+        val selectedRadioColors = resolveArtDecoRadioColors(look, selected = true)
+        assertEquals(look.controlTrackOn, selectedRadioColors.border)
+        assertEquals(look.controlTrackOn, selectedRadioColors.innerFill)
+
+        val unselectedRadioColors = resolveArtDecoRadioColors(look, selected = false)
+        assertEquals(look.controlBorder, unselectedRadioColors.border)
 
         val rootView = requireNotNull(capturedView)
         val bitmap = Bitmap.createBitmap(
@@ -227,15 +235,15 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
                 rootView.draw(Canvas(bitmap))
             }
 
-            // Checked diamond checkbox must contain both primary fill pixels and onPrimary checkmark pixels
+            // Checked diamond checkbox must contain both controlTrackOn fill pixels and controlThumbOn checkmark pixels
             val checkedBounds = composeRule.onNodeWithTag("checked_cb_capture").fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "Checked Art Deco diamond checkbox must render filled primary pixels",
-                bitmap.hasColorNearInBounds(checkedBounds, capturedPrimary),
+                "Checked Art Deco diamond checkbox must render filled controlTrackOn pixels",
+                bitmap.hasColorNearInBounds(checkedBounds, look.controlTrackOn),
             )
             assertTrue(
-                "Checked Art Deco diamond checkbox must render onPrimary checkmark pixels",
-                bitmap.hasColorNearInBounds(checkedBounds, capturedOnPrimary),
+                "Checked Art Deco diamond checkbox must render controlThumbOn checkmark pixels",
+                bitmap.hasColorNearInBounds(checkedBounds, look.controlThumbOn),
             )
 
             // Unchecked diamond checkbox must stroke with resolved.controlBorder
@@ -252,11 +260,11 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
                 bitmap.hasColorNearInBounds(unselectedRadioBounds, compositeOver(look.controlBorder, capturedSurface)),
             )
 
-            // Selected diamond radio must render primary border and inner diamond fill pixels
+            // Selected diamond radio must render controlTrackOn border and inner diamond fill pixels
             val selectedRadioBounds = composeRule.onNodeWithTag("selected_radio_capture").fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "Selected Art Deco diamond radio must render primary fill/border pixels",
-                bitmap.hasColorNearInBounds(selectedRadioBounds, capturedPrimary),
+                "Selected Art Deco diamond radio must render controlTrackOn fill/border pixels",
+                bitmap.hasColorNearInBounds(selectedRadioBounds, look.controlTrackOn),
             )
         } finally {
             bitmap.recycle()

@@ -1559,6 +1559,135 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(rc_drifted, 1)
             self.assertIn("drifted from", err.getvalue())
 
+    def test_step_outcome_failure_with_empty_or_partial_reports_skips_write_and_exits_zero(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            out_baseline = root / "candidate.json"
+            summary_empty = root / "summary_empty.md"
+            err_empty = io.StringIO()
+            with contextlib.redirect_stderr(err_empty):
+                rc_empty = verifier.main([
+                    "--results-dir",
+                    str(empty_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--write-baseline",
+                    str(out_baseline),
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_empty),
+                ])
+            self.assertEqual(rc_empty, 0)
+            self.assertFalse(out_baseline.exists())
+            self.assertEqual(err_empty.getvalue(), "")
+            md_empty = summary_empty.read_text(encoding="utf-8")
+            self.assertIn("Upstream instrumentation step outcome: `failure`", md_empty)
+            self.assertIn("produced no thermal stability JSON reports", md_empty)
+
+            # Partial report (filament only; gles missing): still exits 0, omits MISSING rows, records step outcome.
+            partial_dir = root / "partial"
+            partial_dir.mkdir()
+            (partial_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (partial_dir / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            summary_partial = root / "summary_partial.md"
+            err_partial = io.StringIO()
+            with contextlib.redirect_stderr(err_partial):
+                rc_partial = verifier.main([
+                    "--results-dir",
+                    str(partial_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--write-baseline",
+                    str(out_baseline),
+                    "--step-outcome",
+                    "FAILURE",
+                    "--summary-file",
+                    str(summary_partial),
+                ])
+            self.assertEqual(rc_partial, 0)
+            self.assertFalse(out_baseline.exists())
+            self.assertEqual(err_partial.getvalue(), "")
+            md_partial = summary_partial.read_text(encoding="utf-8")
+            self.assertIn("Upstream instrumentation step outcome: `failure`", md_partial)
+            self.assertIn("`filament`", md_partial)
+            self.assertNotIn("**MISSING**", md_partial)
+
+    def test_step_outcome_success_still_fails_when_reports_missing_and_renders_outcome(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            summary_path = root / "summary.md"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = verifier.main([
+                    "--results-dir",
+                    str(empty_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--step-outcome",
+                    "success",
+                    "--summary-file",
+                    str(summary_path),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("::error::", err.getvalue())
+            md = summary_path.read_text(encoding="utf-8")
+            self.assertIn("Upstream instrumentation step outcome: `success`", md)
+
+    def test_repeated_baseline_refreshes_do_not_ratchet_max_pacing_ratio_above_ceiling(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        expected_ceilings = {
+            phase: baseline["backends"]["filament"]["phases"][phase]["maxPacingRatio"]
+            for phase in verifier.EXPECTED_PHASES
+        }
+
+        current_baseline = baseline
+        for elevated_ratio, limit_delta in ((3.40, 0.0), (4.25, 1.50), (6.10, 4.00)):
+            elevated_summary = {
+                "backend": "filament",
+                "phases": {
+                    phase: {
+                        "budgetTier": "FULL",
+                        "finalEmaFrameTimeMs": 95.0,
+                        "maxEmaFrameTimeMs": 140.0,
+                        "pacingRatio": elevated_ratio,
+                        "maxAllowedPacingRatio": expected_ceilings[phase] + limit_delta,
+                        "jankPercent": 20.0,
+                        "p95Ms": 120.0,
+                    }
+                    for phase in verifier.EXPECTED_PHASES
+                },
+            }
+            current_baseline = verifier.build_baseline_document(
+                [elevated_summary],
+                existing_baseline=current_baseline,
+                provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
+                provenance_timestamp_utc="2026-12-22T00:00:00Z",
+            )
+            verifier.validate_baseline_document(current_baseline)
+            for phase, ceiling in expected_ceilings.items():
+                phase_cfg = current_baseline["backends"]["filament"]["phases"][phase]
+                self.assertEqual(
+                    phase_cfg["maxPacingRatio"],
+                    ceiling,
+                    f"Phase {phase} maxPacingRatio ratcheted above configured ceiling {ceiling}",
+                )
+                self.assertLessEqual(phase_cfg["pacingRatio"], ceiling)
+
 
 if __name__ == "__main__":
     unittest.main()
