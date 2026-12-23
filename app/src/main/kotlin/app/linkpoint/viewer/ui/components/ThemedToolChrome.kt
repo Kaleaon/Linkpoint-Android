@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -195,10 +194,9 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
-    cardStyle: CardStyle? = null,
-    resolvedCardElevation: Dp? = null,
+    flatOverlayChrome: Boolean = false,
 ): ChromeElevation {
-    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+    if (flatOverlayChrome) {
         return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     }
     val base = when (shadowPolicy) {
@@ -219,6 +217,7 @@ internal data class PanelChromeStyle(
     val border: BorderStroke?,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
+    val flatOverlayChrome: Boolean = false,
     val outerPadding: Dp = 0.dp,
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
@@ -233,6 +232,7 @@ internal data class PanelChromeStyle(
     val subtitlePlacement: PanelSubtitlePlacement = PanelSubtitlePlacement.IN_HEADER,
     val subtitleStyle: TextStyle,
     val subtitleColor: Color,
+    val headerSubtitleColor: Color = subtitleColor,
     val formatSubtitle: (String) -> String = { it },
     val subtitleSingleLine: Boolean = false,
     val subtitleBelowPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -430,6 +430,16 @@ internal fun panelChromeStyle(
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
+    val effectivePanelSurface = if (containerColor.alpha < 1f) {
+        ColorContrast.compositeOver(containerColor, resolved.panelSurface)
+    } else {
+        containerColor
+    }
+    val effectiveHeaderBackground = when {
+        headerBackground == Color.Transparent -> effectivePanelSurface
+        headerBackground.alpha < 1f -> ColorContrast.compositeOver(headerBackground, effectivePanelSurface)
+        else -> headerBackground
+    }
     val subtitleColor = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> ColorContrast.ensureMinContrastAgainstBoth(
             colorScheme.secondary,
@@ -438,7 +448,11 @@ internal fun panelChromeStyle(
             ColorContrast.WCAG_AA_TEXT,
         )
 
-        look.card == CardStyle.CAP -> colorScheme.secondary
+        look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
+            colorScheme.secondary,
+            effectivePanelSurface,
+            ColorContrast.WCAG_AA_TEXT,
+        )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
@@ -454,6 +468,21 @@ internal fun panelChromeStyle(
         }
 
         else -> colorScheme.onSurfaceVariant
+    }
+    val headerSubtitleColor = when {
+        look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
+            headerFg,
+            effectiveHeaderBackground,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> ColorContrast.ensureMinContrast(
+            subtitleColor,
+            effectiveHeaderBackground,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        else -> subtitleColor
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
@@ -487,6 +516,7 @@ internal fun panelChromeStyle(
         border = border,
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
+        flatOverlayChrome = resolved.flatOverlayChrome,
         outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
         topStripHeight = topStripHeight,
         spine = spine,
@@ -524,6 +554,7 @@ internal fun panelChromeStyle(
             else -> typography.labelSmall
         },
         subtitleColor = subtitleColor,
+        headerSubtitleColor = headerSubtitleColor,
         formatSubtitle = formatSubtitle,
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
         subtitleBelowPadding = PaddingValues(horizontal = bodyPad, vertical = 4.dp),
@@ -673,8 +704,9 @@ internal fun PanelSpineContainer(
             // Measure panel content first and size the spine decoration to match its measured
             // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
             // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+            val lcars = LocalLinkpointLook.current.lcars
             val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> 14.dp
+                PanelSpineStyle.LCARS_ELBOW -> lcars.wideSpineWidth
                 PanelSpineStyle.ART_DECO_RULE -> 3.dp
                 PanelSpineStyle.NONE -> 0.dp
             }
@@ -1055,9 +1087,13 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
+    val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val resolvedSurfaceBorder = borderOverride
         ?: styleBorder
-        ?: if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled)) {
+        ?: if (
+            needsLcarsFrame ||
+            (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled))
+        ) {
             fallbackBorder
         } else {
             null
@@ -1169,12 +1205,15 @@ internal fun PanelLeadingDecoration(
     when (badge) {
         PanelLeadingBadge.NONE -> Unit
 
-        PanelLeadingBadge.ORBITAL_DOT -> Box(
-            Modifier
-                .size(width = 10.dp, height = 10.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(accentColor),
-        )
+        PanelLeadingBadge.ORBITAL_DOT -> {
+            val badgeShape = LocalLinkpointLook.current.badgeShape
+            Box(
+                Modifier
+                    .size(width = 10.dp, height = 10.dp)
+                    .clip(badgeShape)
+                    .background(accentColor),
+            )
+        }
 
         PanelLeadingBadge.STARGATE_CHEVRON -> Box(
             Modifier
@@ -1354,11 +1393,31 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
+    val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
+    val lcarsFallbackBorder = if (isLcarsHud) {
+        val rawBorderColor = if (resolvedLook.cardAccentBarColor != Color.Transparent) {
+            accentColor
+        } else {
+            resolvedLook.outlinedButtonBorder
+        }
+        val contrastBorderColor = ColorContrast.ensureMinContrast(
+            rawBorderColor,
+            effectiveContainerColor.copy(alpha = 1f),
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        resolvedLook.borderStroke(
+            color = contrastBorderColor,
+            width = resolvedLook.lcars.hudSurfaceBorderWidth,
+        )
+    } else {
+        null
+    }
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
         fallbackBorder = resolvedLook.viewportOverlayBorder
             ?: resolvedLook.panelBorder
+            ?: lcarsFallbackBorder
             ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
@@ -1381,8 +1440,7 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
-        cardStyle = pack.look.card,
-        resolvedCardElevation = resolvedLook.cardElevation,
+        flatOverlayChrome = style.flatOverlayChrome,
     )
 
     ThemedSurface(
@@ -1659,8 +1717,7 @@ fun ThemedToolPanel(
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            cardStyle = pack.look.card,
-            resolvedCardElevation = resolvedLook.cardElevation,
+            flatOverlayChrome = style.flatOverlayChrome,
         )
         ThemedSurface(
             modifier = surfaceModifier,
@@ -1803,7 +1860,7 @@ internal fun PanelChromeHeader(
                 Text(
                     text = style.formatSubtitle(subtitle.orEmpty()),
                     style = style.subtitleStyle,
-                    color = style.subtitleColor,
+                    color = style.headerSubtitleColor,
                     maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                     overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
