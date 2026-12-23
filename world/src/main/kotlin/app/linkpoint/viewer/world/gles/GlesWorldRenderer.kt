@@ -2003,19 +2003,15 @@ class GlesWorldRenderer(
         }
 
         frames++
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs =
-                if (fpsClock > 0L &&
-                    frames > 0
-                ) {
-                    (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-                } else {
-                    0f
-                }
+        val fpsSample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        )
+        if (fpsSample != null) {
             publishFrameTelemetryStats(
-                frameCount = frames,
-                avgFrameMs = avgFrameMs,
+                frameCount = fpsSample.normalizedFps,
+                avgFrameMs = fpsSample.avgFrameMs,
                 nowNanos = frameTimeNanos,
                 effectiveBatterySaver = effectiveBatterySaver,
                 vsyncStatus = decision.statusBadge,
@@ -2264,6 +2260,26 @@ class GlesWorldRenderer(
             skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicIblFlag)
         }
         val _ = skyIblManager?.pollAndUpload()
+        val rippleConfig = resolveGlesWaterRippleConfig(
+            deviceTier = deviceTier,
+            presetLevel = currentGraphicsPreset().level,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
+            appliedThermalTier = appliedThermalTier,
+            budgetTier = currentBudget.tier,
+            showWater = syncFilter.showWater,
+            isolatedLocalId = syncFilter.isolatedLocalId,
+        )
+        if (!frozen || !rippleConfig.enabled) {
+            envPasses?.updateWaterRipples(
+                avatarX = avatarPos.x,
+                avatarY = avatarPos.y,
+                avatarZ = avatarPos.z,
+                waterHeight = waterHeight,
+                dtSeconds = dt,
+                config = rippleConfig,
+            )
+        }
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
         }

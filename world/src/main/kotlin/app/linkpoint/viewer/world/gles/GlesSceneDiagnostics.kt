@@ -599,6 +599,7 @@ internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
 /**
  * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
  *
+ * Expects [frameCount] to be the elapsed-time normalized FPS from `FpsWindowRollover.evaluate`.
  * Populates 3D frame pacing, `gpuDurationSampleCount`, separated `uiFrameTelemetry`, network/J2K
  * metrics, `thermalGovernor`, and all 8 individual thermal governor fields on [WorldStats] so
  * `WorldPerformanceOverlay` and MCP render-stats exports stay in parity with Filament.
