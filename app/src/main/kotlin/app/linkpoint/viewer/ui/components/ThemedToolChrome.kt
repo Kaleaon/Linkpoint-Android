@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -673,8 +672,9 @@ internal fun PanelSpineContainer(
             // Measure panel content first and size the spine decoration to match its measured
             // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
             // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+            val lcars = LocalLinkpointLook.current.lcars
             val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> 14.dp
+                PanelSpineStyle.LCARS_ELBOW -> lcars.wideSpineWidth
                 PanelSpineStyle.ART_DECO_RULE -> 3.dp
                 PanelSpineStyle.NONE -> 0.dp
             }
@@ -1055,9 +1055,13 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
+    val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val resolvedSurfaceBorder = borderOverride
         ?: styleBorder
-        ?: if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled)) {
+        ?: if (
+            needsLcarsFrame ||
+            (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled))
+        ) {
             fallbackBorder
         } else {
             null
@@ -1169,12 +1173,15 @@ internal fun PanelLeadingDecoration(
     when (badge) {
         PanelLeadingBadge.NONE -> Unit
 
-        PanelLeadingBadge.ORBITAL_DOT -> Box(
-            Modifier
-                .size(width = 10.dp, height = 10.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(accentColor),
-        )
+        PanelLeadingBadge.ORBITAL_DOT -> {
+            val badgeShape = LocalLinkpointLook.current.badgeShape
+            Box(
+                Modifier
+                    .size(width = 10.dp, height = 10.dp)
+                    .clip(badgeShape)
+                    .background(accentColor),
+            )
+        }
 
         PanelLeadingBadge.STARGATE_CHEVRON -> Box(
             Modifier
@@ -1273,13 +1280,15 @@ internal fun hudSurfaceColors(
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
+        isFrosted || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
     val refBg = if (isGloss) {
@@ -1352,11 +1361,31 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
+    val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
+    val lcarsFallbackBorder = if (isLcarsHud) {
+        val rawBorderColor = if (resolvedLook.cardAccentBarColor != Color.Transparent) {
+            accentColor
+        } else {
+            resolvedLook.outlinedButtonBorder
+        }
+        val contrastBorderColor = ColorContrast.ensureMinContrast(
+            rawBorderColor,
+            effectiveContainerColor.copy(alpha = 1f),
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        resolvedLook.borderStroke(
+            color = contrastBorderColor,
+            width = resolvedLook.lcars.hudSurfaceBorderWidth,
+        )
+    } else {
+        null
+    }
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
         fallbackBorder = resolvedLook.viewportOverlayBorder
             ?: resolvedLook.panelBorder
+            ?: lcarsFallbackBorder
             ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,

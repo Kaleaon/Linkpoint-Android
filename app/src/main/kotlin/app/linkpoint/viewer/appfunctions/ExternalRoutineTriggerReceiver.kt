@@ -3,18 +3,11 @@ package app.linkpoint.viewer.appfunctions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Opt-in explicit BroadcastReceiver bridge for API 29-35 automation apps (Tasker, MacroDroid, ADB).
@@ -67,88 +60,49 @@ class ExternalRoutineTriggerReceiver internal constructor(
         if (intent.action != ACTION_RUN_ROUTINE) return
         val appContext = context.applicationContext ?: context
         val pendingHandle = beginAsync(this)
-        val finished = AtomicBoolean(false)
-        fun finishOnce() {
-            if (finished.compareAndSet(false, true)) {
-                pendingHandle?.finish()
-            }
-        }
-
-        var receiverJob: Job? = null
-        try {
-            // LAZY so the job is registered in activeJobs (and its removal
-            // handler installed) before it can run: launching first left a
-            // window where awaitPendingWorkForTesting could observe an
-            // empty list while work was already in flight, and where a
-            // fast completion raced registration.
-            val job = receiverScope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                try {
-                    // Launch handleIntent() on receiverScope rather than as a child of
-                    // withTimeoutOrNull so bounding the goAsync() wait to 8s does not
-                    // cancel McpPolicyController mid-approval-wait (45s-450s).
-                    val workDeferred = CompletableDeferred<Result<AppFunctionDispatchResult>>()
-                    val _ = receiverScope.launch(ioDispatcher) {
-                        val outcome = try {
-                            Result.success(workHandler(appContext, intent))
-                        } catch (t: Throwable) {
-                            Result.failure(t)
-                        }
-                        val _ = workDeferred.complete(outcome)
-                    }
-                    val outcome = withTimeoutOrNull(timeoutMs) {
-                        workDeferred.await()
-                    }
-                    if (pendingHandle != null) {
-                        when {
-                            outcome == null -> {
-                                pendingHandle.setResult(RESULT_CODE_ERROR, RESULT_DATA_TIMEOUT)
-                            }
-
-                            outcome.isSuccess -> {
-                                applyBroadcastResult(pendingHandle, appContext, outcome.getOrThrow())
-                            }
-
-                            else -> {
-                                val error = outcome.exceptionOrNull()
-                                val message = runCatching {
-                                    AppFunctionDispatchResult.Error(
-                                        kind = AppFunctionErrorKind.APP_ERROR,
-                                        reason = AppFunctionErrorReason.Unexpected(error?.message),
-                                    ).formatMessage(appContext)
-                                }.getOrDefault(RESULT_DATA_UNEXPECTED_ERROR)
-                                pendingHandle.setResult(RESULT_CODE_ERROR, message)
-                            }
-                        }
-                    }
-                } catch (_: Throwable) {
-                    // Prevent uncaught exceptions from crashing the process;
-                    // pendingResult.finish() still runs in finally below.
-                    try {
-                        pendingHandle?.setResult(RESULT_CODE_ERROR, RESULT_DATA_UNEXPECTED_ERROR)
-                    } catch (_: Throwable) {
-                        // Ignore secondary failure while setting fallback error result.
-                    }
-                } finally {
-                    finishOnce()
-                }
-            }
-            receiverJob = job
-            val _ = activeJobs.add(job)
-            val _ = job.invokeOnCompletion {
-                val _ = activeJobs.remove(job)
-            }
-            val _ = job.start()
-        } catch (_: Throwable) {
-            receiverJob?.let {
-                val _ = activeJobs.remove(it)
-                it.cancel()
-            }
-            try {
+        runner.launchManaged(
+            dispatcher = ioDispatcher,
+            finishPendingResult = pendingHandle?.let { handle -> { handle.finish() } },
+            onUnhandledError = {
                 pendingHandle?.setResult(RESULT_CODE_ERROR, RESULT_DATA_UNEXPECTED_ERROR)
-            } catch (_: Throwable) {
-                // Ignore secondary failure while setting fallback error result.
-            } finally {
-                finishOnce()
+            },
+        ) {
+            // Launch handleIntent() on the runner's detached scope rather than as a child of
+            // withTimeoutOrNull so bounding the goAsync() wait to 8s does not
+            // cancel McpPolicyController mid-approval-wait (45s-450s).
+            val workDeferred = CompletableDeferred<Result<AppFunctionDispatchResult>>()
+            val _ = runner.launchDetached(ioDispatcher) {
+                val outcome = try {
+                    Result.success(workHandler(appContext, intent))
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+                val _ = workDeferred.complete(outcome)
+            }
+            val outcome = withTimeoutOrNull(timeoutMs) {
+                workDeferred.await()
+            }
+            if (pendingHandle != null) {
+                when {
+                    outcome == null -> {
+                        pendingHandle.setResult(RESULT_CODE_ERROR, RESULT_DATA_TIMEOUT)
+                    }
+
+                    outcome.isSuccess -> {
+                        applyBroadcastResult(pendingHandle, appContext, outcome.getOrThrow())
+                    }
+
+                    else -> {
+                        val error = outcome.exceptionOrNull()
+                        val message = runCatching {
+                            AppFunctionDispatchResult.Error(
+                                kind = AppFunctionErrorKind.APP_ERROR,
+                                reason = AppFunctionErrorReason.Unexpected(error?.message),
+                            ).formatMessage(appContext)
+                        }.getOrDefault(RESULT_DATA_UNEXPECTED_ERROR)
+                        pendingHandle.setResult(RESULT_CODE_ERROR, message)
+                    }
+                }
             }
         }
     }
@@ -166,32 +120,16 @@ class ExternalRoutineTriggerReceiver internal constructor(
         const val RESULT_CODE_INVALID_ARGUMENT: Int = 3
         const val RESULT_CODE_ERROR: Int = 4
 
-        internal const val DEFAULT_TIMEOUT_MS: Long = 8_000L
+        internal const val DEFAULT_TIMEOUT_MS: Long = AsyncBroadcastReceiverRunner.DEFAULT_TIMEOUT_MS
         internal const val RESULT_DATA_TIMEOUT: String =
             "Routine execution exceeded broadcast wait timeout and continues in background."
         internal const val RESULT_DATA_UNEXPECTED_ERROR: String =
             "Unexpected error while handling external routine broadcast."
 
-        private val receiverExceptionHandler = CoroutineExceptionHandler { _, _ ->
-            // Contain uncaught dispatcher/launch failures on receiverScope so they never crash the process.
-        }
-        private val receiverScope = CoroutineScope(SupervisorJob() + receiverExceptionHandler)
-        private val activeJobs = CopyOnWriteArrayList<Job>()
+        private val runner = AsyncBroadcastReceiverRunner()
 
         internal suspend fun awaitPendingWorkForTesting() {
-            while (true) {
-                // Snapshot through the CopyOnWriteArrayList iterator, which
-                // traverses the array as of iterator creation. Kotlin's
-                // Collection.toList() instead sizes the list and then reads
-                // elementAt(0) for the single-element case, so a job
-                // completing (and removing itself) between the size check
-                // and the read throws ArrayIndexOutOfBoundsException.
-                val snapshot = buildList { for (job in activeJobs) add(job) }
-                if (snapshot.isEmpty()) return
-                for (job in snapshot) {
-                    job.join()
-                }
-            }
+            runner.awaitPendingWorkForTesting()
         }
 
         internal suspend fun handleIntent(

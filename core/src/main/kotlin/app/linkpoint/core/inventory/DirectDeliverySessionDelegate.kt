@@ -1,5 +1,7 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridCapabilityProfile
@@ -19,6 +21,8 @@ internal class DirectDeliverySessionDelegate(
     private val gridCapabilityProfile: () -> GridCapabilityProfile,
     private val transportOverride: () -> DirectDeliveryTransport?,
     private val state: MutableStateFlow<MarketplaceListingsState>,
+    private val inventoryState: () -> InventoryState,
+    private val fetchInventoryFolder: suspend (UUID, Boolean) -> Unit,
 ) {
     private fun requireClient(): DirectDeliveryClient {
         val profile = gridCapabilityProfile()
@@ -111,20 +115,87 @@ internal class DirectDeliverySessionDelegate(
 
     suspend fun syncMarketplaceListingStock(
         listingId: Int,
-        stockCount: Int,
         listingFolderId: UUID? = null,
         versionFolderId: UUID? = null,
     ): MarketplaceListing {
         val client = requireClient()
         val existing = state.value.listings.firstOrNull { it.listingId == listingId }
+        val resolvedListingFolderId = listingFolderId ?: existing?.listingUuid
+        var resolvedVersionFolderId = versionFolderId ?: existing?.versionFolderUuid
+        if (resolvedListingFolderId == null && resolvedVersionFolderId == null) {
+            throw DirectDeliveryHttpException(
+                statusCode = 0,
+                message = "Listing $listingId has no local inventory folder for stock sync",
+                error = DirectDeliveryError.MissingStockFolder,
+            )
+        }
+
+        var inv = inventoryState()
+        if (resolvedListingFolderId != null) {
+            inv = fetchAndVerifyFolderLoaded(resolvedListingFolderId)
+            if (resolvedVersionFolderId == null) {
+                val listingChildren = inv.folders.values.filter { it.parentId == resolvedListingFolderId }
+                resolvedVersionFolderId = listingChildren.firstOrNull {
+                    it.typeDefault == ViewerSession.FT_MARKETPLACE_VERSION
+                }?.id ?: listingChildren.firstOrNull {
+                    it.typeDefault == -1
+                }?.id
+            }
+        }
+        if (resolvedVersionFolderId != null && resolvedVersionFolderId != resolvedListingFolderId) {
+            inv = fetchAndVerifyFolderLoaded(resolvedVersionFolderId)
+        }
+
+        val stockFolder = resolvedVersionFolderId?.let { versionId ->
+            inv.folders.values.firstOrNull {
+                it.parentId == versionId && it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK
+            }
+        } ?: resolvedListingFolderId?.let { folderId ->
+            inv.folders.values.firstOrNull {
+                it.parentId == folderId && it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK
+            }
+        } ?: throw DirectDeliveryHttpException(
+            statusCode = 0,
+            message = "No FT_MARKETPLACE_STOCK folder found for listing $listingId",
+            error = DirectDeliveryError.MissingStockFolder,
+        )
+
+        inv = fetchAndVerifyFolderLoaded(stockFolder.id)
+        val verifiedStockCount = inv.items[stockFolder.id].orEmpty().size
+
         val updated = client.updateListing(
             listingId = listingId,
             isListed = existing?.isListed,
-            listingFolderId = listingFolderId ?: existing?.listingUuid,
-            versionFolderId = versionFolderId ?: existing?.versionFolderUuid,
-            countOnHand = stockCount,
+            listingFolderId = resolvedListingFolderId,
+            versionFolderId = resolvedVersionFolderId,
+            countOnHand = verifiedStockCount,
         )
-        upsertMarketplaceListing(updated)
+        val resolved = updated.copy(countOnHand = updated.countOnHand ?: verifiedStockCount)
+        upsertMarketplaceListing(resolved)
+        return resolved
+    }
+
+    private suspend fun fetchAndVerifyFolderLoaded(folderId: UUID): InventoryState {
+        try {
+            fetchInventoryFolder(folderId, true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw DirectDeliveryHttpException(
+                statusCode = 0,
+                message = "Failed to fetch inventory folder $folderId before Marketplace stock sync: ${e.message}",
+                cause = e,
+                error = DirectDeliveryError.StockFolderFetchFailed,
+            )
+        }
+        val updated = inventoryState()
+        if (folderId !in updated.loaded) {
+            throw DirectDeliveryHttpException(
+                statusCode = 0,
+                message = "Inventory folder $folderId was not marked loaded after fetch",
+                error = DirectDeliveryError.StockFolderFetchFailed,
+            )
+        }
         return updated
     }
 
