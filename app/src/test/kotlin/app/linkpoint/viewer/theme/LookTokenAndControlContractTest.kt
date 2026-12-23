@@ -3865,6 +3865,36 @@ class LookTokenAndControlContractTest {
         )
         val pspXmbPreviewRadius = wireframeOuterCornerRadius(NavChrome.PSP_XMB)
         assertEquals(CornerRadius(8f, 8f), pspXmbPreviewRadius)
+
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.CYBERPUNK))
+    }
+
+    @Test
+    fun hudStatusIndicatorShapeUsesBadgeShapeForChamferAndBrutalistAndCircleForRounded() {
+        val palette = Palettes.byKey("stargate_sg1")
+
+        for (chamferPack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK)) {
+            val scheme = buildLinkpointColorScheme(palette, chamferPack)
+            val extra = buildLinkpointExtraColors(palette, chamferPack, scheme)
+            val look = LookResolver.resolve(chamferPack, scheme, extra, palette.effects)
+            assertEquals(CutCornerShape(4.dp), look.badgeShape)
+            assertEquals(
+                "${chamferPack.key} must use chamfered badgeShape for hudStatusIndicatorShape",
+                look.badgeShape,
+                look.hudStatusIndicatorShape,
+            )
+        }
+
+        val brutalistScheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistScheme)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistScheme, brutalistExtra, palette.effects)
+        assertEquals(RectangleShape, brutalistLook.hudStatusIndicatorShape)
+
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedScheme)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra, palette.effects)
+        assertEquals(CircleShape, polishedLook.hudStatusIndicatorShape)
     }
 
     @Test
