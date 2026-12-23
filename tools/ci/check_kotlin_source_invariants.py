@@ -37,6 +37,15 @@ that previously lived as source-scraping unit tests under app/src/test/kotlin/:
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
+ 12. Non-AutoMirrored directional Material icons and non-Filled Material icon
+     families (Default, Outlined, Rounded, Sharp, TwoTone) under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
+     single-family consistency via LinkpointIcons).
+ 13. Legacy raw Icons.* references under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
+     allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
+     allowlisted file's site budget, or leaving stale zero-count allowlist
+     entries behind.
 """
 
 from __future__ import annotations
@@ -55,6 +64,7 @@ MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
+RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
 
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
@@ -93,6 +103,53 @@ _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
+)
+
+_RAW_MATERIAL_ICON_REF_RE = re.compile(
+    r"\bIcons(?:\.(AutoMirrored))?\.(Default|Filled|Outlined|Rounded|Sharp|TwoTone)\.([A-Za-z0-9_]+)\b"
+)
+_NON_FILLED_ICON_IMPORT_RE = re.compile(
+    r"^\s*import\s+androidx\.compose\.material\.icons\.(?:automirrored\.)?"
+    r"(?:outlined|rounded|sharp|twotone)\.[A-Za-z0-9_]+\b"
+)
+# Directional Material icons that have AutoMirrored equivalents and must mirror in RTL layouts.
+# Spatial LTR-locked strafe arrows (KeyboardDoubleArrowLeft/Right) and symmetric SwapHoriz are
+# intentionally excluded so spatial movement pads preserve LayoutDirection.Ltr semantics.
+_FORBIDDEN_NON_AUTOMIRRORED_DIRECTIONAL_ICONS = frozenset(
+    {
+        "ArrowBack",
+        "ArrowForward",
+        "Backspace",
+        "ChevronLeft",
+        "ChevronRight",
+        "DriveFileMove",
+        "ExitToApp",
+        "FirstPage",
+        "FormatAlignLeft",
+        "FormatAlignRight",
+        "FormatIndentDecrease",
+        "FormatIndentIncrease",
+        "FormatListBulleted",
+        "KeyboardArrowLeft",
+        "KeyboardArrowRight",
+        "LastPage",
+        "List",
+        "Login",
+        "Logout",
+        "MenuOpen",
+        "NavigateBefore",
+        "NavigateNext",
+        "OpenInNew",
+        "Redo",
+        "Reply",
+        "ReplyAll",
+        "Send",
+        "Undo",
+        "VolumeDown",
+        "VolumeMute",
+        "VolumeOff",
+        "VolumeUp",
+    }
 )
 
 _LOCALIZED_ENUM_NAMES = (
@@ -622,12 +679,137 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
     return violations
 
 
+def find_material_icon_family_and_direction_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Find non-Filled Material icon families and non-AutoMirrored directional icons in UI code."""
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    display_path = f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}"
+
+    for line_no, line in enumerate(masked.splitlines(), start=1):
+        if _NON_FILLED_ICON_IMPORT_RE.match(line):
+            violations.append(
+                f"{display_path}:{line_no}: forbidden non-Filled Material icon import "
+                f"(use LinkpointIcons from app.linkpoint.viewer.theme.LinkpointIcons)"
+            )
+
+    for match in _RAW_MATERIAL_ICON_REF_RE.finditer(masked):
+        is_auto_mirrored = match.group(1) is not None
+        family = match.group(2)
+        icon_name = match.group(3)
+        line = source.count("\n", 0, match.start()) + 1
+        if family != "Filled":
+            violations.append(
+                f"{display_path}:{line}: forbidden non-Filled Material icon '{match.group(0)}' "
+                f"(use canonical LinkpointIcons instead of Icons.{family}.*)"
+            )
+        elif not is_auto_mirrored and icon_name in _FORBIDDEN_NON_AUTOMIRRORED_DIRECTIONAL_ICONS:
+            violations.append(
+                f"{display_path}:{line}: forbidden non-AutoMirrored directional Material icon "
+                f"'{match.group(0)}' (use LinkpointIcons backed by Icons.AutoMirrored.Filled.* "
+                f"so directional icons mirror in RTL layouts)"
+            )
+
+    return violations
+
+
+def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Parse tools/ci/raw_material_icons_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    allowlist: dict[str, int] = {}
+    errors: list[str] = []
+    rel_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split()
+        if len(parts) != 2:
+            errors.append(
+                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                f"(expected '<repo-relative-path> <positive-int>')"
+            )
+            continue
+        file_path, budget_str = parts
+        try:
+            budget = int(budget_str)
+        except ValueError:
+            errors.append(
+                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                f"(expected a positive integer)"
+            )
+            continue
+        if budget <= 0:
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                f"(got {budget}); remove zero-count entries instead"
+            )
+            continue
+        if file_path in allowlist:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
+            continue
+        allowlist[file_path] = budget
+    return allowlist, errors
+
+
+def find_raw_material_icons_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: Mapping[str, int] | None = None,
+) -> tuple[list[str], int]:
+    """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+
+    Returns (violations, observed_ref_count).
+    """
+    masked = mask_kotlin_strings_and_comments(source)
+    matches = list(_RAW_MATERIAL_ICON_REF_RE.finditer(masked))
+    count = len(matches)
+    if count == 0:
+        return [], 0
+
+    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
+    if budget is None:
+        violations: list[str] = []
+        for match in matches:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
+                f"'{match.group(0)}'"
+            )
+        return violations, count
+
+    if count > budget:
+        first_line = source.count("\n", 0, matches[0].start()) + 1
+        return [
+            f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
+            f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
+        ], count
+
+    return [], count
+
+
+def find_stale_raw_material_icons_allowlist_entries(
+    observed_counts: Mapping[str, int],
+    allowlist: Mapping[str, int],
+) -> list[str]:
+    """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
+    violations: list[str] = []
+    allowlist_rel = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path, budget in sorted(allowlist.items()):
+        observed = observed_counts.get(rel_path, 0)
+        if observed == 0:
+            violations.append(
+                f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
+                f"remove it from {allowlist_rel}"
+            )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
+    raw_material_icons_allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all eleven static Kotlin source invariants.
+    """Run all thirteen static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -658,24 +840,53 @@ def check_repo(
         else:
             effective_allowlist = {}
 
+    effective_raw_icons_allowlist: Mapping[str, int]
+    if raw_material_icons_allowlist is not None:
+        effective_raw_icons_allowlist = raw_material_icons_allowlist
+    else:
+        raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+        if raw_icons_allowlist_path.is_file():
+            parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
+                raw_icons_allowlist_path
+            )
+            violations.extend(raw_icons_errors)
+            effective_raw_icons_allowlist = parsed_raw_icons
+        else:
+            effective_raw_icons_allowlist = {}
+
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(ui_dir).as_posix(),
     )
+    observed_raw_icon_counts: dict[str, int] = {}
     for kt_file in ui_files:
         rel_ui = kt_file.relative_to(ui_dir).as_posix()
+        rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
+        violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
+            source, rel_repo, effective_raw_icons_allowlist
+        )
+        violations.extend(raw_icon_violations)
+        if raw_icon_count > 0:
+            observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
+
+    violations.extend(
+        find_stale_raw_material_icons_allowlist_entries(
+            observed_raw_icon_counts, effective_raw_icons_allowlist
+        )
+    )
 
     main_files = sorted(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
@@ -725,7 +936,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 11 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 13 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
