@@ -387,6 +387,8 @@ class ObjectSpec(
     val localId: Long,
     val fullId: UUID = UUID(0x1234, localId),
     val parent: Long = 0,
+    val state: Int = 0,
+    val updateFlags: Long = 0L,
     val pcode: Int = PCode.PRIM,
     val clickAction: Int = ClickAction.TOUCH,
     val position: Vec3,
@@ -475,8 +477,8 @@ object ObjectPackets {
         }
         val q = quant(o.params)
         val w = WireWriter().u64(0).u16(0).u8(1)
-        w.u32(o.localId).u8(0).uuid(o.fullId).u32(0).u8(o.pcode).u8(0).u8(o.clickAction).vec3(o.scale.x, o.scale.y, o.scale.z).bin1(motion)
-        w.u32(o.parent).u32(0)
+        w.u32(o.localId).u8(o.state).uuid(o.fullId).u32(0).u8(o.pcode).u8(0).u8(o.clickAction).vec3(o.scale.x, o.scale.y, o.scale.z).bin1(motion)
+        w.u32(o.parent).u32(o.updateFlags)
         w.u8(o.params.pathCurve).u8(o.params.profileCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
         for (i in 4..12) w.u8(q[i] and 0xFF) // shear x/y, twist, twist begin, radius offset, taper x/y, revolutions, skew
         w.u16(q[13]).u16(q[14]).u16(q[15])
