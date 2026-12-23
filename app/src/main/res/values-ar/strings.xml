@@ -1121,6 +1121,8 @@
     <string name="inventory_marketplace_error_invalid_response">تم تلقي استجابة غير صالحة من Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">فشل تحميل قوائم Marketplace.</string>
     <string name="inventory_marketplace_error_missing_capability">خدمة Direct Delivery غير متوفرة في هذه المنطقة.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">لا يحتوي هذا الإعلان على مجلد مخزون للمزامنة.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">تعذر جلب مجلد المخزون لهذا الإعلان. حاول مرة أخرى.</string>
     <string name="inventory_marketplace_error_unsupported_grid">خدمة Direct Delivery في Marketplace غير مدعومة على هذه الشبكة.</string>
     <string name="inventory_marketplace_fallback_listing_title">قائمة #%1$d</string>
     <string name="inventory_marketplace_filter_active">نشط</string>

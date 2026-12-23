@@ -981,6 +981,8 @@
     <string name="inventory_marketplace_error_invalid_response">Ungültige Antwort von Marketplace erhalten.</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace-Einträge konnten nicht geladen werden.</string>
     <string name="inventory_marketplace_error_missing_capability">Direct Delivery ist in dieser Region nicht verfügbar.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">Dieser Eintrag hat keinen Lagerordner zum Synchronisieren.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">Der Lagerordner des Eintrags konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace wird in diesem Grid nicht unterstützt.</string>
     <string name="inventory_marketplace_fallback_listing_title">Eintrag #%1$d</string>
     <string name="inventory_marketplace_filter_active">Aktiv</string>
