@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.Vec3
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -527,17 +528,30 @@ object MeshAssetDiagnostics {
         sculptFetcher: SculptFetcher,
         objectNames: Map<Long, String> = emptyMap(),
         includePrimsAndAvatar: Boolean = true,
+        sceneObjects: List<SimObject>? = null,
+        maxPrimScans: Int = Int.MAX_VALUE,
+        maxReports: Int = Int.MAX_VALUE,
+        isCancelled: () -> Boolean = { false },
     ): SceneMeshScanSummary {
+        fun checkCancelled() {
+            if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
+        }
+        checkCancelled()
+
         val reports = ArrayList<MeshAssetDiagnosticReport>()
         val loadedMeshes: Map<UUID, LlMesh.Decoded> = meshFetcher.loadedMeshes()
         val loadedSculpts: Map<UUID, J2kImage> = sculptFetcher.loadedSculpts()
-        val sceneObjects: List<SimObject> = scene.snapshot()
+        val objectsToScan: List<SimObject> = sceneObjects ?: scene.snapshot()
+        val primScanLimit = maxPrimScans.coerceAtLeast(0)
+        val reportLimit = maxReports.coerceAtLeast(0)
+        var primScans = 0
 
         val seenMeshIds = HashSet<UUID>()
         val seenSculptIds = HashSet<UUID>()
 
         // 1. Scan all in-world scene objects (meshes, sculpts, and optionally procedural prims).
-        for (obj in sceneObjects) {
+        for (obj in objectsToScan) {
+            checkCancelled()
             if (obj.pcode != PCode.PRIM) continue
             val objName = objectNames[obj.localId]?.takeIf { it.isNotBlank() }
                 ?: obj.text?.takeIf { it.isNotBlank() }
@@ -593,7 +607,8 @@ object MeshAssetDiagnostics {
                     }
                 }
 
-                includePrimsAndAvatar -> {
+                includePrimsAndAvatar && primScans < primScanLimit -> {
+                    primScans += 1
                     val primMesh = PrimVolume.build(obj.params, detail = 1)
                     reports += analyzeAsset(
                         assetId = "prim-${obj.localId}",
@@ -611,6 +626,7 @@ object MeshAssetDiagnostics {
 
         // 2. Scan any loaded LLMesh assets in cache that were not currently bound to a scene object.
         for ((meshId, decoded) in loadedMeshes) {
+            checkCancelled()
             if (meshId in seenMeshIds) continue
             reports += analyzeDecodedMesh(
                 assetId = meshId.toString(),
@@ -621,6 +637,7 @@ object MeshAssetDiagnostics {
 
         // 3. Scan any loaded Sculpt maps in cache that were not currently bound to a scene object.
         for ((sculptId, img) in loadedSculpts) {
+            checkCancelled()
             if (sculptId in seenSculptIds) continue
             val face = Sculpt.build(img, sculptType = 1)
             reports += analyzeAsset(
@@ -635,6 +652,7 @@ object MeshAssetDiagnostics {
 
         // 4. Include the built-in system avatar body rig & reference procedural prims when requested.
         if (includePrimsAndAvatar) {
+            checkCancelled()
             reports += analyzeAsset(
                 assetId = "system-avatar-body",
                 name = "System Avatar Body Rig (HEAD / UPPER / LOWER / EYES)",
@@ -645,6 +663,8 @@ object MeshAssetDiagnostics {
             )
         }
 
+        checkCancelled()
+
         // Sort flagged assets (actual defects) first, then informational-only assets, so defects appear at the top.
         val sorted = reports.sortedWith(
             compareByDescending<MeshAssetDiagnosticReport> { it.defectAnomalies.size }
@@ -654,6 +674,7 @@ object MeshAssetDiagnostics {
         )
 
         val flagged = sorted.count { !it.isHealthy }
+        val retainedReports = if (sorted.size > reportLimit) sorted.take(reportLimit) else sorted
         return SceneMeshScanSummary(
             totalAssetsScanned = sorted.size,
             healthyCount = sorted.size - flagged,
@@ -661,7 +682,7 @@ object MeshAssetDiagnostics {
             reversedNormalsCount = sorted.count { it.hasReversedNormals },
             invertedUvsCount = sorted.count { it.hasInvertedUvs },
             negativeScalingCount = sorted.count { it.hasNegativeScaling },
-            reports = sorted,
+            reports = retainedReports,
         )
     }
 
