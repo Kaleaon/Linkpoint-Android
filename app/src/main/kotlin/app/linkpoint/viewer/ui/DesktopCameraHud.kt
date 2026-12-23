@@ -20,12 +20,10 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -43,14 +41,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
@@ -160,12 +162,9 @@ internal fun DesktopCameraHud(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalLinkpointLayout.current
-    val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val tokens = layout.cameraHud
-    val panelShape: Shape = layout.cameraHudPanelShape()
     val buttonShape: Shape = layout.cameraHudButtonShape()
-    val shadowElevation = resolveDesktopCameraHudShadowElevation(tokens)
+    val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
         stringResource(R.string.desktop_camera_hud_mode_look)
@@ -175,51 +174,35 @@ internal fun DesktopCameraHud(
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
     val panelModifier = modifier
         .width(DESKTOP_CAMERA_HUD_WIDTH)
-        .then(
-            if (shadowElevation > 0.dp) {
-                Modifier.shadow(elevation = shadowElevation, shape = panelShape, clip = false)
-            } else {
-                Modifier
-            },
-        )
-        .then(
-            if (tokens.shadow == ShadowPolicy.BEVEL) {
-                Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-            } else {
-                Modifier
-            },
-        )
         .semantics { paneTitle = hudTitle }
         .testTag("desktop_camera_hud")
 
-    Surface(
+    ThemedHudSurface(
         modifier = panelModifier,
-        shape = panelShape,
-        color = cs.surfaceContainerHigh,
-        contentColor = cs.onSurface,
-        border = resolveDesktopCameraHudBorder(
-            tokens = tokens,
-            layout = layout,
-            outlineColor = cs.outlineVariant,
-        ),
-        tonalElevation = if (tokens.shadow == ShadowPolicy.ELEVATED) 3.dp else 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
+                    .padding(
+                        start = 8.dp,
+                        top = if (isMacAqua) 4.dp else 8.dp,
+                        end = if (isMacAqua) 4.dp else 8.dp,
+                        bottom = if (isMacAqua) 4.dp else 0.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (isMacAqua) {
+                    MacAquaTrafficLights()
+                }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -241,129 +224,136 @@ internal fun DesktopCameraHud(
                 }
             }
 
-            // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ThemedFilledTonalIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onAction(DesktopCameraHudAction.ORBIT_UP)
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_orbit_up"),
+                // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
-                    )
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onAction(DesktopCameraHudAction.ORBIT_UP)
+                        },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_orbit_up"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
+                        )
+                    }
+
+                    ThemedButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onAction(DesktopCameraHudAction.TOGGLE_MODE)
+                        },
+                        variant = if (camMode == CameraMode.MOUSELOOK) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.TONAL
+                        },
+                        shape = buttonShape,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .semantics { contentDescription = modeToggleCd }
+                            .testTag("desktop_camera_hud_mode_toggle"),
+                    ) {
+                        Text(
+                            text = modeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onAction(DesktopCameraHudAction.ORBIT_DOWN)
+                        },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_orbit_down"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
+                        )
+                    }
                 }
 
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onAction(DesktopCameraHudAction.TOGGLE_MODE)
-                    },
-                    variant = if (camMode == CameraMode.MOUSELOOK) {
-                        ThemedButtonVariant.PRIMARY
-                    } else {
-                        ThemedButtonVariant.TONAL
-                    },
-                    shape = buttonShape,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .semantics { contentDescription = modeToggleCd }
-                        .testTag("desktop_camera_hud_mode_toggle"),
+                // Row 2: Orbit Left | Reset View | Orbit Right
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onAction(DesktopCameraHudAction.ORBIT_LEFT)
+                        },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_orbit_left"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                        )
+                    }
 
-                ThemedFilledTonalIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onAction(DesktopCameraHudAction.ORBIT_DOWN)
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_orbit_down"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
-                    )
-                }
-            }
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CONFIRM)
+                            onAction(DesktopCameraHudAction.RESET)
+                        },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_reset"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                        )
+                    }
 
-            // Row 2: Orbit Left | Reset View | Orbit Right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedFilledTonalIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onAction(DesktopCameraHudAction.ORBIT_LEFT)
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_orbit_left"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
-                    )
-                }
-
-                ThemedFilledTonalIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CONFIRM)
-                        onAction(DesktopCameraHudAction.RESET)
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_reset"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RestartAlt,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
-                    )
-                }
-
-                ThemedFilledTonalIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onAction(DesktopCameraHudAction.ORBIT_RIGHT)
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_orbit_right"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
-                    )
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onAction(DesktopCameraHudAction.ORBIT_RIGHT)
+                        },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_orbit_right"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                        )
+                    }
                 }
             }
         }

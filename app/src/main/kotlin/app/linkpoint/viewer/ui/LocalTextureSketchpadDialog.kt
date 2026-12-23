@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -70,13 +71,17 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -138,9 +143,47 @@ internal fun LocalTextureSketchpadDialog(
     onBoundLocalTexture: (LocalTextureEntry) -> Unit,
     onPromoteToUpload: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    extractRgbaBottomUp: (Bitmap, Int) -> LocalTextureBitmapHelper.ExtractedRgbaBuffer = { bitmap, maxDim ->
+        LocalTextureBitmapHelper.extractRgbaBottomUp(bitmap = bitmap, maxDimension = maxDim)
+    },
+    registerLocalTexture: (
+        displayName: String,
+        width: Int,
+        height: Int,
+        rgbaBottomUp: ByteArray,
+        hasAlpha: Boolean,
+        pngBytes: ByteArray,
+    ) -> Pair<LocalTextureEntry, List<UUID>> = { name, width, height, rgba, hasAlpha, png ->
+        host.session.localTextures.register(
+            displayName = name,
+            width = width,
+            height = height,
+            rgbaBottomUp = rgba,
+            hasAlpha = hasAlpha,
+            pngBytes = png,
+        )
+    },
+    hotReloadLocalTexture: (
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBottomUp: ByteArray,
+        hasAlpha: Boolean,
+        pngBytes: ByteArray,
+    ) -> LocalTextureEntry? = { id, width, height, rgba, hasAlpha, png ->
+        host.hotReloadLocalTexture(
+            localTextureId = id,
+            width = width,
+            height = height,
+            rgbaBottomUp = rgba,
+            hasAlpha = hasAlpha,
+            pngBytes = png,
+        )
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val reloadErrorMessage = stringResource(R.string.sketchpad_reload_error)
     val maxTierDim = host.session.localTextures.maxDimension
     val canvasDim = remember(maxTierDim) { resolveSketchpadCanvasDimension(maxTierDim) }
 
@@ -172,7 +215,9 @@ internal fun LocalTextureSketchpadDialog(
     var activeLocalTextureId by remember { mutableStateOf(initialLocalTextureId) }
     var canvasRevision by remember { mutableLongStateOf(0L) }
     var hotReloadCount by remember { mutableIntStateOf(0) }
-    var isFlushing by remember { mutableStateOf(false) }
+    var activeFlushCount by remember { mutableIntStateOf(0) }
+    val isFlushing = activeFlushCount > 0
+    var reloadError by remember { mutableStateOf<String?>(null) }
 
     var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first()) }
     var brushRadiusPx by remember { mutableFloatStateOf((canvasDim / 48f).coerceIn(3f, 24f)) }
@@ -181,6 +226,8 @@ internal fun LocalTextureSketchpadDialog(
     var uvOverlay by remember { mutableStateOf(initialUvOverlay) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
+    var canClear by remember { mutableStateOf(false) }
+    var showClearUndoBanner by remember { mutableStateOf(false) }
     var stylusModeActive by remember { mutableStateOf(false) }
 
     // Pan/zoom viewport transform state
@@ -205,6 +252,7 @@ internal fun LocalTextureSketchpadDialog(
     fun syncHistoryFlags() {
         canUndo = strokeEngine.canUndo
         canRedo = strokeEngine.canRedo
+        canClear = strokeEngine.hasCommittedStrokes
         stylusModeActive = strokeEngine.stylusDetected
     }
 
@@ -219,56 +267,99 @@ internal fun LocalTextureSketchpadDialog(
         if (workingBitmap.isRecycled) return
         if (!forceImmediate && !hotReloadThrottler.shouldFlushMidStroke()) return
         if (forceImmediate && !hotReloadThrottler.shouldFlushOnStrokeEnd() && activeLocalTextureId != null) return
-        val snapshot = runCatching { workingBitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
+        val snapshot = try {
+            workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (_: OutOfMemoryError) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+        if (snapshot == null) {
+            hotReloadThrottler.recordFlushFailed()
+            reloadError = reloadErrorMessage
+            return
+        }
         hotReloadThrottler.recordFlushed()
-        isFlushing = true
+        activeFlushCount += 1
         scope.launch {
             try {
                 reloadMutex.withLock {
                     val currentId = activeLocalTextureId
                     if (currentId == null) {
                         val (entry, evicted) = withContext(Dispatchers.Default) {
-                            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(
-                                bitmap = snapshot,
-                                maxDimension = maxTierDim,
-                            )
-                            host.session.localTextures.register(
-                                displayName = displayName,
-                                width = extracted.width,
-                                height = extracted.height,
-                                rgbaBottomUp = extracted.rgbaBottomUp,
-                                hasAlpha = extracted.hasAlpha,
-                                pngBytes = ByteArray(0),
+                            val extracted = extractRgbaBottomUp(snapshot, maxTierDim)
+                            registerLocalTexture(
+                                displayName,
+                                extracted.width,
+                                extracted.height,
+                                extracted.rgbaBottomUp,
+                                extracted.hasAlpha,
+                                ByteArray(0),
                             )
                         }
                         host.evictLocalTextureIds(evicted)
                         activeLocalTextureId = entry.id
+                        reloadError = null
                         onBoundLocalTexture(entry)
                     } else {
                         val updated = withContext(Dispatchers.Default) {
-                            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(
-                                bitmap = snapshot,
-                                maxDimension = maxTierDim,
-                            )
-                            host.hotReloadLocalTexture(
-                                localTextureId = currentId,
-                                width = extracted.width,
-                                height = extracted.height,
-                                rgbaBottomUp = extracted.rgbaBottomUp,
-                                hasAlpha = extracted.hasAlpha,
-                                pngBytes = ByteArray(0),
+                            val extracted = extractRgbaBottomUp(snapshot, maxTierDim)
+                            hotReloadLocalTexture(
+                                currentId,
+                                extracted.width,
+                                extracted.height,
+                                extracted.rgbaBottomUp,
+                                extracted.hasAlpha,
+                                ByteArray(0),
                             )
                         }
                         if (updated != null) {
                             hotReloadCount += 1
+                            reloadError = null
+                        } else {
+                            hotReloadThrottler.recordFlushFailed()
+                            reloadError = reloadErrorMessage
                         }
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: OutOfMemoryError) {
+                hotReloadThrottler.recordFlushFailed()
+                reloadError = reloadErrorMessage
+            } catch (_: Exception) {
+                hotReloadThrottler.recordFlushFailed()
+                reloadError = reloadErrorMessage
             } finally {
                 if (!snapshot.isRecycled) snapshot.recycle()
-                isFlushing = false
+                activeFlushCount = (activeFlushCount - 1).coerceAtLeast(0)
             }
         }
+    }
+
+    fun performUndo() {
+        if (strokeEngine.undo()) {
+            showClearUndoBanner = false
+            rerasterizeCanvas()
+            syncHistoryFlags()
+            hotReloadThrottler.markDirty()
+            scheduleHotReload(forceImmediate = true)
+        }
+    }
+
+    fun performRedo() {
+        if (strokeEngine.redo()) {
+            showClearUndoBanner = false
+            rerasterizeCanvas()
+            syncHistoryFlags()
+            hotReloadThrottler.markDirty()
+            scheduleHotReload(forceImmediate = true)
+        }
+    }
+
+    fun retryReload() {
+        hotReloadThrottler.markDirty()
+        scheduleHotReload(forceImmediate = true)
     }
 
     // Register & bind initial local texture immediately on open so live 3D preview is active.
@@ -276,18 +367,38 @@ internal fun LocalTextureSketchpadDialog(
         val currentId = activeLocalTextureId
         if (currentId == null) {
             if (initialBaseBitmap == null) {
-                val blankRgba = ByteArray(canvasDim * canvasDim * 4)
-                val (entry, evicted) = host.session.localTextures.register(
-                    displayName = displayName,
-                    width = canvasDim,
-                    height = canvasDim,
-                    rgbaBottomUp = blankRgba,
-                    hasAlpha = true,
-                    pngBytes = ByteArray(0),
-                )
-                host.evictLocalTextureIds(evicted)
-                activeLocalTextureId = entry.id
-                onBoundLocalTexture(entry)
+                activeFlushCount += 1
+                try {
+                    reloadMutex.withLock {
+                        if (activeLocalTextureId == null) {
+                            val (entry, evicted) = withContext(Dispatchers.Default) {
+                                val blankRgba = ByteArray(canvasDim * canvasDim * 4)
+                                registerLocalTexture(
+                                    displayName,
+                                    canvasDim,
+                                    canvasDim,
+                                    blankRgba,
+                                    true,
+                                    ByteArray(0),
+                                )
+                            }
+                            host.evictLocalTextureIds(evicted)
+                            activeLocalTextureId = entry.id
+                            reloadError = null
+                            onBoundLocalTexture(entry)
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: OutOfMemoryError) {
+                    hotReloadThrottler.recordFlushFailed()
+                    reloadError = reloadErrorMessage
+                } catch (_: Exception) {
+                    hotReloadThrottler.recordFlushFailed()
+                    reloadError = reloadErrorMessage
+                } finally {
+                    activeFlushCount = (activeFlushCount - 1).coerceAtLeast(0)
+                }
             } else {
                 hotReloadThrottler.markDirty()
                 scheduleHotReload(forceImmediate = true)
@@ -387,14 +498,7 @@ internal fun LocalTextureSketchpadDialog(
                 Spacer(Modifier.weight(1f))
                 ThemedIconButton(
                     enabled = canUndo,
-                    onClick = {
-                        if (strokeEngine.undo()) {
-                            rerasterizeCanvas()
-                            syncHistoryFlags()
-                            hotReloadThrottler.markDirty()
-                            scheduleHotReload(forceImmediate = true)
-                        }
-                    },
+                    onClick = { performUndo() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("sketchpad_undo_btn"),
@@ -406,14 +510,7 @@ internal fun LocalTextureSketchpadDialog(
                 }
                 ThemedIconButton(
                     enabled = canRedo,
-                    onClick = {
-                        if (strokeEngine.redo()) {
-                            rerasterizeCanvas()
-                            syncHistoryFlags()
-                            hotReloadThrottler.markDirty()
-                            scheduleHotReload(forceImmediate = true)
-                        }
-                    },
+                    onClick = { performRedo() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("sketchpad_redo_btn"),
@@ -424,12 +521,15 @@ internal fun LocalTextureSketchpadDialog(
                     )
                 }
                 ThemedIconButton(
+                    enabled = canClear,
                     onClick = {
-                        strokeEngine.clearAll()
-                        rerasterizeCanvas()
-                        syncHistoryFlags()
-                        hotReloadThrottler.markDirty()
-                        scheduleHotReload(forceImmediate = true)
+                        if (strokeEngine.clearAll()) {
+                            showClearUndoBanner = true
+                            rerasterizeCanvas()
+                            syncHistoryFlags()
+                            hotReloadThrottler.markDirty()
+                            scheduleHotReload(forceImmediate = true)
+                        }
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -438,7 +538,7 @@ internal fun LocalTextureSketchpadDialog(
                     Icon(
                         Icons.Filled.DeleteSweep,
                         contentDescription = stringResource(R.string.sketchpad_clear_cd),
-                        tint = cs.error,
+                        tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
                     )
                 }
                 ThemedIconButton(
@@ -455,6 +555,91 @@ internal fun LocalTextureSketchpadDialog(
                         Icons.Filled.CenterFocusStrong,
                         contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
                     )
+                }
+            }
+
+            if (showClearUndoBanner && canUndo) {
+                val bannerContainer = cs.inverseSurface
+                val bannerText = ColorContrast.ensureMinContrast(
+                    cs.inverseOnSurface,
+                    bannerContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                val bannerAction = ColorContrast.ensureMinContrast(
+                    cs.inversePrimary,
+                    bannerContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                ThemedSurface(
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = bannerContainer,
+                    contentColor = bannerText,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sketchpad_clear_undo_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sketchpad_cleared_undo_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = bannerText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .linkpointPoliteStatus(),
+                        )
+                        ThemedButton(
+                            onClick = { performUndo() },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("sketchpad_clear_undo_btn"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sketchpad_clear_undo_action),
+                                color = bannerAction,
+                            )
+                        }
+                    }
+                }
+            }
+
+            reloadError?.let { err ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sketchpad_reload_error_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = err,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointAssertiveAlert()
+                            .testTag("sketchpad_reload_error_text"),
+                    )
+                    ThemedButton(
+                        enabled = !isFlushing,
+                        onClick = { retryReload() },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("sketchpad_reload_retry_btn"),
+                    ) {
+                        Text(stringResource(R.string.sketchpad_reload_retry_action))
+                    }
                 }
             }
 
@@ -560,6 +745,7 @@ internal fun LocalTextureSketchpadDialog(
                                 )
                                 when (actionMasked) {
                                     MotionEvent.ACTION_DOWN -> {
+                                        showClearUndoBanner = false
                                         samples.firstOrNull()?.let { first ->
                                             val _ = strokeEngine.beginStroke(first, cfg)
                                             rerasterizeCanvas()
@@ -569,6 +755,7 @@ internal fun LocalTextureSketchpadDialog(
 
                                     MotionEvent.ACTION_MOVE -> {
                                         if (!strokeEngine.isStrokeInProgress) {
+                                            showClearUndoBanner = false
                                             samples.firstOrNull()?.let { val _ = strokeEngine.beginStroke(it, cfg) }
                                         }
                                         if (strokeEngine.appendSamples(samples, cfg)) {

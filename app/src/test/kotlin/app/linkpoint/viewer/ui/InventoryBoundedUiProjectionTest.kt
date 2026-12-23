@@ -326,7 +326,7 @@ class InventoryBoundedUiProjectionTest {
                 ),
             ),
             SourceGuardrail(
-                fileName = "OutfitsAppearanceScreen.kt",
+                fileName = "AppearanceEditorTab.kt",
                 required = listOf(
                     "OutfitsAppearanceScreen must project textures off the main thread on Dispatchers.Default" to
                         "projectInventoryTexturesOffMainThread(inv.items, Dispatchers.Default)",
