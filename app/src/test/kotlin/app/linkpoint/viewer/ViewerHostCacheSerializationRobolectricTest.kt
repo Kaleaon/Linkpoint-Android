@@ -1957,38 +1957,47 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             val errors = AtomicReference<Throwable?>(null)
             val sweepDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    repeat(6) {
-                        val _ = host.backgroundCache.runMaintenanceNow(forceSweep = true)
-                    }
-                } catch (t: Throwable) {
-                    val _ = errors.compareAndSet(null, t)
-                } finally {
-                    sweepDone.complete(Unit)
-                }
-            }
-
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    host.switchActiveGridCache(Grid.AGNI)
-                    host.setCacheTotalLimitMb(512)
-                    host.clearGridCache(Grid.OSGRID.key)
-                    host.switchActiveGridCache(Grid.ADITI)
-                    host.setCacheTotalLimitMb(768)
-                } catch (t: Throwable) {
-                    val _ = errors.compareAndSet(null, t)
-                } finally {
-                    switchDone.complete(Unit)
+            val stressExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val _ = stressExecutor.submit {
+                    runBlocking {
+                        try {
+                            repeat(6) {
+                                val _ = host.backgroundCache.runMaintenanceNow(forceSweep = true)
+                            }
+                        } catch (t: Throwable) {
+                            val _ = errors.compareAndSet(null, t)
+                        } finally {
+                            val _ = sweepDone.complete(Unit)
+                        }
+                    }
                 }
-            }
 
-            runBlocking {
-                withTimeout(15_000L) {
-                    sweepDone.await()
-                    switchDone.await()
+                val _ = stressExecutor.submit {
+                    runBlocking {
+                        try {
+                            host.switchActiveGridCache(Grid.AGNI)
+                            host.setCacheTotalLimitMb(512)
+                            host.clearGridCache(Grid.OSGRID.key)
+                            host.switchActiveGridCache(Grid.ADITI)
+                            host.setCacheTotalLimitMb(768)
+                        } catch (t: Throwable) {
+                            val _ = errors.compareAndSet(null, t)
+                        } finally {
+                            val _ = switchDone.complete(Unit)
+                        }
+                    }
                 }
+
+                runBlocking {
+                    withTimeout(15_000L) {
+                        sweepDone.await()
+                        switchDone.await()
+                    }
+                }
+            } finally {
+                val _ = stressExecutor.shutdownNow()
             }
             awaitCacheOperationNotRunning(host)
             awaitIdleBlocking(host)

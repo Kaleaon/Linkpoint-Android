@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -716,7 +717,7 @@ class LiveDeviceTierPropagationTest {
     }
 
     @Test
-    fun `awaitSharedRenderBackendProbe awaits completing probe job and falls back cleanly on bounded timeout`() = runBlocking {
+    fun `awaitSharedRenderBackendProbe awaits completing probe job and falls back cleanly on bounded timeout`() = runTest {
         // 1. Completing job: awaits until finished and reuses the updated RenderBackendStatus.
         val statusFlow = MutableStateFlow(
             RenderBackendStatus(
@@ -725,8 +726,7 @@ class LiveDeviceTierPropagationTest {
                 vulkanCapability = VulkanCapabilityInfo(gpuRenderer = ""),
             ),
         )
-        val probeJob = launch(Dispatchers.Default) {
-            delay(20L)
+        val probeJob = launch {
             statusFlow.value = RenderBackendStatus(
                 detectedGlesMajor = 3,
                 detectedGlesMinor = 2,
@@ -749,7 +749,7 @@ class LiveDeviceTierPropagationTest {
 
         // 2. Stalled job: returns after bounded timeout with existing non-blocking status.
         val gate = CompletableDeferred<Unit>()
-        val stalledJob = launch(Dispatchers.Default) {
+        val stalledJob = launch {
             gate.await()
         }
         val fallbackStatus = RenderBackendStatus(

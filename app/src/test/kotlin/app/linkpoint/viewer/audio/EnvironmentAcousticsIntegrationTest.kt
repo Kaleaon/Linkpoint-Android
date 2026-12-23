@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -121,6 +122,7 @@ class EnvironmentAcousticsIntegrationTest {
         sounds.request(soundId)
 
         val writtenBlocks = AtomicInteger(0)
+        val blockLatchRef = AtomicReference<CountDownLatch?>(null)
         val latestRms = AtomicReference(0f)
         val sink = object : AndroidSoundBackend.StereoAudioSink {
             override val bufferFrames: Int = BinauralHrtfMixer.BLOCK_FRAMES * 2
@@ -134,6 +136,7 @@ class EnvironmentAcousticsIntegrationTest {
                 }
                 latestRms.set(sqrt(sumSq / count.coerceAtLeast(1)).toFloat())
                 val _ = writtenBlocks.incrementAndGet()
+                blockLatchRef.get()?.countDown()
                 return count
             }
 
@@ -162,12 +165,16 @@ class EnvironmentAcousticsIntegrationTest {
         )
 
         fun awaitMoreBlocks(delta: Int) {
-            val target = writtenBlocks.get() + delta
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (writtenBlocks.get() < target && System.nanoTime() < deadline) {
-                Thread.sleep(5)
+            val latch = CountDownLatch(delta)
+            blockLatchRef.set(latch)
+            try {
+                assertTrue(
+                    "Timed out waiting for $delta blocks (remaining=${latch.count}, total=${writtenBlocks.get()})",
+                    latch.await(5, TimeUnit.SECONDS),
+                )
+            } finally {
+                val _ = blockLatchRef.compareAndSet(latch, null)
             }
-            assertTrue("Timed out waiting for $delta blocks (got ${writtenBlocks.get()})", writtenBlocks.get() >= target)
         }
 
         try {

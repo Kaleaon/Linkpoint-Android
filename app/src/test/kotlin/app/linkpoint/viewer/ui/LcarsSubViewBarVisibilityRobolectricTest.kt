@@ -40,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -364,8 +365,9 @@ class LcarsSubViewBarVisibilityRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de-rDE-w1024dp-h768dp-land")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideLcarsRailRendersLocalizedShortLabelsAndFullContentDescriptions() {
+        RuntimeEnvironment.setQualifiers("+de")
         val host = testHost()
 
         composeRule.setContent {
@@ -398,8 +400,9 @@ class LcarsSubViewBarVisibilityRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de-rDE-w360dp-h800dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun subViewBarHostRendersLocalizedFullLabelsForNonChatScreens() {
+        RuntimeEnvironment.setQualifiers("+de")
         val host = testHost()
         var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_PEOPLE)
 

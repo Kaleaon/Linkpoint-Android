@@ -70,7 +70,7 @@ class DesktopCameraHudComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudControlsUpdateCameraRigAndToggleViaTaskbar() {
         val rig = CameraRig()
         rig.resetToDefault(0f)
@@ -148,7 +148,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudRendersAcrossShadowPoliciesAndLayoutPacks() {
         val packs = listOf(
             LayoutPacks.WIN95,
@@ -178,7 +178,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopFloaterFrameRaisesZOrderRestoresFocusAndHandlesKeyboardMoveAndResize() {
         val controller = FloaterKeyboardController(
             DesktopWorkspaceBounds(widthDp = 1024f, heightDp = 768f, taskbarHeightDp = 48f),
@@ -385,7 +385,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudOmitsFlatBorderUnderBevelAndTaskbarToggleRendersCleanSingleBevel() {
         val palette = Palettes.byKey("retro_os")
         val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)

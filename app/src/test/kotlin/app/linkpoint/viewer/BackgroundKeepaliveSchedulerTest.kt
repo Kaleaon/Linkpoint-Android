@@ -4,12 +4,9 @@ import android.os.Build
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,8 +44,7 @@ class BackgroundKeepaliveSchedulerTest {
     }
 
     @Test
-    fun armsOnBackgroundPausedOnlineSessionsAndCancelsOnForegroundOfflineOrDisconnect() {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun armsOnBackgroundPausedOnlineSessionsAndCancelsOnForegroundOfflineOrDisconnect() = runTest {
         val backend = FakeAlarmBackend()
         val elapsed = AtomicLong(100_000L)
         var state = ConnectionState.DISCONNECTED
@@ -56,7 +52,7 @@ class BackgroundKeepaliveSchedulerTest {
         var online = true
 
         val scheduler = BackgroundKeepaliveScheduler(
-            scope = sc,
+            scope = backgroundScope,
             alarmBackend = backend,
             connectionStateProvider = { state },
             isAgentPausedProvider = { paused },
@@ -138,19 +134,17 @@ class BackgroundKeepaliveSchedulerTest {
             assertEquals(cancelsBeforeDisconnect + 1, backend.cancelCalls.get())
         } finally {
             scheduler.stop()
-            sc.cancel()
         }
     }
 
     @Test
-    fun usesExactAlarmWhenPermittedAndFallsBackToInexactOnDenialOrSecurityException() {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun usesExactAlarmWhenPermittedAndFallsBackToInexactOnDenialOrSecurityException() = runTest {
         val backend = FakeAlarmBackend()
         val elapsed = AtomicLong(10_000L)
         var sdkInt = Build.VERSION_CODES.Q
 
         val scheduler = BackgroundKeepaliveScheduler(
-            scope = sc,
+            scope = backgroundScope,
             alarmBackend = backend,
             connectionStateProvider = { ConnectionState.CONNECTED },
             isAgentPausedProvider = { true },
@@ -205,13 +199,12 @@ class BackgroundKeepaliveSchedulerTest {
             assertTrue(scheduler.isArmed)
         } finally {
             scheduler.stop()
-            sc.cancel()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun alarmTickAcquiresBounded5sWakeLockInvokesHeartbeatAndAutoReconnectCoalescesAndReArms(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun alarmTickAcquiresBounded5sWakeLockInvokesHeartbeatAndAutoReconnectCoalescesAndReArms() = runTest {
         val backend = FakeAlarmBackend()
         val elapsed = AtomicLong(50_000L)
         val acquiredTimeouts = CopyOnWriteArrayList<Long>()
@@ -244,7 +237,7 @@ class BackgroundKeepaliveSchedulerTest {
         val wakeAutoReconnectCount = AtomicInteger(0)
 
         val scheduler = BackgroundKeepaliveScheduler(
-            scope = sc,
+            scope = backgroundScope,
             alarmBackend = backend,
             connectionStateProvider = { ConnectionState.CONNECTED },
             isAgentPausedProvider = { true },
@@ -252,15 +245,13 @@ class BackgroundKeepaliveSchedulerTest {
             withWakeLock = { reason, timeoutMs, block ->
                 locks.withWakeLock(reason, timeoutMs) {
                     block()
+                    heartbeatGate.await()
                 }
             },
             onHeartbeat = {
                 val _ = heartbeatCount.incrementAndGet()
                 acquiredReasonsDuringHeartbeat += locks.activeWakeLockReasons
                 val _ = heartbeatStarted.complete(Unit)
-                runBlocking {
-                    withTimeout(2_000L) { heartbeatGate.await() }
-                }
             },
             wakeAutoReconnect = {
                 val _ = wakeAutoReconnectCount.incrementAndGet()
@@ -271,7 +262,8 @@ class BackgroundKeepaliveSchedulerTest {
 
         try {
             scheduler.onAlarmTriggered(onComplete = { val _ = firstComplete.complete(Unit) })
-            withTimeout(2_000L) { heartbeatStarted.await() }
+            runCurrent()
+            heartbeatStarted.await()
 
             // Wake lock must be held with "background_keepalive" and 5,000ms timeout during heartbeat.
             assertTrue(locks.isWakeLockHeld)
@@ -280,13 +272,15 @@ class BackgroundKeepaliveSchedulerTest {
 
             // An overlapping alarm trigger while a heartbeat is in flight must be coalesced.
             scheduler.onAlarmTriggered(onComplete = { val _ = overlappingComplete.complete(Unit) })
-            withTimeout(2_000L) { overlappingComplete.await() }
+            runCurrent()
+            overlappingComplete.await()
             assertEquals(1, heartbeatCount.get())
 
             // Allow heartbeat to complete: wake lock releases immediately and next one-shot alarm arms.
             elapsed.set(75_000L)
             val _ = heartbeatGate.complete(Unit)
-            withTimeout(2_000L) { firstComplete.await() }
+            runCurrent()
+            firstComplete.await()
 
             assertFalse(locks.isWakeLockHeld)
             assertEquals(1, wakeReleaseCount.get())
@@ -297,13 +291,12 @@ class BackgroundKeepaliveSchedulerTest {
         } finally {
             scheduler.stop()
             locks.releaseAll()
-            sc.cancel()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun alarmTickNeverLeaksWakeLockWhenHeartbeatThrows(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun alarmTickNeverLeaksWakeLockWhenHeartbeatThrows() = runTest {
         val backend = FakeAlarmBackend()
         val elapsed = AtomicLong(10_000L)
         val acquiredTimeouts = CopyOnWriteArrayList<Long>()
@@ -329,7 +322,7 @@ class BackgroundKeepaliveSchedulerTest {
         val completed = CompletableDeferred<Unit>()
 
         val scheduler = BackgroundKeepaliveScheduler(
-            scope = sc,
+            scope = backgroundScope,
             alarmBackend = backend,
             connectionStateProvider = { ConnectionState.CONNECTED },
             isAgentPausedProvider = { true },
@@ -349,7 +342,8 @@ class BackgroundKeepaliveSchedulerTest {
 
         try {
             scheduler.onAlarmTriggered(onComplete = { val _ = completed.complete(Unit) })
-            withTimeout(2_000L) { completed.await() }
+            runCurrent()
+            completed.await()
 
             assertEquals(listOf(PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS), acquiredTimeouts)
             assertFalse("Wake lock must not leak when heartbeat throws", locks.isWakeLockHeld)
@@ -358,16 +352,14 @@ class BackgroundKeepaliveSchedulerTest {
         } finally {
             scheduler.stop()
             locks.releaseAll()
-            sc.cancel()
         }
     }
 
     @Test
-    fun stopCancelsPendingAlarmAndPreventsReArming() {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun stopCancelsPendingAlarmAndPreventsReArming() = runTest {
         val backend = FakeAlarmBackend()
         val scheduler = BackgroundKeepaliveScheduler(
-            scope = sc,
+            scope = backgroundScope,
             alarmBackend = backend,
             connectionStateProvider = { ConnectionState.CONNECTED },
             isAgentPausedProvider = { true },
@@ -379,23 +371,19 @@ class BackgroundKeepaliveSchedulerTest {
             sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
         )
 
-        try {
-            scheduler.sync()
-            assertTrue(scheduler.isArmed)
-            assertEquals(1, backend.exactSchedules.size)
+        scheduler.sync()
+        assertTrue(scheduler.isArmed)
+        assertEquals(1, backend.exactSchedules.size)
 
-            val cancelsBeforeStop = backend.cancelCalls.get()
-            scheduler.stop()
-            assertFalse(scheduler.isArmed)
-            assertEquals(cancelsBeforeStop + 1, backend.cancelCalls.get())
+        val cancelsBeforeStop = backend.cancelCalls.get()
+        scheduler.stop()
+        assertFalse(scheduler.isArmed)
+        assertEquals(cancelsBeforeStop + 1, backend.cancelCalls.get())
 
-            // Further syncs after shutdown must not re-arm.
-            scheduler.sync()
-            assertFalse(scheduler.isArmed)
-            assertEquals(1, backend.exactSchedules.size)
-        } finally {
-            sc.cancel()
-        }
+        // Further syncs after shutdown must not re-arm.
+        scheduler.sync()
+        assertFalse(scheduler.isArmed)
+        assertEquals(1, backend.exactSchedules.size)
     }
 
     @Test

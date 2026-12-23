@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -147,7 +148,7 @@ internal fun ViewportFocusModeHintPill(
         if (hudFocused) R.string.world_focus_mode_hint_hud else R.string.world_focus_mode_hint_move,
     )
     ThemedHudSurface(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
