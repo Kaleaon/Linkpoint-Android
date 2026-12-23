@@ -1468,6 +1468,128 @@ class RegionSwitchTest {
         }
     }
 
+    @Test fun crossedRegionClearsPriorParentLocalIdSoSameNumericParentIdSatisfiesGraceWindow() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val nowMs = AtomicLong(1_000L)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    monotonicClock = { nowMs.get() },
+                    eventQueueBaseBackoffMs = 20L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
+                    sitTransitionGraceMs = 3_000L,
+                )
+                try {
+                    s.connect(login(west, caps.seed("west")))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val seatAId = UUID.randomUUID()
+                    val seatBId = UUID.randomUUID()
+                    val eyeOffsetA = Vec3(0f, -3.5f, 1.5f)
+                    val atOffsetA = Vec3(0f, 1.2f, 0.4f)
+                    val eyeOffsetB = Vec3(0f, -6.0f, 2.5f)
+                    val atOffsetB = Vec3(0f, 2.0f, 0.8f)
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 99L,
+                            fullId = seatAId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(250f, 128f, 30f),
+                            scale = Vec3(1f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 100L,
+                            fullId = seatBId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(252f, 128f, 30f),
+                            scale = Vec3(1f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+
+                    assertTrue(s.sitOn(seatAId))
+                    val sitRespA = WireWriter()
+                        .uuid(seatAId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(eyeOffsetA.x, eyeOffsetA.y, eyeOffsetA.z)
+                        .vec3(atOffsetA.x, atOffsetA.y, atOffsetA.z)
+                        .bool(false)
+                    west.inject(Outgoing(Msg.AvatarSitResponse, sitRespA.toByteArray(), reliable = true))
+                    val camA = s.sitCamera.awaitStateValue(what = "seat A camera") { it }
+                    assertEquals(seatAId, camA.targetId)
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 42L,
+                            fullId = west.agent,
+                            parentId = 99L,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(250f, 128f, 30f),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.followOwnAvatar()
+                    val _ = s.isSeated.awaitState(what = "seated on seat A in West") { it }
+
+                    // Start a staged seat switch to seat B (recording priorParentLocalId = 99L) without reparenting.
+                    assertTrue(s.sitOn(seatBId))
+                    val sitRespB = WireWriter()
+                        .uuid(seatBId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(eyeOffsetB.x, eyeOffsetB.y, eyeOffsetB.z)
+                        .vec3(atOffsetB.x, atOffsetB.y, atOffsetB.z)
+                        .bool(true)
+                    west.inject(Outgoing(Msg.AvatarSitResponse, sitRespB.toByteArray(), reliable = true))
+                    s.followOwnAvatar()
+                    assertEquals(camA, s.sitCamera.value)
+
+                    // Cross into East; destination region reuses numeric localId 99L for the vehicle.
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+                    assertNull(s.scene.findByFullId(west.agent))
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 142L,
+                            fullId = west.agent,
+                            parentId = 99L,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(2f, 128f, 30f),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.followOwnAvatar()
+
+                    // Advance past grace window: new region's parentId 99L must have satisfied the crossing cleanly.
+                    val _ = nowMs.addAndGet(4_000L)
+                    s.followOwnAvatar()
+                    assertTrue(s.isSeated.value)
+                    assertEquals(camA, s.sitCamera.value)
+                    assertFalse(s.sitCamera.value?.forceMouselook == true)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun crossedRegionClearsSitStateAndCameraAfterGraceExpiresWhenUnseated() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
