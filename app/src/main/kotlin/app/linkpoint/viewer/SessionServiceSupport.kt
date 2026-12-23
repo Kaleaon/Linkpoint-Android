@@ -19,10 +19,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -746,6 +748,7 @@ internal fun shouldStartForegroundServiceInSync(
 
 internal const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 internal const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS
+internal const val BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS = 3_500L
 
 /**
  * Platform abstraction over [AlarmManager] one-shot `ELAPSED_REALTIME_WAKEUP` alarms so
@@ -837,11 +840,12 @@ internal class BackgroundKeepaliveScheduler(
     private val autoReconnectStateProvider: () -> AutoReconnectState = { AutoReconnectState.Idle },
     private val isInForegroundProvider: () -> Boolean = { false },
     private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
-    private val onHeartbeat: () -> Unit,
-    private val wakeAutoReconnect: () -> Unit,
+    private val onHeartbeat: suspend () -> Unit,
+    private val wakeAutoReconnect: suspend () -> Unit,
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val intervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+    private val workTimeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
 ) {
     private enum class ScheduleMode {
         KEEPALIVE,
@@ -933,10 +937,11 @@ internal class BackgroundKeepaliveScheduler(
     }
 
     /**
-     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs [onHeartbeat]
-     * (when connected/reconnecting) and [wakeAutoReconnect] under a bounded 5,000ms
-     * `"background_keepalive"` wake lock, releases the wake lock immediately, and schedules
-     * the next one-shot alarm if still eligible.
+     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs suspending
+     * [onHeartbeat] (when not `DISCONNECTED` or `LOGGING_OUT`) and [wakeAutoReconnect] under a
+     * bounded 5,000ms `"background_keepalive"` wake lock capped by an inner [workTimeoutMs]
+     * budget so woken network loops flush before the wake lock releases, then reconciles
+     * scheduling and invokes [onComplete] exactly once.
      */
     fun onAlarmTriggered(onComplete: () -> Unit = {}) {
         val completeOnce = AtomicBoolean(false)
@@ -969,11 +974,16 @@ internal class BackgroundKeepaliveScheduler(
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON,
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS,
                         ) {
+                            val budgetMs = workTimeoutMs.coerceIn(1L, BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS - 1L)
                             val currentState = connectionStateProvider()
-                            if (currentState != ConnectionState.DISCONNECTED && currentState != ConnectionState.LOGGING_OUT) {
-                                onHeartbeat()
+                            val _ = withTimeoutOrNull(budgetMs) {
+                                coroutineScope {
+                                    if (currentState != ConnectionState.DISCONNECTED && currentState != ConnectionState.LOGGING_OUT) {
+                                        val _ = launch { onHeartbeat() }
+                                    }
+                                    val _ = launch { wakeAutoReconnect() }
+                                }
                             }
-                            wakeAutoReconnect()
                         }
                     } catch (ce: CancellationException) {
                         throw ce

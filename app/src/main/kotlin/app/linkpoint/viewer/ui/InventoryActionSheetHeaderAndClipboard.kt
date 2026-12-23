@@ -23,6 +23,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedEnabledState
 
 @Composable
 internal fun InventoryActionSheetHeader(
@@ -351,6 +353,8 @@ internal fun InventoryClipboardActionSection(
     host: ViewerHost,
     inv: InventoryState,
     target: InventoryTarget,
+    isConnected: Boolean = true,
+    mutationBusy: Boolean = false,
     onCopyToClipboard: (InventoryItem) -> Unit,
     onPasteIntoFolder: (InventoryFolder) -> Unit,
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
@@ -381,62 +385,75 @@ internal fun InventoryClipboardActionSection(
     }
 
     if (target is InventoryTarget.Folder) {
-        val copyEntries = InventoryClipboardPolicy.pasteCopyEntries(
-            inv,
-            target.folder.id,
-            inventoryClipboard,
+        val projection = InventoryClipboardPolicy.project(
+            state = inv,
+            clipboard = inventoryClipboard,
+            targetFolderId = target.folder.id,
             activeGridCacheKey = activeGridCacheKey,
             activeAgentId = activeAgentId,
         )
-        if (copyEntries.isNotEmpty()) {
+        val pasteEnabled = isConnected && !mutationBusy
+        val folderFallback = stringResource(R.string.social_info_folder_fallback)
+        val resolvedFolderName = LocaleFormatters.isolateBidi(
+            target.folder.name.takeIf { it.isNotBlank() } ?: folderFallback,
+        )
+
+        if (projection.canPaste) {
+            val copySummary = if (projection.copyCount == 1) {
+                LocaleFormatters.isolateBidi(projection.copyEntries.single().name)
+            } else {
+                pluralStringResource(
+                    R.plurals.inventory_clipboard_count,
+                    projection.copyCount,
+                    projection.copyCount,
+                )
+            }
+            val pasteCd = stringResource(
+                R.string.inventory_clipboard_paste_cd,
+                copySummary,
+                resolvedFolderName,
+            )
             SafeListItem(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                supportingContent = {
-                    Text(
-                        if (copyEntries.size == 1) {
-                            copyEntries.single().name
-                        } else {
-                            pluralStringResource(
-                                R.plurals.inventory_clipboard_count,
-                                copyEntries.size,
-                                copyEntries.size,
-                            )
-                        },
-                    )
-                },
+                supportingContent = { Text(copySummary) },
                 leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
                 modifier = Modifier
-                    .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .themedEnabledState(pasteEnabled)
+                    .audioClickable(enabled = pasteEnabled, role = Role.Button) {
+                        onPasteIntoFolder(target.folder)
+                    }
+                    .semantics { contentDescription = pasteCd }
                     .testTag("inventory_sheet_paste"),
             )
         }
 
-        val linkPayloads = InventoryClipboardPolicy.pasteLinkPayloads(
-            inv,
-            target.folder.id,
-            inventoryClipboard,
-            activeGridCacheKey = activeGridCacheKey,
-            activeAgentId = activeAgentId,
-        )
-        if (linkPayloads.isNotEmpty()) {
+        if (projection.canPasteAsLink) {
+            val linkSummary = if (projection.linkCount == 1) {
+                LocaleFormatters.isolateBidi(projection.linkPayloads.single().name)
+            } else {
+                pluralStringResource(
+                    R.plurals.inventory_clipboard_count,
+                    projection.linkCount,
+                    projection.linkCount,
+                )
+            }
+            val pasteLinkCd = stringResource(
+                R.string.inventory_clipboard_paste_link_cd,
+                linkSummary,
+                resolvedFolderName,
+            )
             SafeListItem(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                supportingContent = {
-                    Text(
-                        if (linkPayloads.size == 1) {
-                            linkPayloads.single().name
-                        } else {
-                            pluralStringResource(
-                                R.plurals.inventory_clipboard_count,
-                                linkPayloads.size,
-                                linkPayloads.size,
-                            )
-                        },
-                    )
-                },
+                supportingContent = { Text(linkSummary) },
                 leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
                 modifier = Modifier
-                    .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .themedEnabledState(pasteEnabled)
+                    .audioClickable(enabled = pasteEnabled, role = Role.Button) {
+                        onPasteLinkIntoFolder(target.folder)
+                    }
+                    .semantics { contentDescription = pasteLinkCd }
                     .testTag("inventory_sheet_paste_as_link"),
             )
         }
