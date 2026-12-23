@@ -257,6 +257,7 @@ import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -3219,8 +3220,16 @@ class ViewerHost(
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
 
+    /** Always render friends in full detail even above the global ARC ceiling (default false). */
+    val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
+
+    /** Per-avatar JellyDoll / Always-Render override records with optional cached display names (persisted in [Prefs], LRU-bounded to 500). */
+    val avatarOverrideRecords = MutableStateFlow<Map<UUID, AvatarOverrideRecord>>(prefs.loadAvatarOverrideRecords())
+
     /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
-    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
+    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(
+        avatarOverrideRecords.value.mapValues { it.value.override },
+    )
 
     /**
      * Client-side Asset Blacklist store tracking session-only temporary derenders and
@@ -7914,7 +7923,9 @@ class ViewerHost(
         gridKey: String,
         clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
-        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        val reloadedOverrides = prefs.loadAvatarOverrideRecords(targetKey)
+        avatarOverrideRecords.value = reloadedOverrides
+        avatarOverrides.value = reloadedOverrides.mapValues { it.value.override }
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
         chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(targetKey)
@@ -10633,11 +10644,36 @@ class ViewerHost(
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
     }
 
-    fun setAvatarOverride(avatarId: UUID, override: AvatarRenderOverride) {
-        val updated = avatarOverrides.updateAndGet { map ->
-            AvatarOverrideCodec.applyLruUpdate(map, avatarId, override)
+    fun setAlwaysShowFriends(enabled: Boolean) {
+        prefs.alwaysShowFriends = enabled
+        alwaysShowFriends.value = prefs.alwaysShowFriends
+    }
+
+    fun setAvatarOverride(
+        avatarId: UUID,
+        override: AvatarRenderOverride,
+        displayName: String? = null,
+    ) {
+        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.knownName(avatarId)?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.friends.value.firstOrNull { it.id == avatarId }?.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.nearby.value.firstOrNull { it.id == avatarId }?.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+        val updatedRecords = avatarOverrideRecords.updateAndGet { map ->
+            AvatarOverrideCodec.applyRecordLruUpdate(
+                current = map,
+                avatarId = avatarId,
+                override = override,
+                displayName = resolvedName,
+            )
         }
-        prefs.saveAvatarOverrides(updated)
+        avatarOverrides.value = updatedRecords.mapValues { it.value.override }
+        prefs.saveAvatarOverrideRecords(updatedRecords)
+    }
+
+    fun clearAvatarOverrides() {
+        avatarOverrideRecords.value = emptyMap()
+        avatarOverrides.value = emptyMap()
+        prefs.saveAvatarOverrideRecords(emptyMap())
     }
 
     /** Temporarily derender an object, avatar, texture, or sound until logout or region change. */
