@@ -1720,4 +1720,64 @@ class ReflectionProbeRenderingTest {
             ),
         )
     }
+
+    @Test
+    fun arCorePerFrameShUpdatesAreCadenceGatedAndDoNotRebuildEveryFrame() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) 0.20f else 0.0f }
+
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val dt60Fps = 1f / 60f
+        var rebuildCount = 0
+        var lastRebuildSh0 = outdoorSh[0]
+
+        // Simulate 30 frames (0.5s at 60 Hz) of EMA-smoothed ARCore HDR SH updates that shift past
+        // DynamicSH.SH_FINGERPRINT_QUANTUM (0.002f) on every single frame.
+        for (frame in 1..30) {
+            val arSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+                if (i < 3) 0.25f + frame * 0.01f else 0.01f
+            }
+            val planDecision = state.planReflectionsUpdate(
+                reflections = "skyCube",
+                shOverride = arSh,
+                transitionSeconds = IndirectLightState.ARCORE_HDR_TRANSITION_DURATION_SECONDS,
+            )
+            // Starting or retargeting an SH-only transition must not immediately rebuild on every frame.
+            assertEquals(
+                "Expected planReflectionsUpdate to return NoOp on frame $frame",
+                IndirectLightState.UpdateDecision.NoOp,
+                planDecision,
+            )
+
+            val stepDecision = state.stepTransition(dt60Fps)
+            if (frame < 5) {
+                // First 4 frames (< 4/60s = 66.7ms < 75ms cadence) must be suppressed as NoOp.
+                assertEquals(
+                    "Expected stepTransition to return NoOp within cadence window on frame $frame",
+                    IndirectLightState.UpdateDecision.NoOp,
+                    stepDecision,
+                )
+            }
+            if (stepDecision is IndirectLightState.UpdateDecision.Rebuild) {
+                rebuildCount++
+                lastRebuildSh0 = stepDecision.sh[0]
+                state.onLightBuilt(stepDecision.shFingerprint, stepDecision.reflections, stepDecision.intensity)
+            }
+        }
+
+        // Over 0.5s with 75ms minimum cadence + 250ms transition completion keyframes, rebuilds must
+        // be strictly bounded (well below 30/frame) while still tracking the updated ARCore SH.
+        assertTrue("Expected at least 3 cadence-gated IBL rebuilds over 0.5s, got $rebuildCount", rebuildCount >= 3)
+        assertTrue("Expected <= 10 IBL rebuilds over 30 frames at 60 Hz, got $rebuildCount", rebuildCount <= 10)
+        assertTrue("Expected IBL SH to track updated ARCore lighting, got $lastRebuildSh0", lastRebuildSh0 > 0.45f)
+    }
 }

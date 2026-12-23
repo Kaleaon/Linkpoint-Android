@@ -98,6 +98,8 @@ import app.linkpoint.viewer.ViewerHostLocalTextureController
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1091,53 +1093,54 @@ internal fun OfflineBuildStudioScreen(
                                     )
                                 }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ThemedTextField(
-                                    value = customBudgetInput,
-                                    onValueChange = { input ->
-                                        customBudgetInput = input.filter { it.isDigit() }
-                                    },
-                                    label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .preserveBuildStudioFocus()
-                                        .testTag("offline_build_budget_custom_input"),
-                                )
-                                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (parsedCustomBudget != null) {
-                                            state.updateTargetParcelBudget(parsedCustomBudget)
-                                        }
-                                    },
-                                    enabled = parsedCustomBudget != null,
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_apply_button"),
-                                ) {
-                                    Text(stringResource(R.string.offline_build_budget_apply))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        state.clearTargetParcelBudget()
-                                        customBudgetInput = ""
-                                    },
-                                    enabled = state.targetParcelBudget != null,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_clear_button"),
-                                ) {
-                                    Text(stringResource(R.string.offline_build_budget_clear))
-                                }
-                            }
+                            AdaptiveContentActionRow(
+                                horizontalSpacing = 6.dp,
+                                content = {
+                                    ThemedTextField(
+                                        value = customBudgetInput,
+                                        onValueChange = { input ->
+                                            customBudgetInput = input.filter { it.isDigit() }
+                                        },
+                                        label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .preserveBuildStudioFocus()
+                                            .testTag("offline_build_budget_custom_input"),
+                                    )
+                                },
+                                actions = {
+                                    val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
+                                    ThemedButton(
+                                        onClick = {
+                                            if (parsedCustomBudget != null) {
+                                                state.updateTargetParcelBudget(parsedCustomBudget)
+                                            }
+                                        },
+                                        enabled = parsedCustomBudget != null,
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_build_budget_apply_button"),
+                                    ) {
+                                        Text(stringResource(R.string.offline_build_budget_apply))
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            state.clearTargetParcelBudget()
+                                            customBudgetInput = ""
+                                        },
+                                        enabled = state.targetParcelBudget != null,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_build_budget_clear_button"),
+                                    ) {
+                                        Text(stringResource(R.string.offline_build_budget_clear))
+                                    }
+                                },
+                            )
                         }
                     }
 
@@ -2278,44 +2281,45 @@ private fun OfflineVec3TransformSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(title)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ThemedTextField(
-                    value = xText,
-                    onValueChange = { xText = it },
-                    label = { Text("X") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_x"),
-                )
-                ThemedTextField(
-                    value = yText,
-                    onValueChange = { yText = it },
-                    label = { Text("Y") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_y"),
-                )
-                ThemedTextField(
-                    value = zText,
-                    onValueChange = { zText = it },
-                    label = { Text("Z") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_z"),
-                )
-            }
+            AdaptiveCoordinateInputGroup(
+                spacing = 6.dp,
+                xField = { fieldModifier ->
+                    ThemedTextField(
+                        value = xText,
+                        onValueChange = { xText = it },
+                        label = { Text("X") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_x"),
+                    )
+                },
+                yField = { fieldModifier ->
+                    ThemedTextField(
+                        value = yText,
+                        onValueChange = { yText = it },
+                        label = { Text("Y") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_y"),
+                    )
+                },
+                zField = { fieldModifier ->
+                    ThemedTextField(
+                        value = zText,
+                        onValueChange = { zText = it },
+                        label = { Text("Z") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_z"),
+                    )
+                },
+            )
 
             if (onNudge != null) {
                 Row(

@@ -461,7 +461,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = summaryNode.assertIsDisplayed()
         val _ = summaryNode.assertTextContains("~0 LI", substring = true)
 
-        // Create a Torus prim -> advisory LI rises above 1
+        // Create a Torus prim -> legacy prim accounting keeps advisory LI at 1
         val torusPreset = composeRule.onNodeWithTag("offline_build_create_preset_torus")
         val _ = torusPreset.performScrollTo()
         val _ = torusPreset.performClick()
@@ -470,10 +470,10 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = createButton.performClick()
         composeRule.waitForIdle()
 
-        val initialTorusLi = state.advisoryLandImpactEstimate().landImpact
-        assertTrue(initialTorusLi >= 2)
+        val initialTorusEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(1, initialTorusEstimate.landImpact)
         val _ = summaryNode.performScrollTo()
-        val _ = summaryNode.assertTextContains("~$initialTorusLi LI", substring = true)
+        val _ = summaryNode.assertTextContains("~1 LI", substring = true)
 
         // Expand component weight breakdown and verify advisory note & weights
         val breakdownToggle = composeRule.onNodeWithTag("offline_build_li_breakdown_toggle")
@@ -488,14 +488,23 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_li_server").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_advisory_li_note").assertIsDisplayed()
 
-        // Parameter edit (twist + hollow) increases advisory LI immediately
+        // Parameter edit (twist + hollow) with mesh accounting (PBR material) increases advisory LI immediately
         val primId = state.primsSnapshot().single().localId
         composeRule.runOnUiThread {
             val _ = state.updatePrimParams(primId) { it.copy(profileHollow = 0.6f, twist = 0.9f) }
+            val _ = state.commitMutation(
+                kind = OfflineSceneEditKind.FEATURES,
+                affectedLocalIds = listOf(primId),
+                label = "Apply PBR Material",
+            ) {
+                state.scene.updateObjectLocal(primId) {
+                    it.copy(materialIds = listOf(java.util.UUID(1L, 1L)))
+                }
+            }
         }
         composeRule.waitForIdle()
         val complexLi = state.advisoryLandImpactEstimate().landImpact
-        assertTrue(complexLi > initialTorusLi)
+        assertTrue(complexLi > initialTorusEstimate.landImpact)
         val _ = summaryNode.performScrollTo()
         val _ = summaryNode.assertTextContains("~$complexLi LI", substring = true)
 
