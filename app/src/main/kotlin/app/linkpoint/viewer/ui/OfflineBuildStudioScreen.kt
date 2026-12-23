@@ -112,6 +112,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
@@ -309,6 +311,7 @@ internal fun OfflineBuildStudioScreen(
     var showBudgetControls by rememberSaveable { mutableStateOf(false) }
     var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
+    var arInspectorSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
     var isExportingCollada by remember { mutableStateOf(false) }
     var pendingExportPrims by remember { mutableStateOf<List<SimObject>>(emptyList()) }
     var pendingExportFormat by remember { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
@@ -602,6 +605,21 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    arInspectorSubject?.let { subject ->
+        ArSpatialInspectorSheet(
+            subject = subject,
+            onDismiss = { arInspectorSubject = null },
+            deviceTier = deviceTier,
+            memoryBudgetProfile = memoryBudgetProfile,
+            assetCacheManager = host?.caches,
+            gridKey = gridKey,
+            filamentApiPreference = filamentApiPreference,
+            trimEventFlow = host?.buildStudioTrimEvent,
+            registerAsActiveEngine = registerAsActiveEngine,
+            unregisterAsActiveEngine = unregisterAsActiveEngine,
+        )
+    }
+
     val viewportContentDescription = stringResource(R.string.offline_build_studio_viewport_cd)
     val inspectorScrollState = rememberScrollState()
 
@@ -651,6 +669,7 @@ internal fun OfflineBuildStudioScreen(
                 lightingPreset = lightingPreset,
                 sceneGeometryVersion = state.sceneGeometryVersion,
                 sceneTransformVersion = state.sceneTransformVersion,
+                paused = arInspectorSubject != null,
                 forceFallback = force2DFallback,
                 requestedBackend = requestedBackend,
                 filamentApiPreference = filamentApiPreference,
@@ -669,6 +688,7 @@ internal fun OfflineBuildStudioScreen(
 
             OfflineBuildViewportControlBar(
                 hasSelection = state.selectedLocalIds.isNotEmpty(),
+                canInspectInAr = prims.isNotEmpty(),
                 lightingPreset = lightingPreset,
                 is2DMode = force2DFallback,
                 onResetCamera = {
@@ -681,6 +701,14 @@ internal fun OfflineBuildStudioScreen(
                 },
                 onSelectLightingPreset = { lightingPreset = it },
                 onToggle2DMode = { force2DFallback = !force2DFallback },
+                onInspectInAr = {
+                    val fallbackTitle = ctx.getString(R.string.offline_build_studio_title)
+                    arInspectorSubject = ArSpatialSubjectAdapter.fromOfflineBuild(
+                        scene = state.scene,
+                        advisoryLandImpact = advisoryEstimate.landImpact,
+                        title = fallbackTitle,
+                    )
+                },
             )
         }
     }
@@ -1615,7 +1643,7 @@ private fun OfflineBuildViewportFallbackCard(
 }
 
 @Composable
-private fun OfflineBuildViewportControlBar(
+internal fun OfflineBuildViewportControlBar(
     hasSelection: Boolean,
     lightingPreset: DressingRoomLightingPreset,
     is2DMode: Boolean,
@@ -1623,11 +1651,14 @@ private fun OfflineBuildViewportControlBar(
     onFocusSelection: () -> Unit,
     onSelectLightingPreset: (DressingRoomLightingPreset) -> Unit,
     onToggle2DMode: () -> Unit,
+    canInspectInAr: Boolean = false,
+    onInspectInAr: (() -> Unit)? = null,
 ) {
     var lightingMenuExpanded by remember { mutableStateOf(false) }
     val resetCd = stringResource(R.string.offline_build_studio_viewport_reset_cd)
     val focusCd = stringResource(R.string.offline_build_studio_viewport_focus_cd)
     val lightingCd = stringResource(R.string.offline_build_studio_viewport_lighting_cd)
+    val inspectArCd = stringResource(R.string.ar_inspector_launch_build_studio_cd)
     val toggleModeCd = stringResource(
         if (is2DMode) {
             R.string.offline_build_studio_viewport_mode_3d_cd
@@ -1706,6 +1737,19 @@ private fun OfflineBuildViewportControlBar(
                 .semantics { contentDescription = toggleModeCd }
                 .testTag("offline_build_viewport_toggle_mode"),
         )
+        if (onInspectInAr != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.ar_inspector_launch_build_studio),
+                icon = LinkpointIcons.Media.Camera,
+                selected = false,
+                enabled = canInspectInAr,
+                onClick = onInspectInAr,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = inspectArCd }
+                    .testTag("offline_build_viewport_inspect_ar"),
+            )
+        }
     }
 }
 

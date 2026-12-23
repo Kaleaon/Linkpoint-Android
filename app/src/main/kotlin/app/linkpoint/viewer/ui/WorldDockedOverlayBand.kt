@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 
 @Composable
 internal fun WorldScreenState.WorldDockedOverlayBand(
@@ -185,6 +186,27 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                                         hit = targetHit,
                                         displayName = label,
                                         faceIndex = targetHit.faceIndex.coerceAtLeast(0),
+                                    )
+                                },
+                                onViewInAr = { targetHit, displayName, landImpact ->
+                                    val targetId = targetHit.fullId ?: targetHit.obj.fullId
+                                    val liveObj = if (!targetHit.isAvatar && targetId != null) {
+                                        host.session.scene.findByFullId(targetId) ?: targetHit.obj
+                                    } else {
+                                        targetHit.obj
+                                    }
+                                    // Pause WorldRenderer and release any ARCore camera claim before
+                                    // opening the modal AR spatial inspector.
+                                    renderer.setArCorePassthroughConfig(
+                                        enabled = false,
+                                        liveLightMatchEnabled = false,
+                                    )
+                                    renderer.stop()
+                                    arSpatialInspectorSubject = ArSpatialSubjectAdapter.fromWorldObject(
+                                        scene = host.session.scene,
+                                        targetObject = liveObj,
+                                        title = displayName,
+                                        landImpact = landImpact,
                                     )
                                 },
                                 onDismiss = { selectedPick = null },

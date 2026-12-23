@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -126,6 +127,7 @@ internal fun ObjectInspectorCategorizedGrid(
     scriptCount: Int?,
     mediaDetailsContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    onViewInAr: (() -> Unit)? = null,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val cardGap = densityTokens.listSpacing
@@ -152,6 +154,7 @@ internal fun ObjectInspectorCategorizedGrid(
             onToggleWeightsBreakdown = onToggleWeightsBreakdown,
             onRefreshCost = onRefreshCost,
             mediaDetailsContent = mediaDetailsContent,
+            onViewInAr = onViewInAr,
             modifier = cardMod,
         )
     }
@@ -261,7 +264,7 @@ private fun ObjectInspectorOwnershipCard(
 }
 
 @Composable
-private fun ObjectInspectorGeometryCard(
+internal fun ObjectInspectorGeometryCard(
     hit: PickHit,
     kind: String,
     traits: String,
@@ -272,6 +275,7 @@ private fun ObjectInspectorGeometryCard(
     onRefreshCost: (() -> Unit)?,
     mediaDetailsContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    onViewInAr: (() -> Unit)? = null,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val obj = hit.obj
@@ -362,6 +366,26 @@ private fun ObjectInspectorGeometryCard(
                         cardTestTag = "world_details_weights_card",
                         refreshTestTag = "world_details_weights_refresh",
                     )
+                }
+            }
+            if (onViewInAr != null) {
+                val viewInArCd = stringResource(R.string.ar_inspector_launch_object_inspector_cd)
+                ThemedButton(
+                    onClick = onViewInAr,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = viewInArCd }
+                        .testTag("object_inspector_view_in_ar"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Media.Camera,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ar_inspector_launch_object_inspector))
                 }
             }
         }

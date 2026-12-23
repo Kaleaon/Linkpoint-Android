@@ -439,6 +439,7 @@ fun WorldActionSheet(
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
     onScanSign: (PickHit) -> Unit = {},
+    onViewInAr: ((PickHit, String, Int?) -> Unit)? = null,
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
@@ -1486,6 +1487,17 @@ fun WorldActionSheet(
                                 knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
                             }
                         } ?: "—"
+                    val loadedLandImpact = (detailsCostState as? ResourceLoadState.Loaded)?.data?.landImpact
+                    val viewInArCallback: (() -> Unit)? = if (!hit.isAvatar && onViewInAr != null) {
+                        {
+                            val resolvedTitle = props?.name?.takeIf { it.isNotBlank() }
+                                ?: targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.world_unnamed_object)
+                            onViewInAr(hit, resolvedTitle, loadedLandImpact)
+                        }
+                    } else {
+                        null
+                    }
                     ObjectDetailsSummary(
                         hit = hit,
                         props = props,
@@ -1496,6 +1508,7 @@ fun WorldActionSheet(
                         costState = detailsCostState,
                         onRefreshCost = ::refreshDetailsCost,
                         onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
+                        onViewInAr = viewInArCallback,
                     )
                     val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
                     val validCreatorId =
@@ -1844,6 +1857,7 @@ internal fun ObjectDetailsSummary(
     primCount: Int? = null,
     scriptCount: Int? = null,
     groupName: String? = null,
+    onViewInAr: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -1921,6 +1935,7 @@ internal fun ObjectDetailsSummary(
             primCount = primCount,
             scriptCount = scriptCount,
             mediaDetailsContent = mediaDetailsContent,
+            onViewInAr = onViewInAr,
         )
         if (compactSingleColumn) {
             Text(
