@@ -87,16 +87,18 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         val source = scene.get(localId) ?: return false
         val newLocalId = state.allocateLocalId()
+        val (worldPos, worldRot) = scene.worldTransform(source) ?: (source.position to source.rotation)
         val copyPos = Vec3(
-            x = (source.position.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
-            y = source.position.y,
-            z = source.position.z,
+            x = (worldPos.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+            y = worldPos.y,
+            z = worldPos.z,
         )
         val duplicate = source.copy(
             localId = newLocalId,
             fullId = UUID(0L, newLocalId),
             parentId = 0L,
             position = copyPos,
+            rotation = worldRot,
         )
         val sourceOverrides = scene.overridesFor(localId)?.toMap().orEmpty()
         val sourceInspect = state.inspectInfoFor(localId)
