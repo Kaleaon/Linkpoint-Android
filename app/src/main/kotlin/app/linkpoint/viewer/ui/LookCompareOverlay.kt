@@ -770,12 +770,13 @@ internal fun RecycleBitmapOnDispose(bitmap: Bitmap?) {
 @Composable
 internal fun rememberFramedSnapshotBeforeBitmap(
     beforeBitmap: Bitmap?,
+    enabled: Boolean = true,
     vararg keys: Any?,
     buildFramed: suspend (Bitmap) -> Bitmap?,
 ): Bitmap? {
     var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(beforeBitmap, *keys) {
-        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+    LaunchedEffect(beforeBitmap, enabled, *keys) {
+        framedBeforeBitmap = if (enabled && beforeBitmap != null && !beforeBitmap.isRecycled) {
             buildFramed(beforeBitmap)
         } else {
             null
@@ -789,7 +790,7 @@ internal fun rememberFramedSnapshotBeforeBitmap(
             }
         }
     }
-    return framedBeforeBitmap
+    return if (enabled) framedBeforeBitmap else null
 }
 
 @Composable

@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -26,8 +28,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -53,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -441,6 +447,176 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
         for (tag in filterTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
         }
+    }
+
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun portraitRadarPanelIsFullWidthWithUnobstructedSquareScopeAndSideMetadata() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(UUID(0L, 9501L), "Elena Vance", x = 134, y = 130, z = 25, distance = 7.0),
+                NearbyAvatar(UUID(0L, 9502L), "Marcus Thorne", x = 148, y = 136, z = 26, distance = 23.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(360.dp).height(760.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val containerBounds = composeRule.onNodeWithTag("radar_portrait_plot_container").getUnclippedBoundsInRoot()
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        val ringLegendBounds = composeRule.onNodeWithTag("radar_ring_legend").getUnclippedBoundsInRoot()
+        val nearestBounds = composeRule.onNodeWithTag("radar_nearest_readout").getUnclippedBoundsInRoot()
+        val tapChipBounds = composeRule.onNodeWithTag("radar_toggle_tap_mode").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("radar_portrait_plot_toggle").getUnclippedBoundsInRoot()
+        val shapeLegendBounds = composeRule.onNodeWithTag("radar_shape_legend").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Portrait radar container must span full width on 360dp phone (was ${containerBounds.width})",
+            containerBounds.width >= 340.dp,
+        )
+        assertTrue(
+            "Portrait radar_scope_frame must be square (was ${scopeBounds.width}x${scopeBounds.height})",
+            abs(scopeBounds.width.value - scopeBounds.height.value) <= 2f,
+        )
+        assertTrue(
+            "Portrait radar_scope_frame must stay >= 72dp (was ${scopeBounds.width})",
+            scopeBounds.width >= 72.dp,
+        )
+        assertTrue(
+            "radar_ring_legend must not overlap radar_scope_frame ($ringLegendBounds vs $scopeBounds)",
+            !rectsOverlap(scopeBounds, ringLegendBounds),
+        )
+        assertTrue(
+            "radar_nearest_readout must not overlap radar_scope_frame ($nearestBounds vs $scopeBounds)",
+            !rectsOverlap(scopeBounds, nearestBounds),
+        )
+        assertTrue(
+            "radar_toggle_tap_mode must not overlap radar_scope_frame ($tapChipBounds vs $scopeBounds)",
+            !rectsOverlap(scopeBounds, tapChipBounds),
+        )
+        assertTrue(
+            "radar_portrait_plot_toggle must not overlap radar_scope_frame ($toggleBounds vs $scopeBounds)",
+            !rectsOverlap(scopeBounds, toggleBounds),
+        )
+        assertTrue(
+            "radar_portrait_plot_toggle must not overlap radar_toggle_tap_mode ($toggleBounds vs $tapChipBounds)",
+            !rectsOverlap(toggleBounds, tapChipBounds),
+        )
+        assertTrue(
+            "radar_portrait_plot_toggle must maintain >= 48dp touch target (was ${toggleBounds.width}x${toggleBounds.height})",
+            toggleBounds.width >= 48.dp && toggleBounds.height >= 48.dp,
+        )
+        assertTrue(
+            "radar_shape_legend must span full portrait panel width (was ${shapeLegendBounds.width})",
+            shapeLegendBounds.width >= 300.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun portraitObjectRadarHidesTapModeChipAndKeepsScopeUnobstructed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(360.dp).height(760.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        val ringLegendBounds = composeRule.onNodeWithTag("radar_ring_legend").getUnclippedBoundsInRoot()
+        val nearestBounds = composeRule.onNodeWithTag("radar_nearest_readout").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("radar_portrait_plot_toggle").getUnclippedBoundsInRoot()
+
+        composeRule.onNodeWithTag("radar_toggle_tap_mode").assertDoesNotExist()
+        assertTrue(
+            "Object radar_scope_frame must stay >= 72dp square (was ${scopeBounds.width}x${scopeBounds.height})",
+            scopeBounds.width >= 72.dp && abs(scopeBounds.width.value - scopeBounds.height.value) <= 2f,
+        )
+        assertTrue(
+            "Object radar_ring_legend must not overlap radar_scope_frame",
+            !rectsOverlap(scopeBounds, ringLegendBounds),
+        )
+        assertTrue(
+            "Object radar_nearest_readout must not overlap radar_scope_frame",
+            !rectsOverlap(scopeBounds, nearestBounds),
+        )
+        assertTrue(
+            "Object radar_portrait_plot_toggle must not overlap radar_scope_frame or radar_ring_legend",
+            !rectsOverlap(scopeBounds, toggleBounds) && !rectsOverlap(ringLegendBounds, toggleBounds),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun portraitRadarPanelAt200PercentFontScaleGrowsNaturallyWithoutCrushingScope() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(UUID(0L, 9601L), "Elena Vance", x = 134, y = 130, z = 25, distance = 7.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(360.dp).height(760.dp)) {
+                        RadarScreen(app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        val ringLegendBounds = composeRule.onNodeWithTag("radar_ring_legend").getUnclippedBoundsInRoot()
+        val tapChipBounds = composeRule.onNodeWithTag("radar_toggle_tap_mode").getUnclippedBoundsInRoot()
+        val shapeLegendBounds = composeRule.onNodeWithTag("radar_shape_legend").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "At 2.0x fontScale, radar_scope_frame must remain >= 72dp square (was ${scopeBounds.width}x${scopeBounds.height})",
+            scopeBounds.width >= 72.dp && abs(scopeBounds.width.value - scopeBounds.height.value) <= 2f,
+        )
+        assertTrue(
+            "At 2.0x fontScale, radar_ring_legend must not overlap radar_scope_frame",
+            !rectsOverlap(scopeBounds, ringLegendBounds),
+        )
+        assertTrue(
+            "At 2.0x fontScale, radar_toggle_tap_mode must not overlap radar_scope_frame",
+            !rectsOverlap(scopeBounds, tapChipBounds),
+        )
+        assertTrue(
+            "At 2.0x fontScale, radar_shape_legend must sit below radar_scope_frame without overlapping",
+            !rectsOverlap(scopeBounds, shapeLegendBounds) && shapeLegendBounds.top >= scopeBounds.bottom,
+        )
     }
 
     @Test

@@ -94,7 +94,6 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
     dockedBottomSheetActive: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     with(boxScope) {
         with(metrics) {
             val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
