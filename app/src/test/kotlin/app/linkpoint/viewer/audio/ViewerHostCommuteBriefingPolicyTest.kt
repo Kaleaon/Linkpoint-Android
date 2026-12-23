@@ -2,35 +2,22 @@ package app.linkpoint.viewer.audio
 
 import android.app.Application
 import android.content.Context
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.awaitState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostCommuteBriefingPolicyTest {
 
-    private fun awaitCondition(
-        timeoutMs: Long = 3_000L,
-        predicate: () -> Boolean,
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (predicate()) return
-            Thread.sleep(15L)
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-    }
-
     @Test
-    fun systemAudioPolicyGateStaysObservingDuringActiveBackgroundBriefing() {
+    fun systemAudioPolicyGateStaysObservingDuringActiveBackgroundBriefing() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("viewer_host_commute_briefing_policy_test", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -46,7 +33,10 @@ class ViewerHostCommuteBriefingPolicyTest {
             host.lifecycleTracker.onActivityStarted()
             host.lifecycleTracker.onActivityStopped()
             assertFalse(host.uiAudioSurfaceActive.value)
-            awaitCondition { !host.systemAudioPolicyGate.isObserving }
+            val _ = host.systemAudioPolicyGate.isObservingState.awaitState(
+                timeoutMs = 3_000L,
+                what = "policy gate stops observing in background",
+            ) { !it }
             assertFalse(host.systemAudioPolicyGate.isObserving)
 
             // Start a background Spoken Briefing while 3D masterMuted is true and live readout is off.
@@ -56,7 +46,10 @@ class ViewerHostCommuteBriefingPolicyTest {
             assertTrue(host.commuteBriefingController.state.value.isActive)
 
             // Reactive collector must start observing OS audio policy while briefing is active.
-            awaitCondition { host.systemAudioPolicyGate.isObserving }
+            val _ = host.systemAudioPolicyGate.isObservingState.awaitState(
+                timeoutMs = 3_000L,
+                what = "policy gate starts observing during background briefing",
+            ) { it }
             assertTrue(host.systemAudioPolicyGate.isObserving)
 
             // Backgrounding again while briefing is active must keep observing.
@@ -68,7 +61,10 @@ class ViewerHostCommuteBriefingPolicyTest {
             // Stopping the briefing while UI/live readout/DND sync are all false must stop observing.
             host.commuteBriefingController.stop()
             assertFalse(host.commuteBriefingController.state.value.isActive)
-            awaitCondition { !host.systemAudioPolicyGate.isObserving }
+            val _ = host.systemAudioPolicyGate.isObservingState.awaitState(
+                timeoutMs = 3_000L,
+                what = "policy gate stops observing after briefing stops",
+            ) { !it }
             assertFalse(host.systemAudioPolicyGate.isObserving)
         } finally {
             host.close()
