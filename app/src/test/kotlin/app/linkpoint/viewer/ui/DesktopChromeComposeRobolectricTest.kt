@@ -3623,6 +3623,131 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopMenuBar_keyboardNavigationAndActivationEmitExpectedAudioCuesWithoutPointerDuplicates() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val toggledFloaters = mutableListOf<String>()
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    onMenuAction = { dispatchedActions += it },
+                                    onToggleFloater = { toggledFloaters += it },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Pointer click on File header opens File dropdown -> single BUTTON_TAP
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // 2. Dropdown keyboard traversal, no-op silence, menu switching, and Escape close
+        capturedSounds.clear()
+        val fileDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        // MoveHome on first item is a no-op -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome on first dropdown item must stay silent", capturedSounds.isEmpty())
+
+        // DirectionDown -> SELECTION_TICK, MoveEnd -> SELECTION_TICK, MoveEnd again -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+
+        // DirectionRight switches open dropdown from File to Edit -> BUTTON_TAP
+        capturedSounds.clear()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // Escape closes Edit dropdown -> DRAWER_CLOSE and restores focus to Edit header
+        capturedSounds.clear()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit")
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        // 3. Header keyboard traversal (focus restored to Edit header)
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = editHeader.assertIsFocused()
+
+        // Escape when no menu is open -> silent
+        capturedSounds.clear()
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape with no open menu must stay silent", capturedSounds.isEmpty())
+
+        // DirectionLeft moves header focus from Edit to File -> SELECTION_TICK
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // MoveHome at index 0 is a no-op -> silent
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val _ = fileHeader.assertIsFocused()
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome at index 0 must stay silent", capturedSounds.isEmpty())
+
+        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (BUTTON_TAP)
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.UploadAsset), dispatchedActions)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+
+        // 4. Pointer click on View header + open inventory item -> single BUTTON_TAP + single TOGGLE_OFF
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_OFF),
+            capturedSounds,
+        )
+    }
+
     @Test
     fun win95SharpBevelDesktopChrome_resolvesSquareIndicatorsDropdownItemsAndTelemetryStrip() {
         val win95Palette = Palettes.byKey("win95_classic")
