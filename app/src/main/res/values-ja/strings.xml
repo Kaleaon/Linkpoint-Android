@@ -2229,6 +2229,8 @@
     <string name="voice_status_connecting">コネクティング</string>
     <string name="voice_status_listen_only">リスニングのみ</string>
     <string name="voice_status_muted">ミュート中</string>
+    <string name="voice_vip_incoming_channel">VIPフレンドからの音声着信</string>
+    <string name="voice_vip_missed_channel">VIPフレンドからの不在着信（音声）</string>
     <string name="world_ao_load_animations_failed">インベントリからアニメーションフォルダを読み込めませんでした。</string>
     <string name="world_ao_load_notecards_failed">インベントリからノートカードフォルダを読み込めませんでした。</string>
     <string name="world_build_studio_copy_folder_create_failed">\"%1$s\" 用のフォルダをインベントリに作成できませんでした。</string>

@@ -7081,12 +7081,14 @@ class ViewerHost(
                 session.doNotDisturb,
                 notifyIncomingVoiceCalls,
                 silencedIncomingCallId,
-            ) { incoming, dnd, notifyCalls, silencedId ->
+                vipFriendIds,
+            ) { incoming, dnd, notifyCalls, silencedId, vips ->
                 resolveTelecomIncomingCall(
                     incoming = incoming,
                     doNotDisturb = dnd,
                     notifyIncomingVoiceCalls = notifyCalls,
                     silencedCallId = silencedId,
+                    isVipCaller = isVipIncomingVoiceCall(incoming, vips),
                 )
             }
             val headsetHookPttFlow = kotlinx.coroutines.flow.combine(
@@ -7283,6 +7285,7 @@ class ViewerHost(
                 appInForeground = appInForeground,
                 silencedIncomingCallId = silencedIncomingCallId,
                 audioPolicyState = systemAudioPolicyGate.policyState,
+                vipFriendIds = vipFriendIds,
             ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
@@ -7297,6 +7300,7 @@ class ViewerHost(
                     appInForeground = snap.appInForeground,
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
+                    isVipCaller = snap.isVipCaller,
                 )
                 when (mode) {
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
@@ -7310,7 +7314,7 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
-                                incomingCallRingtone.start(incoming.callId)
+                                incomingCallRingtone.start(incoming.callId, bypassDnd = snap.isVipCaller)
                             }
                         }
                     }
@@ -7334,6 +7338,7 @@ class ViewerHost(
                                     call = incoming,
                                     channelRevision = revision,
                                     toneUri = toneUri,
+                                    isVipCaller = snap.isVipCaller,
                                 )
                             }
                             if (!posted) {
@@ -7691,15 +7696,21 @@ class ViewerHost(
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
         voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
+        val isVipCaller = isVipIncomingVoiceCall(call, vipFriendIds.value)
         val shouldPostMissed = shouldPostMissedVoiceCallNotification(
             doNotDisturb = session.doNotDisturb.value,
             notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
             appInForeground = appInForeground.value,
+            isVipCaller = isVipCaller,
         )
         withContext(Dispatchers.IO) {
             VoiceCallNotifications.dismissIncomingCall(app)
             if (shouldPostMissed) {
-                val _ = VoiceCallNotifications.showMissedCall(app, call)
+                val _ = VoiceCallNotifications.showMissedCall(
+                    context = app,
+                    call = call,
+                    isVipCaller = isVipCaller,
+                )
             }
         }
     }

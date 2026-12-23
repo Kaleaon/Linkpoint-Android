@@ -2365,6 +2365,8 @@
     <string name="voice_status_connecting">Conectando…</string>
     <string name="voice_status_listen_only">Ouça-apenas</string>
     <string name="voice_status_muted">Silenciado</string>
+    <string name="voice_vip_incoming_channel">Chamadas de voz recebidas de amigos VIP</string>
+    <string name="voice_vip_missed_channel">Chamadas de voz perdidas de amigos VIP</string>
     <string name="world_ao_load_animations_failed">Não foi possível carregar a pasta de Animações do inventário.</string>
     <string name="world_ao_load_notecards_failed">Não foi possível carregar a pasta de Notas do inventário.</string>
     <string name="world_build_studio_copy_folder_create_failed">Não foi possível criar uma pasta no inventário para \"%1$s\".</string>

@@ -2365,6 +2365,8 @@
     <string name="voice_status_connecting">Connexion…</string>
     <string name="voice_status_listen_only">Écoute-toi bien.</string>
     <string name="voice_status_muted">Muet</string>
+    <string name="voice_vip_incoming_channel">Appels vocaux entrants d\'amis VIP</string>
+    <string name="voice_vip_missed_channel">Appels vocaux manqués d\'amis VIP</string>
     <string name="world_ao_load_animations_failed">Impossible de charger le dossier Animations depuis l\'inventaire.</string>
     <string name="world_ao_load_notecards_failed">Impossible de charger le dossier Notes depuis l\'inventaire.</string>
     <string name="world_build_studio_copy_folder_create_failed">Impossible de créer un dossier dans l\'inventaire pour \"%1$s\".</string>

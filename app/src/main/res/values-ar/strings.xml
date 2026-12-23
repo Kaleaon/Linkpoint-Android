@@ -2569,6 +2569,8 @@
     <string name="voice_status_connecting">التواصل…</string>
     <string name="voice_status_listen_only">اسمع فقط</string>
     <string name="voice_status_muted">مكتوم</string>
+    <string name="voice_vip_incoming_channel">مكالمات صوتية واردة من أصدقاء VIP</string>
+    <string name="voice_vip_missed_channel">مكالمات صوتية فائتة من أصدقاء VIP</string>
     <string name="world_ao_load_animations_failed">تعذر تحميل مجلد الحركات من المخزون.</string>
     <string name="world_ao_load_notecards_failed">تعذر تحميل مجلد البطاقات النصية من المخزون.</string>
     <string name="world_build_studio_copy_folder_create_failed">تعذر إنشاء مجلد في المخزون لـ \"%1$s\".</string>
