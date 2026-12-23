@@ -1756,6 +1756,7 @@ internal fun M3ExpressiveShell(
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
     val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
@@ -1895,7 +1896,7 @@ internal fun M3ExpressiveShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         border = chromeBorder,
-                        tonalElevation = chromeElevation,
+                        tonalElevation = chromeTonalElevation,
                         shadowElevation = chromeElevation,
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
@@ -1955,7 +1956,7 @@ internal fun M3ExpressiveShell(
                 } else {
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
-                        tonalElevation = chromeElevation,
+                        tonalElevation = chromeTonalElevation,
                         windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                         modifier = Modifier
                             .heightIn(min = dockBarHeight)
