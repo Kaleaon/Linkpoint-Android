@@ -2192,7 +2192,7 @@ private fun LslScriptEditorDialogContent(
                                 Icon(
                                     imageVector = LinkpointIcons.Nav.ChevronRight,
                                     contentDescription = null,
-                                    tint = cs.error.copy(alpha = 0.8f),
+                                    tint = cs.error,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -2239,7 +2239,7 @@ private fun LslScriptEditorDialogContent(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
-                                    tint = cs.error.copy(alpha = 0.8f),
+                                    tint = cs.error,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
