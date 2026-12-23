@@ -13,11 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +39,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -575,7 +572,7 @@ internal fun CockpitDropZoneOverlay(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = if (accepted) icon else Icons.Filled.Block,
+                    imageVector = if (accepted) icon else LinkpointIcons.Action.BlockBan,
                     contentDescription = null,
                     tint = chipColors.content,
                     modifier = Modifier.size(18.dp),
@@ -595,13 +592,13 @@ internal fun CockpitDropZoneOverlay(
 
 internal fun WorldDropAction.overlayIcon(): ImageVector = when (this) {
     is WorldDropAction.RezObject -> Icons.Filled.AddBox
-    is WorldDropAction.ApplyTexture -> Icons.Filled.Image
-    is WorldDropAction.WearItem -> Icons.Filled.Checkroom
-    is WorldDropAction.Rejected -> Icons.Filled.Block
+    is WorldDropAction.ApplyTexture -> LinkpointIcons.Inventory.Texture
+    is WorldDropAction.WearItem -> LinkpointIcons.Avatar.Outfit
+    is WorldDropAction.Rejected -> LinkpointIcons.Action.BlockBan
 }
 
 internal fun ChatDropAction.overlayIcon(): ImageVector = when (this) {
     is ChatDropAction.InsertLandmarkSlurl -> Icons.Filled.Place
-    is ChatDropAction.ShareItemWithImRecipient -> Icons.Filled.Share
-    is ChatDropAction.Rejected -> Icons.Filled.Block
+    is ChatDropAction.ShareItemWithImRecipient -> LinkpointIcons.Action.Share
+    is ChatDropAction.Rejected -> LinkpointIcons.Action.BlockBan
 }

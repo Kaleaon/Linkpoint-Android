@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -54,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -87,6 +89,10 @@ object OverlayAndDesktopVisualSnapshotSpec {
     const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED = "overlay_world_overlay_sheet_host_docked.png"
     const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING = "overlay_world_overlay_sheet_host_trailing.png"
 
+    const val SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT = "overlay_desktop_workspace_mac_aqua_light.png"
+    const val SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT = "overlay_themed_dialog_mac_aqua_light.png"
+    const val SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT = "overlay_themed_sheet_bottom_sheet_mac_aqua_light.png"
+
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_DESKTOP_DARK,
         SNAPSHOT_DESKTOP_LIGHT,
@@ -104,7 +110,18 @@ object OverlayAndDesktopVisualSnapshotSpec {
         SNAPSHOT_QUICK_PREFS_DRAWER,
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
+        SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+        SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
+        SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
     )
+
+    const val CONFIG_DESKTOP_INTERMEDIATE_840DP = "overlay_desktop_workspace_840dp"
+
+    fun invariantConfigName(snapshotFileName: String): String = snapshotFileName.removeSuffix(".png")
+
+    val INVARIANT_CONFIG_NAMES: Set<String> = REQUIRED_SNAPSHOTS
+        .mapTo(linkedSetOf()) { invariantConfigName(it) } +
+        CONFIG_DESKTOP_INTERMEDIATE_840DP
 }
 
 /**
@@ -139,6 +156,7 @@ class OverlayAndDesktopVisualSnapshotTest {
 
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first() }
     private val lightPalette: PaletteDef by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
+    private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
 
     @Before
     fun pinUtcTimeZone() {
@@ -171,15 +189,61 @@ class OverlayAndDesktopVisualSnapshotTest {
         fileName,
     ).path
 
-    private fun captureRoot(fileName: String, settleTimeMs: Long = 0L) {
+    private fun assertSurfaceInvariants(
+        surfaceId: String,
+        surfaceDisplayName: String,
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        useDialogRootIfPresent: Boolean = false,
+    ) {
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = surfaceId,
+            surfaceDisplayName = surfaceDisplayName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = useDialogRootIfPresent,
+        )
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = configName,
+            observedViolations = violations,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
+    }
+
+    private fun captureRoot(
+        fileName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        settleTimeMs: Long = 0L,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         composeRule.onRoot().captureRoboImage(
             filePath = snapshotOutputPath(fileName),
             roborazziOptions = SNAPSHOT_OPTIONS,
         )
+        val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
+        assertSurfaceInvariants(
+            surfaceId = configName,
+            surfaceDisplayName = configName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = false,
+        )
     }
 
-    private fun captureDialogOrRoot(fileName: String, settleTimeMs: Long = 300L) {
+    private fun captureDialogOrRoot(
+        fileName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        settleTimeMs: Long = 300L,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
         if (dialogs.isNotEmpty()) {
@@ -193,15 +257,25 @@ class OverlayAndDesktopVisualSnapshotTest {
                 roborazziOptions = SNAPSHOT_OPTIONS,
             )
         }
+        val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
+        assertSurfaceInvariants(
+            surfaceId = configName,
+            surfaceDisplayName = configName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Composable
     private fun DesktopChromeSnapshotHost(
         palette: PaletteDef,
         app: TestLinkpointApp,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
     ) {
         CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = palette, layout = layout) {
                 val snack = remember { SnackbarHostState() }
                 val state = ShellChromeState(
                     title = "Ahern",
@@ -264,10 +338,12 @@ class OverlayAndDesktopVisualSnapshotTest {
         title: String,
         subtitle: String,
         archetype: AdaptiveSheetArchetype,
+        palette: PaletteDef = darkPalette,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
         onSpecObserved: (AdaptiveSheetPresentation, Boolean) -> Unit,
     ) {
         CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = palette, layout = layout) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -357,7 +433,11 @@ class OverlayAndDesktopVisualSnapshotTest {
         composeRule.setContent {
             DesktopChromeSnapshotHost(palette = darkPalette, app = app)
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     @Test
@@ -368,7 +448,31 @@ class OverlayAndDesktopVisualSnapshotTest {
         composeRule.setContent {
             DesktopChromeSnapshotHost(palette = lightPalette, app = app)
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun desktopWorkspaceShellIntermediate840dpInvariants() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(palette = darkPalette, app = app)
+        }
+        advanceDeterministicFrames()
+        assertSurfaceInvariants(
+            surfaceId = OverlayAndDesktopVisualSnapshotSpec.CONFIG_DESKTOP_INTERMEDIATE_840DP,
+            surfaceDisplayName = "DesktopWorkspaceShell (840x600dp)",
+            configName = OverlayAndDesktopVisualSnapshotSpec.CONFIG_DESKTOP_INTERMEDIATE_840DP,
+            viewportWidthDp = 840f,
+            viewportHeightDp = 600f,
+            useDialogRootIfPresent = false,
+        )
     }
 
     @Test
@@ -390,6 +494,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
@@ -415,6 +521,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_TRAILING_SIDE,
+            viewportWidthDp = 768f,
+            viewportHeightDp = 1024f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, observedPresentation)
@@ -440,6 +548,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CENTERED_MODAL,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
@@ -465,6 +575,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CREATIVE_STUDIO_TWO_COLUMN,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
@@ -502,7 +614,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_DARK)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_DARK,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -536,7 +652,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LIGHT)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -556,7 +676,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -586,7 +710,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     @Test
@@ -610,7 +738,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_EEP_EDITOR_DIALOG)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_EEP_EDITOR_DIALOG,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -635,7 +767,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_PHOTOTOOLS_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_PHOTOTOOLS_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -660,7 +796,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_POSER_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_POSER_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -684,7 +824,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_QUICK_PREFS_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_QUICK_PREFS_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -726,7 +870,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -768,7 +916,97 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellMacAquaLightSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(
+                palette = aquaPinstripePalette,
+                app = app,
+                layout = LayoutPacks.MAC_AQUA,
+            )
+        }
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogMacAquaLightSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = aquaPinstripePalette, layout = LayoutPacks.MAC_AQUA) {
+                    ThemedDialog(
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetMacAquaLightSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "World HUD Drawer",
+                subtitle = "Mac Aqua Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = aquaPinstripePalette,
+                layout = LayoutPacks.MAC_AQUA,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
     }
 
     private companion object {

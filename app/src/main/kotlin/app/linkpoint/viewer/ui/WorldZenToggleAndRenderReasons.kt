@@ -1,34 +1,30 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 
 internal fun shouldDrawWorldZenToggleExplicitBorder(
     surfaceTreatment: SurfaceTreatment,
     glassEnabled: Boolean,
-): Boolean = !(surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled)
+): Boolean = shouldDrawHudIconButtonExplicitBorder(
+    surfaceTreatment = surfaceTreatment,
+    glassEnabled = glassEnabled,
+)
 
 @Composable
 internal fun WorldZenToggleButton(
@@ -37,47 +33,17 @@ internal fun WorldZenToggleButton(
     modifier: Modifier = Modifier,
     hapticsEnabled: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val glassEnabled = LocalGlassEffectsEnabled.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
-    val drawExplicitBorder = shouldDrawWorldZenToggleExplicitBorder(
-        surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = glassEnabled,
-    )
-    val borderColor = resolveHudFloatingButtonBorderColor(
-        active = zenMode,
-        accent = cs.primary,
-        navChrome = look.navChrome,
-        colorScheme = cs,
-    )
-    val containerColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
-        cs.surface.copy(alpha = 1f)
-    } else {
-        cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
-    }
-    ThemedFilledTonalIconButton(
+    ThemedHudIconButton(
         onClick = {
             val nextZen = !zenMode
             LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
             LinkpointUiAudio.performToggle(performUiAudio, nextZen)
             onToggleZen()
         },
-        shape = look.buttonShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = containerColor,
-            contentColor = cs.onSurface,
-        ),
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .then(
-                if (drawExplicitBorder) {
-                    Modifier.border(look.hudOverlayBorderWidth, borderColor, look.buttonShape)
-                } else {
-                    Modifier
-                },
-            ),
+        modifier = modifier,
+        active = zenMode,
         playInteractionSound = false,
     ) {
         Icon(
