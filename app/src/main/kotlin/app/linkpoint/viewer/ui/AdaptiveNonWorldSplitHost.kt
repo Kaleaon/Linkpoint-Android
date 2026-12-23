@@ -100,6 +100,30 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
 internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
 
 /**
+ * Resolves the effective split destination for [destination], mapping detail-aware
+ * [NavDestination.MORE] subscreens to their canonical detail destination so [NonWorldSplitHost]
+ * mounts the matching [NonWorldDetailSidePane] inspector.
+ *
+ * The More hub (`activeMoreSubscreen == null`) and all non-detail More subscreens resolve back
+ * to [NavDestination.MORE] so they continue rendering [PersistentRadarMapPane].
+ */
+internal fun resolveEffectiveSplitDestination(
+    destination: NavDestination,
+    activeMoreSubscreen: String?,
+): NavDestination {
+    if (destination != NavDestination.MORE) return destination
+    return when (activeMoreSubscreen?.uppercase(Locale.ROOT)) {
+        MoreScreen.INVENTORY.name -> NavDestination.INVENTORY
+        MoreScreen.OUTFITS.name -> NavDestination.OUTFITS
+        MoreScreen.AREA_SEARCH.name -> NavDestination.OBJECTS
+        MoreScreen.PARCEL.name -> NavDestination.PARCEL
+        MoreScreen.TRANSACTIONS.name -> NavDestination.TRANSACTIONS
+        MoreScreen.BLOCKED.name -> NavDestination.MUTE_LIST
+        else -> NavDestination.MORE
+    }
+}
+
+/**
  * Resolves the active split mode for non-world destinations from the centralized
  * [LinkpointWindowClass].
  */
@@ -265,8 +289,13 @@ internal fun NonWorldSplitHost(
     onToggleSidePaneVisible: () -> Unit = {},
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,
+    activeMoreSubscreen: String? = null,
     primaryContent: @Composable () -> Unit,
 ) {
+    val effectiveDestination = resolveEffectiveSplitDestination(
+        destination = destination,
+        activeMoreSubscreen = activeMoreSubscreen,
+    )
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
     val useCompactSplitChrome = isBookMode || isTabletopMode
@@ -276,7 +305,9 @@ internal fun NonWorldSplitHost(
         if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
-    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE && sidePaneVisible
+    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE &&
+        sidePaneVisible &&
+        effectiveDestination.isDetailSplitDestination()
     SideEffect {
         selectionState.isSplitDetailPaneActive = isSplitDetailActive
     }
@@ -298,15 +329,15 @@ internal fun NonWorldSplitHost(
     } else {
         null
     }
-    var localExplicitMode by remember(destination) { mutableStateOf(false) }
-    var lastObservedPaneMode by remember(destination) { mutableStateOf(paneMode) }
+    var localExplicitMode by remember(effectiveDestination) { mutableStateOf(false) }
+    var lastObservedPaneMode by remember(effectiveDestination) { mutableStateOf(paneMode) }
     if (hasExplicitPaneMode == null && paneMode != lastObservedPaneMode) {
         lastObservedPaneMode = paneMode
         localExplicitMode = true
     }
     val effectiveHasExplicitMode = hasExplicitPaneMode ?: localExplicitMode
     val effectivePaneMode = resolveEffectiveSidePaneMode(
-        destination = destination,
+        destination = effectiveDestination,
         paneMode = paneMode,
         hasExplicitModeForDestination = effectiveHasExplicitMode,
     )
@@ -467,7 +498,7 @@ internal fun NonWorldSplitHost(
         if (stargateColors != null) {
             {
                 StargateChevronTelemetryAccent(
-                    activeIndex = destination.ordinal % 7,
+                    activeIndex = effectiveDestination.ordinal % 7,
                     accentColor = cs.primary,
                     surfaceBackground = cs.background,
                     modifier = Modifier
@@ -514,10 +545,10 @@ internal fun NonWorldSplitHost(
                 Box(
                     modifier = paneModifier.testTag("non_world_split_secondary_pane"),
                 ) {
-                    if (destination.isDetailSplitDestination()) {
+                    if (effectiveDestination.isDetailSplitDestination()) {
                         NonWorldDetailSidePane(
                             host = host,
-                            destination = destination,
+                            destination = effectiveDestination,
                             paneMode = effectivePaneMode,
                             onCyclePaneMode = handleCyclePaneMode,
                             onSelectPaneMode = handleSelectPaneMode,

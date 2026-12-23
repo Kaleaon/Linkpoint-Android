@@ -15,6 +15,11 @@ package app.linkpoint.core.scene
  *   overlay when planar mirrors are enabled ([MAIN_VIEW_WITH_MIRROR_LAYERS]);
  * - the refraction View shows layer 0 + non-caster ([REFRACTION_VIEW_LAYERS]),
  *   so the offscreen target holds the scene behind the water;
+ * - the water planar reflection View shows layer 0 + non-caster
+ *   ([WATER_REFLECTION_VIEW_LAYERS]), excluding [WATER_LAYER] to prevent
+ *   self-reflection, [MIRROR_LAYER] to prevent mirror feedback, and
+ *   [SCREEN_OVERLAY_LAYER] so mono screen-space overlays never bake into
+ *   water reflections;
  * - the planar mirror and local probe capture Views show layer 0 + water +
  *   non-caster ([MIRROR_VIEW_LAYERS] / [PROBE_CAPTURE_VIEW_LAYERS]), excluding
  *   [MIRROR_LAYER] to prevent self-reflection and [SCREEN_OVERLAY_LAYER] so
@@ -73,6 +78,9 @@ object WaterRenderLayers {
 
     /** Layers the refraction View shows: default + non-caster — water and screen overlays excluded. */
     const val REFRACTION_VIEW_LAYERS = DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x09
+
+    /** Layers the water planar reflection View shows: default + non-caster — water, mirror, and screen-overlay layers excluded. */
+    const val WATER_REFLECTION_VIEW_LAYERS = DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x09
 
     /** Layers the planar mirror View shows: default + water + non-caster — mirror and screen-overlay layers excluded. */
     const val MIRROR_VIEW_LAYERS = DEFAULT_LAYER_MASK or WATER_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x0B
