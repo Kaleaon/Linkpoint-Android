@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -102,6 +103,8 @@ import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.HudLayout
@@ -391,12 +394,19 @@ object SharedMediaLogic {
      * [EndpointPolicy.isParcelMediaUrlAllowed] (credential-free, public host literal, and no
      * cleartext `http://` to trusted Linden Lab grid hosts).
      */
-    fun canOpenExternalUrl(url: String, isBlockedByGuard: Boolean): Boolean {
+    fun canOpenExternalUrl(
+        url: String,
+        isBlockedByGuard: Boolean,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    ): Boolean {
         if (isBlockedByGuard) return false
         val trimmed = url.trim()
-        return isHttpOrHttps(trimmed) &&
+        val ssrfAllowed = isHttpOrHttps(trimmed) &&
             StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
             EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+        if (!ssrfAllowed) return false
+        val filterEval = domainFilterCheck?.invoke(trimmed)
+        return filterEval == null || filterEval == MediaDomainEvaluation.ALLOWED
     }
 
     /**
@@ -507,13 +517,19 @@ internal object SharedMediaWebViewGuard {
      * `about:blank` or HTTP(S) URLs that pass [StreamUrlResolver.isPlayableHttpUrl] and
      * [EndpointPolicy.isParcelMediaUrlAllowed].
      */
-    fun isSyntacticallyAllowedNavigationUrl(url: String): Boolean {
+    fun isSyntacticallyAllowedNavigationUrl(
+        url: String,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    ): Boolean {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return false
         if (SharedMediaLogic.isAboutBlank(trimmed)) return true
-        return SharedMediaLogic.isHttpOrHttps(trimmed) &&
+        val ssrfAllowed = SharedMediaLogic.isHttpOrHttps(trimmed) &&
             StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
             EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+        if (!ssrfAllowed) return false
+        val filterEval = domainFilterCheck?.invoke(trimmed)
+        return filterEval == null || filterEval == MediaDomainEvaluation.ALLOWED
     }
 
     /**
@@ -536,11 +552,14 @@ internal object SharedMediaWebViewGuard {
     fun isAllowedPublicHttpUrl(
         url: String,
         dns: Dns = defaultPublicOnlyDns,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
     ): Boolean {
         val trimmed = url.trim()
         if (!SharedMediaLogic.isHttpOrHttps(trimmed)) return false
         if (!StreamUrlResolver.isPlayableHttpUrl(trimmed)) return false
         if (!EndpointPolicy.isParcelMediaUrlAllowed(trimmed)) return false
+        val filterEval = domainFilterCheck?.invoke(trimmed)
+        if (filterEval != null && filterEval != MediaDomainEvaluation.ALLOWED) return false
         val host = trimmed.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() } ?: return false
         return try {
             dns.lookup(host).isNotEmpty()
@@ -559,10 +578,11 @@ internal object SharedMediaWebViewGuard {
     fun isAllowedInterceptRequestUrl(
         url: String?,
         dns: Dns = defaultPublicOnlyDns,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
     ): Boolean {
         val trimmed = url?.trim().orEmpty()
         if (trimmed.isEmpty()) return false
-        return isAllowedPublicHttpUrl(trimmed, dns)
+        return isAllowedPublicHttpUrl(trimmed, dns, domainFilterCheck)
     }
 
     /** Empty HTTP 403 response returned by `shouldInterceptRequest` for blocked targets. */
@@ -594,12 +614,15 @@ internal object SharedMediaProber {
         val contentType: String?,
         val plugin: MediaPlugin,
         val blockedByGuard: Boolean = false,
+        val blockedByDomainFilter: Boolean = false,
+        val pendingDomainPrompt: Boolean = false,
     )
 
     suspend fun probe(
         url: String,
         dns: Dns = SharedMediaWebViewGuard.defaultPublicOnlyDns,
         httpClient: OkHttpClient = client,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
     ): ProbeResult {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) {
@@ -614,22 +637,89 @@ internal object SharedMediaProber {
         ) {
             return ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
         }
+        when (domainFilterCheck?.invoke(trimmed)) {
+            MediaDomainEvaluation.INVALID_HOST -> {
+                return ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
+            }
+
+            MediaDomainEvaluation.BLOCKED -> {
+                return ProbeResult(
+                    contentType = null,
+                    plugin = MediaPlugin.UNKNOWN,
+                    blockedByGuard = true,
+                    blockedByDomainFilter = true,
+                )
+            }
+
+            MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                return ProbeResult(
+                    contentType = null,
+                    plugin = MediaPlugin.UNKNOWN,
+                    blockedByGuard = true,
+                    pendingDomainPrompt = true,
+                )
+            }
+
+            MediaDomainEvaluation.ALLOWED, null -> Unit
+        }
         return withContext(Dispatchers.IO) {
-            if (!SharedMediaWebViewGuard.isAllowedPublicHttpUrl(trimmed, dns)) {
+            if (!SharedMediaWebViewGuard.isAllowedPublicHttpUrl(trimmed, dns, domainFilterCheck)) {
                 return@withContext ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
             }
-            val req = Request.Builder()
-                .url(trimmed)
-                .head()
-                .header("User-Agent", USER_AGENT)
-                .build()
+            val effectiveClient = if (domainFilterCheck != null) {
+                httpClient.newBuilder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
+            } else {
+                httpClient
+            }
+            var currentUrl = trimmed
             var rawContentType: String? = null
             var blocked = false
+            var domainBlocked = false
+            var domainPromptPending = false
+            var hops = 0
             try {
-                httpClient.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful || resp.code in 300..399) {
-                        rawContentType = resp.header("Content-Type")
+                while (hops <= 5) {
+                    val req = Request.Builder()
+                        .url(currentUrl)
+                        .head()
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    var nextRedirectUrl: String? = null
+                    effectiveClient.newCall(req).execute().use { resp ->
+                        if (resp.isRedirect && domainFilterCheck != null) {
+                            val location = resp.header("Location")
+                            val resolved = location?.let { resp.request.url.resolve(it) }?.toString()
+                            if (resolved == null ||
+                                !ParcelMediaHttpGuard.isAllowedParcelMediaRedirect(resp.request.url.scheme, resolved)
+                            ) {
+                                blocked = true
+                            } else {
+                                when (domainFilterCheck(resolved)) {
+                                    MediaDomainEvaluation.ALLOWED -> nextRedirectUrl = resolved
+
+                                    MediaDomainEvaluation.BLOCKED -> {
+                                        blocked = true
+                                        domainBlocked = true
+                                    }
+
+                                    MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                                        blocked = true
+                                        domainPromptPending = true
+                                    }
+
+                                    MediaDomainEvaluation.INVALID_HOST -> blocked = true
+                                }
+                            }
+                        } else if (resp.isSuccessful || resp.code in 300..399) {
+                            rawContentType = resp.header("Content-Type")
+                        }
                     }
+                    if (blocked || nextRedirectUrl == null) break
+                    currentUrl = nextRedirectUrl
+                    hops++
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -641,9 +731,15 @@ internal object SharedMediaProber {
                 // Fall back to extension/web heuristic when HEAD is rejected or unreachable.
             }
             if (blocked) {
-                ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
+                ProbeResult(
+                    contentType = null,
+                    plugin = MediaPlugin.UNKNOWN,
+                    blockedByGuard = true,
+                    blockedByDomainFilter = domainBlocked,
+                    pendingDomainPrompt = domainPromptPending,
+                )
             } else {
-                val (plugin, effectiveMime) = SharedMediaLogic.resolvePluginWithFallback(trimmed, rawContentType)
+                val (plugin, effectiveMime) = SharedMediaLogic.resolvePluginWithFallback(currentUrl, rawContentType)
                 ProbeResult(contentType = effectiveMime, plugin = plugin)
             }
         }
@@ -862,8 +958,31 @@ fun SharedMediaSheet(
         isPlaying = true
     }
 
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    val domainFilterCheck: (String) -> MediaDomainEvaluation = remember(
+        audioSettings.mediaFilterEnabled,
+        mediaFilterSnapshot,
+    ) {
+        { candidateUrl ->
+            host.mediaDomainFilterStore.evaluateUrl(
+                url = candidateUrl,
+                filterEnabled = audioSettings.mediaFilterEnabled,
+            )
+        }
+    }
+
     fun openExternalUrl() {
-        if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard)) return
+        val eval = domainFilterCheck(activeUrl)
+        if (eval == MediaDomainEvaluation.PROMPT_REQUIRED) {
+            val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
+            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
+            return
+        }
+        if (eval == MediaDomainEvaluation.BLOCKED) {
+            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+            return
+        }
+        if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) return
         scope.launch {
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
@@ -921,7 +1040,16 @@ fun SharedMediaSheet(
     }
 
     // Probe the active URL with OkHttp HEAD and dispatch navigateObjectMedia + playObjectMedia.
-    LaunchedEffect(activeUrl, activeFaceIndex, reloadNonce) {
+    LaunchedEffect(
+        activeUrl,
+        activeFaceIndex,
+        reloadNonce,
+        audioSettings.mediaFilterEnabled,
+        mediaFilterSnapshot.allowedDomains,
+        mediaFilterSnapshot.blockedDomains,
+        mediaFilterSnapshot.sessionAllowedDomains,
+        mediaFilterSnapshot.sessionDeniedDomains,
+    ) {
         if (activeUrl.isBlank()) {
             isBlockedByGuard = false
             resolvedPlugin = MediaPlugin.UNKNOWN
@@ -930,14 +1058,30 @@ fun SharedMediaSheet(
         }
         isBlockedByGuard = false
         probing = true
-        val probe = SharedMediaProber.probe(activeUrl)
+        val probe = SharedMediaProber.probe(activeUrl, domainFilterCheck = domainFilterCheck)
         probing = false
         isBlockedByGuard = probe.blockedByGuard
         if (probe.blockedByGuard) {
             resolvedPlugin = MediaPlugin.UNKNOWN
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
+            activeStatus = when {
+                probe.pendingDomainPrompt -> {
+                    val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
+                    SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
+                }
+
+                probe.blockedByDomainFilter -> {
+                    SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+                }
+
+                else -> SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
+            }
             webViewRef?.stopLoading()
             return@LaunchedEffect
+        }
+        if (activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending) ||
+            activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+        ) {
+            activeStatus = null
         }
         resolvedPlugin = probe.plugin
         if (targetId != null) {
@@ -947,7 +1091,9 @@ fun SharedMediaSheet(
             }
             refreshImpl()
         }
-        if (probe.plugin == MediaPlugin.WEB && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)) {
+        if (probe.plugin == MediaPlugin.WEB &&
+            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl, domainFilterCheck)
+        ) {
             webViewRef?.loadUrlWithAppLocale(activeUrl, host)
         }
     }
@@ -990,7 +1136,7 @@ fun SharedMediaSheet(
         }
         scope.launch {
             val allowed = withContext(Dispatchers.IO) {
-                SharedMediaWebViewGuard.isAllowedPublicHttpUrl(bounceUrl)
+                SharedMediaWebViewGuard.isAllowedPublicHttpUrl(bounceUrl, domainFilterCheck = domainFilterCheck)
             }
             if (!allowed) {
                 lastBounceBackUrl = null
@@ -1157,7 +1303,7 @@ fun SharedMediaSheet(
                     val fatalStatus = activeStatus!!
                     SharedMediaRecoveryOverlay(
                         status = fatalStatus,
-                        canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard),
+                        canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck),
                         onRetry = { performReloadOrRetry() },
                         onOpenExternal = { openExternalUrl() },
                     )
@@ -1170,9 +1316,13 @@ fun SharedMediaSheet(
                         gridCacheKey = activeGridCacheKey,
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
-                        appLanguageTag = host.appLanguageTag.collectAsState().value,
+                        appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                         audioFocusCoordinator = host.audioFocusCoordinator,
                         isPlaybackActive = isPlaying,
+                        domainFilterCheck = domainFilterCheck,
+                        onDomainPromptRequired = { candidateUrl ->
+                            val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
+                        },
                         onPausedByLifecycleOrFocus = { isPlaying = false },
                         onWebViewReady = { wv ->
                             webViewRef = wv
@@ -1194,6 +1344,25 @@ fun SharedMediaSheet(
                             if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(candidateUrl)) {
                                 activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
                                 return@SharedMediaWebViewCanvas true
+                            }
+                            when (domainFilterCheck(candidateUrl)) {
+                                MediaDomainEvaluation.BLOCKED -> {
+                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+                                    return@SharedMediaWebViewCanvas true
+                                }
+
+                                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                                    val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
+                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
+                                    return@SharedMediaWebViewCanvas true
+                                }
+
+                                MediaDomainEvaluation.INVALID_HOST -> {
+                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
+                                    return@SharedMediaWebViewCanvas true
+                                }
+
+                                MediaDomainEvaluation.ALLOWED -> Unit
                             }
                             if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(activeUrl, candidateUrl)) {
                                 activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade)
@@ -1633,7 +1802,7 @@ fun SharedMediaSheet(
                         .testTag("shared_media_action_focus"),
                 )
             }
-            if (SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard)) {
+            if (SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) {
                 ThemedChip(
                     selected = null,
                     onClick = { openExternalUrl() },
@@ -1982,6 +2151,8 @@ internal fun SharedMediaRecoveryOverlay(
 
 internal class SharedMediaWebViewClient(
     private val dns: Dns = SharedMediaWebViewGuard.defaultPublicOnlyDns,
+    private val domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    private val onDomainPromptRequired: ((String) -> Unit)? = null,
     private val isMutedProvider: () -> Boolean = { false },
     private val currentUrlProvider: () -> String? = { null },
     private val onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit = { _, _, _ -> },
@@ -2006,6 +2177,27 @@ internal class SharedMediaWebViewClient(
             return true
         }
         if (!req.isForMainFrame) return false
+        if (!SharedMediaLogic.isAboutBlank(candidate)) {
+            when (domainFilterCheck?.invoke(candidate)) {
+                MediaDomainEvaluation.BLOCKED -> {
+                    onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked))
+                    return true
+                }
+
+                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                    onDomainPromptRequired?.invoke(candidate)
+                    onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending))
+                    return true
+                }
+
+                MediaDomainEvaluation.INVALID_HOST -> {
+                    onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+                    return true
+                }
+
+                MediaDomainEvaluation.ALLOWED, null -> Unit
+            }
+        }
         val currentUrl = view?.url?.takeIf { it.isNotBlank() } ?: currentUrlProvider()
         if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(currentUrl, candidate)) {
             onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade))
@@ -2019,7 +2211,8 @@ internal class SharedMediaWebViewClient(
         request: WebResourceRequest?,
     ): WebResourceResponse? {
         val url = request?.url?.toString()
-        if (!SharedMediaWebViewGuard.isAllowedInterceptRequestUrl(url, dns)) {
+        val effectiveFilter = if (request?.isForMainFrame == true) domainFilterCheck else null
+        if (!SharedMediaWebViewGuard.isAllowedInterceptRequestUrl(url, dns, effectiveFilter)) {
             return SharedMediaWebViewGuard.blockedWebResourceResponse()
         }
         return null
@@ -2075,6 +2268,8 @@ internal fun SharedMediaWebViewCanvas(
     appLanguageTag: String = "",
     audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     isPlaybackActive: Boolean = true,
+    domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+    onDomainPromptRequired: ((String) -> Unit)? = null,
     onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
@@ -2087,6 +2282,8 @@ internal fun SharedMediaWebViewCanvas(
     )
     val latestMuted by rememberUpdatedState(effectiveMuted)
     val latestUrl by rememberUpdatedState(url)
+    val latestDomainFilterCheck by rememberUpdatedState(domainFilterCheck)
+    val latestOnDomainPromptRequired by rememberUpdatedState(onDomainPromptRequired)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDark = !LocalLinkpoint.current.isLight
@@ -2125,6 +2322,8 @@ internal fun SharedMediaWebViewCanvas(
                         }
                     }
                     webViewClient = SharedMediaWebViewClient(
+                        domainFilterCheck = { candidate -> latestDomainFilterCheck?.invoke(candidate) ?: MediaDomainEvaluation.ALLOWED },
+                        onDomainPromptRequired = { candidate -> latestOnDomainPromptRequired?.invoke(candidate) },
                         isMutedProvider = { latestMuted },
                         currentUrlProvider = { latestUrl },
                         onNavStateChanged = onNavStateChanged,
@@ -2144,7 +2343,9 @@ internal fun SharedMediaWebViewCanvas(
                     )
                     createdWebView = this
                     onWebViewReady(this)
-                    if (url.isNotBlank() && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url)) {
+                    if (url.isNotBlank() &&
+                        SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url, latestDomainFilterCheck)
+                    ) {
                         val headers = WebViewLocaleGuard.acceptLanguageHeaders(
                             context = context,
                             explicitLanguageTag = appLanguageTag.takeIf { it.isNotBlank() },

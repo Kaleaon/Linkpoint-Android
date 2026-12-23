@@ -22,18 +22,22 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -2339,5 +2343,300 @@ class OfflineDressingRoomRendererTest {
         )
         assertFalse(opaqueWithBaseColor.isHidden)
         assertEquals(concreteBaseId, opaqueWithBaseColor.baseTextureId)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentPbrMergesCachedMaterialWithOverridesAndHandlesOverrideOnlyFaces() {
+        val scene = SceneStore()
+        val baseMatId = UUID.randomUUID()
+        val missingMatId = UUID.randomUUID()
+        val baseTexId = UUID.randomUUID()
+        val overrideNormalId = UUID.randomUUID()
+        val overrideOnlyBaseId = UUID.randomUUID()
+
+        val cachedBase = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallicFactor = 0.2f,
+            roughnessFactor = 0.8f,
+            alphaMode = AlphaMode.OPAQUE,
+            doubleSided = false,
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+        )
+        val materials = mapOf(baseMatId to cachedBase)
+
+        val attachment = SimObject(
+            localId = 1_000_100L,
+            fullId = UUID.randomUUID(),
+            parentId = 1_000_001L,
+            attachmentPoint = 1,
+            materialIds = listOf(baseMatId, FaceAppearance.NULL_ID, missingMatId),
+        )
+        scene.putObject(attachment)
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 0,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.25f, 0.75f, 0.8f),
+                roughnessFactor = 0.3f,
+                alphaMode = AlphaMode.BLEND,
+                doubleSided = true,
+                textures = listOf(null, overrideNormalId),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to TextureTransformOverride(scaleU = 2f, scaleV = 2f),
+                ),
+            ),
+        )
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 1,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.9f, 0.1f, 0.2f, 1f),
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.35f,
+                doubleSided = true,
+                textures = listOf(overrideOnlyBaseId),
+            ),
+        )
+
+        // Face 0: cached base material + per-face override merged.
+        val face0Pbr = resolveOfflineAttachmentPbr(attachment, 0, scene, materials)
+        assertNotNull(face0Pbr)
+        assertEquals(0.5f, face0Pbr!!.baseColor[0], 1e-5f)
+        assertEquals(0.25f, face0Pbr.baseColor[1], 1e-5f)
+        assertEquals(0.75f, face0Pbr.baseColor[2], 1e-5f)
+        assertEquals(0.8f, face0Pbr.baseColor[3], 1e-5f)
+        assertEquals(0.2f, face0Pbr.metallic, 1e-5f)
+        assertEquals(0.3f, face0Pbr.roughness, 1e-5f)
+        assertEquals(AlphaMode.BLEND, face0Pbr.alphaMode)
+        assertTrue(face0Pbr.doubleSided)
+        assertEquals(baseTexId, face0Pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(overrideNormalId, face0Pbr.textures[TextureSlot.NORMAL])
+        assertEquals(2f, face0Pbr.transforms[TextureSlot.BASE_COLOR]?.scaleU ?: 0f, 1e-5f)
+
+        // Face 1: NULL_ID base material + override -> still resolves override-only PBR.
+        val face1Pbr = resolveOfflineAttachmentPbr(attachment, 1, scene, materials)
+        assertNotNull(face1Pbr)
+        assertEquals(0.9f, face1Pbr!!.baseColor[0], 1e-5f)
+        assertEquals(AlphaMode.MASK, face1Pbr.alphaMode)
+        assertEquals(0.35f, face1Pbr.alphaCutoff, 1e-5f)
+        assertTrue(face1Pbr.doubleSided)
+        assertEquals(overrideOnlyBaseId, face1Pbr.textures[TextureSlot.BASE_COLOR])
+
+        // Face 2: missing/evicted base material and no override -> returns null.
+        assertNull(resolveOfflineAttachmentPbr(attachment, 2, scene, materials))
+    }
+
+    @Test
+    fun refreshHiddenClassicSlotsHidesClassicBodyWhenBomSentinelIsOnlyInMaterialOverride() {
+        val avatarId = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = avatarId,
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 400L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    sculptAssetId = meshAssetId,
+                    sculptType = 5,
+                    materialIds = emptyList(),
+                    materialOverrides = mapOf(
+                        0 to MaterialOverride(
+                            textures = listOf(AvatarTextureSlots.BOM_UPPER),
+                        ),
+                        1 to MaterialOverride(
+                            textures = listOf(AvatarTextureSlots.BOM_LOWER),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val offlineScene = SceneStore()
+        val hydrated = snapshot.hydrateIntoScene(offlineScene)
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(
+            all = offlineScene.snapshot(),
+            scene = offlineScene,
+            dt = 0.016f,
+            nowNanos = 1_000_000L,
+            ownAvatarId = hydrated.avatarFullId,
+        )
+        val readyIds = hydrated.attachmentLocalIds.toSet()
+
+        val changed = coordinator.refreshHiddenClassicSlots(
+            scene = offlineScene,
+            readyAttachmentIds = readyIds,
+            pbrResolver = { obj, faceIdx ->
+                resolveOfflineAttachmentPbr(obj, faceIdx, offlineScene, emptyMap())
+            },
+        )
+        assertTrue(hydrated.avatarLocalId in changed)
+        assertTrue(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.UPPER_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.LOWER_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(hydrated.avatarLocalId, AvatarTextureSlots.HEAD_BAKED))
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceUsesSnapshotBakedSlotTexturesWithoutAppearanceOrAvatarTe() {
+        val bakedUpperId = UUID.randomUUID()
+        val bakedNormalId = UUID.randomUUID()
+        val bakedMrId = UUID.randomUUID()
+        val bakedOccId = UUID.randomUUID()
+        val bakedEmissiveId = UUID.randomUUID()
+
+        val pbrWithBomChannels = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.5f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_UPPER,
+                TextureSlot.NORMAL to AvatarTextureSlots.BOM_LOWER,
+                TextureSlot.METALLIC_ROUGHNESS to AvatarTextureSlots.BOM_HEAD,
+                TextureSlot.OCCLUSION to AvatarTextureSlots.BOM_SKIRT,
+                TextureSlot.EMISSIVE to AvatarTextureSlots.BOM_AUX1,
+            ),
+            transforms = emptyMap(),
+        )
+        val faceApp = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val snapshotBakedSlots = mapOf(
+            AvatarTextureSlots.UPPER_BAKED to bakedUpperId,
+            AvatarTextureSlots.LOWER_BAKED to bakedNormalId,
+            AvatarTextureSlots.HEAD_BAKED to bakedMrId,
+            AvatarTextureSlots.SKIRT_BAKED to bakedOccId,
+            AvatarTextureSlots.AUX1_BAKED to bakedEmissiveId,
+        )
+
+        val decision = resolveOfflineAttachmentFace(
+            faceApp = faceApp,
+            pbr = pbrWithBomChannels,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+            bakedSlotTextures = snapshotBakedSlots,
+        )
+        assertFalse(decision.isHidden)
+        assertEquals(bakedUpperId, decision.baseTextureId)
+        assertEquals(bakedNormalId, decision.normalTextureId)
+        assertEquals(bakedMrId, decision.mrTextureId)
+        assertEquals(bakedOccId, decision.occlusionTextureId)
+        assertEquals(bakedEmissiveId, decision.emissiveTextureId)
+    }
+
+    @Test
+    fun overrideTexturesAuditDecodeWithPriorityAndCollectPerSlotColorSpaces() {
+        val cache = AssetCacheManager(tempFolder.newFolder("override_pbr_cache"), initialGridKey = "agni")
+        val bakedUpperId = UUID.randomUUID()
+        val overrideBaseId = UUID.randomUUID()
+        val overrideNormalId = UUID.randomUUID()
+        val overrideMrId = UUID.randomUUID()
+        val overrideEmissiveId = UUID.randomUUID()
+        val overrideSpecularId = UUID.randomUUID()
+
+        val sampleJ2k = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 4,
+            pixels = ByteArray(4 * 4 * 4) { 0x66.toByte() },
+        ).bytes
+        for (id in listOf(
+            bakedUpperId,
+            overrideBaseId,
+            overrideNormalId,
+            overrideMrId,
+            overrideEmissiveId,
+            overrideSpecularId,
+        )) {
+            cache.textures.put("tex_$id", sampleJ2k)
+        }
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.UPPER_BAKED to bakedUpperId),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 500L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    materialOverrides = mapOf(
+                        0 to MaterialOverride(
+                            textures = listOf(
+                                overrideBaseId,
+                                overrideNormalId,
+                                overrideMrId,
+                                overrideEmissiveId,
+                                overrideSpecularId,
+                            ),
+                        ),
+                        1 to MaterialOverride(
+                            textures = listOf(
+                                AvatarTextureSlots.BOM_UPPER,
+                                AvatarTextureSlots.BOM_UPPER,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val audit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot, "agni", cache)
+        assertEquals(6, audit.totalTextures)
+        assertEquals(6, audit.cachedTextures)
+
+        val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(snapshot, "agni", cache, maxTextureDim = 64)
+        assertEquals(6, loaded.textures.size)
+        assertEquals(
+            setOf(overrideNormalId, overrideMrId, overrideEmissiveId, overrideSpecularId),
+            loaded.nonEssentialPbrTextureIds,
+        )
+        assertFalse(bakedUpperId in loaded.nonEssentialPbrTextureIds)
+        assertFalse(overrideBaseId in loaded.nonEssentialPbrTextureIds)
+
+        // Verify byte budget prioritizes baked + override BASE_COLOR before override auxiliary maps.
+        val twoTexBudget = 2L * 4L * 4L * 4L
+        val capped = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = snapshot,
+            gridKey = "agni",
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            maxDecodedBytes = twoTexBudget,
+        )
+        assertEquals(setOf(bakedUpperId, overrideBaseId), capped.textures.keys)
+
+        // Verify per-slot sRGB vs LINEAR color spaces.
+        val keys = collectDressingRoomTextureKeys(snapshot, emptyMap())
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(overrideMrId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(overrideMrId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(overrideEmissiveId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideEmissiveId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideSpecularId, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(overrideSpecularId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(AvatarTextureSlots.BOM_UPPER, TextureColorSpace.SRGB) in keys)
+        assertFalse(DressingRoomTextureKey(AvatarTextureSlots.BOM_UPPER, TextureColorSpace.LINEAR) in keys)
     }
 }

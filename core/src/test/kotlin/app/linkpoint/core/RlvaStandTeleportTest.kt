@@ -585,14 +585,13 @@ class RlvaStandTeleportTest {
                     val preSitPos = Vec3(250f, 128f, 23f)
                     placeSelfStanding(session, originSim.agent, preSitPos)
 
-                    val controllerId = UUID.randomUUID()
-                    originSim.sendOwnerSay(controllerId, "Vehicle", "@standtp=n")
+                    val vehicleId = UUID(0x5001, 1L)
+                    originSim.sendOwnerSay(vehicleId, "Vehicle", "@standtp=n")
                     val _ = session.rlvaRestrictions.awaitState(what = "standtp active") {
                         session.rlva.requiresStandTeleport()
                     }
 
                     // Sit on vehicle in origin region.
-                    val vehicleId = UUID(0x5001, 1L)
                     assertTrue(session.sitOn(vehicleId))
                     originSim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "AgentSit vehicle") {
                         originSim.agentSitCount.get() == 1
