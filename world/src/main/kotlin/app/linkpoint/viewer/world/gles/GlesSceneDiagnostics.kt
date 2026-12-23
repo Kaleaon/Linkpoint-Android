@@ -588,6 +588,7 @@ internal fun runGlesMemoryTrim(
  * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
  */
 internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
+    if (!Trace.isEnabled()) return block()
     Trace.beginSection(name)
     return try {
         block()
@@ -599,6 +600,7 @@ internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
 /**
  * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
  *
+ * Expects [frameCount] to be the elapsed-time normalized FPS from `FpsWindowRollover.evaluate`.
  * Populates 3D frame pacing, `gpuDurationSampleCount`, separated `uiFrameTelemetry`, network/J2K
  * metrics, `thermalGovernor`, and all 8 individual thermal governor fields on [WorldStats] so
  * `WorldPerformanceOverlay` and MCP render-stats exports stay in parity with Filament.

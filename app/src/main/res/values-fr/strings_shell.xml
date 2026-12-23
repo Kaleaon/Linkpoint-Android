@@ -1610,6 +1610,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_cache">Mémoire cache</string>
     <string name="shell_subview_chat_local_short">LOCAL</string>
+    <string name="shell_subview_contacts_blocked_short">BLQ</string>
+    <string name="shell_subview_contacts_friends_short">AMI</string>
     <string name="shell_subview_grid_console_errors">Erreurs</string>
     <string name="shell_subview_groups_short">GRPE</string>
     <string name="shell_subview_inventory_library_short">BIBL</string>
