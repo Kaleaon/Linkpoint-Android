@@ -19,13 +19,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -65,6 +60,7 @@ import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -201,7 +197,7 @@ internal fun AppearanceEditorTab(
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
-    var loadRetryNonce by remember { mutableStateOf(0) }
+    var loadRetryNonce by remember { mutableIntStateOf(0) }
     var savingWearable by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -845,7 +841,7 @@ internal fun AppearanceEditorTab(
                                     ),
                             ) {
                                 Icon(
-                                    Icons.Filled.ContentCopy,
+                                    LinkpointIcons.Action.Copy,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -959,7 +955,7 @@ internal fun AppearanceEditorTab(
                                 variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Remove,
+                                    imageVector = LinkpointIcons.Action.Decrease,
                                     contentDescription = stringResource(R.string.hover_height_decrease_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -978,7 +974,7 @@ internal fun AppearanceEditorTab(
                                 variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = stringResource(R.string.hover_height_increase_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1039,7 +1035,7 @@ internal fun AppearanceEditorTab(
                         },
                         leadingIcon = {
                             Icon(
-                                Icons.Filled.Search,
+                                LinkpointIcons.Action.Search,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1049,7 +1045,7 @@ internal fun AppearanceEditorTab(
                             {
                                 ThemedIconButton(onClick = { shapeSearchQuery = "" }) {
                                     Icon(
-                                        Icons.Filled.Close,
+                                        LinkpointIcons.Action.Close,
                                         contentDescription =
                                         stringResource(
                                             R.string.settings_outfits_appearance_shape_search_clear_cd,
@@ -1353,7 +1349,7 @@ internal fun AppearanceEditorTab(
                                             ).border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Image,
+                                            imageVector = LinkpointIcons.Inventory.Texture,
                                             contentDescription = null,
                                             tint = if (hasTex) cs.primary else cs.onSurfaceVariant,
                                             modifier = Modifier.size(22.dp),
