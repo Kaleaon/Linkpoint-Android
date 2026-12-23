@@ -1214,8 +1214,8 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
-                    { passthroughPreviewViewRef?.bitmap }
+                val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
+                    { passthroughPreviewViewRef?.let { previewView -> capturePassthroughPreviewBitmap(previewView) } }
                 } else {
                     null
                 }
