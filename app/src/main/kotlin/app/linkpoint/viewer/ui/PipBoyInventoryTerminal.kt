@@ -1685,6 +1685,7 @@ internal fun PipBoyInventoryTerminalBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     showOutfitNotice: (String) -> Unit,
@@ -1984,6 +1985,7 @@ internal fun PipBoyInventoryTerminalBody(
                         onPasteClipboardAsLink = onPasteClipboardAsLink,
                         onClearClipboard = onClearClipboard,
                         triggerManualRefresh = triggerManualRefresh,
+                        triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                         showSearchAndUtility = false,
                     )
                     val focusedEntryId = when (val t = liveFocusedTarget) {
