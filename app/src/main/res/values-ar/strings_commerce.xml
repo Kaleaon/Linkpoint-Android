@@ -4,8 +4,8 @@
     <string name="commerce_area_search_buy_price">شراء %1$s</string>
     <string name="commerce_area_search_confirm_buy_message">شراء \"%1$s\" (%2$s) مقابل %3$s؟</string>
     <string name="commerce_area_search_confirm_buy_title">شراء %1$s؟</string>
-    <string name="commerce_area_search_filter_max_price">الحد الأقصى L$</string>
-    <string name="commerce_area_search_filter_min_price">الحد الأدنى L$</string>
+    <string name="commerce_area_search_filter_max_price">الحد الأقصى &#x2066;L$&#x2069;</string>
+    <string name="commerce_area_search_filter_min_price">الحد الأدنى &#x2066;L$&#x2069;</string>
     <string name="commerce_area_search_filter_sale_header">البيع</string>
     <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
@@ -15,7 +15,7 @@
     <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
     <string name="commerce_balance_dialog_open_transactions">فتح المعاملات</string>
     <string name="commerce_balance_dialog_subtitle">رصيد المنطقة المباشر وتحويلات الجلسة</string>
-    <string name="commerce_balance_dialog_title">رصيد L$ والمدفوعات</string>
+    <string name="commerce_balance_dialog_title">رصيد &#x2066;L$&#x2069; والمدفوعات</string>
     <string name="commerce_balance_guardrails_configure">إعداد</string>
     <string name="commerce_balance_guardrails_mode_format">الوضع: %1$s</string>
     <string name="commerce_balance_guardrails_no_daily_cap">لم يتم تعيين حد إنفاق يومي</string>
@@ -23,7 +23,7 @@
     <string name="commerce_balance_refresh_disconnected">انقطع الاتصال بالمحاكي. أعد الاتصال واضغط على تحديث للمحاولة مرة أخرى.</string>
     <string name="commerce_balance_refresh_timeout">انتهت مهلة انتظار رد الرصيد. اضغط على تحديث للمحاولة مرة أخرى.</string>
     <string name="commerce_balance_refreshing">جارٍ التحديث…</string>
-    <string name="commerce_buy_land_balance_unavailable">ولا يوجد حالياً رصيد حي من طراز L$، وهو تجديد للتحقق من الأموال.</string>
+    <string name="commerce_buy_land_balance_unavailable">ولا يوجد حالياً رصيد حي من طراز &#x2066;L$&#x2069;، وهو تجديد للتحقق من الأموال.</string>
     <string name="commerce_buy_land_confirm_price">تأكيد الشراء · &#x2066;L$ %1$s&#x2069;</string>
     <string name="commerce_buy_land_covenant_accept">أنا أقبل عهد العقارات</string>
     <string name="commerce_buy_land_covenant_empty">بطاقة الإيستات التذكارية فارغة</string>
@@ -45,10 +45,10 @@
     <string name="commerce_buy_land_shortfall">الرصيد غير الكافي: مختصر من طراز &#x2066;L$ %1$s&#x2069;</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s م²</string>
     <string name="commerce_buy_land_title">شراء أرض</string>
-    <string name="commerce_buy_land_validation_balance_unavailable">رصيد L$ المباشر غير متاح حالياً.</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">رصيد &#x2066;L$&#x2069; المباشر غير متاح حالياً.</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">يجب قبول عهد العقار قبل الشراء.</string>
     <string name="commerce_buy_land_validation_covenant_not_loaded">لم ينتهِ تحميل عهد العقار بعد.</string>
-    <string name="commerce_buy_land_validation_insufficient_balance">رصيد L$ غير كافٍ (ينقص %1$s).</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">رصيد &#x2066;L$&#x2069; غير كافٍ (ينقص %1$s).</string>
     <string name="commerce_buy_land_validation_invalid_price">سعر بيع القطعة غير صالح.</string>
     <string name="commerce_buy_land_validation_missing_group_power">ليس لديك صلاحيات نقل ملكية الأرض في %1$s.</string>
     <string name="commerce_buy_land_validation_no_eligible_group">اختر مجموعة مؤهلة لديها صلاحيات نقل ملكية الأرض.</string>
@@ -114,7 +114,7 @@
     <string name="commerce_grid_search_maturity_general">عام (G)</string>
     <string name="commerce_grid_search_maturity_m_short">M</string>
     <string name="commerce_grid_search_maturity_moderate">معتدل (M)</string>
-    <string name="commerce_grid_search_max_price">الحد الأقصى للسعر (L$)</string>
+    <string name="commerce_grid_search_max_price">الحد الأقصى للسعر (&#x2066;L$&#x2069;)</string>
     <plurals name="commerce_grid_search_members_count">
         <item quantity="zero">%1$s عضو</item>
         <item quantity="one">عضو واحد (%1$s)</item>
@@ -208,7 +208,14 @@
     <string name="commerce_inv_texture_zoom_state">تكبير %1$s</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d بايت</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="zero">%1$d / %2$d بايت</item>
+        <item quantity="one">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="few">%1$d / %2$d بايتات</item>
+        <item quantity="many">%1$d / %2$d بايتًا</item>
+        <item quantity="other">%1$d / %2$d بايت</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">إغلاق</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
     <string name="commerce_inventory_shopping_too_notecard_title">عنوان المذكرة</string>
@@ -222,14 +229,14 @@
     <string name="commerce_linden_payment_biometric_required_notice">سيُطلب التأكيد بالقياسات الحيوية أو بيانات اعتماد الجهاز قبل إرسال &#x2066;L$ %1$d&#x2069;.</string>
     <string name="commerce_linden_payment_biometric_subtitle">تحقق من هويتك لإرسال &#x2066;L$ %1$d&#x2069; إلى %2$s</string>
     <string name="commerce_linden_payment_biometric_title">تأكيد الدفع (&#x2066;L$ %1$d&#x2069;)</string>
-    <string name="commerce_linden_payment_error_balance_unavailable">بانتظار رصيد L$ الخاص بك من الشبكة. اضغط على تحديث للمحاولة مجدداً.</string>
-    <string name="commerce_linden_payment_error_custom_amount_hidden">يقبل هذا البائع أزرار L$ المحددة مسبقاً فقط.</string>
+    <string name="commerce_linden_payment_error_balance_unavailable">بانتظار رصيد &#x2066;L$&#x2069; الخاص بك من الشبكة. اضغط على تحديث للمحاولة مجدداً.</string>
+    <string name="commerce_linden_payment_error_custom_amount_hidden">يقبل هذا البائع أزرار &#x2066;L$&#x2069; المحددة مسبقاً فقط.</string>
     <string name="commerce_linden_payment_error_disconnected">تم قطع الاتصال بالمحاكي. لم يتم إرسال الدفعة.</string>
     <string name="commerce_linden_payment_error_insufficient_balance">رصيد غير كافٍ: المبلغ %1$s يتجاوز رصيدك المتاح %2$s.</string>
     <string name="commerce_linden_payment_error_invalid_amount">أدخل مبلغاً صحيحاً لا يقل عن %1$s.</string>
-    <string name="commerce_linden_payment_error_object_not_payable">قام هذا الكائن بتعطيل جميع خيارات الدفع بـ L$.</string>
+    <string name="commerce_linden_payment_error_object_not_payable">قام هذا الكائن بتعطيل جميع خيارات الدفع بـ &#x2066;L$&#x2069;.</string>
     <string name="commerce_linden_payment_error_rejected_locally">تم رفض الدفعة محلياً.</string>
-    <string name="commerce_linden_payment_error_self_transfer">لا يمكنك إرسال L$ إلى نفسك.</string>
+    <string name="commerce_linden_payment_error_self_transfer">لا يمكنك إرسال &#x2066;L$&#x2069; إلى نفسك.</string>
     <string name="commerce_linden_payment_modal_asset">الأصول</string>
     <string name="commerce_linden_payment_modal_asset_type">نوع الأصول</string>
     <string name="commerce_linden_payment_modal_asset_types">أنواع الأصول</string>
@@ -239,24 +246,24 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">تأكيد رسوم الرفع الجماعي</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">العناصر</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">رفع الأصول دفعة واحدة</string>
-    <string name="commerce_linden_payment_modal_buy_l">شراء L$</string>
+    <string name="commerce_linden_payment_modal_buy_l">شراء &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">تأكيد دفع &#x2066;L$ %1$s&#x2069;</string>
-    <string name="commerce_linden_payment_modal_confirm_title">تأكيد الدفع بـ L$</string>
+    <string name="commerce_linden_payment_modal_confirm_title">تأكيد الدفع بـ &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">تأكيد رسوم الرفع</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">حمولة مؤكدة (&#x2066;L$ %1$s&#x2069;)</string>
     <string name="commerce_linden_payment_modal_current_balance">الرصيد الحالي</string>
-    <string name="commerce_linden_payment_modal_custom_l_amount">المبلغ L$</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">أدخل عدداً صحيحاً موجباً من L$</string>
+    <string name="commerce_linden_payment_modal_custom_l_amount">المبلغ &#x2066;L$&#x2069;</string>
+    <string name="commerce_linden_payment_modal_enter_positive_l_integer">أدخل عدداً صحيحاً موجباً من &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_exact_amount">المبلغ الدقيق</string>
     <string name="commerce_linden_payment_modal_note">ملاحظة</string>
     <string name="commerce_linden_payment_modal_object">اعتراض</string>
     <string name="commerce_linden_payment_modal_object_payment_subtitle">دفع لكائن داخل العالم</string>
     <string name="commerce_linden_payment_modal_owner">المالك</string>
-    <string name="commerce_linden_payment_modal_pay_title">دفع L$</string>
+    <string name="commerce_linden_payment_modal_pay_title">دفع &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">مذكرة دفع (اختيارية)</string>
-    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">يرجى تأكيد إجمالي رسوم الرفع الجماعي بـ L$</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">يرجى تأكيد إجمالي رسوم الرفع الجماعي بـ &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">يرجى تأكيد تفاصيل المدفوعات الدقيقة</string>
-    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">يرجى تأكيد رسوم تحميل L$</string>
+    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">يرجى تأكيد رسوم تحميل &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_quick_amounts">مبالغ سريعة</string>
     <string name="commerce_linden_payment_modal_recipient">المتلقي</string>
     <string name="commerce_linden_payment_modal_refresh">التجديد</string>
@@ -264,12 +271,12 @@
     <string name="commerce_linden_payment_modal_review_amount">مراجعة %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">مراجعة الدفعة</string>
     <string name="commerce_linden_payment_modal_target_folder">الهدف Folder</string>
-    <string name="commerce_linden_payment_modal_this_object_has_hidden_all">هذا الجسم أخفي جميع أزرار الدفع من طراز L$ و مدخلات العرف.</string>
+    <string name="commerce_linden_payment_modal_this_object_has_hidden_all">هذا الجسم أخفي جميع أزرار الدفع من طراز &#x2066;L$&#x2069; و مدخلات العرف.</string>
     <string name="commerce_linden_payment_modal_total_upload_fee">إجمالي رسوم الرفع</string>
     <string name="commerce_linden_payment_modal_transaction_history">تاريخ المعاملات</string>
     <string name="commerce_linden_payment_modal_upload_fee">حمولة أعلى</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">مبالغ البائع</string>
-    <string name="commerce_linden_placeholder">L$ —</string>
+    <string name="commerce_linden_placeholder">&#x2066;L$ —&#x2069;</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">مصدر glTF</string>
     <string name="commerce_mesh_upload_description">الوصف</string>
     <string name="commerce_mesh_upload_files_tga_j2k">الملفات (.tga/.j2k)</string>
@@ -312,8 +319,8 @@
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
     <string name="commerce_object_buy_disconnected">ليس متصلاً بالمحفز</string>
-    <string name="commerce_object_buy_err_verify_balance">جارٍ التحقق من رصيد L$ قبل الشراء…</string>
-    <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد L$ الخاص بك…</string>
+    <string name="commerce_object_buy_err_verify_balance">جارٍ التحقق من رصيد &#x2066;L$&#x2069; قبل الشراء…</string>
+    <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد &#x2066;L$&#x2069; الخاص بك…</string>
     <string name="commerce_object_buy_err_waiting_contents">بانتظار تحميل محتويات الكائن…</string>
     <string name="commerce_object_buy_failed">فشل الشراء.</string>
     <string name="commerce_object_buy_insufficient_balance">توازن غير كاف: تحتاج إلى %1$s ولكن لديك %2$s.</string>
@@ -332,7 +339,7 @@
     <string name="commerce_payment_status_failed">فشل</string>
     <string name="commerce_payment_status_received">مستلم</string>
     <string name="commerce_payment_status_sent">مرسل</string>
-    <string name="commerce_refresh_linden_balance_cd">تحديث رصيد L$</string>
+    <string name="commerce_refresh_linden_balance_cd">تحديث رصيد &#x2066;L$&#x2069;</string>
     <string name="commerce_session_payment_notices_section">التحويلات الأخيرة (%1$d)</string>
     <string name="commerce_spend_today_summary">إنفاق اليوم: &#x2066;L$ %1$d&#x2069;</string>
     <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069;</string>
@@ -371,7 +378,7 @@
     <string name="commerce_upload_lsl_preflight_title">فحص أولي لبرنامج LSL</string>
     <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_notecard_preflight_title">فحص أولي لبطاقة الملاحظة</string>
-    <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي L$.</string>
+    <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي &#x2066;L$&#x2069;.</string>
     <string name="commerce_upload_notice_collada_converted">تم تحويل Collada (.dae) %1$s glTF 2.0 + LLMesh متعدد LOD (%2$s) في %3$d مللي ثانية.</string>
     <string name="commerce_upload_notice_collada_converted_simple">تم تحويل Collada (.dae) إلى LLMesh متعدد LOD.</string>
     <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
@@ -389,7 +396,7 @@
     </plurals>
     <string name="commerce_upload_notice_quoted">قدّر الخادم %1$s لـ \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">تم حفظ ملف glTF 2.0 الثنائي المحوّل (%1$s).</string>
-    <string name="commerce_upload_notice_uploaded">تم رفع \"%1$s\" إلى %2$s (تم تحديث المخزون ورصيد L$).</string>
+    <string name="commerce_upload_notice_uploaded">تم رفع \"%1$s\" إلى %2$s (تم تحديث المخزون ورصيد &#x2066;L$&#x2069;).</string>
     <string name="commerce_upload_notice_wav_transcoded">تم تحويل WAV %1$s صوت Ogg Vorbis أحادي 44.1 كيلوهرتز (%2$s).</string>
     <string name="commerce_upload_preflight_healthy">فحص 3D الأولي: المتجهات العمودية وترتيب الأوجه وإحداثيات UV سليمة.</string>
     <string name="commerce_upload_preflight_warning">تحذير فحص 3D الأولي: %1$s</string>
@@ -433,7 +440,7 @@
     <string name="enum_grid_search_sort_order_default">افتراضي</string>
     <string name="enum_grid_search_sort_order_dwell_desc">الحركة ↓</string>
     <string name="enum_grid_search_sort_order_name_asc">الاسم أ-ي</string>
-    <string name="enum_grid_search_sort_order_per_meter_asc">L$/m² ↑</string>
+    <string name="enum_grid_search_sort_order_per_meter_asc">&#x2066;L$/m²&#x2069; ↑</string>
     <string name="enum_grid_search_sort_order_price_asc">السعر ↑</string>
     <string name="enum_grid_search_sort_order_price_desc">السعر ↓</string>
     <string name="enum_grid_search_tab_classifieds">الإعلانات المبوّبة</string>
@@ -457,12 +464,12 @@
     <string name="transactions_budget_over_pill">تجاوز الحد &#x2066;+%1$s&#x2069;</string>
     <string name="transactions_clear_history">مسح السجل</string>
     <string name="transactions_clear_history_confirm">مسح</string>
-    <string name="transactions_clear_history_done">تم مسح سجل L$ المحلي.</string>
-    <string name="transactions_clear_history_message">سيؤدي هذا إلى حذف إيصالات L$ المحلية المحفوظة للحساب النشط على هذا الجهاز نهائيًا.</string>
-    <string name="transactions_clear_history_title">مسح سجل L$؟</string>
+    <string name="transactions_clear_history_done">تم مسح سجل &#x2066;L$&#x2069; المحلي.</string>
+    <string name="transactions_clear_history_message">سيؤدي هذا إلى حذف إيصالات &#x2066;L$&#x2069; المحلية المحفوظة للحساب النشط على هذا الجهاز نهائيًا.</string>
+    <string name="transactions_clear_history_title">مسح سجل &#x2066;L$&#x2069;؟</string>
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (&#x2066;+L$ %1$d&#x2069; إضافي)</string>
     <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069; اليوم</string>
-    <string name="transactions_daily_budget_title">الميزانية اليومية L$</string>
+    <string name="transactions_daily_budget_title">الميزانية اليومية &#x2066;L$&#x2069;</string>
     <string name="transactions_direction_failed_cd">تحويل فاشل</string>
     <string name="transactions_direction_incoming_cd">رصيد وارد</string>
     <string name="transactions_direction_outgoing_cd">دفعة صادرة</string>
@@ -482,18 +489,25 @@
     <string name="transactions_filtered_count">السجلات</string>
     <string name="transactions_filtered_label_format">%1$s (مُصفّى)</string>
     <string name="transactions_guardrails_button">ضوابط الإنفاق</string>
-    <string name="transactions_guardrails_daily_cap_label">الحد اليومي للإنفاق (L$، 0 = إيقاف)</string>
+    <string name="transactions_guardrails_daily_cap_label">الحد اليومي للإنفاق (&#x2066;L$&#x2069;، 0 = إيقاف)</string>
     <string name="transactions_guardrails_duplicate_window_label">نافذة تنبيه الدفع المكرر (ثوانٍ، 0 = إيقاف)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">أدخل من 0 إلى %1$d ثانية.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="zero">أدخل من 0 إلى %1$d ثانية.</item>
+        <item quantity="one">أدخل من 0 إلى ثانية واحدة (%1$d).</item>
+        <item quantity="two">أدخل من 0 إلى ثانيتين (%1$d).</item>
+        <item quantity="few">أدخل من 0 إلى %1$d ثوانٍ.</item>
+        <item quantity="many">أدخل من 0 إلى %1$d ثانية.</item>
+        <item quantity="other">أدخل من 0 إلى %1$d ثانية.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">أدخل من 0 إلى &#x2066;L$ %1$d&#x2069;.</string>
     <string name="transactions_guardrails_mode_hard">حظر صارم</string>
     <string name="transactions_guardrails_mode_label">تطبيق الحد</string>
     <string name="transactions_guardrails_mode_soft">تحذير مرن</string>
     <string name="transactions_guardrails_save">حفظ</string>
     <string name="transactions_guardrails_saved">تم حفظ ضوابط الإنفاق.</string>
-    <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (L$، 0 = إيقاف)</string>
-    <string name="transactions_guardrails_title">ضوابط إنفاق L$</string>
-    <string name="transactions_hero_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا، ~%2$s L$/USD)</string>
+    <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (&#x2066;L$&#x2069;، 0 = إيقاف)</string>
+    <string name="transactions_guardrails_title">ضوابط إنفاق &#x2066;L$&#x2069;</string>
+    <string name="transactions_hero_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا، ~%2$s &#x2066;L$/USD&#x2069;)</string>
     <string name="transactions_insights_title">التحليلات وضوابط الإنفاق</string>
     <string name="transactions_net_flow">صافي التدفق</string>
     <string name="transactions_today_inflow">إيرادات اليوم</string>
@@ -646,7 +660,7 @@
     <string name="upload_pbr_error_missing_texture_payload">بيانات النسيج المشفر مفقودة</string>
     <string name="upload_pbr_error_missing_texture_quote">عرض رسوم الخادم مفقود</string>
     <string name="upload_pbr_error_transport_failed">فشل نقل الرفع</string>
-    <string name="upload_pbr_guardrail_blocked">محظور بواسطة حدود إنفاق L$ للرسوم الإجمالية للحزمة %1$s.</string>
+    <string name="upload_pbr_guardrail_blocked">محظور بواسطة حدود إنفاق &#x2066;L$&#x2069; للرسوم الإجمالية للحزمة %1$s.</string>
     <string name="upload_pbr_invert_normal_y">عكس المحور Y للعموديات</string>
     <string name="upload_pbr_map_confirmed">تم الرفع</string>
     <string name="upload_pbr_map_pending">قيد الانتظار</string>

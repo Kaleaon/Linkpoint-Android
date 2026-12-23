@@ -40,7 +40,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +53,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -131,7 +132,7 @@ internal fun DesktopMenuBar(
                 .fillMaxHeight()
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -197,7 +198,7 @@ internal fun DesktopMenuButtonsRow(
             }
             .testTag("desktop_menu_buttons_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
     ) {
         menus.forEachIndexed { index, menuId ->
             val isOpen = navState.openMenu == menuId
@@ -213,7 +214,7 @@ internal fun DesktopMenuButtonsRow(
                 val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
                 val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 DesktopMenuBarTrigger(
-                    label = menuId.label,
+                    label = stringResource(menuId.labelRes),
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
                     shape = controlShape,
@@ -325,6 +326,7 @@ internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
@@ -341,7 +343,7 @@ internal fun DesktopMenuTelemetryStrip(
             .fillMaxHeight()
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         DesktopStatusActionButton(
             onClick = state.onOpenBalance,
@@ -350,7 +352,7 @@ internal fun DesktopMenuTelemetryStrip(
         ) {
             Text(
                 text = balanceLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.primary,
                 maxLines = 1,
@@ -369,7 +371,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = fpsText,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -377,7 +379,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = clockLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -414,6 +416,7 @@ internal fun DesktopTaskbar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -459,7 +462,7 @@ internal fun DesktopTaskbar(
                 .fillMaxHeight()
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
             DesktopInlineChatInput(
@@ -504,7 +507,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 openFloaters.forEach { floater ->
                     val stateKey = when {
@@ -575,7 +578,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(
@@ -599,8 +602,9 @@ internal fun DesktopTaskbar(
                         Text(
                             text = btn.id.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontFamily = monoFont,
+                                fontSize = metadataFontSize(10.sp),
+                                lineHeight = metadataLineHeight(10.sp, 14.sp),
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,

@@ -219,7 +219,7 @@ class McpOkHttpRelayClient(
         if (trimmedClientToken.length >= 16) {
             val hash = java.security.MessageDigest.getInstance("SHA-256")
                 .digest(trimmedClientToken.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+                .toHexString()
             builder.header("X-MCP-Client-Token-Hash", hash)
         }
         return builder.build()
