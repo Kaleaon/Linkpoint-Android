@@ -6586,12 +6586,12 @@ class ViewerSession(
         if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
     }
 
-    private fun closeChildren() {
+    private fun closeChildren(skipCloseCircuitFor: Set<Circuit> = emptySet()) {
         pendingChildren.clear()
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
                 it.job?.cancel()
-                it.circuit.close()
+                it.circuit.close(sendCloseCircuit = it.circuit !in skipCloseCircuitFor)
             }
         }
     }
@@ -6865,7 +6865,7 @@ class ViewerSession(
                         previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
                     )
                 } else {
-                    previous?.close()
+                    previous?.close(sendCloseCircuit = true)
                     if (circuit === fresh) circuit = null
                 }
             }
@@ -6874,7 +6874,7 @@ class ViewerSession(
             movementRetryJob?.cancel()
         }
         withContext(NonCancellable) {
-            previous?.close()
+            previous?.close(sendCloseCircuit = true)
             if (previous != null) {
                 pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
             }
@@ -6883,11 +6883,14 @@ class ViewerSession(
             scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
             val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
             // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+            val stalledChildren = mutableSetOf<Circuit>()
             for ((child, _) in initialChildUpdates) {
-                val _ = child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)
+                if (!child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)) {
+                    stalledChildren += child.circuit
+                }
             }
             // The grid announces the new neighbours (including the region we just left) once we are in.
-            closeChildren()
+            closeChildren(skipCloseCircuitFor = stalledChildren)
             processPendingChildren()
             if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
                 requestMuteListFromServer()
@@ -39197,7 +39200,7 @@ class ViewerSession(
             drainedCircuitJobs.forEach { it.cancel() }
             movementDone?.cancel()
             movementDone = null
-            circuit?.close()
+            circuit?.close(sendCloseCircuit = true)
             circuit = null
             closeChildren()
             val currentJob = currentCoroutineContext()[Job]

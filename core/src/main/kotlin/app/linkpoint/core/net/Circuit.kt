@@ -284,6 +284,7 @@ class Circuit @JvmOverloads constructor(
     @Volatile private var maintenanceJob: Job? = null
 
     @Volatile private var closed = false
+    private val closeCircuitSent = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val isClosed: Boolean get() = closed
     internal val isSocketClosed: Boolean get() = synchronized(socketLock) { socket.isClosed }
     internal val currentSocketTimeoutMs: Int get() = synchronized(socketLock) { socket.soTimeout }
@@ -844,28 +845,35 @@ class Circuit @JvmOverloads constructor(
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
     }
 
+    private fun sendDirectLocked(targetSocket: DatagramSocket, msg: Outgoing): Boolean {
+        if (targetSocket.isClosed) return false
+        val seq = sequence.incrementAndGet()
+        val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+        val bytes = if (msg.zeroCoded) {
+            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+        } else {
+            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        }
+        val now = monotonicClock()
+        val _ = packetsSentCount.incrementAndGet()
+        recordWindowSample(now, sent = 1L)
+        return try {
+            targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
+            val size = bytes.size.toLong()
+            val _ = bytesSentCount.addAndGet(size)
+            recordWindowSample(now, bytesOut = size)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun flushAcksDirectlyLocked(targetSocket: DatagramSocket) {
         if (targetSocket.isClosed) return
         val batch = drainPendingAcks()
         if (batch.isEmpty()) return
         for (chunk in batch.chunked(255)) {
-            val msg = Messages.packetAck(chunk)
-            val seq = sequence.incrementAndGet()
-            val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-            val bytes = if (msg.zeroCoded) {
-                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
-            } else {
-                PacketCodec.encode(seq, flags, msg.id, msg.body)
-            }
-            val now = monotonicClock()
-            val _ = packetsSentCount.incrementAndGet()
-            recordWindowSample(now, sent = 1L)
-            try {
-                targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
-                val size = bytes.size.toLong()
-                val _ = bytesSentCount.addAndGet(size)
-                recordWindowSample(now, bytesOut = size)
-            } catch (_: Exception) {
+            if (!sendDirectLocked(targetSocket, Messages.packetAck(chunk))) {
                 return
             }
         }
@@ -914,17 +922,20 @@ class Circuit @JvmOverloads constructor(
         }
     }
 
-    fun close() {
+    fun close(sendCloseCircuit: Boolean = false) {
         closed = true
         _maintenanceProgress.update { it.copy(active = false) }
         val _ = sendQueue.close()
         drainPendingSendBarriers()
         val _ = maintenanceWake.close()
-        jobs.forEach { it.cancel() }
         synchronized(socketLock) {
             flushAcksDirectlyLocked(socket)
+            if (sendCloseCircuit && closeCircuitSent.compareAndSet(false, true)) {
+                val _ = sendDirectLocked(socket, Messages.closeCircuit())
+            }
             val _ = runCatching { socket.close() }
         }
+        jobs.forEach { it.cancel() }
     }
 
     companion object {
