@@ -2635,6 +2635,53 @@ object InventoryActionLogic {
     }
 
     /**
+     * Maps failed item IDs from a bulk permissions update back to the visible targets that were
+     * selected before the operation ran.
+     *
+     * Directly selected failed items are retained while still present in [state], and failed
+     * descendant items are mapped to their nearest selected ancestor folder by walking `parentId`
+     * with cycle protection. Exits multi-select mode when no selected targets remain.
+     */
+    fun resolveSelectionAfterBulkPermissionsFailure(
+        selectionState: InventorySelectionState,
+        state: InventoryState,
+        failedIds: Set<UUID>,
+    ): InventorySelectionState {
+        if (!selectionState.isMultiSelectMode) return selectionState
+        val selectedIds = selectionState.selectedIds
+        if (selectedIds.isEmpty() || failedIds.isEmpty()) {
+            return selectionState.exitMultiSelect()
+        }
+
+        val mappedIds = LinkedHashSet<UUID>()
+        for (failedId in failedIds) {
+            if (failedId in selectedIds) {
+                if (state.findItem(failedId) != null || failedId in state.folders) {
+                    val _ = mappedIds.add(failedId)
+                }
+                continue
+            }
+            val item = state.findItem(failedId) ?: continue
+            var folderId: UUID? = item.parentId
+            val visited = HashSet<UUID>()
+            while (folderId != null && visited.add(folderId)) {
+                val folder = state.folders[folderId] ?: break
+                if (folder.id in selectedIds) {
+                    val _ = mappedIds.add(folder.id)
+                    break
+                }
+                folderId = folder.parentId
+            }
+        }
+
+        return if (mappedIds.isEmpty()) {
+            selectionState.exitMultiSelect()
+        } else {
+            selectionState.copy(selectedIds = mappedIds)
+        }
+    }
+
+    /**
      * Resolves [selectedIds] to concrete [InventoryTarget]s present in [state], preserving order.
      */
     fun pruneSelection(

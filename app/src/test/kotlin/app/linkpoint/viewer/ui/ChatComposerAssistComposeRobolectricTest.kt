@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConferenceSession
+import app.linkpoint.core.model.GroupMembersState
+import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
@@ -371,19 +375,422 @@ class ChatComposerAssistComposeRobolectricTest {
         assertTrue(app.host.chatSentHistory.historyFor(ChatDraftKey.Local).isEmpty())
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun seedNearbyAvatars(session: ViewerSession, avatars: List<NearbyAvatar>) {
-        val field = ViewerSession::class.java.getDeclaredField("_nearby")
-        field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<List<NearbyAvatar>>
-        flow.value = avatars
+    @Test
+    fun idleAssistControllerSkipsMentionFlowsAndZeroRecompositionsOnNearbyUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val ariaId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val conferenceId = UUID.randomUUID()
+
+        val nearbyFlow = sessionStateFlow<List<NearbyAvatar>>(app.host.session, "_nearby")
+        val knownNamesFlow = sessionStateFlow<Map<UUID, String>>(app.host.session, "_knownNames")
+        val groupRostersFlow =
+            sessionStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(app.host.session, "_groupSessionRosters")
+        val groupMembersFlow =
+            sessionStateFlow<Map<UUID, GroupMembersState>>(app.host.session, "_groupMembers")
+        val conferenceSessionsFlow =
+            sessionStateFlow<Map<UUID, ConferenceSession>>(app.host.session, "_conferenceSessions")
+        val rlvaRestrictionsFlow =
+            sessionStateFlow<List<app.linkpoint.core.tools.RlvaRestriction>>(app.host.session, "_rlvaRestrictions")
+
+        var recompositions = 0
+        var controllerRef: ChatComposerAssistController? = null
+        var currentText by mutableStateOf("")
+
+        composeRule.setContent {
+            SideEffect { recompositions++ }
+            val autoReplace = rememberChatAutoReplaceController(
+                host = app.host,
+                text = currentText,
+                onTextChange = { currentText = it },
+                isLocalChat = true,
+            )
+            controllerRef = rememberChatComposerAssistController(
+                host = app.host,
+                threadKey = ChatDraftKey.Local,
+                autoReplace = autoReplace,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertNull(requireNotNull(controllerRef).activeMentionQuery)
+        assertTrue(requireNotNull(controllerRef).mentionSuggestions.isEmpty())
+
+        val idleBaseline = recompositions
+        for (step in 1..5) {
+            nearbyFlow.value = listOf(
+                NearbyAvatar(
+                    id = ariaId,
+                    name = "Aria Vance",
+                    x = 128 + step,
+                    y = 128,
+                    z = 24,
+                    distance = 6.0 + step,
+                ),
+            )
+        }
+        knownNamesFlow.value = mapOf(ariaId to "Aria Vance")
+        groupRostersFlow.value = mapOf(
+            groupId to mapOf(ariaId to GroupSessionParticipant(agentId = ariaId, name = "Aria Vance")),
+        )
+        groupMembersFlow.value = mapOf(groupId to GroupMembersState(groupId = groupId, totalCount = 1))
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(sessionId = conferenceId, title = "Conf"),
+        )
+        rlvaRestrictionsFlow.value = emptyList()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Idle composer must record zero recompositions on nearby/roster updates",
+            idleBaseline,
+            recompositions,
+        )
+
+        // Typing normal text without '@' still skips mention flow collection.
+        composeRule.runOnIdle {
+            requireNotNull(controllerRef).onFieldValueChange(
+                TextFieldValue(text = "Hello region", selection = TextRange(12)),
+            )
+        }
+        composeRule.waitForIdle()
+        val regularTextBaseline = recompositions
+        for (step in 6..8) {
+            nearbyFlow.value = listOf(
+                NearbyAvatar(
+                    id = ariaId,
+                    name = "Aria Vance",
+                    x = 128 + step,
+                    y = 128,
+                    z = 24,
+                    distance = 6.0 + step,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Non-mention draft must record zero recompositions on nearby updates",
+            regularTextBaseline,
+            recompositions,
+        )
+
+        // First '@' keystroke synchronously resolves current nearby suggestions.
+        composeRule.runOnIdle {
+            requireNotNull(controllerRef).onFieldValueChange(
+                TextFieldValue(text = "Hello @", selection = TextRange(7)),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(ariaId),
+            requireNotNull(controllerRef).mentionSuggestions.map { it.id },
+        )
+
+        // Clearing '@' unsubscribes again so subsequent nearby emissions cause zero recompositions.
+        composeRule.runOnIdle {
+            requireNotNull(controllerRef).onFieldValueChange(
+                TextFieldValue(text = "Hello ", selection = TextRange(6)),
+            )
+        }
+        composeRule.waitForIdle()
+        val afterClearBaseline = recompositions
+        for (step in 9..11) {
+            nearbyFlow.value = listOf(
+                NearbyAvatar(
+                    id = ariaId,
+                    name = "Aria Vance",
+                    x = 128 + step,
+                    y = 128,
+                    z = 24,
+                    distance = 6.0 + step,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Composer must stop recomposing on nearby updates after clearing @mention",
+            afterClearBaseline,
+            recompositions,
+        )
+    }
+
+    @Test
+    fun idleWorldChatBarAndComposerZeroRecompositionsOnMentionFlowUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val ariaId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val conferenceId = UUID.randomUUID()
+        val host = app.host
+
+        val nearbyFlow = sessionStateFlow<List<NearbyAvatar>>(host.session, "_nearby")
+        val knownNamesFlow = sessionStateFlow<Map<UUID, String>>(host.session, "_knownNames")
+        val groupRostersFlow =
+            sessionStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(host.session, "_groupSessionRosters")
+        val groupMembersFlow =
+            sessionStateFlow<Map<UUID, GroupMembersState>>(host.session, "_groupMembers")
+        val conferenceSessionsFlow =
+            sessionStateFlow<Map<UUID, ConferenceSession>>(host.session, "_conferenceSessions")
+
+        var composerBannerRecompositions = 0
+        var composerText by mutableStateOf("")
+
+        composeRule.setContent {
+            WorldChatBar(
+                host = host,
+                focusRequester = remember { FocusRequester() },
+                onOpenFullChat = {},
+            )
+            Composer(
+                host = host,
+                text = composerText,
+                onText = { composerText = it },
+                hint = "Say something",
+                dictationKey = ChatDraftKey.Local,
+                isLocalChat = true,
+                previewBanner = { SideEffect { composerBannerRecompositions++ } },
+                onSend = {},
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bannerBaseline = composerBannerRecompositions
+        for (step in 1..4) {
+            nearbyFlow.value = listOf(
+                NearbyAvatar(
+                    id = ariaId,
+                    name = "Aria Vance",
+                    x = 128 + step,
+                    y = 128,
+                    z = 24,
+                    distance = 4.0 + step,
+                ),
+            )
+        }
+        knownNamesFlow.value = mapOf(ariaId to "Aria Vance")
+        groupRostersFlow.value = mapOf(
+            groupId to mapOf(ariaId to GroupSessionParticipant(agentId = ariaId, name = "Aria Vance")),
+        )
+        groupMembersFlow.value = mapOf(groupId to GroupMembersState(groupId = groupId, totalCount = 1))
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(sessionId = conferenceId, title = "Conf"),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(bannerBaseline, composerBannerRecompositions)
+
+        // First '@' keystroke in WorldChatBar synchronously surfaces the mention chip.
+        composeRule.onNodeWithTag("world_chat_input").performTextInput("@")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("chat_mention_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_mention_chip_$ariaId").assertIsDisplayed()
+    }
+
+    @Test
+    fun activeMentionQueryCollectsOnlyFlowsRequiredForThreadKey() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val groupParticipantId = UUID.randomUUID()
+        val conferenceId = UUID.randomUUID()
+        val conferenceParticipantId = UUID.randomUUID()
+
+        val groupRostersFlow =
+            sessionStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(app.host.session, "_groupSessionRosters")
+        val groupMembersFlow =
+            sessionStateFlow<Map<UUID, GroupMembersState>>(app.host.session, "_groupMembers")
+        val conferenceSessionsFlow =
+            sessionStateFlow<Map<UUID, ConferenceSession>>(app.host.session, "_conferenceSessions")
+
+        var activeKey by mutableStateOf<ChatDraftKey>(ChatDraftKey.Local)
+        var currentText by mutableStateOf("@")
+        var recompositions = 0
+        var controllerRef: ChatComposerAssistController? = null
+
+        composeRule.setContent {
+            SideEffect { recompositions++ }
+            val autoReplace = rememberChatAutoReplaceController(
+                host = app.host,
+                text = currentText,
+                onTextChange = { currentText = it },
+                isLocalChat = activeKey == ChatDraftKey.Local,
+                resetKey = activeKey,
+            )
+            controllerRef = rememberChatComposerAssistController(
+                host = app.host,
+                threadKey = activeKey,
+                autoReplace = autoReplace,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Local: group and conference flows are not collected and do not recompose the composer.
+        val localBaseline = recompositions
+        groupRostersFlow.value = mapOf(
+            groupId to mapOf(
+                groupParticipantId to GroupSessionParticipant(agentId = groupParticipantId, name = "Gwen Group"),
+            ),
+        )
+        groupMembersFlow.value = mapOf(groupId to GroupMembersState(groupId = groupId, totalCount = 1))
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(
+                sessionId = conferenceId,
+                title = "Conf",
+                participantIds = setOf(conferenceParticipantId),
+                participantNames = mapOf(conferenceParticipantId to "Cora Conf"),
+            ),
+        )
+        composeRule.waitForIdle()
+        assertEquals(localBaseline, recompositions)
+
+        // Im: group and conference flows are still not collected and do not recompose the composer.
+        composeRule.runOnIdle { activeKey = ChatDraftKey.Im(peerId) }
+        composeRule.waitForIdle()
+        val imBaseline = recompositions
+        groupRostersFlow.value = mapOf(
+            groupId to mapOf(
+                groupParticipantId to GroupSessionParticipant(agentId = groupParticipantId, name = "Gwen Group Two"),
+            ),
+        )
+        groupMembersFlow.value = mapOf(groupId to GroupMembersState(groupId = groupId, totalCount = 2))
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(
+                sessionId = conferenceId,
+                title = "Conf 2",
+                participantIds = setOf(conferenceParticipantId),
+                participantNames = mapOf(conferenceParticipantId to "Cora Conf Two"),
+            ),
+        )
+        composeRule.waitForIdle()
+        assertEquals(imBaseline, recompositions)
+
+        // Group: collects group flows (and includes group participant) but skips conferenceSessions.
+        composeRule.runOnIdle { activeKey = ChatDraftKey.Group(groupId) }
+        composeRule.waitForIdle()
+        assertTrue(
+            requireNotNull(controllerRef).mentionSuggestions.any { it.id == groupParticipantId },
+        )
+        val groupBaseline = recompositions
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(
+                sessionId = conferenceId,
+                title = "Conf 3",
+                participantIds = setOf(conferenceParticipantId),
+                participantNames = mapOf(conferenceParticipantId to "Cora Conf Three"),
+            ),
+        )
+        composeRule.waitForIdle()
+        assertEquals(groupBaseline, recompositions)
+
+        // Conference: collects conferenceSessions (and includes conference participant) but skips group flows.
+        composeRule.runOnIdle { activeKey = ChatDraftKey.Conference(conferenceId) }
+        composeRule.waitForIdle()
+        assertTrue(
+            requireNotNull(controllerRef).mentionSuggestions.any { it.id == conferenceParticipantId },
+        )
+        val conferenceBaseline = recompositions
+        groupRostersFlow.value = emptyMap()
+        groupMembersFlow.value = emptyMap()
+        composeRule.waitForIdle()
+        assertEquals(conferenceBaseline, recompositions)
+    }
+
+    @Test
+    fun rlvaHiddenNamesSkipsRosterFlowCollectionWhileMentionActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val ariaId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val conferenceId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+        val nearbyFlow = sessionStateFlow<List<NearbyAvatar>>(app.host.session, "_nearby")
+        val knownNamesFlow = sessionStateFlow<Map<UUID, String>>(app.host.session, "_knownNames")
+        val groupRostersFlow =
+            sessionStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(app.host.session, "_groupSessionRosters")
+        val groupMembersFlow =
+            sessionStateFlow<Map<UUID, GroupMembersState>>(app.host.session, "_groupMembers")
+        val conferenceSessionsFlow =
+            sessionStateFlow<Map<UUID, ConferenceSession>>(app.host.session, "_conferenceSessions")
+
+        nearbyFlow.value = listOf(
+            NearbyAvatar(id = ariaId, name = "Aria Vance", x = 128, y = 128, z = 24, distance = 6.0),
+        )
+        app.host.setRlvaEnabled(true)
+        app.host.session.rlva.enabled = true
+        val _ = app.host.session.rlva.processCommand(relayId, "Relay", "@shownames=n")
+        syncRlvaRestrictionsFlow(app.host.session)
+
+        var recompositions = 0
+        var controllerRef: ChatComposerAssistController? = null
+        var currentText by mutableStateOf("Hey @ari")
+
+        composeRule.setContent {
+            SideEffect { recompositions++ }
+            val autoReplace = rememberChatAutoReplaceController(
+                host = app.host,
+                text = currentText,
+                onTextChange = { currentText = it },
+                isLocalChat = true,
+            )
+            controllerRef = rememberChatComposerAssistController(
+                host = app.host,
+                threadKey = ChatDraftKey.Local,
+                autoReplace = autoReplace,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(requireNotNull(controllerRef).mentionSuggestions.isEmpty())
+
+        val hiddenBaseline = recompositions
+        for (step in 1..4) {
+            nearbyFlow.value = listOf(
+                NearbyAvatar(
+                    id = ariaId,
+                    name = "Aria Vance",
+                    x = 128 + step,
+                    y = 128,
+                    z = 24,
+                    distance = 6.0 + step,
+                ),
+            )
+        }
+        knownNamesFlow.value = mapOf(ariaId to "Aria Vance")
+        groupRostersFlow.value = mapOf(
+            groupId to mapOf(ariaId to GroupSessionParticipant(agentId = ariaId, name = "Aria Vance")),
+        )
+        groupMembersFlow.value = mapOf(groupId to GroupMembersState(groupId = groupId, totalCount = 1))
+        conferenceSessionsFlow.value = mapOf(
+            conferenceId to ConferenceSession(sessionId = conferenceId, title = "Conf"),
+        )
+        composeRule.waitForIdle()
+        assertEquals(
+            "Hidden RLVa names must skip roster collection and avoid recompositions",
+            hiddenBaseline,
+            recompositions,
+        )
+        assertTrue(requireNotNull(controllerRef).mentionSuggestions.isEmpty())
+
+        // Lifting @shownames=y while the query is still active immediately restores suggestions.
+        val _ = app.host.session.rlva.processCommand(relayId, "Relay", "@shownames=y")
+        syncRlvaRestrictionsFlow(app.host.session)
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(ariaId),
+            requireNotNull(controllerRef).mentionSuggestions.map { it.id },
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun syncRlvaRestrictionsFlow(session: ViewerSession) {
-        val field = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions")
+    private fun <T> sessionStateFlow(session: ViewerSession, fieldName: String): MutableStateFlow<T> {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<List<app.linkpoint.core.tools.RlvaRestriction>>
-        flow.value = session.rlva.activeRestrictions()
+        return field.get(session) as MutableStateFlow<T>
+    }
+
+    private fun seedNearbyAvatars(session: ViewerSession, avatars: List<NearbyAvatar>) {
+        sessionStateFlow<List<NearbyAvatar>>(session, "_nearby").value = avatars
+    }
+
+    private fun syncRlvaRestrictionsFlow(session: ViewerSession) {
+        sessionStateFlow<List<app.linkpoint.core.tools.RlvaRestriction>>(session, "_rlvaRestrictions").value =
+            session.rlva.activeRestrictions()
     }
 }

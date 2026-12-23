@@ -655,6 +655,7 @@ internal object OfflineCompanionHubLogic {
         val entriesByFolderMutable = LinkedHashMap<String, MutableList<OfflineInventorySearchEntry>>()
         val allEntries = ArrayList<OfflineInventorySearchEntry>((snapshot?.items?.size ?: 0) + cachedNotecards.size)
         val representedNotecardAssets = HashSet<String>()
+        val representedItemIds = HashSet<String>()
 
         if (snapshot != null) {
             for (item in snapshot.items) {
@@ -665,6 +666,7 @@ internal object OfflineCompanionHubLogic {
                 val isNotecard = item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD
                 val indexedNc = if (isNotecard && assetId != null) cachedNotecardByAsset[assetId] else null
                 val cached = isNotecard && isAssetCachedOnDisk(assetId)
+                val _ = representedItemIds.add(item.id)
                 if (isNotecard && assetId != null) {
                     val _ = representedNotecardAssets.add(assetId)
                 }
@@ -683,9 +685,13 @@ internal object OfflineCompanionHubLogic {
         // Include any cached notecards opened during a session whose folder wasn't in the snapshot yet.
         for (nc in cachedNotecards) {
             if (nc.assetId in representedNotecardAssets) continue
+            val syntheticId = nc.itemId?.trim()?.takeIf { it.isNotEmpty() } ?: nc.assetId
+            if (syntheticId in representedItemIds) continue
             if (!isAssetCachedOnDisk(nc.assetId)) continue
+            val _ = representedNotecardAssets.add(nc.assetId)
+            val _ = representedItemIds.add(syntheticId)
             val syntheticItem = OfflineInventoryItem(
-                id = nc.itemId?.takeIf { it.isNotBlank() } ?: nc.assetId,
+                id = syntheticId,
                 parentId = rootId ?: "",
                 name = nc.title,
                 assetType = OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD,
@@ -832,6 +838,7 @@ internal object OfflineCompanionHubLogic {
     fun slurlToOfflineLandmarkItem(destination: SlurlDestination): OfflineLandmarkItem? {
         val cleanRegion = destination.region.trim()
         if (cleanRegion.isEmpty()) return null
+        val cleanGridHost = destination.gridHost?.trim()?.takeIf { it.isNotEmpty() }
         val x = destination.x.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val y = destination.y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val z = destination.z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
@@ -843,7 +850,7 @@ internal object OfflineCompanionHubLogic {
             z = z,
         )
         val startUri = runCatching { asCached.toStartLocationUri() }.getOrNull() ?: return null
-        val slurl = PairingPayloadCodec.encodeSlurl(cleanRegion, x, y, z) ?: return null
+        val slurl = PairingPayloadCodec.encodeSlurl(cleanRegion, x, y, z, gridHost = cleanGridHost) ?: return null
         return OfflineLandmarkItem(
             title = cleanRegion,
             regionName = cleanRegion,
@@ -853,7 +860,13 @@ internal object OfflineCompanionHubLogic {
             isFavorite = false,
             startLocationUri = startUri,
             slurl = slurl,
-            destination = SlurlDestination(region = cleanRegion, x = x, y = y, z = z),
+            destination = SlurlDestination(
+                region = cleanRegion,
+                x = x,
+                y = y,
+                z = z,
+                gridHost = cleanGridHost,
+            ),
         )
     }
 
