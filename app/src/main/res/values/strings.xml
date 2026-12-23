@@ -189,6 +189,8 @@
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -404,6 +406,8 @@
     <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
     <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
@@ -1184,6 +1188,9 @@
     <string name="inventory_multi_select_done">Exit selection mode</string>
     <string name="inventory_multi_select_select_all">Select All</string>
     <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_nav_back_cd">Back</string>
+    <string name="inventory_nav_forward_cd">Forward</string>
+    <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
     <string name="inventory_open_folder_action">Open folder</string>
     <string name="inventory_open_item_action">Open item</string>
     <string name="inventory_picker_root_my_inventory">My Inventory</string>
@@ -1237,6 +1244,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Unprotect %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
+    <string name="inventory_redo_applied">Redid %1$s</string>
+    <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_marketplace">Marketplace Listings</string>
@@ -1315,6 +1324,14 @@
     <string name="inventory_tab_recent">Recent</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_takeoff_failed">Could not take off %1$s. Please try again.</string>
+    <string name="inventory_undo_action_move">move</string>
+    <string name="inventory_undo_action_rename">rename</string>
+    <string name="inventory_undo_action_trash">move to Trash</string>
+    <string name="inventory_undo_applied">Undid %1$s</string>
+    <string name="inventory_undo_moved">Moved %1$s</string>
+    <string name="inventory_undo_renamed">Renamed to %1$s</string>
+    <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
+    <string name="inventory_undo_trashed">Moved %1$s to Trash</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>
