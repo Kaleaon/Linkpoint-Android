@@ -114,6 +114,7 @@ import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.HopItineraryController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -167,6 +168,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -1112,6 +1114,8 @@ fun PlacesDrawer(
                 }
 
                 PlacesTab.ITINERARIES -> {
+                    val ctx = LocalContext.current
+                    val snack = LocalSnackbarHostState.current
                     HopItineraryPanel(
                         state = hopItineraryState,
                         canTeleport = canLocationTeleport,
@@ -1123,12 +1127,37 @@ fun PlacesDrawer(
                         onDuplicateItinerary = { id ->
                             val _ = host.hopItineraryController.duplicateItinerary(id)
                         },
-                        onDeleteItinerary = host.hopItineraryController::deleteItinerary,
+                        onDeleteItinerary = { itineraryId ->
+                            if (snack != null) {
+                                deleteHopItineraryWithUndo(
+                                    controller = host.hopItineraryController,
+                                    scope = host.scope,
+                                    context = ctx,
+                                    snack = snack,
+                                    itineraryId = itineraryId,
+                                )
+                            } else {
+                                host.hopItineraryController.deleteItinerary(itineraryId)
+                            }
+                        },
                         onStartItinerary = host.hopItineraryController::startItinerary,
                         onExitItinerary = host.hopItineraryController::exitActiveItinerary,
                         onToggleStopVisited = host.hopItineraryController::toggleStopVisited,
                         onMoveStop = host.hopItineraryController::moveStop,
-                        onRemoveStop = host.hopItineraryController::removeStop,
+                        onRemoveStop = { itineraryId, stopId ->
+                            if (snack != null) {
+                                removeHopStopWithUndo(
+                                    controller = host.hopItineraryController,
+                                    scope = host.scope,
+                                    context = ctx,
+                                    snack = snack,
+                                    itineraryId = itineraryId,
+                                    stopId = stopId,
+                                )
+                            } else {
+                                host.hopItineraryController.removeStop(itineraryId, stopId)
+                            }
+                        },
                         onTeleportToStop = { itineraryId, stopId ->
                             val launched = host.hopItineraryController.teleportToStop(itineraryId, stopId)
                             if (launched) {
@@ -2683,6 +2712,41 @@ internal fun clearRecentTeleportHistoryWithUndo(
     host.scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             host.restoreRecentTeleportLocations(gridKey, snapshot)
+        }
+    }
+}
+
+internal fun deleteHopItineraryWithUndo(
+    controller: HopItineraryController,
+    scope: CoroutineScope,
+    context: Context,
+    snack: SnackbarHostState,
+    itineraryId: String,
+) {
+    val deleted = controller.deleteItineraryWithUndo(itineraryId) ?: return
+    val msg = context.getString(R.string.hop_itinerary_deleted_undo_message, deleted.itinerary.name)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val _ = controller.restoreItinerary(deleted)
+        }
+    }
+}
+
+internal fun removeHopStopWithUndo(
+    controller: HopItineraryController,
+    scope: CoroutineScope,
+    context: Context,
+    snack: SnackbarHostState,
+    itineraryId: String,
+    stopId: String,
+) {
+    val deleted = controller.removeStopWithUndo(itineraryId, stopId) ?: return
+    val msg = context.getString(R.string.hop_itinerary_stop_removed_undo_message, deleted.stop.title)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val _ = controller.restoreStop(deleted)
         }
     }
 }
