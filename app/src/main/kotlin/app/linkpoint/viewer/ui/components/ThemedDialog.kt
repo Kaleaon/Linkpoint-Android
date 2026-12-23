@@ -357,6 +357,7 @@ fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
@@ -405,6 +406,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
         paneTitleText = paneTitleText,
@@ -451,6 +453,7 @@ internal fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
@@ -552,7 +555,11 @@ internal fun ThemedDialog(
                     paneTestTag = "hinge_safe_dialog_pane",
                 ) { safePane ->
                     val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
-                        resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                        if (applyReadingMeasure) {
+                            resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                        } else {
+                            maxWidth
+                        }
                     } else {
                         Dp.Unspecified
                     }

@@ -1842,6 +1842,7 @@ fun ThemedToolPanel(
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    applyReadingMeasure: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1912,7 +1913,7 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-            val maxMeasure = resolvedLook.measure
+            val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
             if (collapsible && !fillHeight) {
                 val themeMotion = LocalLinkpointMotion.current
                 val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
