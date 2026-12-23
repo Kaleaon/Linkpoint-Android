@@ -385,6 +385,7 @@ data class ResolvedFloaterChrome(
     val isSweepDesk: Boolean,
     val isTitlebarChrome: Boolean,
     val isBevelFrame: Boolean,
+    val isStargateTacticalFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val shape: Shape,
     val border: BorderStroke?,
@@ -1535,6 +1536,8 @@ object LookResolver {
         val shadowPolicy = layout.shadowPolicy
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+        val isChamferFrame = layout.look.card == CardStyle.CHAMFER
+        val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
 
         val shape: Shape = when {
             isBevelFrame -> RectangleShape
@@ -1552,7 +1555,11 @@ object LookResolver {
 
             else -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                when {
+                    radius == 0.dp -> RectangleShape
+                    isChamferFrame -> CutCornerShape(radius)
+                    else -> RoundedCornerShape(radius)
+                }
             }
         }
 
@@ -1692,6 +1699,7 @@ object LookResolver {
             isTitlebarChrome -> RectangleShape
             isSweepDesk -> RoundedCornerShape(999.dp)
             layout.cornerSmall == 0.dp -> RectangleShape
+            isChamferFrame -> CutCornerShape(layout.cornerSmall)
             else -> RoundedCornerShape(layout.cornerSmall)
         }
         val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
@@ -1724,6 +1732,7 @@ object LookResolver {
             isSweepDesk = isSweepDesk,
             isTitlebarChrome = isTitlebarChrome,
             isBevelFrame = isBevelFrame,
+            isStargateTacticalFrame = isStargateTacticalFrame,
             shadowPolicy = shadowPolicy,
             shape = shape,
             border = border,

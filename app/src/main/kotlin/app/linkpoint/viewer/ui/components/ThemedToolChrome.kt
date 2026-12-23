@@ -967,6 +967,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     colorScheme: ColorScheme,
     chamferSize: Dp = 8.dp,
     strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
 ): Modifier {
     val tacticalColors = resolveStargateTacticalColors(accentColor, containerColor, colorScheme)
     return stargateTacticalFrame(
@@ -974,6 +975,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
         chevronColor = tacticalColors.chevronActive,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
     )
 }
 
