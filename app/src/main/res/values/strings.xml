@@ -3476,7 +3476,7 @@
     <string name="notif_channel_private_im_name">Private IMs</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="notif_channel_radar_alerts_name">Radar Presence</string>
-    <string name="notif_channel_vip_friend_im_desc">Direct instant messages from starred VIP friends that can break through Do Not Disturb</string>
+    <string name="notif_channel_vip_friend_im_desc">Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.</string>
     <string name="notif_channel_vip_friend_im_name">VIP Friend IMs</string>
     <string name="notif_channel_world_alerts_desc">Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background</string>
     <string name="notif_channel_world_alerts_name">World Alerts</string>
@@ -5363,6 +5363,10 @@
         <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW terrain file is too large. Expected %1$d byte for a 256×256 region.</item>
+        <item quantity="other">RAW terrain file is too large. Expected %1$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Uploading RAW terrain (%1$d%%)…</string>
@@ -9069,6 +9073,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_channel_world_alerts_desc">Lures, friend requests, dialogs</string>
     <string name="sound_notif_channel_world_alerts_title">World Alerts</string>
     <string name="sound_notif_choose_tone">Choose Tone</string>
+    <string name="sound_notif_dnd_reenable_body">Restoring notification tones rotated the channels below and reset their Android Do Not Disturb override. Open each channel in Android settings to turn Override Do Not Disturb back on.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Dismiss</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Open %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Re-enable Do Not Disturb override</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Changing the tone for %1$s in Linkpoint creates a new Android notification channel and resets its Override Do Not Disturb setting. To keep your Do Not Disturb override, change the sound in Android channel settings instead.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Cancel</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Change Tone Anyway</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Open Channel Settings</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Do Not Disturb override will reset</string>
     <string name="sound_notif_os_settings">OS Settings</string>
     <string name="sound_notif_panel_subtitle">5 unified Android channels</string>
     <string name="sound_notif_panel_title">Notification Alerts &amp; Tones</string>
@@ -9077,6 +9090,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_preview_cd">Preview %1$s</string>
     <string name="sound_notif_tone_default">System Default</string>
     <string name="sound_notif_tone_silent">Silent</string>
+    <string name="sound_notif_vip_dnd_open_settings">Allow DND Override</string>
+    <string name="sound_notif_vip_dnd_status_off">Do Not Disturb override: Off — enable in Android channel settings</string>
+    <string name="sound_notif_vip_dnd_status_on">Do Not Disturb override: Enabled</string>
     <string name="sound_preview_pack_switch_cue">Pack Switch Cue</string>
     <string name="sound_preview_tab_drawer_cue">Tab &amp; Drawer Cue</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>
@@ -10496,6 +10512,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -11779,6 +11796,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
+    <string name="world_lsl_script_editor_dictate_listening">Listening for script dictation…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Listening… (spatial voice muted)</string>
+    <string name="world_lsl_script_editor_dictate_start">Start voice dictation</string>
+    <string name="world_lsl_script_editor_dictate_stop">Stop voice dictation</string>
     <string name="world_lsl_script_editor_discard_body">Your edits to \"%1$s\" have not been saved and compiled yet. Closing now will discard them.</string>
     <string name="world_lsl_script_editor_discard_confirm">Discard</string>
     <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
@@ -11795,10 +11816,20 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Local syntax check: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">No issues</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
     <string name="world_lsl_script_editor_loading">Loading script source…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">%1$d local syntax issue found</item>
+        <item quantity="other">%1$d local syntax issues found</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Match case</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -11818,6 +11849,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_running">Running</string>
     <string name="world_lsl_script_editor_save_compile">Save &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">Saving…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Parameter signature: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
     <string name="world_lsl_script_editor_snippets">Insert snippet</string>
@@ -11842,6 +11874,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Undo</string>
     <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
+    <string name="world_lsl_script_editor_upload_anyway">Upload anyway</string>
     <string name="world_lsl_source_code_cd">LSL script source code</string>
     <string name="world_map_action_pan_east">Pan east</string>
     <string name="world_map_action_pan_north">Pan north</string>

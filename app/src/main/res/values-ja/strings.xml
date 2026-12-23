@@ -3291,7 +3291,7 @@
     <string name="notif_channel_private_im_name">プライベートIM</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="notif_channel_radar_alerts_name">レーダー在席通知</string>
-    <string name="notif_channel_vip_friend_im_desc">サイレントモード中でも通知できるスター付きVIPフレンドからの直接IM</string>
+    <string name="notif_channel_vip_friend_im_desc">スター付きVIPフレンドからの直接IM。サイレントモード中でも通知するには、Androidのチャンネル設定で「サイレントモードをオーバーライド」を有効にしてください。</string>
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>
@@ -5108,6 +5108,9 @@
         <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形ファイルが大きすぎます。256×256 リージョンでは %1$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 地形をアップロード中 (%1$d%%)…</string>
@@ -8686,6 +8689,15 @@
     <string name="sound_notif_channel_world_alerts_desc">テレポート招待、フレンド申請、ダイアログ</string>
     <string name="sound_notif_channel_world_alerts_title">ワールドアラート</string>
     <string name="sound_notif_choose_tone">通知音を選択</string>
+    <string name="sound_notif_dnd_reenable_body">通知音の復元により以下のチャンネルが再作成され、Androidのサイレントモードオーバーライド設定がリセットされました。Androidのチャンネル設定で再度有効にしてください。</string>
+    <string name="sound_notif_dnd_reenable_dismiss">閉じる</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$sを開く</string>
+    <string name="sound_notif_dnd_reenable_title">サイレントモードのオーバーライドを再有効化</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Linkpoint内で%1$sの通知音を変更すると新しいAndroid通知チャンネルが作成され、サイレントモードのオーバーライド設定がリセットされます。設定を維持するにはAndroidのチャンネル設定から音を変更してください。</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">キャンセル</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">このまま音を変更</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
+    <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
     <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
@@ -8694,6 +8706,9 @@
     <string name="sound_notif_preview_cd">%1$sを試聴</string>
     <string name="sound_notif_tone_default">システムデフォルト</string>
     <string name="sound_notif_tone_silent">サイレント</string>
+    <string name="sound_notif_vip_dnd_open_settings">オーバーライドを許可</string>
+    <string name="sound_notif_vip_dnd_status_off">サイレントモードのオーバーライド: オフ — Androidのチャンネル設定で有効にしてください</string>
+    <string name="sound_notif_vip_dnd_status_on">サイレントモードのオーバーライド: 有効</string>
     <string name="sound_preview_pack_switch_cue">パック切替音</string>
     <string name="sound_preview_tab_drawer_cue">タブ・ドロワー音</string>
     <string name="sound_spoken_readout_channel_group_chat">グループ・会議</string>
@@ -10044,6 +10059,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -11287,6 +11303,10 @@
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_script_editor_close">スクリプトエディタを閉じる</string>
     <string name="world_lsl_script_editor_close_search">検索と置換を閉じる</string>
+    <string name="world_lsl_script_editor_dictate_listening">スクリプト音声入力を待機中…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">音声入力中… (空間ボイスをミュート)</string>
+    <string name="world_lsl_script_editor_dictate_start">音声入力を開始</string>
+    <string name="world_lsl_script_editor_dictate_stop">音声入力を停止</string>
     <string name="world_lsl_script_editor_discard_body">「%1$s」への編集は保存されず、まだコンパイルされていない。最後に、それらを破棄します。</string>
     <string name="world_lsl_script_editor_discard_confirm">ディスクガード</string>
     <string name="world_lsl_script_editor_discard_keep">編集を続けます</string>
@@ -11303,10 +11323,18 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">ローカル構文チェック: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">問題なし</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="other">%1$d件の問題</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
     <string name="world_lsl_script_editor_loading">スクリプトのソースをロードする…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="other">ローカル構文の問題が%1$d件見つかりました</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">大文字と小文字を区別</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -11326,6 +11354,7 @@
     <string name="world_lsl_script_editor_running">ランニング</string>
     <string name="world_lsl_script_editor_save_compile">保存&amp;コンパイル</string>
     <string name="world_lsl_script_editor_saving">保存…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">引数シグネチャ: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">このリージョンでは SLua はサポートされていません</string>
     <string name="world_lsl_script_editor_snippets">スニペットを挿入</string>
@@ -11349,6 +11378,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">元に戻す</string>
     <string name="world_lsl_script_editor_unsaved_changes">変更を中止</string>
+    <string name="world_lsl_script_editor_upload_anyway">そのままアップロード</string>
     <string name="world_lsl_source_code_cd">LSL スクリプトソースコード</string>
     <string name="world_map_action_pan_east">パンイースト</string>
     <string name="world_map_action_pan_north">パン・ノース</string>

@@ -3291,7 +3291,7 @@
     <string name="notif_channel_private_im_name">개인 IM</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint가 백그라운드에 있을 때 레이더가 감지한 아바타 출입 알림</string>
     <string name="notif_channel_radar_alerts_name">레이더 감지 알림</string>
-    <string name="notif_channel_vip_friend_im_desc">방해 금지 모드를 통과할 수 있는 즐겨찾기 VIP 친구의 직접 IM</string>
+    <string name="notif_channel_vip_friend_im_desc">즐겨찾기 VIP 친구의 직접 IM입니다. 방해 금지 모드를 통과하려면 Android 채널 설정에서 방해 금지 무시 옵션을 켜세요.</string>
     <string name="notif_channel_vip_friend_im_name">VIP 친구 IM</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
     <string name="notif_channel_world_alerts_name">월드 알림</string>
@@ -5108,6 +5108,9 @@
         <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 지형 파일이 너무 큽니다. 256×256 리전에는 %1$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 지형 업로드 중 (%1$d%%)…</string>
@@ -8686,6 +8689,15 @@
     <string name="sound_notif_channel_world_alerts_desc">텔레포트 초대, 친구 요청, 대화 상자</string>
     <string name="sound_notif_channel_world_alerts_title">월드 알림</string>
     <string name="sound_notif_choose_tone">알림음 선택</string>
+    <string name="sound_notif_dnd_reenable_body">알림음 복원 과정에서 아래 채널이 재생성되어 Android 방해 금지 무시 설정이 초기화되었습니다. Android 설정에서 각 채널을 열어 방해 금지 무시를 다시 켜세요.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">닫기</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s 열기</string>
+    <string name="sound_notif_dnd_reenable_title">방해 금지 무시 다시 켜기</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Linkpoint에서 %1$s 알림음을 변경하면 새 Android 알림 채널이 생성되어 방해 금지 무시 설정이 초기화됩니다. 설정을 유지하려면 Android 채널 설정에서 소리를 변경하세요.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">취소</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">그래도 알림음 변경</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">채널 설정 열기</string>
+    <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_os_settings">OS 설정</string>
     <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
@@ -8694,6 +8706,9 @@
     <string name="sound_notif_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_notif_tone_default">시스템 기본값</string>
     <string name="sound_notif_tone_silent">무음</string>
+    <string name="sound_notif_vip_dnd_open_settings">방해 금지 무시 허용</string>
+    <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
+    <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
     <string name="sound_preview_pack_switch_cue">팩 전환 효과음</string>
     <string name="sound_preview_tab_drawer_cue">탭 및 서랍 효과음</string>
     <string name="sound_spoken_readout_channel_group_chat">그룹 및 회의</string>
@@ -10044,6 +10059,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -11287,6 +11303,10 @@
     <string name="world_live_face_paused_thermal">기기 발열로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_lsl_script_editor_close">닫기 스크립트 편집기</string>
     <string name="world_lsl_script_editor_close_search">찾기 및 바꾸기 닫기</string>
+    <string name="world_lsl_script_editor_dictate_listening">스크립트 음성 입력 듣는 중…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">듣는 중… (공간 음성 음소거됨)</string>
+    <string name="world_lsl_script_editor_dictate_start">음성 입력 시작</string>
+    <string name="world_lsl_script_editor_dictate_stop">음성 입력 중지</string>
     <string name="world_lsl_script_editor_discard_body">\"%1$s\"로 편집하면 저장되지 않았고 아직 컴파일되지 않았습니다. 종료하면 됩니다.</string>
     <string name="world_lsl_script_editor_discard_confirm">팟캐스트</string>
     <string name="world_lsl_script_editor_discard_keep">관련 기사</string>
@@ -11303,10 +11323,18 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">로컬 구문 검사: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">문제 없음</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="other">문제 %1$d개</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. 서버의 라이브 스크립트는 변경되지 않습니다.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator 자산 다운로드 실패</string>
     <string name="world_lsl_script_editor_load_error_title">스크립트 소스를로드 할 수 없습니다</string>
     <string name="world_lsl_script_editor_loading">로딩 스크립트 소스 …</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="other">로컬 구문 문제 %1$d개가 발견되었습니다</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">대소문자 구분</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -11326,6 +11354,7 @@
     <string name="world_lsl_script_editor_running">런닝타임</string>
     <string name="world_lsl_script_editor_save_compile">저장 &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">…을…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">매개변수 시그니처: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">이 지역에서는 SLua를 지원하지 않습니다</string>
     <string name="world_lsl_script_editor_snippets">스니펫 삽입</string>
@@ -11349,6 +11378,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">실행 취소</string>
     <string name="world_lsl_script_editor_unsaved_changes">잘못된 변화</string>
+    <string name="world_lsl_script_editor_upload_anyway">그래도 업로드</string>
     <string name="world_lsl_source_code_cd">LSL 스크립트 소스 코드</string>
     <string name="world_map_action_pan_east">팬 동</string>
     <string name="world_map_action_pan_north">팬 북</string>

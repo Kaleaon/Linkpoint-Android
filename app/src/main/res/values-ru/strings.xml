@@ -3561,7 +3561,7 @@
     <string name="notif_channel_private_im_name">Личные сообщения</string>
     <string name="notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре, когда Linkpoint работает в фоне</string>
     <string name="notif_channel_radar_alerts_name">Присутствие на радаре</string>
-    <string name="notif_channel_vip_friend_im_desc">Личные сообщения от избранных VIP-друзей, которые могут обходить режим Не беспокоить</string>
+    <string name="notif_channel_vip_friend_im_desc">Личные сообщения от избранных VIP-друзей. Включите «Игнорировать Не беспокоить» в настройках канала Android, чтобы обходить режим Не беспокоить.</string>
     <string name="notif_channel_vip_friend_im_name">ЛС от VIP-друзей</string>
     <string name="notif_channel_world_alerts_desc">Приглашения телепорта, запросы в друзья, приглашения в группы, диалоги скриптов и оповещения симулятора в фоне</string>
     <string name="notif_channel_world_alerts_name">Оповещения мира</string>
@@ -5558,6 +5558,12 @@
         <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="few">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+        <item quantity="many">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="other">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Отправка RAW-рельефа (%1$d%%)…</string>
@@ -9463,6 +9469,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Приглашения, дружба, диалоги</string>
     <string name="sound_notif_channel_world_alerts_title">Оповещения мира</string>
     <string name="sound_notif_choose_tone">Выбрать звук</string>
+    <string name="sound_notif_dnd_reenable_body">Восстановление звуков уведомлений пересоздало указанные ниже каналы и сбросило настройку «Игнорировать Не беспокоить» в Android. Откройте каждый канал в настройках Android, чтобы включить её снова.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Закрыть</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Открыть %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Включите снова «Игнорировать Не беспокоить»</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Смена звука для «%1$s» в Linkpoint создаёт новый канал уведомлений Android и сбрасывает настройку «Игнорировать Не беспокоить». Чтобы сохранить её, измените звук в настройках канала Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Отмена</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Всё равно сменить звук</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Настройки канала</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_os_settings">Настройки ОС</string>
     <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
@@ -9471,6 +9486,9 @@
     <string name="sound_notif_preview_cd">Прослушать %1$s</string>
     <string name="sound_notif_tone_default">Системный по умолчанию</string>
     <string name="sound_notif_tone_silent">Без звука</string>
+    <string name="sound_notif_vip_dnd_open_settings">Разрешить обход Не беспокоить</string>
+    <string name="sound_notif_vip_dnd_status_off">Обход Не беспокоить: выкл. — включите в настройках канала Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Обход Не беспокоить: вкл.</string>
     <string name="sound_preview_pack_switch_cue">Сигнал смены пакета</string>
     <string name="sound_preview_tab_drawer_cue">Сигнал вкладки и панели</string>
     <string name="sound_spoken_readout_channel_group_chat">Группы и конференции</string>
@@ -11010,6 +11028,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -12367,6 +12386,10 @@
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_script_editor_close">Закрыть редактор скриптов</string>
     <string name="world_lsl_script_editor_close_search">Закрыть поиск и замену</string>
+    <string name="world_lsl_script_editor_dictate_listening">Слушаю диктовку скрипта…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Слушаю… (пространственный голос отключён)</string>
+    <string name="world_lsl_script_editor_dictate_start">Начать голосовой ввод</string>
+    <string name="world_lsl_script_editor_dictate_stop">Остановить голосовой ввод</string>
     <string name="world_lsl_script_editor_discard_body">Правки в «%1$s» ещё не сохранены и не скомпилированы. Закрытие сейчас приведёт к их потере.</string>
     <string name="world_lsl_script_editor_discard_confirm">Отменить</string>
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
@@ -12383,10 +12406,24 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Локальная проверка синтаксиса: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">Ошибок нет</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d ошибка</item>
+        <item quantity="few">%1$d ошибки</item>
+        <item quantity="many">%1$d ошибок</item>
+        <item quantity="other">%1$d ошибки</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
     <string name="world_lsl_script_editor_loading">Загрузка исходного кода скрипта…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">Найдена %1$d локальная синтаксическая ошибка</item>
+        <item quantity="few">Найдены %1$d локальные синтаксические ошибки</item>
+        <item quantity="many">Найдено %1$d локальных синтаксических ошибок</item>
+        <item quantity="other">Найдено %1$d локальных синтаксических ошибок</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Учитывать регистр</string>
     <string name="world_lsl_script_editor_match_case_short">Аа</string>
@@ -12406,6 +12443,7 @@
     <string name="world_lsl_script_editor_running">Работает</string>
     <string name="world_lsl_script_editor_save_compile">Сохранить и скомпилировать</string>
     <string name="world_lsl_script_editor_saving">Сохранение…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Сигнатура параметров: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
     <string name="world_lsl_script_editor_snippets">Вставить фрагмент</string>
@@ -12432,6 +12470,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Отменить</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
+    <string name="world_lsl_script_editor_upload_anyway">Загрузить всё равно</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
     <string name="world_map_action_pan_east">Сдвинуть на восток</string>
     <string name="world_map_action_pan_north">Сдвинуть на север</string>

@@ -3381,7 +3381,7 @@
     <string name="notif_channel_private_im_name">Private IMs</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
-    <string name="notif_channel_vip_friend_im_desc">Direkte Sofortnachrichten von markierten VIP-Freunden, die Bitte nicht stören durchbrechen können</string>
+    <string name="notif_channel_vip_friend_im_desc">Direkte Sofortnachrichten von markierten VIP-Freunden. Aktiviere „Bitte nicht stören ignorieren“ in den Android-Kanaleinstellungen, um Bitte nicht stören zu durchbrechen.</string>
     <string name="notif_channel_vip_friend_im_name">VIP-Freundes-IMs</string>
     <string name="notif_channel_world_alerts_desc">Teleport-Einladungen, Freundschaftsanfragen, Gruppeneinladungen, Skriptdialoge und Simulatorwarnungen im Hintergrund</string>
     <string name="notif_channel_world_alerts_name">Weltwarnungen</string>
@@ -5258,6 +5258,10 @@
         <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-Terraindatei ist zu groß. Erwartet: %1$d Byte für eine 256×256-Region.</item>
+        <item quantity="other">RAW-Terraindatei ist zu groß. Erwartet: %1$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW-Gelände wird hochgeladen (%1$d%%)…</string>
@@ -8945,6 +8949,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>
+    <string name="sound_notif_dnd_reenable_body">Beim Wiederherstellen der Benachrichtigungstöne wurden die folgenden Kanäle neu angelegt und die Android-Einstellung „Bitte nicht stören ignorieren“ zurückgesetzt. Öffne jeden Kanal in den Android-Einstellungen, um sie wieder zu aktivieren.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Schließen</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s öffnen</string>
+    <string name="sound_notif_dnd_reenable_title">Bitte-nicht-stören-Ausnahme wieder aktivieren</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Das Ändern des Tons für %1$s in Linkpoint erstellt einen neuen Android-Benachrichtigungskanal und setzt „Bitte nicht stören ignorieren“ zurück. Ändere den Ton stattdessen in den Android-Kanaleinstellungen, um die Ausnahme zu behalten.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Abbrechen</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Ton trotzdem ändern</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
     <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
@@ -8953,6 +8966,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_preview_cd">Vorschau für %1$s</string>
     <string name="sound_notif_tone_default">Systemstandard</string>
     <string name="sound_notif_tone_silent">Stumm</string>
+    <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
+    <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
+    <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
     <string name="sound_preview_pack_switch_cue">Pack-Wechsel-Signal</string>
     <string name="sound_preview_tab_drawer_cue">Tab- &amp; Leisten-Signal</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppen &amp; Konferenzen</string>
@@ -10366,6 +10382,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -11647,6 +11664,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_close_search">Suchen und Ersetzen schließen</string>
+    <string name="world_lsl_script_editor_dictate_listening">Skript-Diktat läuft…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Hört zu… (Raum-Sprachchat stummgeschaltet)</string>
+    <string name="world_lsl_script_editor_dictate_start">Sprachdiktat starten</string>
+    <string name="world_lsl_script_editor_dictate_stop">Sprachdiktat beenden</string>
     <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>
     <string name="world_lsl_script_editor_discard_confirm">Rückwurf</string>
     <string name="world_lsl_script_editor_discard_keep">Bearbeiten</string>
@@ -11663,10 +11684,20 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Lokale Syntaxprüfung: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">Keine Probleme</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d Problem</item>
+        <item quantity="other">%1$d Probleme</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
     <string name="world_lsl_script_editor_loading">Scriptquelle laden…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">%1$d lokales Syntaxproblem gefunden</item>
+        <item quantity="other">%1$d lokale Syntaxprobleme gefunden</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Groß-/Kleinschreibung beachten</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -11686,6 +11717,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_running">Laufen</string>
     <string name="world_lsl_script_editor_save_compile">Speichern und Kompilieren</string>
     <string name="world_lsl_script_editor_saving">Rettung…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Parametersignatur: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
     <string name="world_lsl_script_editor_snippets">Snippet einfügen</string>
@@ -11710,6 +11742,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Rückgängig</string>
     <string name="world_lsl_script_editor_unsaved_changes">Nicht gespeicherte Änderungen</string>
+    <string name="world_lsl_script_editor_upload_anyway">Trotzdem hochladen</string>
     <string name="world_lsl_source_code_cd">LSL-Skript-Quellcode</string>
     <string name="world_map_action_pan_east">Pan nach Osten</string>
     <string name="world_map_action_pan_north">Pannen</string>
