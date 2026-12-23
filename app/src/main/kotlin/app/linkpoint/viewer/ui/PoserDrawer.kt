@@ -772,6 +772,7 @@ private fun PoserTimelineSection(
                 onClick = { host.setTimelinePlaying(!timelineState.isPlaying) },
                 enabled = timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f,
                 variant = if (timelineState.isPlaying) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                checked = timelineState.isPlaying,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("poser_timeline_play_button"),

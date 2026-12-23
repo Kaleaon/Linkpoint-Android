@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -215,7 +216,7 @@ internal fun TryOnFloatingBar(
                 Column(
                     modifier = Modifier.weight(1f),
                     // guardrail-allow-literal-spacing: tight title/subtitle stack inside floating HUD bar
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.try_on_bar_title, state.activeDemoName),
@@ -337,6 +338,7 @@ internal fun TryOnDiffBottomSheet(
         paneTitleText = stringResource(R.string.try_on_diff_sheet_title),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -356,10 +358,14 @@ internal fun TryOnDiffBottomSheet(
                     color = cs.onSurface,
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("try_on_diff_close_button"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
@@ -576,7 +582,7 @@ private fun TryOnAttachmentDiffRow(
         Column(
             modifier = Modifier.weight(1f),
             // guardrail-allow-literal-spacing: tight label-to-description stack
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = entry.pointLabel,
@@ -666,7 +672,7 @@ private fun TryOnWearableDiffRow(
         Column(
             modifier = Modifier.weight(1f),
             // guardrail-allow-literal-spacing: tight label-to-description stack
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = slotLabel,

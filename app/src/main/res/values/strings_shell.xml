@@ -1323,7 +1323,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Move</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotate</string>
     <string name="shell_desktop_shortcut_build_stretch">Stretch</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Side Pane</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
     <string name="shell_desktop_shortcut_friends">Friends</string>
     <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>

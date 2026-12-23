@@ -268,6 +268,7 @@ internal fun EstateTelehubDialog(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.settings_estate_telehub_search_placeholder),
                     placeholder = { Text(stringResource(R.string.settings_estate_telehub_search_placeholder)) },
                     leadingIcon = {
                         Icon(
