@@ -65,6 +65,14 @@ DEPENDABOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
 LABEL_MERGE_CONFLICT = "merge-conflict"
 LABEL_STALE_BRANCH = "stale-branch"
 LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
+LABEL_DUPLICATE_PR = "duplicate-pr"
+
+DUPLICATE_JACCARD_THRESHOLD = 0.70
+DUPLICATE_MIN_OVERLAPPING_FILES = 2
+_DUPLICATE_TITLE_PREFIX_RE = re.compile(
+    r"^(?:[\[(]\s*(?:wip|draft)\s*[\])]\s*|(?:wip|draft)\s*[:\-–—]\s*|wip\s+)",
+    re.IGNORECASE,
+)
 
 MANAGED_LABELS: dict[str, dict[str, str]] = {
     LABEL_MERGE_CONFLICT: {
@@ -78,6 +86,10 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
     LABEL_AUTO_MERGE_EXCLUDED: {
         "color": "5319e7",
         "description": "Pull request touches protected paths or fork and requires manual merge",
+    },
+    LABEL_DUPLICATE_PR: {
+        "color": "cfd3d7",
+        "description": "Pull request duplicates an open canonical pull request",
     },
 }
 
@@ -495,6 +507,27 @@ class PullRequestSnapshot:
 
 
 @dataclass(frozen=True)
+class DuplicatePrCandidate:
+    number: int
+    title: str
+    base_ref_name: str
+    is_draft: bool
+    in_merge_queue: bool
+    changed_files: tuple[str, ...]
+    files_complete: bool
+
+
+@dataclass(frozen=True)
+class DuplicatePrInfo:
+    canonical_pr_number: int | None
+    sibling_pr_numbers: tuple[int, ...] = ()
+    matched_by_title: bool = False
+    file_overlap_ratio: float | None = None
+    overlapping_file_count: int = 0
+    preserved_without_siblings: bool = False
+
+
+@dataclass(frozen=True)
 class AuditDecision:
     classification: str  # "conflicting" | "excluded" | "waiting" | "queue-eligible"
     is_conflicting: bool
@@ -519,6 +552,8 @@ class AuditDecision:
     should_direct_merge: bool = False
     active_pending_checks: tuple[str, ...] = ()
     missing_checks: tuple[str, ...] = ()
+    is_duplicate: bool = False
+    duplicate_info: DuplicatePrInfo | None = None
 
 
 @dataclass(frozen=True)
@@ -1144,6 +1179,170 @@ def count_first_parent_behind_by_git(
         return None
 
 
+def normalize_pr_title(title: str) -> str:
+    """Normalize a PR title for duplicate detection (strip draft/WIP prefixes, lowercase, collapse whitespace)."""
+    text = str(title or "").strip()
+    while text:
+        stripped = _DUPLICATE_TITLE_PREFIX_RE.sub("", text, count=1).strip()
+        if stripped == text:
+            break
+        text = stripped
+    return " ".join(text.lower().split())
+
+
+def _normalize_changed_files_set(changed_files: Iterable[str]) -> frozenset[str]:
+    return frozenset(
+        path.strip().lstrip("./")
+        for path in changed_files
+        if str(path).strip()
+    )
+
+
+def _compute_file_jaccard(
+    files_a: frozenset[str],
+    files_b: frozenset[str],
+) -> tuple[float, int]:
+    if not files_a or not files_b:
+        return 0.0, 0
+    intersection_count = len(files_a & files_b)
+    if intersection_count == 0:
+        return 0.0, 0
+    union_count = len(files_a | files_b)
+    return intersection_count / union_count, intersection_count
+
+
+def format_duplicate_match_reason(info: DuplicatePrInfo) -> str:
+    """Format a human-readable explanation of why a PR was matched as a duplicate."""
+    if info.preserved_without_siblings:
+        return "preserved existing duplicate-pr label during single-PR audit"
+    reasons: list[str] = []
+    if info.matched_by_title:
+        reasons.append("identical normalized title")
+    if info.file_overlap_ratio is not None and info.overlapping_file_count >= DUPLICATE_MIN_OVERLAPPING_FILES:
+        pct = round(info.file_overlap_ratio * 100)
+        reasons.append(
+            f"changed-file overlap {pct}% (Jaccard {info.file_overlap_ratio:.2f}, "
+            f"{info.overlapping_file_count} overlapping files)"
+        )
+    return "; ".join(reasons) if reasons else "connected duplicate group"
+
+
+def detect_duplicate_prs(
+    pull_requests: Sequence[PullRequestSnapshot | DuplicatePrCandidate],
+) -> dict[int, DuplicatePrInfo]:
+    """Group open non-draft duplicate PRs by base branch and return DuplicatePrInfo for non-canonical siblings."""
+    by_number: dict[int, PullRequestSnapshot | DuplicatePrCandidate] = {}
+    for pr in pull_requests:
+        if pr.is_draft:
+            continue
+        existing = by_number.get(pr.number)
+        if existing is None or (
+            isinstance(pr, PullRequestSnapshot) and not isinstance(existing, PullRequestSnapshot)
+        ):
+            by_number[pr.number] = pr
+
+    if len(by_number) < 2:
+        return {}
+
+    by_base: dict[str, list[PullRequestSnapshot | DuplicatePrCandidate]] = {}
+    for pr in sorted(by_number.values(), key=lambda item: item.number):
+        by_base.setdefault(pr.base_ref_name, []).append(pr)
+
+    duplicate_map: dict[int, DuplicatePrInfo] = {}
+
+    for group_prs in by_base.values():
+        if len(group_prs) < 2:
+            continue
+
+        norm_titles = {pr.number: normalize_pr_title(pr.title) for pr in group_prs}
+        file_sets = {
+            pr.number: _normalize_changed_files_set(pr.changed_files)
+            if pr.files_complete
+            else frozenset()
+            for pr in group_prs
+        }
+
+        parent: dict[int, int] = {pr.number: pr.number for pr in group_prs}
+
+        def find(n: int) -> int:
+            while parent[n] != n:
+                parent[n] = parent[parent[n]]
+                n = parent[n]
+            return n
+
+        def union(a: int, b: int) -> None:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                if ra < rb:
+                    parent[rb] = ra
+                else:
+                    parent[ra] = rb
+
+        edge_reasons: dict[tuple[int, int], tuple[bool, float | None, int]] = {}
+        for i in range(len(group_prs)):
+            pr_a = group_prs[i]
+            title_a = norm_titles[pr_a.number]
+            files_a = file_sets[pr_a.number]
+            for j in range(i + 1, len(group_prs)):
+                pr_b = group_prs[j]
+                title_b = norm_titles[pr_b.number]
+                matched_by_title = bool(title_a) and title_a == title_b
+
+                file_overlap_ratio: float | None = None
+                overlapping_count = 0
+                matched_by_files = False
+                if pr_a.files_complete and pr_b.files_complete and files_a and file_sets[pr_b.number]:
+                    jaccard, overlap = _compute_file_jaccard(files_a, file_sets[pr_b.number])
+                    if (
+                        overlap >= DUPLICATE_MIN_OVERLAPPING_FILES
+                        and jaccard >= DUPLICATE_JACCARD_THRESHOLD
+                    ):
+                        matched_by_files = True
+                        file_overlap_ratio = jaccard
+                        overlapping_count = overlap
+
+                if matched_by_title or matched_by_files:
+                    union(pr_a.number, pr_b.number)
+                    key = (min(pr_a.number, pr_b.number), max(pr_a.number, pr_b.number))
+                    edge_reasons[key] = (matched_by_title, file_overlap_ratio, overlapping_count)
+
+        components: dict[int, list[PullRequestSnapshot | DuplicatePrCandidate]] = {}
+        for pr in group_prs:
+            components.setdefault(find(pr.number), []).append(pr)
+
+        for members in components.values():
+            if len(members) < 2:
+                continue
+            canonical = min(members, key=lambda item: (not item.in_merge_queue, item.number))
+            member_numbers = tuple(sorted(m.number for m in members))
+            for member in members:
+                if member.number == canonical.number:
+                    continue
+                pair_key = (min(member.number, canonical.number), max(member.number, canonical.number))
+                reason = edge_reasons.get(pair_key)
+                if reason is None:
+                    # Fallback for transitive connected component: find an incident edge in this component.
+                    for other_num in member_numbers:
+                        if other_num == member.number:
+                            continue
+                        candidate_key = (min(member.number, other_num), max(member.number, other_num))
+                        if candidate_key in edge_reasons:
+                            reason = edge_reasons[candidate_key]
+                            break
+                matched_by_title, file_overlap_ratio, overlapping_count = (
+                    reason if reason is not None else (False, None, 0)
+                )
+                duplicate_map[member.number] = DuplicatePrInfo(
+                    canonical_pr_number=canonical.number,
+                    sibling_pr_numbers=tuple(n for n in member_numbers if n != member.number),
+                    matched_by_title=matched_by_title,
+                    file_overlap_ratio=file_overlap_ratio,
+                    overlapping_file_count=overlapping_count,
+                )
+
+    return duplicate_map
+
+
 def classify_pr(
     pr: PullRequestSnapshot,
     required_checks: Sequence[str],
@@ -1154,6 +1353,7 @@ def classify_pr(
     policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
     policy_error: str | None = None,
+    duplicate_info: DuplicatePrInfo | None = None,
 ) -> AuditDecision:
     """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
     mergeable = pr.mergeable.upper()
@@ -1166,6 +1366,7 @@ def classify_pr(
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
     is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
+    is_duplicate = duplicate_info is not None
 
     exclusion_reasons: list[str] = []
     effective_policy_error = policy_error
@@ -1250,8 +1451,20 @@ def classify_pr(
         desired_labels.add(LABEL_STALE_BRANCH)
     if is_excluded:
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
+    if is_duplicate:
+        desired_labels.add(LABEL_DUPLICATE_PR)
 
     waiting_reasons: list[str] = []
+    if is_duplicate and duplicate_info is not None:
+        if duplicate_info.canonical_pr_number is not None:
+            waiting_reasons.append(
+                f"Duplicate of canonical PR #{duplicate_info.canonical_pr_number} "
+                "(paused from auto-merge and branch updates)"
+            )
+        else:
+            waiting_reasons.append(
+                "Marked as duplicate-pr (paused from auto-merge and branch updates pending full sweep)"
+            )
     if (
         protected_paths
         and (sensitive_path_gate_pending or sensitive_path_gate_missing)
@@ -1317,6 +1530,7 @@ def classify_pr(
         not pr.is_draft
         and not is_conflicting
         and not is_excluded
+        and not is_duplicate
         and (not protected_paths or sensitive_path_gate_passed)
         and not is_empty_diff
         and mergeable == "MERGEABLE"
@@ -1329,12 +1543,16 @@ def classify_pr(
         and bool(pending_checks)
     )
     is_auto_merge_safe = (
-        (classification == "queue-eligible" and not pr.is_draft)
-        or is_eager_auto_merge_eligible
+        not is_duplicate
+        and (
+            (classification == "queue-eligible" and not pr.is_draft)
+            or is_eager_auto_merge_eligible
+        )
     )
 
     should_direct_merge = (
         not pr.is_draft
+        and not is_duplicate
         and classification == "queue-eligible"
         and (not protected_paths or sensitive_path_gate_passed)
         and merge_state in ("CLEAN", "UNSTABLE")
@@ -1377,6 +1595,8 @@ def classify_pr(
         should_direct_merge=should_direct_merge,
         active_pending_checks=active_pending_checks,
         missing_checks=missing_checks,
+        is_duplicate=is_duplicate,
+        duplicate_info=duplicate_info,
     )
 
 
@@ -1415,6 +1635,27 @@ def render_triage_comment(
             lines.append("")
             lines.append(
                 "Merge `origin/main` into your branch locally to inspect and resolve the conflicting files."
+            )
+
+    if decision.is_duplicate and decision.duplicate_info is not None:
+        dup = decision.duplicate_info
+        lines.append("")
+        lines.append("#### Duplicate Pull Request Detected")
+        if dup.canonical_pr_number is not None:
+            lines.append(
+                f"This PR appears to duplicate canonical PR #{dup.canonical_pr_number}. "
+                "Automated branch updates and auto-merge are paused while the canonical PR remains open."
+            )
+            lines.append(f"- **Canonical PR**: #{dup.canonical_pr_number}")
+            other_siblings = [n for n in dup.sibling_pr_numbers if n != dup.canonical_pr_number]
+            if other_siblings:
+                siblings_text = ", ".join(f"#{n}" for n in other_siblings)
+                lines.append(f"- **Other duplicate sibling(s)**: {siblings_text}")
+            lines.append(f"- **Match reason**: {format_duplicate_match_reason(dup)}")
+        else:
+            lines.append(
+                "Existing `duplicate-pr` status was preserved during single-PR audit; "
+                "automated branch updates and auto-merge remain paused until the next full sweep."
             )
 
     if decision.is_excluded:
@@ -1704,6 +1945,8 @@ def should_update_stale_branch(
         return False
     if pr.is_draft or pr.is_cross_repository:
         return False
+    if decision.is_duplicate:
+        return False
     is_zero_check_recovery = (
         recover_stalled
         and len(pr.check_contexts) == 0
@@ -1753,6 +1996,8 @@ def should_request_dependabot_rebase(
     use_update_branch: bool = False,
 ) -> bool:
     """Return True if a stale PR should be updated via update-branch or rebased via @dependabot rebase."""
+    if decision.is_duplicate:
+        return False
     if use_update_branch:
         return should_update_stale_branch(
             pr,
@@ -1856,6 +2101,13 @@ def plan_actions(
         or decision.has_blocking_review
         or decision.should_disable_auto_merge
         or dependabot_rebase_rejected
+        or (
+            decision.is_duplicate
+            and not (
+                decision.duplicate_info is not None
+                and decision.duplicate_info.preserved_without_siblings
+            )
+        )
     )
 
     request_branch_update = False
@@ -1899,17 +2151,22 @@ def plan_actions(
     if existing_bot_comments:
         target_comment = existing_bot_comments[-1]
         comment_id = target_comment.database_id
-        rendered_base = render_triage_comment(
-            decision,
-            pr,
-            allowed_bot_logins=allowed_bot_logins,
-            branch_update_marker=existing_branch_update_marker,
+        preserved_duplicate = (
+            decision.duplicate_info is not None
+            and decision.duplicate_info.preserved_without_siblings
         )
-        if _normalize_triage_comment_for_churn_check(
-            target_comment.body
-        ) != _normalize_triage_comment_for_churn_check(rendered_base):
-            base_comment_action = "update"
-            base_comment_body = rendered_base
+        if not (preserved_duplicate and "#### Duplicate Pull Request Detected" in target_comment.body):
+            rendered_base = render_triage_comment(
+                decision,
+                pr,
+                allowed_bot_logins=allowed_bot_logins,
+                branch_update_marker=existing_branch_update_marker,
+            )
+            if _normalize_triage_comment_for_churn_check(
+                target_comment.body
+            ) != _normalize_triage_comment_for_churn_check(rendered_base):
+                base_comment_action = "update"
+                base_comment_body = rendered_base
     elif needs_triage_comment:
         base_comment_action = "create"
         base_comment_body = render_triage_comment(
@@ -1991,6 +2248,7 @@ class GitHubClient:
         self.token = token
         self.api_base = api_base.rstrip("/")
         self._ensured_labels: set[str] = set()
+        self.last_open_pr_candidates: tuple[DuplicatePrCandidate, ...] = ()
 
     def _request_json(
         self,
@@ -2103,6 +2361,7 @@ class GitHubClient:
         pr_number: int | None = None,
     ) -> list[PullRequestSnapshot]:
         snapshots: list[PullRequestSnapshot] = []
+        candidates: list[DuplicatePrCandidate] = []
         cursor: str | None = None
         while True:
             data = self.graphql(
@@ -2118,10 +2377,30 @@ class GitHubClient:
             for node in pr_conn.get("nodes") or []:
                 if not isinstance(node, dict):
                     continue
-                number = int(node["number"])
-                if pr_number is not None and number != pr_number:
-                    continue
                 if bool(node.get("isDraft")):
+                    continue
+                number = int(node["number"])
+                raw_files_conn = node.get("files") or {}
+                raw_file_nodes = raw_files_conn.get("nodes") or []
+                raw_files_complete = not bool(
+                    (raw_files_conn.get("pageInfo") or {}).get("hasNextPage")
+                )
+                candidates.append(
+                    DuplicatePrCandidate(
+                        number=number,
+                        title=str(node.get("title") or ""),
+                        base_ref_name=str(node.get("baseRefName") or base_branch),
+                        is_draft=False,
+                        in_merge_queue=node.get("mergeQueueEntry") is not None,
+                        changed_files=tuple(
+                            str(f["path"])
+                            for f in raw_file_nodes
+                            if isinstance(f, dict) and f.get("path")
+                        ),
+                        files_complete=raw_files_complete,
+                    )
+                )
+                if pr_number is not None and number != pr_number:
                     continue
 
                 pr_id = str(node["id"])
@@ -2229,6 +2508,9 @@ class GitHubClient:
                 break
             cursor = str(page_info["endCursor"])
 
+        self.last_open_pr_candidates = tuple(
+            sorted(candidates, key=lambda item: item.number)
+        )
         return sorted(snapshots, key=lambda item: item.number)
 
     def ensure_label(self, label_name: str) -> None:
@@ -2705,6 +2987,8 @@ def audit_pull_requests(
     dependabot_rebase_client: Any | None = None,
     branch_update_client: Any | None = None,
     recover_stalled: bool = False,
+    all_open_prs: Sequence[PullRequestSnapshot | DuplicatePrCandidate] | None = None,
+    preserve_duplicate_state: bool = False,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     effective_max_updates = (
@@ -2741,6 +3025,11 @@ def audit_pull_requests(
             "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
             file=sys.stderr,
         )
+    duplicate_pool: list[PullRequestSnapshot | DuplicatePrCandidate] = list(pull_requests)
+    if all_open_prs:
+        duplicate_pool.extend(all_open_prs)
+    duplicate_map = detect_duplicate_prs(duplicate_pool)
+
     rebases_triggered = 0
     git_unshallowed: bool | None = None
     prepared_base_shas: dict[str, str | None] = {}
@@ -2794,12 +3083,25 @@ def audit_pull_requests(
                     **{**enriched.__dict__, "conflicting_files": conflict_files}
                 )
 
+        duplicate_info = duplicate_map.get(enriched.number)
+        if (
+            duplicate_info is None
+            and preserve_duplicate_state
+            and not all_open_prs
+            and LABEL_DUPLICATE_PR in enriched.labels
+        ):
+            duplicate_info = DuplicatePrInfo(
+                canonical_pr_number=None,
+                preserved_without_siblings=True,
+            )
+
         decision = classify_pr(
             enriched,
             required_checks=required_checks,
             stale_threshold=stale_threshold,
             sensitive_policy=resolved_policy,
             policy_error=policy_error,
+            duplicate_info=duplicate_info,
         )
         use_update_branch = dependabot_rebase_client is None
         plan = plan_actions(
@@ -2915,6 +3217,22 @@ def audit_pull_requests(
                 "dependabot_rebase": (
                     branch_update_applied and is_dependabot_author(enriched.author_login)
                 ),
+                "is_duplicate": decision.is_duplicate,
+                "duplicate_of": (
+                    decision.duplicate_info.canonical_pr_number
+                    if decision.duplicate_info is not None
+                    else None
+                ),
+                "duplicate_siblings": (
+                    list(decision.duplicate_info.sibling_pr_numbers)
+                    if decision.duplicate_info is not None
+                    else []
+                ),
+                "duplicate_reason": (
+                    format_duplicate_match_reason(decision.duplicate_info)
+                    if decision.duplicate_info is not None
+                    else None
+                ),
                 "actions": actions,
                 "error": error_message,
             }
@@ -2980,6 +3298,22 @@ def format_step_summary(
         lines.append(
             f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
         )
+    duplicate_items = [item for item in results if item.get("is_duplicate")]
+    if duplicate_items:
+        lines.extend(["", "### Duplicate Pull Requests", ""])
+        for item in duplicate_items:
+            canonical = item.get("duplicate_of")
+            reason = _sanitize_markdown_cell(str(item.get("duplicate_reason") or ""))
+            if canonical is not None:
+                reason_suffix = f" ({reason})" if reason else ""
+                lines.append(
+                    f"- PR #{item['number']} duplicates canonical PR #{canonical}{reason_suffix}"
+                )
+            else:
+                reason_suffix = f" ({reason})" if reason else ""
+                lines.append(
+                    f"- PR #{item['number']} marked as `{LABEL_DUPLICATE_PR}`{reason_suffix}"
+                )
     return "\n".join(lines) + "\n"
 
 
@@ -3144,6 +3478,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         base_branch=args.base_branch,
         pr_number=args.pr_number,
     )
+    sibling_candidates = getattr(client, "last_open_pr_candidates", None)
     allowed_bot_logins = (args.bot_login,) if args.bot_login else None
     results = audit_pull_requests(
         client=client,
@@ -3160,6 +3495,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         dependabot_rebase_client=dependabot_rebase_client,
         branch_update_client=branch_update_client,
         recover_stalled=args.recover_stalled,
+        all_open_prs=sibling_candidates or None,
+        preserve_duplicate_state=(args.pr_number is not None and not sibling_candidates),
     )
 
     if args.json:

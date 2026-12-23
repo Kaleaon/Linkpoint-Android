@@ -234,6 +234,7 @@ internal class WorldScreenState(
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
+    var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
     var audioSettings by mutableStateOf(host.audioSettings.value)
     var renderEngineBackend by mutableStateOf(host.renderEngineBackend.value)
@@ -567,6 +568,7 @@ internal class WorldScreenState(
     var worldSubView by mutableStateOf("cam")
     var mcpWorldToolReq by mutableStateOf(host.pendingWorldToolNavigation.value)
     var pendingBuildStudioEdit by mutableStateOf(host.pendingBuildStudioEdit.value)
+    var pendingDesktopBuildCommand by mutableStateOf(host.pendingDesktopBuildCommand.value)
     var camMode by mutableStateOf(renderer.cameraRig.modeFlow.value)
     var camFocusTarget by mutableStateOf(renderer.cameraRig.focusTargetFlow.value)
     var sitCamera by mutableStateOf(host.session.sitCamera.value)
@@ -1213,8 +1215,8 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
-                    { passthroughPreviewViewRef?.bitmap }
+                val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
+                    { passthroughPreviewViewRef?.let { previewView -> capturePassthroughPreviewBitmap(previewView) } }
                 } else {
                     null
                 }
@@ -1989,6 +1991,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         host.consumeHud2dEditLayoutRequest(reqId)
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
+    val pendingDesktopBuildCommandState by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     val camModeState by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
     val camFocusTargetState by renderer.cameraRig.focusTargetFlow.collectAsStateWithLifecycle()
     val sitCameraState by host.session.sitCamera.collectAsStateWithLifecycle()
@@ -2046,6 +2049,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
     worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
     mcpWorldToolReq = mcpWorldToolReqState
     pendingBuildStudioEdit = pendingBuildStudioEditState
+    pendingDesktopBuildCommand = pendingDesktopBuildCommandState
     camMode = camModeState
     camFocusTarget = camFocusTargetState
     sitCamera = sitCameraState
