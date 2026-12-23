@@ -10,6 +10,8 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.TranscodedAudioResult
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -34,6 +36,7 @@ import org.robolectric.Shadows
 import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.StandardWatchEventKinds
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -289,6 +292,175 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             val _ = staleDir.deleteRecursively()
             controller.dispose()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun partialUploadPreservesUserSkippedSpoolAndBatchFilesUntilUnSkippedAndUploaded() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_partial_skip_spool_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val tempDir = File(app.cacheDir, "bulk_partial_skip_inputs_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val stagedBatchDir = File(app.cacheDir, "inbound_share_batch_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val uploadedPayloads = mutableListOf<Pair<String, ByteArray>>()
+        val folderId = UUID.randomUUID()
+        try {
+            val file1 = writeTempTextFile(stagedBatchDir, "note_upload.txt", "First note body")
+            val file2 = writeTempTextFile(stagedBatchDir, "note_skipped.txt", "Second note preserved body")
+
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = stubAudioTranscoder,
+                minFreeSpaceBytes = 0L,
+                confirmUpload = { quote, payload ->
+                    val _ = uploadedPayloads.add(quote.name to payload)
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                },
+                refreshBalance = {},
+            )
+            controller.batchDirPath = stagedBatchDir.absolutePath
+
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1), Uri.fromFile(file2)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("note_upload.txt", "note_skipped.txt"),
+                stagedPaths = listOf(file1.absolutePath, file2.absolutePath),
+            )
+            awaitNotPreparing(controller)
+
+            assertEquals(2, controller.queue.size)
+            val firstItem = controller.queue[0]
+            val secondItem = controller.queue[1]
+            val activeSpoolDir = requireNotNull(controller.spoolDirPath)
+            val skippedSpoolPath = requireNotNull(secondItem.spooledPayloadPath)
+            val expectedSecondBytes = requireNotNull(BulkUploadSpooler.readPayload(skippedSpoolPath))
+
+            // User skips the second item before confirming upload of the first item.
+            controller.toggleSkipItem(secondItem.id)
+            assertEquals(BulkUploadItemStatus.SKIPPED, controller.queue[1].status)
+            assertTrue(controller.queue[1].userSkipped)
+
+            val firstQuote = AssetUploadQuote(
+                assetType = "notecard",
+                inventoryType = "notecard",
+                assetTypeCode = 7,
+                invTypeCode = 7,
+                folderId = folderId,
+                name = firstItem.assetName,
+                description = "",
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload/1",
+                uploadPrice = 0,
+            )
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = mapOf(firstItem.id to firstQuote),
+                totalPriceLinden = 0,
+                compatibleCount = 1,
+            )
+
+            var uploadFinished = false
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderId,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = { uploadFinished = true },
+                onStatusNotice = {},
+                onClearUploadError = {},
+                onReceiptAdded = {},
+            )
+            val firstPayment = host.paymentTarget.value as? PaymentTarget.BulkAssetUploadFee
+            assertNotNull("Expected bulk payment confirmation modal for first item", firstPayment)
+            firstPayment!!.onConfirmUpload()
+
+            repeat(100) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (uploadFinished) return@repeat
+                delay(20)
+            }
+            assertTrue("First partial upload did not finish", uploadFinished)
+            assertTrue("Expected Completed quoteState, got ${controller.quoteState}", controller.quoteState is BatchUploadQuoteState.Completed)
+            assertEquals(1, uploadedPayloads.size)
+
+            // Skipped item's spool directory, spool file, and staged batch dir must survive partial upload.
+            assertEquals(activeSpoolDir, controller.spoolDirPath)
+            assertTrue("Active spool dir must be preserved while skipped item references it", File(activeSpoolDir).isDirectory)
+            assertTrue("Skipped item spool file must remain on disk", File(skippedSpoolPath).isFile)
+            assertEquals(stagedBatchDir.absolutePath, controller.batchDirPath)
+            assertTrue("Staged file for skipped item must remain on disk", file2.isFile)
+
+            // Unskip the second item and verify its spool payload is readable and uploadable.
+            controller.toggleSkipItem(secondItem.id)
+            val restoredSecond = controller.queue.first { it.id == secondItem.id }
+            assertEquals(BulkUploadItemStatus.READY, restoredSecond.status)
+            assertFalse(restoredSecond.userSkipped)
+            val restoredSpoolPath = requireNotNull(restoredSecond.spooledPayloadPath)
+            val readBackBytes = BulkUploadSpooler.readPayload(restoredSpoolPath)
+            assertNotNull("Unskipped item spool payload must still be readable", readBackBytes)
+            assertTrue("Unskipped payload bytes must match original spooled data", expectedSecondBytes.contentEquals(readBackBytes))
+
+            val secondQuote = firstQuote.copy(
+                name = restoredSecond.assetName,
+                uploaderUrl = "https://example.invalid/upload/2",
+            )
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = mapOf(restoredSecond.id to secondQuote),
+                totalPriceLinden = 0,
+                compatibleCount = 1,
+            )
+            uploadFinished = false
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderId,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = { uploadFinished = true },
+                onStatusNotice = {},
+                onClearUploadError = {},
+                onReceiptAdded = {},
+            )
+            val secondPayment = host.paymentTarget.value as? PaymentTarget.BulkAssetUploadFee
+            assertNotNull("Expected bulk payment confirmation modal for unskipped item", secondPayment)
+            secondPayment!!.onConfirmUpload()
+
+            repeat(100) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (uploadFinished) return@repeat
+                delay(20)
+            }
+            assertTrue("Second upload did not finish", uploadFinished)
+            assertEquals(2, uploadedPayloads.size)
+            assertTrue("Second uploaded payload must match preserved spool bytes", expectedSecondBytes.contentEquals(uploadedPayloads[1].second))
+
+            // Once no items reference spool or staged files, both directories are cleaned up.
+            assertNull(controller.spoolDirPath)
+            assertNull(controller.batchDirPath)
+            assertFalse("Spool dir should be deleted after all referenced items finish", File(activeSpoolDir).exists())
+            assertFalse("Batch dir should be deleted after all staged items finish", stagedBatchDir.exists())
+
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+            val _ = stagedBatchDir.deleteRecursively()
         }
     }
 }

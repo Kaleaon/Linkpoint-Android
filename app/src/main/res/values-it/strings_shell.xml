@@ -2001,6 +2001,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: ricevuti %1$d di %2$d byte</item>
         <item quantity="other">Download incompleto: ricevuti %1$d di %2$d byte</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Spazio di archiviazione libero insufficiente (richiesti %1$s, disponibili %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
