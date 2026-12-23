@@ -601,6 +601,39 @@ fun PlanetScreen(
         readoutSnapshot.z,
         groundedLabel,
     )
+    val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
+    val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
+    val planetSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = if (hudControlFocused) {
+            SoftKeyAction(
+                label = planetSoftKeyMoveLabel,
+                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
+            )
+        } else {
+            SoftKeyAction(
+                label = planetSoftKeyHudLabel,
+                onInvoke = { releaseViewportFocusToHud() },
+            )
+        },
+        center = SoftKeyAction(
+            label = planetSoftKeySelectLabel,
+            enabled = false,
+            onInvoke = {},
+        ),
+        right = SoftKeyAction(
+            label = planetSoftKeyBackLabel,
+            onInvoke = { requestLeaveConfirm() },
+        ),
+        enabled = shouldEnablePlanetSoftKeys(
+            isInPip = isInPip,
+            showLeaveConfirm = showLeaveConfirm,
+            textInputFocused = host.worldInput.textInputFocused,
+        ),
+    )
+
     val subtitleText = stringResource(
         R.string.planet_status_subtitle,
         session.displayName,
