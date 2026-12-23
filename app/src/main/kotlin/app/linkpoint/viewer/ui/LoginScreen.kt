@@ -4550,14 +4550,9 @@ internal fun LoginCardShell(
 
         CardStyle.BEVEL -> {
             val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
-            val bevelMod = if (isSharp) {
-                modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-            } else {
-                modifier
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = bevelMod,
+                modifier = modifier,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -4619,10 +4614,15 @@ internal fun LoginCardShell(
         }
 
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-            val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+            val retroBevel = look.retroControlBevel
+            val decoratedMod = when {
+                retroBevel.enabled -> modifier.bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = retroBevel.thickness,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
 
-                NavChrome.STARGATE_COMMAND -> {
+                layout.navChrome == NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
@@ -4643,9 +4643,10 @@ internal fun LoginCardShell(
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = resolveLoginCardShellBorder(layout, look),
+                border = if (retroBevel.enabled) null else resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
+                applySurfaceTreatment = !retroBevel.enabled,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
