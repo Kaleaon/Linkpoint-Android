@@ -17,12 +17,7 @@ class LauncherShortcutActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val resolvedHost = (application as? LinkpointApp)?.hostOrNull
-        if (resolvedHost == null) {
-            finish()
-            return
-        }
-        if (handleShortcutIntent(resolvedHost, intent)) {
+        if (handleShortcutIntent(intent)) {
             launchMainUi()
         }
         finish()
@@ -31,23 +26,20 @@ class LauncherShortcutActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val resolvedHost = (application as? LinkpointApp)?.hostOrNull
-        if (resolvedHost == null) {
-            finish()
-            return
-        }
-        if (handleShortcutIntent(resolvedHost, intent)) {
+        if (handleShortcutIntent(intent)) {
             launchMainUi()
         }
         finish()
     }
 
-    private fun handleShortcutIntent(host: ViewerHost, intent: Intent?): Boolean {
+    private fun handleShortcutIntent(intent: Intent?): Boolean {
         val shortcutAction = LauncherShortcutPlanner.parseFromIntent(intent)
         LauncherShortcutPlanner.clearFromIntent(intent)
         if (shortcutAction == null) return false
+        val resolvedHost = (application as? LinkpointApp)?.let { runCatching { it.host }.getOrNull() }
+            ?: return false
         LauncherShortcutPublisher.reportUsed(applicationContext, shortcutAction)
-        host.handleLauncherShortcut(shortcutAction)
+        resolvedHost.handleLauncherShortcut(shortcutAction)
         return true
     }
 

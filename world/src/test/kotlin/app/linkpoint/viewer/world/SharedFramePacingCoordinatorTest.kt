@@ -321,6 +321,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = fullBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertTrue(
@@ -340,6 +341,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = fullBudget.allowOptionalPostFx,
                 gpuOverloaded = true,
+                thermalThrottling = false,
             ),
         )
         assertFalse(
@@ -365,6 +367,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertFalse(
@@ -393,6 +396,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = recoveredBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertTrue(
