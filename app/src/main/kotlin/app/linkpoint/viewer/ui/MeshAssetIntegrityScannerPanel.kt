@@ -22,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -72,6 +75,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,9 +105,10 @@ fun MeshAssetIntegrityScannerPanel(
 internal fun MeshAssetIntegrityScannerPanelContent(
     host: ViewerHost,
     onStatusNotice: (String) -> Unit = {},
+    isConstrainedTier: Boolean? = null,
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    scanMeshes: (Boolean) -> SceneMeshScanSummary = { includePrims ->
-        host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrims)
+    scanMeshes: (Boolean, () -> Boolean) -> SceneMeshScanSummary = { includePrims, isCancelled ->
+        host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrims, isCancelled = isCancelled)
     },
     formatMarkdown: (SceneMeshScanSummary) -> String = { summary ->
         MeshAssetDiagnostics.formatMarkdownReport(summary)
@@ -117,7 +123,11 @@ internal fun MeshAssetIntegrityScannerPanelContent(
     val scope = rememberCoroutineScope()
     val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
-    var includePrimsAndAvatar by remember { mutableStateOf(true) }
+    val observedDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val effectiveIsConstrainedTier = isConstrainedTier ?: (observedDeviceTier == DeviceTier.CONSTRAINED)
+    var includePrimsAndAvatar by remember(effectiveIsConstrainedTier) {
+        mutableStateOf(!effectiveIsConstrainedTier)
+    }
     var scanSummary by remember { mutableStateOf<SceneMeshScanSummary?>(null) }
     var filter by remember { mutableStateOf(MeshScanFilter.ALL) }
     var expandedAssetId by remember { mutableStateOf<String?>(null) }
@@ -126,6 +136,27 @@ internal fun MeshAssetIntegrityScannerPanelContent(
     var scanRequestSeq by remember { mutableLongStateOf(0L) }
     var scanCompletedSeq by remember { mutableLongStateOf(0L) }
 
+    fun clearScanState() {
+        scanRequestSeq += 1L
+        activeScanJob?.cancel()
+        activeScanJob = null
+        isScanning = false
+        scanSummary = null
+        expandedAssetId = null
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            clearScanState()
+        }
+    }
+
+    LaunchedEffect(host) {
+        host.meshScanTrimSignal.drop(1).collect {
+            clearScanState()
+        }
+    }
+
     fun launchScan(includePrims: Boolean, emitNotice: Boolean) {
         activeScanJob?.cancel()
         val requestSeq = ++scanRequestSeq
@@ -133,9 +164,9 @@ internal fun MeshAssetIntegrityScannerPanelContent(
         activeScanJob = scope.launch {
             try {
                 val result = withContext(scanDispatcher) {
-                    scanMeshes(includePrims)
+                    scanMeshes(includePrims) { !coroutineContext.isActive }
                 }
-                if (scanRequestSeq == requestSeq) {
+                if (coroutineContext.isActive && scanRequestSeq == requestSeq) {
                     scanSummary = result
                     scanCompletedSeq = requestSeq
                     expandedAssetId = null
@@ -151,6 +182,8 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         )
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } finally {
                 if (scanRequestSeq == requestSeq) {
                     isScanning = false
