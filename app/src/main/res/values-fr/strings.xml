@@ -1344,7 +1344,6 @@
     <string name="desktop_floater_move_right_cd">Déplacer vers la droite</string>
     <string name="desktop_floater_move_up_cd">Déplacer vers le haut</string>
     <string name="desktop_floater_resize_cd">Redimensionner %1$s</string>
-    <string name="desktop_floater_resize_handle_cd">Redimensionner la fenêtre flottante</string>
     <string name="desktop_floater_resize_narrower_cd">Plus étroit</string>
     <string name="desktop_floater_resize_shorter_cd">Plus court</string>
     <string name="desktop_floater_resize_taller_cd">Plus haut</string>

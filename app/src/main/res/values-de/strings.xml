@@ -1304,7 +1304,6 @@
     <string name="desktop_floater_move_right_cd">Nach rechts verschieben</string>
     <string name="desktop_floater_move_up_cd">Nach oben verschieben</string>
     <string name="desktop_floater_resize_cd">Größe von %1$s ändern</string>
-    <string name="desktop_floater_resize_handle_cd">Größe des schwebenden Fensters ändern</string>
     <string name="desktop_floater_resize_narrower_cd">Schmaler</string>
     <string name="desktop_floater_resize_shorter_cd">Kürzer</string>
     <string name="desktop_floater_resize_taller_cd">Höher</string>

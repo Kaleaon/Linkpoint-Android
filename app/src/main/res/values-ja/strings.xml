@@ -1264,7 +1264,6 @@
     <string name="desktop_floater_move_right_cd">右に移動</string>
     <string name="desktop_floater_move_up_cd">上に移動</string>
     <string name="desktop_floater_resize_cd">%1$sのサイズを変更</string>
-    <string name="desktop_floater_resize_handle_cd">フローティングウィンドウのサイズを変更</string>
     <string name="desktop_floater_resize_narrower_cd">幅を狭く</string>
     <string name="desktop_floater_resize_shorter_cd">高さを低く</string>
     <string name="desktop_floater_resize_taller_cd">高さを高く</string>

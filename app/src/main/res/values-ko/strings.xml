@@ -1264,7 +1264,6 @@
     <string name="desktop_floater_move_right_cd">오른쪽으로 이동</string>
     <string name="desktop_floater_move_up_cd">위로 이동</string>
     <string name="desktop_floater_resize_cd">%1$s 크기 조절</string>
-    <string name="desktop_floater_resize_handle_cd">플로팅 창 크기 조절</string>
     <string name="desktop_floater_resize_narrower_cd">좁게</string>
     <string name="desktop_floater_resize_shorter_cd">짧게</string>
     <string name="desktop_floater_resize_taller_cd">길게</string>

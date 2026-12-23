@@ -1384,7 +1384,6 @@
     <string name="desktop_floater_move_right_cd">Сдвинуть вправо</string>
     <string name="desktop_floater_move_up_cd">Сдвинуть вверх</string>
     <string name="desktop_floater_resize_cd">Изменить размер %1$s</string>
-    <string name="desktop_floater_resize_handle_cd">Изменить размер плавающего окна</string>
     <string name="desktop_floater_resize_narrower_cd">Уже</string>
     <string name="desktop_floater_resize_shorter_cd">Ниже</string>
     <string name="desktop_floater_resize_taller_cd">Выше</string>

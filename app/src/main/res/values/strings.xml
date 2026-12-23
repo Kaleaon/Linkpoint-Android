@@ -1339,7 +1339,6 @@
     <string name="desktop_floater_move_right_cd">Move right</string>
     <string name="desktop_floater_move_up_cd">Move up</string>
     <string name="desktop_floater_resize_cd">Resize %1$s</string>
-    <string name="desktop_floater_resize_handle_cd">Resize floater window</string>
     <string name="desktop_floater_resize_narrower_cd">Narrower</string>
     <string name="desktop_floater_resize_shorter_cd">Shorter</string>
     <string name="desktop_floater_resize_taller_cd">Taller</string>

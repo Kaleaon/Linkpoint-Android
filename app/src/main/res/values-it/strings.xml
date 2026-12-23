@@ -1344,7 +1344,6 @@
     <string name="desktop_floater_move_right_cd">Sposta a destra</string>
     <string name="desktop_floater_move_up_cd">Sposta in alto</string>
     <string name="desktop_floater_resize_cd">Ridimensiona %1$s</string>
-    <string name="desktop_floater_resize_handle_cd">Ridimensiona finestra mobile</string>
     <string name="desktop_floater_resize_narrower_cd">Più stretto</string>
     <string name="desktop_floater_resize_shorter_cd">Più basso</string>
     <string name="desktop_floater_resize_taller_cd">Più alto</string>

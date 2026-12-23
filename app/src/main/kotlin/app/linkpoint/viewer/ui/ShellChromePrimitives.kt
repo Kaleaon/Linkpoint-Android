@@ -1441,6 +1441,7 @@ internal fun ShellTabBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2556,7 +2557,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = SHELL_STACKED_WORDMARK_LINE_BOTTOM,
@@ -2565,7 +2566,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -2802,6 +2803,7 @@ internal fun MetroCompactPivotTab(
                 letterSpacing = if (compactPhoneMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             LinkpointBadge(
                 count = badgeCount,

@@ -1464,7 +1464,6 @@
     <string name="desktop_floater_move_right_cd">تحريك لليمين</string>
     <string name="desktop_floater_move_up_cd">تحريك لأعلى</string>
     <string name="desktop_floater_resize_cd">تغيير حجم %1$s</string>
-    <string name="desktop_floater_resize_handle_cd">تغيير حجم النافذة العائمة</string>
     <string name="desktop_floater_resize_narrower_cd">أضيق</string>
     <string name="desktop_floater_resize_shorter_cd">أقصر</string>
     <string name="desktop_floater_resize_taller_cd">أطول</string>

@@ -1264,7 +1264,6 @@
     <string name="desktop_floater_move_right_cd">向右移动</string>
     <string name="desktop_floater_move_up_cd">向上移动</string>
     <string name="desktop_floater_resize_cd">调整 %1$s 大小</string>
-    <string name="desktop_floater_resize_handle_cd">调整浮动窗口大小</string>
     <string name="desktop_floater_resize_narrower_cd">更窄</string>
     <string name="desktop_floater_resize_shorter_cd">更矮</string>
     <string name="desktop_floater_resize_taller_cd">更高</string>
