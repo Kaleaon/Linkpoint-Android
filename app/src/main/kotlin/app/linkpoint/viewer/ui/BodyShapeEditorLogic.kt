@@ -304,6 +304,17 @@ object BodyShapeEditorLogic {
         skippedNonShapeCount: Int = 0,
         wornShapeModifiable: Boolean = true,
     ): ShapeImportDiffPreview {
+        val beforeIsMale = VisualParams.isMaleAvatar(currentParams)
+        val maleParamId = VisualParams.EDITABLE_SLIDERS
+            .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
+            ?.id ?: 80
+        val importedMale = importedParams[maleParamId]
+        val afterIsMale = if (importedMale != null && importedMale.isFinite()) {
+            importedMale >= 0.5f
+        } else {
+            beforeIsMale
+        }
+
         val grouped = LinkedHashMap<String, MutableList<ShapeSliderDiff>>()
         var totalChanged = 0
         var unchanged = 0
@@ -320,6 +331,7 @@ object BodyShapeEditorLogic {
         for (category in orderedCategories) {
             val specs = slidersByCategory[category].orEmpty()
             for (spec in specs) {
+                if (!VisualParams.matchesAvatarSex(spec, afterIsMale)) continue
                 val beforeNormalized = VisualParams.readSlider(currentParams, spec)
                 val beforeByte = (beforeNormalized * 255f).roundToInt().coerceIn(0, 255)
                 val importedFloat = importedParams[spec.id]
@@ -346,17 +358,6 @@ object BodyShapeEditorLogic {
             }
         }
 
-        val beforeIsMale = VisualParams.isMaleAvatar(currentParams)
-        val maleParamId = VisualParams.EDITABLE_SLIDERS
-            .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
-            ?.id ?: 80
-        val importedMale = importedParams[maleParamId]
-        val afterIsMale = if (importedMale != null && importedMale.isFinite()) {
-            importedMale >= 0.5f
-        } else {
-            beforeIsMale
-        }
-
         return ShapeImportDiffPreview(
             fileName = fileName.ifBlank { "shape.xml" },
             archetypeName = archetypeName,
@@ -372,17 +373,63 @@ object BodyShapeEditorLogic {
         )
     }
 
+    /** Canonical category containing the avatar gender slider ([VisualParams.IDX_MALE], `id=80`). */
+    fun genderCategory(): String = VisualParams.EDITABLE_SLIDERS
+        .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
+        ?.category ?: "Body"
+
+    /**
+     * Resolve the effective post-import avatar sex (`true` = Male, `false` = Female) for
+     * [selectedCategories]. When [preview] changes sex but the gender category (`"Body"`) is
+     * unchecked, the avatar retains [ShapeImportDiffPreview.beforeIsMale].
+     */
+    fun effectiveIsMale(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>,
+    ): Boolean = if (preview.sexChanges && genderCategory() !in selectedCategories) {
+        preview.beforeIsMale
+    } else {
+        preview.afterIsMale
+    }
+
+    /** True when applying [selectedCategories] from [preview] will change the avatar's sex. */
+    fun effectiveSexChanges(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>,
+    ): Boolean = effectiveIsMale(preview, selectedCategories) != preview.beforeIsMale
+
+    /**
+     * Return [preview]'s changed diffs filtered to sliders matching the effective post-import
+     * avatar sex for [selectedCategories], omitting categories whose effective diff list is empty.
+     */
+    fun effectiveChangedByCategory(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>,
+    ): Map<String, List<ShapeSliderDiff>> {
+        val targetIsMale = effectiveIsMale(preview, selectedCategories)
+        val filtered = LinkedHashMap<String, List<ShapeSliderDiff>>()
+        for ((category, diffs) in preview.changedByCategory) {
+            val matching = diffs.filter { VisualParams.matchesAvatarSex(it.spec, targetIsMale) }
+            if (matching.isNotEmpty()) {
+                filtered[category] = matching
+            }
+        }
+        return filtered
+    }
+
     /**
      * Filter [preview]'s imported parameter map down to only the changed sliders belonging to
-     * [selectedCategories]. Unchecked categories are omitted so their sliders stay unchanged.
+     * [selectedCategories] that match the effective post-import avatar sex. Unchecked categories
+     * and opposite-sex sliders are omitted so they stay unchanged.
      */
     fun filterImportedParamsByCategories(
         preview: ShapeImportDiffPreview,
         selectedCategories: Set<String>,
     ): Map<Int, Float> {
         if (selectedCategories.isEmpty()) return emptyMap()
+        val effectiveDiffs = effectiveChangedByCategory(preview, selectedCategories)
         val filtered = LinkedHashMap<Int, Float>()
-        for ((category, diffs) in preview.changedByCategory) {
+        for ((category, diffs) in effectiveDiffs) {
             if (category !in selectedCategories) continue
             for (diff in diffs) {
                 filtered[diff.spec.id] = diff.importedFloat
