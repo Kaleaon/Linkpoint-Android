@@ -313,6 +313,8 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
         val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("1 of 3", substring = true)
         val _ = composeRule.onNodeWithTag("radar_row_$liamId").assertIsDisplayed()
         composeRule.onNodeWithTag("radar_row_$mayaId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_filter_chip_strip")
+            .performScrollToNode(hasTestTag("radar_filter_friends"))
         val _ = composeRule.onNodeWithTag("radar_filter_friends").assertIsSelected()
         val _ = composeRule.onNodeWithTag("radar_filter_chip_strip")
             .performScrollToNode(hasTestTag("radar_sort_chip"))
