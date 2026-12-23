@@ -636,9 +636,15 @@ PY
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/macrobenchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json --require-commit
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/macrobenchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
   --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
@@ -646,6 +652,60 @@ python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
 python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+
+# Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
+# - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
+# - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
+#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules once trace-captured rules are promoted).
+python3 - "$REPO_ROOT" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+profile_path = repo_root / "app" / "src" / "main" / "baseline-prof.txt"
+if not profile_path.is_file():
+    print("check_repo_guardrails error: required ART baseline profile 'app/src/main/baseline-prof.txt' is missing.", file=sys.stderr)
+    sys.exit(1)
+
+rule_lines = []
+for raw in profile_path.read_text(encoding="utf-8").splitlines():
+    stripped = raw.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    rule_lines.append(stripped)
+
+if not rule_lines:
+    print("check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains no ART profile rules.", file=sys.stderr)
+    sys.exit(1)
+
+wildcard_lines = [line for line in rule_lines if "->**(**)**" in line]
+non_wildcard_lines = [line for line in rule_lines if "->**(**)**" not in line]
+strict_mode = os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
+max_wildcards = 0 if strict_mode else 36
+
+if not non_wildcard_lines:
+    print(
+        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' is a wildcard-only placeholder "
+        f"({len(wildcard_lines)} '->**(**)**' rule(s), 0 concrete rules).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if len(wildcard_lines) > max_wildcards:
+    print(
+        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains {len(wildcard_lines)} "
+        f"wildcard '->**(**)**' rule(s), exceeding limit {max_wildcards}; "
+        f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+print(
+    f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards})."
+)
+PY
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
@@ -1461,6 +1521,8 @@ else
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
           gradle/signing.gradle.kts
+          app/build.gradle.kts
+          world/build.gradle.kts
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
@@ -1839,8 +1901,11 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :world:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :world:lintDebug
+  :world:lintRelease
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -1933,6 +1998,9 @@ required_verification_tasks = %w[
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
+  :world:compileDebugUnitTestKotlin
+  :world:compileDebugTestFixturesKotlin
+  :world:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -3256,15 +3324,39 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts aligns unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts and world/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-wear_gradle = repo_root / "wear" / "build.gradle.kts"
-if not wear_gradle.is_file():
-    print("[check_repo_guardrails] OK: wear/build.gradle.kts not present; skipping :wear unit test guardrail.")
-    sys.exit(0)
+module_specs = (
+    (
+        ":wear",
+        "wear/build.gradle.kts",
+        "linkpoint.wearTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
+            ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":world",
+        "world/build.gradle.kts",
+        "linkpoint.worldTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
+            ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+)
 
 SINGLE_QUOTE = chr(39)
 
@@ -3329,14 +3421,14 @@ def strip_gradle_comments(source: str) -> str:
     return "".join(out)
 
 
-def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+def find_block_spans(source: str, pattern: str, openers: tuple[str, ...]) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     n = len(source)
-    for match in re.finditer(r"\bdoFirst\b", source):
+    for match in re.finditer(pattern, source):
         i = match.end()
         while i < n and source[i].isspace():
             i += 1
-        if i >= n or source[i] not in ("(", "{"):
+        if i >= n or source[i] not in openers:
             continue
         opener = source[i]
         closer = ")" if opener == "(" else "}"
@@ -3367,44 +3459,66 @@ def find_do_first_spans(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-raw = wear_gradle.read_text(encoding="utf-8")
-stripped = strip_gradle_comments(raw)
-errors: list[str] = []
+def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(source, r"\bdoFirst\b", ("(", "{"))
 
-hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
-if hardcoded_2g:
-    line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
-    errors.append(
-        f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.wearTestMaxHeapSize with 1536m default."
+
+def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(
+        source,
+        r"\btasks\s*\.\s*register\s*<\s*Test\s*>\s*\(\s*\"benchmarkTest\"\s*\)",
+        ("{",),
     )
 
-do_first_spans = find_do_first_spans(stripped)
-for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
-    pos = match.start()
-    if not any(start <= pos < end for start, end in do_first_spans):
+
+errors: list[str] = []
+verified_modules: list[tuple[str, str]] = []
+skipped_modules: list[tuple[str, str]] = []
+
+for module_name, rel_path, heap_prop, required_tokens in module_specs:
+    gradle_file = repo_root / rel_path
+    if not gradle_file.is_file():
+        skipped_modules.append((module_name, rel_path))
+        continue
+
+    raw = gradle_file.read_text(encoding="utf-8")
+    stripped = strip_gradle_comments(raw)
+
+    benchmark_test_spans = find_benchmark_test_spans(stripped)
+    for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped):
+        pos = hardcoded_2g.start()
+        if any(start <= pos < end for start, end in benchmark_test_spans):
+            continue
         line_no = stripped.count("\n", 0, pos) + 1
         errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            f"check_repo_guardrails error: {rel_path}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use {heap_prop} with 1536m default."
         )
 
-required_tokens = (
-    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-    ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
-    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
-    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-    ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
-    ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
-)
-for token, label in required_tokens:
-    if f"\"{token}\"" not in stripped:
-        errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts: missing required {label}."
-        )
+    do_first_spans = find_do_first_spans(stripped)
+    for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
+        pos = match.start()
+        if not any(start <= pos < end for start, end in do_first_spans):
+            line_no = stripped.count("\n", 0, pos) + 1
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            )
+
+    for token, label in required_tokens:
+        if f"\"{token}\"" not in stripped:
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}: missing required {label}."
+            )
+
+    verified_modules.append((module_name, rel_path))
 
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
-print("[check_repo_guardrails] OK: wear/build.gradle.kts unit test memory, GC flags, and doFirst fork caps verified.")
+for module_name, rel_path in skipped_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} not present; skipping {module_name} unit test guardrail.")
+
+for module_name, rel_path in verified_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} ({module_name}) unit test memory, GC flags, and doFirst fork caps verified.")
 ' "$REPO_ROOT"

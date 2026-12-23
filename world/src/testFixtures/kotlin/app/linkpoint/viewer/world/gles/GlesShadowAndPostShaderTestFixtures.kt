@@ -47,6 +47,17 @@ object GlesShadowAndPostShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uDofFocusDistance",
             "uDofCocScale",
             "uCameraNearFar",
+            "uSplitWipeParams",
+            "uRefToneMapper",
+            "uRefGradeExposureEv",
+            "uRefContrast",
+            "uRefSaturation",
+            "uRefWhiteBalance",
+            "uRefShadowsBalance",
+            "uRefMidtonesBalance",
+            "uRefHighlightsBalance",
+            "uRefThreeWayRanges",
+            "uRefVignetteParams",
         )
 
         GlesShaderProgramId.SHADOW_DEPTH -> listOf("uLightViewProj", "uModel")

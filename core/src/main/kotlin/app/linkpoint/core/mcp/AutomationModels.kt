@@ -125,6 +125,7 @@ enum class AutomationStepKind(val toolName: String) {
     STOP_MOVEMENT("stop_movement"),
     AVATAR_POSE("apply_avatar_pose"),
     CINEMATIC_LOOK("set_cinematic_look"),
+    HUD_TAP("trigger_hud_macro"),
     ;
 
     companion object {
@@ -292,6 +293,22 @@ object AutomationStepBuilders {
         label = "Stop Movement",
         toolName = "stop_movement",
     )
+
+    fun hudTapStep(
+        macroName: String,
+        macroId: String? = null,
+    ): QuickRoutineStep {
+        val cleanName = macroName.trim().take(64)
+        val cleanId = macroId?.trim()?.takeIf { it.isNotEmpty() }?.take(128)
+        return QuickRoutineStep(
+            label = if (cleanName.isNotEmpty()) "HUD: $cleanName" else "HUD Tap",
+            toolName = AutomationStepKind.HUD_TAP.toolName,
+            arguments = buildJsonObject {
+                if (cleanId != null) put("macroId", cleanId)
+                if (cleanName.isNotEmpty()) put("macroName", cleanName)
+            },
+        )
+    }
 
     /** Returns `true` if [step] is an explicit Home teleport step (`teleport_history_action` with `action = "home"`). */
     fun isTeleportHomeStep(step: QuickRoutineStep): Boolean = step.toolName == TELEPORT_HISTORY_TOOL_NAME &&
