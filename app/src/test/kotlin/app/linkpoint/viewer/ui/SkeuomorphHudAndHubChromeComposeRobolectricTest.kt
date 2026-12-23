@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.ModifierInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -37,11 +38,11 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
-import app.linkpoint.viewer.ui.components.SkeuomorphRoundedBevelElement
+import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.resolveSkeuomorphRoundedBevelPalette
+import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelPalette
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
-import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -64,13 +65,26 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
     private fun darkPalette() = Palettes.ALL.first { !it.light }
 
+    private fun ModifierInfo.isNonZeroShadowModifier(): Boolean {
+        val text = modifier.toString()
+        val className = modifier::class.java.simpleName
+        if (className.contains("Shadow", ignoreCase = true)) {
+            return !text.contains("elevation=0.0.dp")
+        }
+        val match = Regex("""shadowElevation=([0-9]+(?:\.[0-9]+)?)""").find(text)
+        val value = match?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: 0f
+        return value > 0f
+    }
+
+    private fun modifierInfoForTag(tag: String): List<ModifierInfo> = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo()
+
     @Test
-    fun skeuomorphRoundedBevelElementAndPaletteResolveDistinctRaisedRecessedAndDisabledStates() {
+    fun roundedTactileBevelElementAndPaletteResolveDistinctRaisedRecessedAndDisabledStates() {
         val elements = mutableListOf<Modifier.Element>()
-        Modifier.skeuomorphRoundedBevel(
+        Modifier.roundedTactileBevel(
             cornerRadius = 12.dp,
             raised = true,
-            thickness = 1.5.dp,
+            drawRim = false,
             enabled = true,
         ).foldIn(Unit) { _, element ->
             elements += element
@@ -80,46 +94,80 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             "Rounded Skeuomorph chrome must not install rectangular Bevel3DFrameElement",
             elements.none { it is Bevel3DFrameElement },
         )
-        val bevel = elements.single() as SkeuomorphRoundedBevelElement
+        val bevel = elements.single() as RoundedTactileBevelElement
         assertEquals(12.dp, bevel.cornerRadius)
+        assertEquals(12.dp, bevel.bottomCornerRadius)
         assertTrue(bevel.raised)
-        assertEquals(1.5.dp, bevel.thickness)
+        assertFalse(bevel.drawRim)
         assertTrue(bevel.enabled)
+
+        val disabledElements = mutableListOf<Modifier.Element>()
+        Modifier.roundedTactileBevel(
+            cornerRadius = 12.dp,
+            raised = false,
+            drawRim = false,
+            enabled = false,
+        ).foldIn(Unit) { _, element ->
+            disabledElements += element
+        }
+        val disabledBevel = disabledElements.single() as RoundedTactileBevelElement
+        assertFalse(disabledBevel.raised)
+        assertFalse(disabledBevel.enabled)
 
         for (palette in listOf(lightPalette(), darkPalette())) {
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val highlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
 
-            val raised = resolveSkeuomorphRoundedBevelPalette(
+            val raised = resolveRoundedTactileBevelPalette(
                 isLight = extra.isLight,
-                specularHighlight = extra.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
+                highlight = highlight,
+                shadow = cs.scrim,
                 raised = true,
                 enabled = true,
             )
-            val recessed = resolveSkeuomorphRoundedBevelPalette(
+            val recessed = resolveRoundedTactileBevelPalette(
                 isLight = extra.isLight,
-                specularHighlight = extra.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
+                highlight = highlight,
+                shadow = cs.scrim,
                 raised = false,
                 enabled = true,
             )
-            val disabled = resolveSkeuomorphRoundedBevelPalette(
+            val disabled = resolveRoundedTactileBevelPalette(
                 isLight = extra.isLight,
-                specularHighlight = extra.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
+                highlight = highlight,
+                shadow = cs.scrim,
                 raised = true,
                 enabled = false,
             )
 
-            assertNotEquals("Raised top and bottom rims must differ (${palette.key})", raised.topRim, raised.bottomRim)
-            assertNotEquals("Raised and recessed top shade must invert (${palette.key})", raised.topShade, recessed.topShade)
-            assertNotEquals("Raised and recessed top rim must invert (${palette.key})", raised.topRim, recessed.topRim)
-            assertTrue("Disabled top rim alpha must dim (${palette.key})", disabled.topRim.alpha < raised.topRim.alpha)
-            assertTrue("Disabled top shade alpha must dim (${palette.key})", disabled.topShade.alpha < raised.topShade.alpha)
+            assertNotEquals("Raised top and bottom arcs must differ (${palette.key})", raised.topArc, raised.bottomArc)
+            assertNotEquals("Raised and recessed top sheen must invert (${palette.key})", raised.topSheen, recessed.topSheen)
+            assertNotEquals("Raised and recessed top arc must invert (${palette.key})", raised.topArc, recessed.topArc)
+            assertEquals(
+                "Disabled top arc alpha must scale by 0.38f (${palette.key})",
+                raised.topArc.alpha * 0.38f,
+                disabled.topArc.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "Disabled bottom arc alpha must scale by 0.38f (${palette.key})",
+                raised.bottomArc.alpha * 0.38f,
+                disabled.bottomArc.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "Disabled top sheen alpha must scale by 0.38f (${palette.key})",
+                raised.topSheen.alpha * 0.38f,
+                disabled.topSheen.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "Disabled bottom sheen alpha must scale by 0.38f (${palette.key})",
+                raised.bottomSheen.alpha * 0.38f,
+                disabled.bottomSheen.alpha,
+                0.005f,
+            )
         }
     }
 
@@ -219,6 +267,15 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
             val statefulNode = composeRule.onNodeWithTag("skeuo_hud_chip_stateful")
             val _ = statefulNode.assertExists().assertIsDisplayed()
+            val statefulModifiers = modifierInfoForTag("skeuo_hud_chip_stateful")
+            assertEquals(
+                "ThemedHudChip must retain its single Modifier.shadow (light=$light)",
+                1,
+                statefulModifiers.count { it.isNonZeroShadowModifier() },
+            )
+            val statefulBevel = statefulModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>().single()
+            assertTrue("Unselected HUD chip bevel must be raised (light=$light)", statefulBevel.raised)
+            assertTrue("Enabled HUD chip bevel must be enabled (light=$light)", statefulBevel.enabled)
             val bounds = statefulNode.getBoundsInRoot()
             assertTrue("HUD chip width must be positive (light=$light)", bounds.width > 0.dp)
             assertTrue("HUD chip must preserve >= 48.dp touch target (light=$light), got ${bounds.height}", bounds.height >= 48.dp)
@@ -228,9 +285,19 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals("HUD chip click must toggle state (light=$light)", beforeClicks + 1, clicks)
             assertTrue("HUD chip must transition to active/recessed state (light=$light)", chipSelected)
+            val activeBevel = modifierInfoForTag("skeuo_hud_chip_stateful")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Selected HUD chip bevel must be recessed (light=$light)", activeBevel.raised)
 
             val disabledNode = composeRule.onNodeWithTag("skeuo_hud_chip_disabled")
             val _ = disabledNode.assertExists().assertIsDisplayed()
+            val disabledBevel = modifierInfoForTag("skeuo_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Disabled HUD chip bevel must propagate enabled=false (light=$light)", disabledBevel.enabled)
             val _ = disabledNode.performClick()
             composeRule.waitForIdle()
             assertEquals("Disabled HUD chip must not fire clicks (light=$light)", 0, disabledClicks)
@@ -266,12 +333,31 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
             val profileNode = composeRule.onNodeWithTag("more_item_my_profile")
             val _ = profileNode.assertExists().assertIsDisplayed()
+            val profileModifiers = modifierInfoForTag("more_item_my_profile")
+            assertEquals(
+                "Skeuomorph profile card must render a single shadow without stacking Modifier.shadow (light=$light)",
+                1,
+                profileModifiers.count { it.isNonZeroShadowModifier() },
+            )
+            val profileBevel = profileModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>().single()
+            assertFalse("Bordered profile card must not draw a duplicate bevel rim (light=$light)", profileBevel.drawRim)
             val profileBounds = profileNode.getBoundsInRoot()
             assertTrue("Profile card height must be >= 48.dp (light=$light)", profileBounds.height >= 48.dp)
             assertTrue(
                 "Profile card must not overflow list bounds (light=$light)",
                 profileBounds.right <= listBounds.right + 1.dp,
             )
+
+            val quickTileNode = composeRule.onNodeWithTag("more_item_outfits")
+            val _ = quickTileNode.assertExists().assertIsDisplayed()
+            val quickTileModifiers = modifierInfoForTag("more_item_outfits")
+            assertEquals(
+                "Skeuomorph quick tile must render a single shadow without stacking Modifier.shadow (light=$light)",
+                1,
+                quickTileModifiers.count { it.isNonZeroShadowModifier() },
+            )
+            val quickTileBevel = quickTileModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>().single()
+            assertFalse("Bordered quick tile must not draw a duplicate bevel rim (light=$light)", quickTileBevel.drawRim)
 
             val sectionGrid = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
             val _ = sectionGrid.assertExists().assertIsDisplayed()
@@ -284,6 +370,14 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
             val sectionCard = composeRule.onNodeWithTag("more_section_card_world_and_assets")
             val _ = sectionCard.assertExists().assertIsDisplayed()
+            val sectionModifiers = modifierInfoForTag("more_section_card_world_and_assets")
+            assertEquals(
+                "Skeuomorph section card must render a single shadow (light=$light)",
+                1,
+                sectionModifiers.count { it.isNonZeroShadowModifier() },
+            )
+            val sectionBevel = sectionModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>().single()
+            assertFalse("Bordered section card must not draw a duplicate bevel rim (light=$light)", sectionBevel.drawRim)
             val sectionBounds = sectionCard.getBoundsInRoot()
             assertTrue("Section card width must be positive (light=$light)", sectionBounds.width > 0.dp)
             assertTrue(
@@ -345,6 +439,14 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
             val toastNode = composeRule.onNodeWithTag("world_chat_toast_item_42")
             val _ = toastNode.assertExists().assertIsDisplayed()
+            val toastModifiers = modifierInfoForTag("world_chat_toast_item_42")
+            assertEquals(
+                "Skeuomorph chat toast pill must render a single shadow without stacking Modifier.shadow (light=$light)",
+                1,
+                toastModifiers.count { it.isNonZeroShadowModifier() },
+            )
+            val toastBevel = toastModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>().single()
+            assertFalse("Bordered chat toast pill must not draw a duplicate bevel rim (light=$light)", toastBevel.drawRim)
             val toastBounds = toastNode.getBoundsInRoot()
             assertTrue("Toast pill height must be >= 48.dp (light=$light)", toastBounds.height >= 48.dp)
 

@@ -623,6 +623,8 @@ private fun OwnedParcelCard(
             .fillMaxWidth()
             .testTag("my_land_parcel_card_$index"),
         role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -658,6 +660,7 @@ private fun OwnedParcelCard(
                 Spacer(Modifier.width(density.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
+                    shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
@@ -738,6 +741,8 @@ private fun GroupContributionsSection(
             .fillMaxWidth()
             .testTag("my_land_groups_list"),
         role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             contributions.forEachIndexed { index, group ->
@@ -795,8 +800,10 @@ private fun MyLandCountPill(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
