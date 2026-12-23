@@ -3291,6 +3291,7 @@ fun ThemedFilledTonalIconButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val resolvedColors = if (colors != null) {
         calibrateThemedIconButtonColors(
@@ -3303,7 +3304,6 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val isRetroBevel = look.usesRetroBevelChrome()
     val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
@@ -3562,7 +3562,12 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
     )
     val decorated = if (style.showCrtBrackets) {
-        treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
+        treatmentModifier.pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            ),
+        )
     } else {
         treatmentModifier
     }

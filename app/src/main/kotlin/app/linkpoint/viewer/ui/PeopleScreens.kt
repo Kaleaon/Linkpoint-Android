@@ -188,6 +188,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
@@ -3145,6 +3146,13 @@ private fun RadarPlotCanvas(
         RadarElevationTagCache<TextLayoutResult>()
     }
     val radarShape = LocalLinkpointLook.current.cardShape
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
 
     val activateRegionCenter: () -> Unit = {
         val safeZ = host.session.agentPosition.value?.z ?: 30f
@@ -3327,6 +3335,7 @@ private fun RadarPlotCanvas(
             specularHighlight = specularHighlight,
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
+            pipBoyTokens = pipBoyTokens,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
