@@ -2887,6 +2887,17 @@ internal fun metroOverflowMenuActions(
     }
 }
 
+internal fun formatMetroCompactAppBarStatusText(
+    destinationLabel: String,
+    balance: String,
+    compactWorldMode: Boolean,
+    balanceFoldedIntoHeaderOverflow: Boolean,
+): String = if ((compactWorldMode || balanceFoldedIntoHeaderOverflow) && balance.isNotBlank()) {
+    "$destinationLabel  ·  $balance"
+} else {
+    destinationLabel
+}
+
 @Composable
 internal fun MetroCompactAppBarRow(
     statusText: String,
