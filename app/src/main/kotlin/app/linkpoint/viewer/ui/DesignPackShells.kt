@@ -1442,11 +1442,22 @@ internal fun LiquidGlassShell(
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
 
+    val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberErrorRecoveryBannerActive(state.host)
+    } else {
+        false
+    }
+
     var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var mergedErrorBannerHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
 
-    val topOverlayInsetDp = if (compactPolicy.mergeHeaderIntoRail) 0.dp else with(density) { topBarHeightPx.toDp() }
+    val topOverlayInsetDp = when {
+        !compactPolicy.mergeHeaderIntoRail -> with(density) { topBarHeightPx.toDp() }
+        mergedHeaderErrorBannerActive -> with(density) { mergedErrorBannerHeightPx.toDp() }
+        else -> 0.dp
+    }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val startOverlayInsetDp = if (compactPolicy.useStartRail) with(density) { startRailWidthPx.toDp() } else 0.dp
 
@@ -1478,6 +1489,18 @@ internal fun LiquidGlassShell(
     }
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
+    var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
+    if (topOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Top
+    }
+    if (bottomOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Bottom
+    }
+    if (startOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Start
+    }
+    val uncoveredSafeAreaInsets = safeAreaChromeInsets().only(uncoveredSafeAreaSides)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1485,14 +1508,24 @@ internal fun LiquidGlassShell(
     ) {
         // Full-bleed destination content layer underneath floating glass chrome.
         // WorldScreen renders edge-to-edge without any opaque shell background bands;
-        // non-World screens keep cs.background behind scrollable content passing beneath glass.
+        // non-World screens keep cs.background edge-to-edge behind translucent system bars
+        // while padding and consuming uncovered safe-area edges before imePadding().
         // Consume only the safe-area chrome edges already included in LocalShellOverlayInsets so
         // downstream consumers combining WindowInsets.safeDrawing or safeBottomBarPadding() with
         // LocalShellOverlayInsets do not double-count system bar or cutout padding.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!isWorldDestination) Modifier.background(cs.background) else Modifier)
+                .then(
+                    if (!isWorldDestination) {
+                        Modifier
+                            .background(cs.background)
+                            .windowInsetsPadding(uncoveredSafeAreaInsets)
+                            .consumeWindowInsets(uncoveredSafeAreaInsets)
+                    } else {
+                        Modifier
+                    },
+                )
                 .imePadding()
                 .then(
                     if (coveredSafeAreaInsets != null) {
@@ -1629,10 +1662,11 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = false,
+                applyStatusBarsPadding = mergedHeaderErrorBannerActive,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(start = startOverlayInsetDp),
+                    .padding(start = startOverlayInsetDp)
+                    .onSizeChanged { mergedErrorBannerHeightPx = it.height },
             ) {}
         } else {
             ShellTopBarFrame(
@@ -1688,18 +1722,22 @@ internal fun LiquidGlassShell(
             }
         }
 
-        // Floating snackbar host positioned cleanly above the floating bottom dock (or IME)
+        // Floating snackbar host positioned cleanly above the floating bottom dock, navigation bar, or IME
+        val snackbarHorizontalSides = if (startOverlayInsetDp > 0.dp) {
+            WindowInsetsSides.End
+        } else {
+            WindowInsetsSides.Horizontal
+        }
+        val snackbarWindowInsets = safeSnackbarInsets()
+            .only(WindowInsetsSides.Bottom)
+            .union(WindowInsets(bottom = bottomOverlayInsetDp))
+            .union(safeAreaChromeInsets().only(snackbarHorizontalSides))
         LinkpointSnackbarHost(
             hostState = state.snack,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(
-                    start = startOverlayInsetDp,
-                    bottom = bottomOverlayInsetDp,
-                ),
-            windowInsets = WindowInsets.ime
-                .exclude(safeAreaChromeInsets())
-                .only(WindowInsetsSides.Bottom),
+                .padding(start = startOverlayInsetDp),
+            windowInsets = snackbarWindowInsets,
         )
 
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)
