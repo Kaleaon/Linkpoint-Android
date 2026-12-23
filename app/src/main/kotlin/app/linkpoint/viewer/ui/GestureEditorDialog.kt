@@ -96,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1726,10 +1727,12 @@ private fun GestureStepRow(
                 }
             }
             if (!readOnly) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 0.dp,
+                    verticalSpacing = 4.dp,
                     horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = onMoveUp,
