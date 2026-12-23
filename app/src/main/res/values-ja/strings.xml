@@ -182,6 +182,8 @@
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -386,6 +388,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
+    <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
