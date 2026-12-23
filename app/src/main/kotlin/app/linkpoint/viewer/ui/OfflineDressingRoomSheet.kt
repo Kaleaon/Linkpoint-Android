@@ -310,6 +310,7 @@ internal fun OfflineDressingRoomSheet(
 
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) { dismiss ->
         HingeSafeModalFrame(

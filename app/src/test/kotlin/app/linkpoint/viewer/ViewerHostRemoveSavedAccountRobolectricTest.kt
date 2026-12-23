@@ -2,6 +2,8 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -186,11 +188,20 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
             timestampMs = 1_700_000_001_000L,
         )
 
+        val activeScope = host.prefs.canonicalAccountScope(activeProfile.gridKey, activeProfile.residentName)
+        val permanentMediaRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.example.net"),
+        )
+        host.prefs.saveMediaFilterRules(activeScope, permanentMediaRules)
+
         host.contactSetState.value = populatedContacts
         host.aoProfile.value = populatedAo
         host.aoRuntime.value = populatedRuntime
         val _ = host.assetBlacklistStore.addPermanent(permanentEntry)
         val _ = host.assetBlacklistStore.addTemporary(temporaryEntry)
+        host.mediaDomainFilterStore.loadPermanent(permanentMediaRules)
+        val _ = host.mediaDomainFilterStore.resolvePrompt("session-allow.example.org", MediaDomainDecision.ALLOW_ONCE)
 
         host.removeSavedAccount(activeProfile)
 
@@ -205,6 +216,24 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
             "Session-only temporary derenders should be preserved without forcing a disconnect",
             listOf(temporaryEntry),
             host.assetBlacklistStore.state.value.temporaryEntries,
+        )
+        assertTrue(
+            "Persistent media domain allowlist must be cleared when active account is removed",
+            host.mediaDomainFilterStore.state.value.allowedDomains.isEmpty(),
+        )
+        assertTrue(
+            "Persistent media domain blocklist must be cleared when active account is removed",
+            host.mediaDomainFilterStore.state.value.blockedDomains.isEmpty(),
+        )
+        assertEquals(
+            "Session-only media decisions should be preserved without forcing a disconnect",
+            setOf("session-allow.example.org"),
+            host.mediaDomainFilterStore.state.value.sessionAllowedDomains,
+        )
+        assertEquals(
+            "Persisted media filter rules must be removed from SharedPreferences",
+            MediaFilterRules.EMPTY,
+            host.prefs.loadMediaFilterRules(activeScope),
         )
     }
 
@@ -244,10 +273,15 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
             timestampMs = 1_700_000_005_000L,
         )
 
+        val activeMediaRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.example.net"),
+        )
         host.contactSetState.value = populatedContacts
         host.aoProfile.value = populatedAo
         host.aoRuntime.value = populatedRuntime
         val _ = host.assetBlacklistStore.addPermanent(permanentEntry)
+        host.mediaDomainFilterStore.loadPermanent(activeMediaRules)
 
         // Remove another resident on the same grid, and the same resident on a different grid.
         host.removeSavedAccount(bobAgni)
@@ -257,6 +291,7 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         assertEquals(populatedAo, host.aoProfile.value)
         assertEquals(populatedRuntime, host.aoRuntime.value)
         assertEquals(listOf(permanentEntry), host.assetBlacklistStore.state.value.permanentEntries)
+        assertEquals(activeMediaRules, host.mediaDomainFilterStore.state.value.toPersistentRules())
     }
 
     @Test

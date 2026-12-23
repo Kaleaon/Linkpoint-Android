@@ -476,4 +476,115 @@ class HardwarePttKeyRouterTest {
         assertFalse(playPauseResult.consumed)
         assertEquals(2, toggleCalls)
     }
+
+    @Test
+    fun toggleModePreservesToggleDownTrackingAcrossPauseAndFocusLossUntilDisconnectOrBindingChange() {
+        val router = HardwarePttKeyRouter()
+        val worldInput = WorldInputController()
+        var pttActive = true
+        var toggleCalls = 0
+        val context = HardwarePttRoutingContext(
+            binding = HardwarePttBinding.HEADSET_HOOK,
+            spatialVoiceConnected = true,
+            pttEnabled = true,
+            pttToggleMode = true,
+        )
+
+        // User taps HEADSET_HOOK DOWN in toggle mode to close the microphone.
+        val closeDown = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.DOWN,
+            repeatCount = 0,
+            context = context,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(closeDown.consumed)
+        assertEquals(HardwarePttHapticCue.MIC_CLOSE, closeDown.hapticCue)
+        assertFalse(pttActive)
+        assertEquals(1, toggleCalls)
+
+        // Screen locks / Activity pauses and loses window focus before ACTION_UP arrives.
+        handleActivityPaused(
+            worldInput = worldInput,
+            releaseHardwarePttHold = {
+                val _ = router.releaseHold(
+                    isHoldModePttActive = false,
+                    onSetUserPttState = { pttActive = it },
+                )
+            },
+        )
+        handleWindowFocusChanged(
+            hasFocus = false,
+            worldInput = worldInput,
+            releaseHardwarePttHold = {
+                val _ = router.releaseHold(
+                    isHoldModePttActive = false,
+                    onSetUserPttState = { pttActive = it },
+                )
+            },
+        )
+
+        // Matching ACTION_UP is consumed without toggling the microphone back open.
+        val matchingUp = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.UP,
+            repeatCount = 0,
+            context = context,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(matchingUp.consumed)
+        assertEquals(HardwarePttHapticCue.NONE, matchingUp.hapticCue)
+        assertFalse(pttActive)
+        assertEquals(1, toggleCalls)
+
+        // On voice disconnect or binding change, clearToggleDownTracking = true resets tracking
+        // so a subsequent UP-only Bluetooth tap toggles normally.
+        val reopenDown = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.DOWN,
+            repeatCount = 0,
+            context = context,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(reopenDown.consumed)
+        assertTrue(pttActive)
+        assertEquals(2, toggleCalls)
+
+        val _ = router.releaseHold(
+            isHoldModePttActive = false,
+            clearToggleDownTracking = true,
+            onSetUserPttState = { pttActive = it },
+        )
+        val btUpOnlyAfterReset = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.UP,
+            repeatCount = 0,
+            context = context,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(btUpOnlyAfterReset.consumed)
+        assertEquals(HardwarePttHapticCue.MIC_CLOSE, btUpOnlyAfterReset.hapticCue)
+        assertFalse(pttActive)
+        assertEquals(3, toggleCalls)
+    }
 }

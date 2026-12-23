@@ -718,7 +718,7 @@ internal fun MuteEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
-        MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.Profile
+        MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
         MuteType.OBJECT -> Icons.Filled.ViewInAr
         MuteType.GROUP -> LinkpointIcons.Avatar.NearbyGroup
         MuteType.EXTERNAL -> LinkpointIcons.Action.BlockBan

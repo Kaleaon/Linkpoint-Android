@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -157,6 +158,7 @@ fun NotificationBellButton(
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
+    minSize: Dp = 48.dp,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -233,8 +235,9 @@ fun NotificationBellButton(
     } else {
         ThemedIconButton(
             onClick = onClick,
+            minSize = minSize,
             modifier = modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = minSize, minHeight = minSize)
                 .semantics { contentDescription = accessibilityDesc }
                 .testTag(testTagName),
             content = iconContent,
