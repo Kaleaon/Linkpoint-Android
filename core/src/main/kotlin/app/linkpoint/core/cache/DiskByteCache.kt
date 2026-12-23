@@ -298,7 +298,7 @@ class DiskByteCache(
     @Volatile internal var pendingReader: ((key: String) -> ByteArray?)? = null
 
     /** Optional hook to drop an in-flight background write for [key] when explicitly removed. */
-    @Volatile internal var pendingRemover: ((key: String) -> Unit)? = null
+    @Volatile internal var pendingRemover: ((key: String, expectedDirGeneration: Long?) -> Unit)? = null
 
     /** Optional async write-behind hook; returns true when the write was accepted for background persistence. */
     @Volatile internal var backgroundWriter: (
@@ -639,20 +639,30 @@ class DiskByteCache(
     }
 
     /** Remove a single cached entry identified by raw cache [key], returning true if removed. */
-    fun remove(key: String): Boolean = removeKeys(listOf(key)).filesRemoved > 0
+    fun remove(key: String, expectedDirGeneration: Long? = null): Boolean = removeKeys(listOf(key), expectedDirGeneration = expectedDirGeneration).filesRemoved > 0
 
     /**
      * Remove cached entries for all raw cache [keys], dropping any pending background writes,
      * deleting matching `.dat` files off-lock, and updating [bytesUsed].
      */
-    fun removeKeys(keys: Collection<String>): PurgeResult {
+    fun removeKeys(
+        keys: Collection<String>,
+        expectedDirGeneration: Long? = null,
+    ): PurgeResult {
         if (keys.isEmpty()) return PurgeResult()
         val hashedTargets = HashSet<String>(keys.size * 2)
         for (key in keys) {
-            pendingRemover?.invoke(key)
             val _ = hashedTargets.add(hashedFileName(key))
         }
         val (result, victims, unindexedCandidates) = synchronized(lock) {
+            if (expectedDirGeneration != null && dirGeneration != expectedDirGeneration) {
+                return PurgeResult()
+            }
+            pendingRemover?.let { remover ->
+                for (key in keys) {
+                    remover(key, expectedDirGeneration)
+                }
+            }
             var removed = 0
             var freed = 0L
             val files = ArrayList<File>(hashedTargets.size)
@@ -1743,6 +1753,32 @@ class AssetCacheManager(
         }
     }
 
+    /**
+     * Perform a single bounded cache reclamation pass targeting [bytesToFree] bytes across
+     * inactive grids, expendable external storage contributors, external buckets, and active-grid
+     * managed buckets without evicting `PRESERVED_ON_MANUAL_CLEAR` contributors.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        shouldAbort: () -> Boolean = { false },
+    ): PurgeResult = synchronized(purgeLock) {
+        if (bytesToFree <= 0L || shouldAbort()) return@synchronized PurgeResult()
+        val freed = reclaimBytesTiered(
+            bytesToFree = bytesToFree,
+            shouldAbort = shouldAbort,
+            allowPreservedEviction = false,
+        )
+        if (freed.filesRemoved > 0) {
+            synchronized(lock) {
+                totalAutoPurgedFiles += freed.filesRemoved
+                totalAutoPurgedBytes += freed.bytesFreed
+                lastAutoPurgeMs = System.currentTimeMillis()
+                lastPurgeReason = PurgeReason.LOW_DISK_SPACE
+            }
+        }
+        freed
+    }
+
     private fun reclaimBytesTiered(
         bytesToFree: Long,
         shouldAbort: () -> Boolean = { false },
@@ -2377,6 +2413,9 @@ class AssetCacheManager(
         const val CONTRIBUTOR_HOP_ITINERARIES: String = "hop_itineraries"
         const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
         const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
+        const val CONTRIBUTOR_UPDATE_APKS: String = "update_apks"
+        const val CONTRIBUTOR_SHARED_EXPORTS: String = "shared_exports"
+        const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

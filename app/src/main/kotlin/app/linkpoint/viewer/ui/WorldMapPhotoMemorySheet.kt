@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -73,8 +74,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.hypot
 
@@ -164,17 +167,20 @@ internal object WorldMapPhotoMemoryLogic {
         allCapturedAtEpochMs: List<Long>,
         locale: Locale = Locale.getDefault(),
     ): String {
-        val dateFormatter = DateFormat.getDateInstance(DateFormat.SHORT, locale)
-        val formattedDate = dateFormatter.format(Date(capturedAtEpochMs))
+        val zoneId = ZoneId.systemDefault()
+        val targetDateTime = Instant.ofEpochMilli(capturedAtEpochMs).atZone(zoneId)
+        val targetDate = targetDateTime.toLocalDate()
         val hasDuplicateDate = allCapturedAtEpochMs.count {
-            dateFormatter.format(Date(it)) == formattedDate
+            Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() == targetDate
         } > 1
-        return if (hasDuplicateDate) {
-            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
-                .format(Date(capturedAtEpochMs))
+        val formatter = if (hasDuplicateDate) {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
+                .withLocale(locale)
         } else {
-            formattedDate
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
+                .withLocale(locale)
         }
+        return formatter.format(targetDateTime)
     }
 }
 
@@ -193,6 +199,9 @@ internal fun WorldMapPhotoMemorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
     var selectedIndex by remember(pin) { mutableIntStateOf(0) }
     var pendingRemoveEntry by remember(pin) { mutableStateOf<SnapshotJournalEntry?>(null) }
@@ -226,9 +235,11 @@ internal fun WorldMapPhotoMemorySheet(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(activeEntry.capturedAtEpochMs) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
-            .format(Date(activeEntry.capturedAtEpochMs))
+    val formattedDate = remember(activeEntry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(activeLocale)
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(activeEntry.capturedAtEpochMs))
     }
     val coordLabel = remember(activeEntry, pin) {
         val cx = activeEntry.x ?: pin.representativeX
@@ -344,10 +355,11 @@ internal fun WorldMapPhotoMemorySheet(
                     horizontalSpacing = 8.dp,
                 ) {
                     pin.entries.forEachIndexed { idx, entry ->
-                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt) {
+                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt, activeLocaleTags, activeLocale) {
                             WorldMapPhotoMemoryLogic.formatChipTimestamp(
                                 capturedAtEpochMs = entry.capturedAtEpochMs,
                                 allCapturedAtEpochMs = allCapturedAt,
+                                locale = activeLocale,
                             )
                         }
                         ThemedHudChip(

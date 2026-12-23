@@ -4,17 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -230,7 +223,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_edit_info_button"),
             ) {
-                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.group_action_edit_info))
             }
@@ -291,7 +284,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_post_notice_button"),
             ) {
-                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.group_action_post_notice))
             }
@@ -337,7 +330,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.group_notices_refresh_cd),
                     )
                 }
@@ -356,7 +349,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 placeholder = {
                     Text(stringResource(R.string.group_notices_search_placeholder))
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = if (noticeSearch.isNotEmpty()) {
                     {
                         ThemedIconButton(
@@ -388,7 +381,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     onClick = { onNoticeAttachmentsOnlyChange(!noticeAttachmentsOnly) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.AttachFile,
+                            imageVector = LinkpointIcons.Comms.Attach,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -445,7 +438,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(modeLabelRes)) },
                                 trailingIcon = if (noticeSortMode == mode) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
                                 } else {
                                     null
                                 },
@@ -562,7 +555,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            Icons.Filled.Campaign,
+                            LinkpointIcons.Comms.GroupNotice,
                             contentDescription = null,
                             tint = cs.primary,
                         )
@@ -598,7 +591,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AttachFile,
+                                        imageVector = LinkpointIcons.Comms.Attach,
                                         contentDescription = null,
                                         tint = cs.secondary,
                                         modifier = Modifier.size(14.dp),
@@ -752,7 +745,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                 value = memberSearch,
                 onValueChange = { onMemberSearchChange(it) },
                 placeholder = { Text(searchHint) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     Box {
                         val activeRoleFilter = selectedRoleFilter
@@ -768,7 +761,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                Icons.Filled.Tune,
+                                LinkpointIcons.System.Sliders,
                                 contentDescription = stringResource(R.string.group_filter_roles_cd),
                                 tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                             )

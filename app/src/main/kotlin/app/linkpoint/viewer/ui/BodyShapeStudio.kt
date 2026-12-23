@@ -16,15 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +52,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -518,7 +513,7 @@ internal fun BodyShapeStudioContent(
                             ),
                         )
                     },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
                             ThemedIconButton(
@@ -526,7 +521,7 @@ internal fun BodyShapeStudioContent(
                                 modifier = Modifier.testTag("shape_slider_search_clear"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Close,
+                                    LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
                                 )
                             }
@@ -729,7 +724,7 @@ internal fun BodyShapeHistoryBar(
                 .semantics { stateDescription = undoStateDesc }
                 .testTag("shape_undo"),
         ) {
-            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(4.dp))
             Text(text = stringResource(R.string.settings_outfits_appearance_undo))
         }
@@ -843,7 +838,7 @@ private fun BodyShapeActionRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_save_as_new"),
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
             }
@@ -863,7 +858,7 @@ private fun BodyShapeActionRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_export_xml"),
             ) {
-                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(
                     text = stringResource(R.string.settings_outfits_appearance_xml_export),
@@ -881,7 +876,7 @@ private fun BodyShapeActionRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_import_xml"),
             ) {
-                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(
                     text = stringResource(R.string.settings_outfits_appearance_xml_import),
@@ -1130,7 +1125,7 @@ private fun BodyShapeStatusBanner(
                         .testTag("shape_xml_error_dismiss"),
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_dismiss_error_cd),
                         tint = cs.onErrorContainer,
                     )

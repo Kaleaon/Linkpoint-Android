@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,6 +83,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -432,7 +432,7 @@ internal fun ProfileScreen(
                 end = density.screenPadding,
                 top = density.rowVerticalPadding,
                 bottom = density.screenPadding,
-            ),
+            ).withShellOverlayBottom(),
         ) {
             item(key = "profile_hero_header") {
                 ProfileHeroHeader(
@@ -1314,10 +1314,6 @@ private fun ProfileSecondLifeCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1371,13 +1367,9 @@ private fun ProfileGroupsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_groups"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        val stackEmptyHeader = LocalDensity.current.fontScale >= 1.5f
+        val stackEmptyHeader = currentEffectiveFontScale() >= 1.5f
         if (groupNames.isEmpty()) {
             if (stackEmptyHeader) {
                 Column(
@@ -1458,10 +1450,6 @@ private fun ProfileRezzedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(

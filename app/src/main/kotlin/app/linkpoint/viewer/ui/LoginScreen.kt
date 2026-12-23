@@ -3298,6 +3298,7 @@ private fun LoginResponsiveLayout(
             val wideContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_WIDE_MAX_WIDTH,
                 lookMeasure = look.measure,
+                respectLookMeasure = false,
             )
             val compactContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_COMPACT_MAX_WIDTH,
@@ -3436,7 +3437,7 @@ private fun LoginResponsiveLayout(
                                 .selectableGroup(),
                         ) {
                             val wrapLoginTabs =
-                                maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
                             val signInIcon = Icons.AutoMirrored.Filled.Login
                             val splashIcon = Icons.Filled.Explore
                             if (wrapLoginTabs) {
