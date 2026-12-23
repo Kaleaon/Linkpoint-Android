@@ -470,10 +470,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
+                val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
                     baseBottomCenterPadding = baseInlineBottomPadding,
                     isSeated = isSeated,
-                )
+                ).coerceAtMost(maxSafeInlineBottomPadding)
                 WorldInlineSubViewOverlayHost(
                     host = host,
                     worldSubView = worldSubView,
