@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,6 +42,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -287,7 +283,7 @@ fun HelpAndGridStatusScreen(
                                 .minimumInteractiveComponentSize(),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = LinkpointIcons.Action.Refresh,
                                 contentDescription = stringResource(R.string.shell_grid_splash_refresh_live_grid_info),
                                 modifier = Modifier.size(20.dp),
                             )
@@ -442,7 +438,7 @@ fun HelpAndGridStatusScreen(
                             .testTag("help_copy_system_info_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -66,8 +68,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1630,6 +1635,151 @@ class DesktopChromeComposeRobolectricTest {
             "Winamp desktop menu bar must not expand to viewport height, got ${menuBar20x.height}",
             menuBar20x.height < 160.dp,
         )
+    }
+
+    @Test
+    fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
+        val palette = Palettes.byKey("ink")
+
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistCs)
+        val brutalistLook = LookResolver.resolve(
+            LayoutPacks.BRUTALIST,
+            brutalistCs,
+            brutalistExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertNotNull("Brutalist must resolve a contrast-verified panelBorder", brutalistLook.panelBorder)
+        assertEquals(
+            "Brutalist desktop bar border must use state.look.panelBorder",
+            brutalistLook.panelBorder,
+            resolveDesktopBarBorder(brutalistLook, brutalistCs.outlineVariant),
+        )
+        assertEquals(1.dp, brutalistLook.panelBorder!!.width)
+        assertEquals(
+            "Brutalist active taskbar border must stay 1dp",
+            1.dp,
+            resolveDesktopTaskbarControlBorderWidth(brutalistLook, isActive = true),
+        )
+        assertEquals(
+            "Brutalist inactive taskbar border must stay 1dp",
+            1.dp,
+            resolveDesktopTaskbarControlBorderWidth(brutalistLook, isActive = false),
+        )
+        assertEquals(
+            "Brutalist focused pill indicator must use RectangleShape",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(brutalistLook),
+        )
+
+        // Non-Brutalist packs retain their own resolved tokens without leaking Brutalist overrides
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
+        val polishedLook = LookResolver.resolve(
+            LayoutPacks.POLISHED,
+            polishedCs,
+            polishedExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(2.dp, resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = true))
+        assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = false))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
+
+        val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, win95Cs)
+        val win95Look = LookResolver.resolve(
+            LayoutPacks.WIN95,
+            win95Cs,
+            win95Extra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(SurfaceTreatment.BEVEL, win95Look.surfaceTreatment)
+        assertNull(
+            "BEVEL layouts must omit flat bar border so 3D bevel frame remains unobstructed",
+            resolveDesktopBarBorder(win95Look, win95Cs.outlineVariant),
+        )
+
+        val lcarsCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, lcarsCs)
+        val lcarsLook = LookResolver.resolve(
+            LayoutPacks.LCARS,
+            lcarsCs,
+            lcarsExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertNull("LCARS CardStyle.CAP has null panelBorder", lcarsLook.panelBorder)
+        assertEquals(
+            "Layouts with null panelBorder must fall back to look.borderStroke(outlineVariant)",
+            lcarsLook.borderStroke(lcarsCs.outlineVariant),
+            resolveDesktopBarBorder(lcarsLook, lcarsCs.outlineVariant),
+        )
+
+        val floaters = listOf(
+            DesktopFloaterEntry(id = "inventory", title = "Inventory", isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", title = "Chat", isOpen = true, isMinimized = true),
+        )
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
+        }
+        var camHudClicks = 0
+        var pillClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BRUTALIST,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                camHudActive = true,
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                onToggleCamHud = { camHudClicks++ },
+                                onFloaterPillClick = { pillClicks++ },
+                            ),
+                        ),
+                    ) {
+                        Text("Brutalist Desktop 3D World")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val activePillSemantics = activePill.fetchSemanticsNode().config
+        assertEquals(true, activePillSemantics.getOrNull(SemanticsProperties.Selected))
+        assertEquals(
+            FontWeight.SemiBold,
+            readTextStyle(activePill, "Brutalist active window pill").fontWeight,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_minimized").assertIsDisplayed()
+
+        // Active CAM HUD and dock buttons retain non-color checkmark indicators and toggleable semantics
+        val camHudToggle = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+        assertEquals(ToggleableState.On, camHudToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_dock_active_fly", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        val _ = activePill.performClick()
+        val _ = camHudToggle.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, pillClicks)
+        assertEquals(1, camHudClicks)
     }
 
     private fun readTextStyle(

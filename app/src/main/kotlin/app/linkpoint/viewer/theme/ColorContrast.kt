@@ -22,6 +22,16 @@ data class Hsl(
 )
 
 /**
+ * Contrast-clamped fill and top-crest stroke colors for one silk wave ribbon in
+ * `XmbSilkWaveBackdrop`.
+ */
+@Immutable
+data class XmbSilkWaveRibbonColors(
+    val fillColor: Color,
+    val crestColor: Color,
+)
+
+/**
  * WCAG 2.1 contrast and hue-preserving colour adjustment helpers (design §7).
  *
  * Pure Kotlin / Compose Color math with zero Android framework calls so it can
@@ -30,6 +40,13 @@ data class Hsl(
 object ColorContrast {
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
+    const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
+    const val XMB_WAVE_PRIMARY_FILL_ALPHA: Float = 0.16f
+    const val XMB_WAVE_SECONDARY_FILL_ALPHA: Float = 0.13f
+    const val XMB_WAVE_TERTIARY_FILL_ALPHA: Float = 0.10f
+    const val XMB_WAVE_CREST_ALPHA_MULTIPLIER: Float = 2.4f
+    const val XMB_WAVE_CREST_ALPHA_MAX: Float = 0.45f
+    const val XMB_FROSTED_CARD_BORDER_PREFERRED_ALPHA: Float = 0.55f
     const val STATUS_ERR_PRIMARY_MIN_HUE_DEG = 15
     const val STATUS_OK_ERR_MIN_HUE_DEG = 15
     const val STATUS_WARN_PAIR_MIN_HUE_DEG = 12
@@ -534,6 +551,140 @@ object ColorContrast {
         val whiteMin = bgs.minOf { contrastRatio(Color.White, it) }
         val blackMin = bgs.minOf { contrastRatio(Color.Black, it) }
         return if (whiteMin >= blackMin) Color.White else Color.Black
+    }
+
+    private fun srcOverSrgb(foreground: Color, background: Color): Color = lerpSrgb(
+        fg = background.copy(alpha = 1f),
+        target = foreground.copy(alpha = 1f),
+        t = foreground.alpha.coerceIn(0f, 1f),
+    )
+
+    /**
+     * Computes contrast-clamped ribbon fill and top-crest colors for `XmbSilkWaveBackdrop`
+     * against [colorScheme]. Every ribbon fill and crest composite over `background`,
+     * `surfaceContainerLow`, and the `0.82f` backdrop gradient midpoint preserves at least
+     * [WCAG_AA_TEXT] (4.5:1) for `onSurface` and `onSurfaceVariant` and [WCAG_AA_CHROME]
+     * (3.0:1) for `primary`, while leaving palettes with contrast headroom untouched.
+     */
+    fun resolveXmbSilkWaveRibbons(
+        colorScheme: ColorScheme,
+    ): List<XmbSilkWaveRibbonColors> {
+        val bg = colorScheme.background.copy(alpha = 1f)
+        val surfaceLow = colorScheme.surfaceContainerLow.copy(alpha = 1f)
+        val midStop = srcOverSrgb(surfaceLow.copy(alpha = XMB_WAVE_BACKDROP_MID_ALPHA), bg)
+        val backdropBases = listOf(bg, surfaceLow, midStop)
+        val onSurface = colorScheme.onSurface.copy(alpha = 1f)
+        val onSurfaceVariant = colorScheme.onSurfaceVariant.copy(alpha = 1f)
+        val primary = colorScheme.primary.copy(alpha = 1f)
+
+        val requested = listOf(
+            colorScheme.primary.copy(alpha = 1f) to XMB_WAVE_PRIMARY_FILL_ALPHA,
+            colorScheme.secondary.copy(alpha = 1f) to XMB_WAVE_SECONDARY_FILL_ALPHA,
+            colorScheme.tertiary.copy(alpha = 1f) to XMB_WAVE_TERTIARY_FILL_ALPHA,
+        )
+
+        return requested.map { (ribbonBase, requestedFillAlpha) ->
+            clampXmbSilkWaveRibbon(
+                ribbonBase = ribbonBase,
+                requestedFillAlpha = requestedFillAlpha,
+                backdropBases = backdropBases,
+                onSurface = onSurface,
+                onSurfaceVariant = onSurfaceVariant,
+                primary = primary,
+            )
+        }
+    }
+
+    private fun clampXmbSilkWaveRibbon(
+        ribbonBase: Color,
+        requestedFillAlpha: Float,
+        backdropBases: List<Color>,
+        onSurface: Color,
+        onSurfaceVariant: Color,
+        primary: Color,
+    ): XmbSilkWaveRibbonColors {
+        val fillReq = requestedFillAlpha.coerceIn(0f, 1f)
+        val crestReq = (fillReq * XMB_WAVE_CREST_ALPHA_MULTIPLIER).coerceAtMost(XMB_WAVE_CREST_ALPHA_MAX)
+
+        fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= WCAG_AA_TEXT &&
+            contrastRatio(onSurfaceVariant, surface) >= WCAG_AA_TEXT &&
+            contrastRatio(primary, surface) >= WCAG_AA_CHROME
+
+        fun scalePasses(scale: Float): Boolean {
+            val fill = ribbonBase.copy(alpha = fillReq * scale)
+            val crest = ribbonBase.copy(alpha = crestReq * scale)
+            return backdropBases.all { base ->
+                val waveRibbon = srcOverSrgb(fill, base)
+                val waveCrestOverRibbon = srcOverSrgb(crest, waveRibbon)
+                val waveCrestOverBase = srcOverSrgb(crest, base)
+                surfacePasses(waveRibbon) &&
+                    surfacePasses(waveCrestOverRibbon) &&
+                    surfacePasses(waveCrestOverBase)
+            }
+        }
+
+        if (scalePasses(1f)) {
+            return XmbSilkWaveRibbonColors(
+                fillColor = ribbonBase.copy(alpha = fillReq),
+                crestColor = ribbonBase.copy(alpha = crestReq),
+            )
+        }
+        if (!scalePasses(0f)) {
+            return XmbSilkWaveRibbonColors(
+                fillColor = ribbonBase.copy(alpha = 0f),
+                crestColor = ribbonBase.copy(alpha = 0f),
+            )
+        }
+
+        var lo = 0f
+        var hi = 1f
+        repeat(18) {
+            val mid = (lo + hi) * 0.5f
+            if (scalePasses(mid)) lo = mid else hi = mid
+        }
+        return XmbSilkWaveRibbonColors(
+            fillColor = ribbonBase.copy(alpha = fillReq * lo),
+            crestColor = ribbonBase.copy(alpha = crestReq * lo),
+        )
+    }
+
+    /**
+     * Resolves a contrast-clamped border color for `PreviewCardChrome.PSP_XMB_FROSTED` cards
+     * starting from `colorScheme.outlineVariant` at [preferredAlpha] (`0.55f`) and raising alpha
+     * minimally (or adjusting lightness if even opaque `outlineVariant` is below [minRatio]) so
+     * the composited border meets at least [minRatio] (`3.0:1`) against both `background` and
+     * `surfaceContainerLow`.
+     */
+    fun resolveXmbFrostedCardBorder(
+        colorScheme: ColorScheme,
+        preferredAlpha: Float = XMB_FROSTED_CARD_BORDER_PREFERRED_ALPHA,
+        minRatio: Double = WCAG_AA_CHROME,
+    ): Color {
+        val baseOutline = colorScheme.outlineVariant.copy(alpha = 1f)
+        val backgrounds = listOf(
+            colorScheme.background.copy(alpha = 1f),
+            colorScheme.surfaceContainerLow.copy(alpha = 1f),
+        )
+        val requestedAlpha = preferredAlpha.coerceIn(0f, 1f)
+
+        fun passes(candidate: Color): Boolean = backgrounds.all { bg ->
+            contrastRatio(srcOverSrgb(candidate, bg), bg) >= minRatio
+        }
+
+        val initial = baseOutline.copy(alpha = requestedAlpha)
+        if (passes(initial)) return initial
+
+        if (passes(baseOutline)) {
+            var lo = requestedAlpha
+            var hi = 1f
+            repeat(18) {
+                val mid = (lo + hi) * 0.5f
+                if (passes(baseOutline.copy(alpha = mid))) hi = mid else lo = mid
+            }
+            return baseOutline.copy(alpha = hi)
+        }
+
+        return ensureMinContrastAgainstAll(baseOutline, backgrounds, minRatio)
     }
 
     /**

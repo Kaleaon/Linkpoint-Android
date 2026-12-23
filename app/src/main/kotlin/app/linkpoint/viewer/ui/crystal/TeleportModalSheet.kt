@@ -558,7 +558,7 @@ fun TeleportModalSheetContent(
                                 )
                             },
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = cs.onErrorContainer.copy(alpha = 0.88f),
+                                color = cs.onErrorContainer,
                             ),
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )

@@ -18,12 +18,15 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesBrdfLutGenerator
 import app.linkpoint.viewer.world.gles.GlesCubemapPacker
+import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShEvaluator
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblWorker
+import app.linkpoint.viewer.world.gles.GlesStaticIblCache
+import app.linkpoint.viewer.world.gles.PreparedStaticIblAssets
 import app.linkpoint.viewer.world.gles.shouldAllowGlesDynamicSkyIblRebuild
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +84,107 @@ class GlesSkyIblTest {
 
         override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = terminated
     }
+
+    private data class TexUploadRecord(
+        val target: Int,
+        val level: Int,
+        val internalFormat: Int,
+        val width: Int,
+        val height: Int,
+        val format: Int,
+        val type: Int,
+        val remainingBytes: Int,
+        val isDirect: Boolean,
+        val isReadOnly: Boolean,
+        val byteOrder: ByteOrder,
+    )
+
+    private class FakeGlesIblGlOps(
+        private val rejectRg16f: Boolean = false,
+        private val rejectR11G11B10F: Boolean = false,
+    ) : GlesSkyIblGlOps {
+        private var nextTexId = 1
+        private var pendingError = GLES20.GL_NO_ERROR
+
+        val deletedTextureIds = mutableListOf<Int>()
+        val texImage2DUploads = mutableListOf<TexUploadRecord>()
+        var lastUniform4f: FloatArray? = null
+            private set
+
+        override fun genTexture(): Int = nextTexId++
+
+        override fun deleteTextures(count: Int, ids: IntArray) {
+            for (i in 0 until count) {
+                deletedTextureIds += ids[i]
+            }
+        }
+
+        override fun activeTexture(texture: Int) {}
+
+        override fun bindTexture(target: Int, texture: Int) {}
+
+        override fun texParameteri(target: Int, pname: Int, param: Int) {}
+
+        override fun pixelStorei(pname: Int, param: Int) {}
+
+        override fun texImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: ByteBuffer?,
+        ) {
+            val buf = requireNotNull(pixels) { "Expected non-null ByteBuffer for texImage2D" }
+            texImage2DUploads += TexUploadRecord(
+                target = target,
+                level = level,
+                internalFormat = internalFormat,
+                width = width,
+                height = height,
+                format = format,
+                type = type,
+                remainingBytes = buf.remaining(),
+                isDirect = buf.isDirect,
+                isReadOnly = buf.isReadOnly,
+                byteOrder = buf.order(),
+            )
+            if (rejectRg16f && internalFormat == GLES30.GL_RG16F) {
+                pendingError = GLES20.GL_INVALID_ENUM
+            } else if (rejectR11G11B10F && internalFormat == GLES30.GL_R11F_G11F_B10F) {
+                pendingError = GLES20.GL_INVALID_ENUM
+            }
+        }
+
+        override fun getError(): Int {
+            val err = pendingError
+            pendingError = GLES20.GL_NO_ERROR
+            return err
+        }
+
+        override fun uniform1i(location: Int, value: Int) {}
+
+        override fun uniform3fv(location: Int, count: Int, value: FloatArray, offset: Int) {}
+
+        override fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float) {
+            lastUniform4f = floatArrayOf(x, y, z, w)
+        }
+    }
+
+    private fun testStaticAssets(): PreparedStaticIblAssets = PreparedStaticIblAssets(
+        rg16fBrdfBufferProvider = GlesBrdfLutGenerator::cachedRg16fBuffer,
+        rgba8BrdfBufferProvider = GlesBrdfLutGenerator::cachedRgba8Buffer,
+        neutralCubemap = GlesCubemapPacker.packR11G11B10F(
+            DynamicCubemap.generate(
+                Env.DEFAULT_SKY,
+                Env.skyState(Env.DEFAULT_SKY),
+                size = GlesSkyIblManager.NEUTRAL_CUBEMAP_SIZE,
+            ),
+        ),
+    )
 
     @Test
     fun cubemapPackerPacksAllSixFacesAcrossAllSevenMipsInR11G11B10FAndRgba8Fallback() {
@@ -367,6 +471,533 @@ class GlesSkyIblTest {
             assertFalse("${id.name} ES2 must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
             assertFalse("${id.name} ES2 must not declare uIblSh", es2Fs.contains("uIblSh"))
         }
+    }
+
+    @Test
+    fun brdfLutCachedBuffersReturnReadOnlyDuplicateViewsWithZeroRepacking() {
+        val expectedRg16f = GlesBrdfLutGenerator.packRg16fBuffer(GlesBrdfLutGenerator.cachedFloatData)
+        val firstRg16f = GlesBrdfLutGenerator.cachedRg16fBuffer()
+        val buildCountAfterFirstRg16f = GlesBrdfLutGenerator.rg16fCacheBuildCount
+        assertEquals(1, buildCountAfterFirstRg16f)
+        assertTrue("Cached RG16F view must be a direct ByteBuffer", firstRg16f.isDirect)
+        assertTrue("Cached RG16F view must be read-only", firstRg16f.isReadOnly)
+        assertEquals(ByteOrder.nativeOrder(), firstRg16f.order())
+        assertEquals(128 * 128 * 4, firstRg16f.remaining())
+
+        // Advancing position on one view must not affect subsequent duplicate views.
+        val _ = firstRg16f.getShort()
+        val secondRg16f = GlesBrdfLutGenerator.cachedRg16fBuffer()
+        assertEquals("Repeated cachedRg16fBuffer() must not repack", 1, GlesBrdfLutGenerator.rg16fCacheBuildCount)
+        assertEquals(0, secondRg16f.position())
+        assertEquals(128 * 128 * 4, secondRg16f.remaining())
+        for (i in 0 until 128 * 128 * 4) {
+            assertEquals(expectedRg16f.get(i), secondRg16f.get(i))
+        }
+
+        val expectedRgba8 = GlesBrdfLutGenerator.packRgba8Buffer(GlesBrdfLutGenerator.cachedFloatData)
+        val firstRgba8 = GlesBrdfLutGenerator.cachedRgba8Buffer()
+        assertEquals(1, GlesBrdfLutGenerator.rgba8CacheBuildCount)
+        assertTrue("Cached RGBA8 view must be a direct ByteBuffer", firstRgba8.isDirect)
+        assertTrue("Cached RGBA8 view must be read-only", firstRgba8.isReadOnly)
+        assertEquals(ByteOrder.nativeOrder(), firstRgba8.order())
+        assertEquals(128 * 128 * 4, firstRgba8.remaining())
+
+        val _ = firstRgba8.getInt()
+        val secondRgba8 = GlesBrdfLutGenerator.cachedRgba8Buffer()
+        assertEquals("Repeated cachedRgba8Buffer() must not repack", 1, GlesBrdfLutGenerator.rgba8CacheBuildCount)
+        assertEquals(0, secondRgba8.position())
+        assertEquals(128 * 128 * 4, secondRgba8.remaining())
+        for (i in 0 until 128 * 128 * 4) {
+            assertEquals(expectedRgba8.get(i), secondRgba8.get(i))
+        }
+    }
+
+    @Test
+    fun coldInitIsNonBlockingAndUploadsStaticIblViaPollAndUploadEvenWhenDynamicDisabled() {
+        val staticExec = ManualExecutorService()
+        val dynamicExec = ManualExecutorService()
+        var prepareCalls = 0
+        val staticCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                testStaticAssets()
+            },
+        )
+        val fakeGl = FakeGlesIblGlOps()
+        val manager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = staticCache,
+            glOps = fakeGl,
+        )
+        val program = GlesProgram(GlesShaderProgramId.PRIM_LIT, 1, "glsl_300_es", GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        val envSample = EnvSample(
+            sky = Env.DEFAULT_SKY,
+            water = Env.DEFAULT_WATER,
+            state = Env.skyState(Env.DEFAULT_SKY),
+            estimated = false,
+        )
+        manager.syncEnvironment(envSample, floatArrayOf(0.25f, 0.25f, 0.25f), dynamicEnabled = false)
+
+        // Cold initGlResources() must return immediately without running static synthesis synchronously.
+        manager.initGlResources()
+        assertEquals("initGlResources() must not synthesize static IBL on caller thread", 0, prepareCalls)
+        assertFalse("Static IBL should not be ready before worker finishes", manager.isReady)
+        assertEquals("Only 1x1 placeholder textures should be uploaded while static IBL is pending", 7, fakeGl.texImage2DUploads.size)
+        assertTrue(fakeGl.texImage2DUploads.all { it.width == 1 && it.height == 1 && it.internalFormat == GLES30.GL_RGBA8 })
+
+        // While pending, bindForProgram must keep uIblParams cleanly disabled at (0, 0, 0, 1).
+        manager.bindForProgram(program, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, 0.8f)
+        val disabledParams = fakeGl.lastUniform4f
+        assertNotNull(disabledParams)
+        assertEquals(0f, disabledParams!![0], 0f)
+        assertEquals(0f, disabledParams[1], 0f)
+        assertEquals(0f, disabledParams[2], 0f)
+        assertEquals(1f, disabledParams[3], 0f)
+
+        // Polling before background completion is a non-blocking no-op.
+        assertFalse(manager.pollAndUpload())
+        assertFalse(manager.isReady)
+
+        // Complete background static IBL preparation and verify pollAndUpload uploads even with dynamicSkyIbl = false.
+        assertEquals(1, staticExec.runAll())
+        assertEquals(1, prepareCalls)
+        assertTrue("pollAndUpload() must upload static BRDF LUT and neutral cubemap when ready", manager.pollAndUpload())
+        assertTrue("Manager must be ready after static IBL upload", manager.isReady)
+
+        // 7 placeholder uploads + 1 BRDF LUT (GL_RG16F) + 6 faces * 6 mips (32..1) = 44 uploads.
+        assertEquals(7 + 1 + 6 * 6, fakeGl.texImage2DUploads.size)
+        val brdfUpload = fakeGl.texImage2DUploads.first { it.width == 128 && it.height == 128 }
+        assertEquals(GLES20.GL_TEXTURE_2D, brdfUpload.target)
+        assertEquals(GLES30.GL_RG16F, brdfUpload.internalFormat)
+        assertEquals(128, brdfUpload.width)
+        assertEquals(128, brdfUpload.height)
+        assertEquals(128 * 128 * 4, brdfUpload.remainingBytes)
+        assertTrue(brdfUpload.isDirect)
+        assertTrue(brdfUpload.isReadOnly)
+
+        // Once uploaded, bindForProgram enables IBL with neutral cubemap maxMip = 5 and requested ambiance.
+        manager.bindForProgram(program, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, 0.75f)
+        val enabledParams = fakeGl.lastUniform4f!!
+        assertEquals(1f, enabledParams[0], 0f)
+        assertEquals(5f, enabledParams[1], 0f)
+        assertEquals(0.75f, enabledParams[3], 1e-6f)
+
+        // Subsequent pollAndUpload() does not re-upload static textures.
+        assertFalse(manager.pollAndUpload())
+        assertEquals(7 + 1 + 6 * 6, fakeGl.texImage2DUploads.size)
+        manager.destroy()
+    }
+
+    @Test
+    fun contextLossRecoveryUploadsCachedBuffersImmediatelyWithZeroRepacking() {
+        val staticExec = ManualExecutorService()
+        val dynamicExec = ManualExecutorService()
+        var prepareCalls = 0
+        val sharedCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                testStaticAssets()
+            },
+        )
+
+        val firstGl = FakeGlesIblGlOps()
+        val firstManager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = sharedCache,
+            glOps = firstGl,
+        )
+        firstManager.initGlResources()
+        assertEquals(1, staticExec.runAll())
+        assertTrue(firstManager.pollAndUpload())
+        assertTrue(firstManager.isReady)
+
+        val rg16fBuildsBeforeContextLoss = GlesBrdfLutGenerator.rg16fCacheBuildCount
+        assertEquals(1, rg16fBuildsBeforeContextLoss)
+
+        // Simulate EGL_CONTEXT_LOST: must drop handles without calling glDeleteTextures.
+        firstManager.handleContextLost()
+        assertFalse(firstManager.isReady)
+        assertTrue("handleContextLost() must not call glDeleteTextures", firstGl.deletedTextureIds.isEmpty())
+
+        // Recreated manager sharing the process cache uploads immediately in initGlResources() with zero repacking.
+        val recoveredGl = FakeGlesIblGlOps()
+        val recoveredManager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = sharedCache,
+            glOps = recoveredGl,
+        )
+        recoveredManager.initGlResources()
+        assertEquals("Warm context recovery must not submit background static IBL work", 0, staticExec.runAll())
+        assertEquals("Warm context recovery must not resynthesize static IBL", 1, prepareCalls)
+        assertEquals(
+            "Warm context recovery must not repack BRDF LUT buffer",
+            rg16fBuildsBeforeContextLoss,
+            GlesBrdfLutGenerator.rg16fCacheBuildCount,
+        )
+        assertTrue("Warm context recovery must upload cached static IBL immediately", recoveredManager.isReady)
+        assertEquals(1 + 6 * 6, recoveredGl.texImage2DUploads.size)
+        recoveredManager.destroy()
+    }
+
+    @Test
+    fun handleContextLostAndDestroyPreventLateUploadsAndCleanUpTextures() {
+        val staticExec = ManualExecutorService()
+        val dynamicExec = ManualExecutorService()
+        val sharedCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = ::testStaticAssets,
+        )
+
+        // Case 1: handleContextLost() before background prep completes -> late pollAndUpload() must not upload.
+        val lostGl = FakeGlesIblGlOps()
+        val lostManager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = sharedCache,
+            glOps = lostGl,
+        )
+        lostManager.initGlResources()
+        val uploadsAfterPlaceholderInit = lostGl.texImage2DUploads.size
+        lostManager.handleContextLost()
+        assertEquals(1, staticExec.runAll())
+        assertFalse("Invalidated manager must not upload after handleContextLost()", lostManager.pollAndUpload())
+        assertEquals(uploadsAfterPlaceholderInit, lostGl.texImage2DUploads.size)
+
+        // Case 2: destroy() deletes live static textures and ignores subsequent init/poll calls.
+        val liveGl = FakeGlesIblGlOps()
+        val liveManager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = sharedCache,
+            glOps = liveGl,
+        )
+        liveManager.initGlResources()
+        assertTrue(liveManager.isReady)
+        val uploadsBeforeDestroy = liveGl.texImage2DUploads.size
+        liveManager.destroy()
+        assertFalse(liveManager.isReady)
+        assertEquals("destroy() must delete both BRDF LUT and neutral cubemap textures", 2, liveGl.deletedTextureIds.size)
+        liveManager.initGlResources()
+        assertFalse(liveManager.pollAndUpload())
+        assertEquals(uploadsBeforeDestroy, liveGl.texImage2DUploads.size)
+    }
+
+    @Test
+    fun rgba8FallbackUsesLazilyCachedBrdfAndCubemapWhenHalfFloatRejected() {
+        val staticExec = ManualExecutorService()
+        val dynamicExec = ManualExecutorService()
+        val sharedCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = ::testStaticAssets,
+        )
+        val fallbackGl = FakeGlesIblGlOps(rejectRg16f = true, rejectR11G11B10F = true)
+        val manager = GlesSkyIblManager(
+            workerExecutor = dynamicExec,
+            cubemapSize = 8,
+            staticIblCache = sharedCache,
+            glOps = fallbackGl,
+        )
+        manager.initGlResources()
+        assertEquals(1, staticExec.runAll())
+        assertTrue(manager.pollAndUpload())
+        assertTrue(manager.isReady)
+        assertTrue(manager.isUsingRgba8BrdfFallback)
+        assertTrue(manager.isUsingRgba8CubemapFallback)
+        assertEquals(1, GlesBrdfLutGenerator.rgba8CacheBuildCount)
+        assertTrue(
+            "Fallback BRDF upload must use GL_RGBA8 with direct read-only buffer",
+            fallbackGl.texImage2DUploads.any {
+                it.target == GLES20.GL_TEXTURE_2D &&
+                    it.internalFormat == GLES30.GL_RGBA8 &&
+                    it.width == 128 &&
+                    it.height == 128 &&
+                    it.isDirect &&
+                    it.isReadOnly
+            },
+        )
+        assertTrue(
+            "Fallback cubemap upload must use GL_RGBA8",
+            fallbackGl.texImage2DUploads.any {
+                it.target == GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X &&
+                    it.internalFormat == GLES30.GL_RGBA8 &&
+                    it.width == GlesSkyIblManager.NEUTRAL_CUBEMAP_SIZE
+            },
+        )
+        manager.destroy()
+    }
+
+    private fun createProgramWithUniforms(
+        id: GlesShaderProgramId,
+        uniforms: Map<String, Int>,
+    ): GlesProgram {
+        val program = GlesProgram(
+            id = id,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(program)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        for ((name, loc) in uniforms) {
+            check(putMethod.invoke(uniformCache, name, loc) == null)
+        }
+        return program
+    }
+
+    private class RecordedIblGlCalls {
+        var activeUnit: Int = -1
+        val activatedUnits = mutableListOf<Int>()
+        val boundTextures = mutableListOf<Triple<Int, Int, Int>>() // (unit, target, textureId)
+        val uniformInts = mutableMapOf<Int, Int>()
+        val uniformVec4s = mutableMapOf<Int, List<Float>>()
+
+        val activateTextureUnit: (Int) -> Unit = { unit ->
+            activeUnit = unit
+            activatedUnits += unit
+        }
+        val glBindTexture: (Int, Int) -> Unit = { target, texture ->
+            boundTextures += Triple(activeUnit, target, texture)
+        }
+        val glUniform1i: (Int, Int) -> Unit = { loc, value ->
+            uniformInts[loc] = value
+        }
+        val glUniform4f: (Int, Float, Float, Float, Float) -> Unit = { loc, x, y, z, w ->
+            uniformVec4s[loc] = listOf(x, y, z, w)
+        }
+    }
+
+    @Test
+    fun bindDisabledForProgramAssignsDedicatedLitUnitsZeroesParamsAndRestoresUnit0() {
+        val locParams = 101
+        val locEnv = 102
+        val locLut = 103
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.PRIM_LIT,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+            ),
+        )
+        val gl = RecordedIblGlCalls()
+
+        GlesSkyIblManager.bindDisabledForProgram(
+            program = program,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            activateTextureUnit = gl.activateTextureUnit,
+            glBindTexture = gl.glBindTexture,
+            glUniform1i = gl.glUniform1i,
+            glUniform4f = gl.glUniform4f,
+        )
+
+        assertEquals(listOf(0f, 0f, 0f, 1f), gl.uniformVec4s[locParams])
+        assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, gl.uniformInts[locEnv])
+        assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, gl.uniformInts[locLut])
+        assertEquals(
+            listOf(
+                Triple(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GLES20.GL_TEXTURE_CUBE_MAP, 0),
+                Triple(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, GLES20.GL_TEXTURE_2D, 0),
+            ),
+            gl.boundTextures,
+        )
+        assertEquals(
+            listOf(
+                GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                0,
+            ),
+            gl.activatedUnits,
+        )
+        assertEquals(0, gl.activeUnit)
+    }
+
+    @Test
+    fun bindForProgramWhenUninitializedOrAfterContextLostAssignsDedicatedUnitsAndRestoresUnit0() {
+        val locParams = 201
+        val locEnv = 202
+        val locLut = 203
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.RIGGED_MESH,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+                "uIblSh" to 204,
+            ),
+        )
+        val executor = ManualExecutorService()
+        val gl = FakeGlesSkyIblGlOps()
+        val manager = GlesSkyIblManager(workerExecutor = executor, glOps = gl)
+        try {
+            // Uninitialized manager has zero texture handles (same state as after handleContextLost).
+            manager.bindForProgram(
+                program = program,
+                envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                ambiance = 0.75f,
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), gl.uniform4fCalls[locParams]?.toList())
+            assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, gl.uniform1iCalls[locEnv])
+            assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, gl.uniform1iCalls[locLut])
+            assertEquals(
+                GLES20.GL_TEXTURE_CUBE_MAP to 0,
+                gl.boundTexturesByUnit[GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT],
+            )
+            assertEquals(
+                GLES20.GL_TEXTURE_2D to 0,
+                gl.boundTexturesByUnit[GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT],
+            )
+            assertEquals(0, gl.activeUnit)
+
+            // Context loss clears handles and must continue assigning reserved IBL units off unit 0.
+            manager.handleContextLost()
+            gl.uniform4fCalls.clear()
+            gl.uniform1iCalls.clear()
+            gl.boundTexturesByUnit.clear()
+            manager.bindForProgram(
+                program = program,
+                envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                ambiance = 1f,
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), gl.uniform4fCalls[locParams]?.toList())
+            assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, gl.uniform1iCalls[locEnv])
+            assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, gl.uniform1iCalls[locLut])
+            assertEquals(
+                GLES20.GL_TEXTURE_CUBE_MAP to 0,
+                gl.boundTexturesByUnit[GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT],
+            )
+            assertEquals(
+                GLES20.GL_TEXTURE_2D to 0,
+                gl.boundTexturesByUnit[GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT],
+            )
+            assertEquals(0, gl.activeUnit)
+        } finally {
+            manager.handleContextLost()
+            executor.shutdown()
+        }
+    }
+
+    @Test
+    fun bindTerrainIblWhenNullOrUninitializedAssignsTerrainUnitsAndRestoresUnit0() {
+        val locParams = 301
+        val locEnv = 302
+        val locLut = 303
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.TERRAIN,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+                "uIblSh" to 304,
+            ),
+        )
+
+        val glNull = RecordedIblGlCalls()
+        GlesSkyIblManager.bindTerrainIbl(
+            skyIbl = null,
+            program = program,
+            ambiance = 1f,
+            activateTextureUnit = glNull.activateTextureUnit,
+            glBindTexture = glNull.glBindTexture,
+            glUniform1i = glNull.glUniform1i,
+            glUniform4f = glNull.glUniform4f,
+        )
+        assertEquals(listOf(0f, 0f, 0f, 1f), glNull.uniformVec4s[locParams])
+        assertEquals(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, glNull.uniformInts[locEnv])
+        assertEquals(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, glNull.uniformInts[locLut])
+        assertEquals(
+            listOf(
+                Triple(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, GLES20.GL_TEXTURE_CUBE_MAP, 0),
+                Triple(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, GLES20.GL_TEXTURE_2D, 0),
+            ),
+            glNull.boundTextures,
+        )
+        assertEquals(
+            listOf(
+                GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT,
+                GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                0,
+            ),
+            glNull.activatedUnits,
+        )
+        assertEquals(0, glNull.activeUnit)
+
+        val executor = ManualExecutorService()
+        val glUninit = FakeGlesSkyIblGlOps()
+        val uninitialized = GlesSkyIblManager(workerExecutor = executor, glOps = glUninit)
+        try {
+            val activatedUnits = mutableListOf<Int>()
+            GlesSkyIblManager.bindTerrainIbl(
+                skyIbl = uninitialized,
+                program = program,
+                ambiance = 0.5f,
+                activateTextureUnit = { unit ->
+                    glUninit.activeTexture(GLES20.GL_TEXTURE0 + unit)
+                    activatedUnits += unit
+                },
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), glUninit.uniform4fCalls[locParams]?.toList())
+            assertEquals(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, glUninit.uniform1iCalls[locEnv])
+            assertEquals(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, glUninit.uniform1iCalls[locLut])
+            assertEquals(
+                GLES20.GL_TEXTURE_CUBE_MAP to 0,
+                glUninit.boundTexturesByUnit[GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT],
+            )
+            assertEquals(
+                GLES20.GL_TEXTURE_2D to 0,
+                glUninit.boundTexturesByUnit[GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT],
+            )
+            assertEquals(
+                listOf(
+                    GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT,
+                    GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                    0,
+                ),
+                activatedUnits,
+            )
+            assertEquals(0, glUninit.activeUnit)
+        } finally {
+            uninitialized.handleContextLost()
+            executor.shutdown()
+        }
+    }
+
+    @Test
+    fun bindDisabledForProgramSkipsMissingUniformsAndStillRestoresUnit0() {
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.PRIM_LIT,
+            uniforms = mapOf(
+                "uIblParams" to -1,
+                "uIblEnvMap" to -1,
+                "uBrdfLut" to -1,
+            ),
+        )
+        val gl = RecordedIblGlCalls()
+
+        GlesSkyIblManager.bindDisabledForProgram(
+            program = program,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            activateTextureUnit = gl.activateTextureUnit,
+            glBindTexture = gl.glBindTexture,
+            glUniform1i = gl.glUniform1i,
+            glUniform4f = gl.glUniform4f,
+        )
+
+        assertTrue("Missing uIblParams must not call glUniform4f", gl.uniformVec4s.isEmpty())
+        assertTrue("Missing samplers must not call glUniform1i", gl.uniformInts.isEmpty())
+        assertTrue("Missing samplers must not bind textures", gl.boundTextures.isEmpty())
+        assertEquals(listOf(0), gl.activatedUnits)
+        assertEquals(0, gl.activeUnit)
     }
 
     private class FakeGlesSkyIblGlOps(

@@ -694,6 +694,8 @@
     <string name="privacy_shield_topbar_turn_off_action">关闭隐私护盾</string>
     <string name="qr_action_close">关闭二维码面板</string>
     <string name="qr_action_scan">扫描二维码</string>
+    <string name="qr_action_scan_pass">扫描通行证</string>
+    <string name="qr_action_share_pass">分享通行证</string>
     <string name="qr_action_show">显示二维码</string>
     <string name="qr_action_write_nfc">写入 NFC 标签</string>
     <string name="qr_code_content_description">%1$s 的二维码</string>
@@ -720,6 +722,19 @@
     <string name="qr_nfc_waiting_body">请将可写入的 NFC 标签靠近设备背面。</string>
     <string name="qr_nfc_waiting_title">准备写入 NFC 标签</string>
     <string name="qr_nfc_write_success">已写入 NFC 标签。</string>
+    <string name="qr_pass_copy_link">复制链接</string>
+    <string name="qr_pass_mode_request_linden">请求 L$</string>
+    <string name="qr_pass_mode_resident">居民通行证</string>
+    <string name="qr_pass_summary_amount">金额</string>
+    <string name="qr_pass_summary_group">群组</string>
+    <string name="qr_pass_summary_link">邀请链接</string>
+    <string name="qr_pass_summary_memo">备注</string>
+    <string name="qr_pass_summary_resident">居民</string>
+    <string name="qr_pass_summary_slurl">个人资料 SLurl</string>
+    <string name="qr_pay_amount_custom">自定义</string>
+    <string name="qr_pay_custom_amount_label">自定义 L$ 金额</string>
+    <string name="qr_pay_guardrail_notice">扫描的付款将打开审核页面和生物识别确认。</string>
+    <string name="qr_pay_memo_placeholder">添加备注…</string>
     <string name="qr_places_share_current_cd">显示当前位置的二维码</string>
     <string name="qr_scan_confirm_apply">填充详情</string>
     <string name="qr_scan_confirm_local_region_body">请在填充前核对局域网登录 URL 和 8 位邀请码。请仅在受信任的 Wi-Fi 网络上连接。</string>
@@ -728,8 +743,10 @@
     <string name="qr_scan_error_non_lan">已拒绝本地区域二维码：仅允许私有 Wi-Fi/LAN 地址。</string>
     <string name="qr_scan_error_unrecognized">该二维码中未找到受支持的 Linkpoint SLurl 或配对代码。</string>
     <string name="qr_screen_capture_blocked">显示敏感信息时已阻止截屏</string>
+    <string name="qr_sheet_title_group_pass">分享群组通行证</string>
     <string name="qr_sheet_title_local_region">分享本地区域</string>
     <string name="qr_sheet_title_mcp">配对 MCP 客户端</string>
+    <string name="qr_sheet_title_resident_pass">分享居民通行证</string>
     <string name="qr_sheet_title_slurl">分享目的地</string>
     <string name="qr_summary_destination">目的地</string>
     <string name="qr_summary_endpoint">端点</string>
@@ -1411,7 +1428,10 @@
     <string name="shell_login_password_optional">密码( 可选)</string>
     <string name="shell_login_password_saved_disclosure">已保存的密码和 MFA 哈希值在 Android Keystore 中静态加密，仅发送至您选择的网格。</string>
     <string name="shell_login_qr_destination_set">已设置目的地：%1$s</string>
+    <string name="shell_login_qr_group_signin_hint">请登录以打开扫描的群组邀请。</string>
     <string name="shell_login_qr_mcp_hint">MCP 二维码需由您的外部 AI 客户端扫描。</string>
+    <string name="shell_login_qr_pass_signin_hint">请登录以打开扫描的居民通行证。</string>
+    <string name="shell_login_qr_pay_signin_hint">请登录以审核扫描的 L$ %1$d 付款请求。</string>
     <string name="shell_login_qr_routine_hint">请先登录以运行例程触发标签。</string>
     <string name="shell_login_read_the_terms_of_service">读取 %1$s 服务条款</string>
     <string name="shell_login_region_region_x_y_z">区域、区域/x/y/z,或 SLurl</string>
@@ -1569,6 +1589,9 @@
         <item quantity="other">%1$d 条未读</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s：%2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s：%2$s，信号强度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">不可用</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
@@ -1846,6 +1869,7 @@
     <string name="system_dialog_experience_permission_announcement">%1$s 的体验权限请求，所有者 %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">允许此体验后，其脚本可在不再询问的情况下为您的化身播放动画、附加临时对象、控制镜头以及传送您。</string>
     <string name="tab_chat">聊天</string>
+    <string name="tab_chat_compact">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>
     <string name="tab_inventory_rail">物品</string>
@@ -1857,6 +1881,7 @@
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>
     <string name="tab_people">联系人</string>
+    <string name="tab_people_compact">联系人</string>
     <string name="tab_radar">雷达</string>
     <string name="tab_transactions">交易记录</string>
     <string name="tab_world">世界</string>
