@@ -74,6 +74,7 @@ internal fun resolveChatTranscriptRowVisuals(
             isKeywordMatch = isKeywordMatch,
             isHistorical = isHistorical,
             isActiveSearchMessage = isActiveSearchMessage,
+            isOutgoing = isOutgoing,
         ),
         effectiveBodyColor = resolveEffectiveTranscriptBodyColor(
             look = look,
@@ -107,6 +108,7 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
     isKeywordMatch: Boolean,
     isHistorical: Boolean,
     isActiveSearchMessage: Boolean,
+    isOutgoing: Boolean = false,
 ): ChatTranscriptRowSurfaceStyle {
     if (look.look.card == CardStyle.QUIET) {
         val baseRuleWidth = look.cardBottomRuleWidth.coerceAtLeast(1.dp)
@@ -157,6 +159,40 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
                 startAccentBarColor = Color.Transparent,
             )
         }
+    }
+
+    if (look.look.card == CardStyle.FLAT) {
+        val accentBarWidth = look.cardAccentBarWidth.coerceAtLeast(4.dp)
+        val rawAccentColor = when {
+            isActiveSearchMessage -> colorScheme.secondary
+
+            isKeywordMatch -> if (isHistorical) {
+                resolvedAlertStyle.historicalBubbleBorder
+            } else {
+                resolvedAlertStyle.bubbleBorder
+            }
+
+            isOutgoing -> look.cardAccentBarColor
+
+            else -> null
+        }
+        val effectiveBubbleBg = ColorContrast.compositeOver(bubbleBg, colorScheme.background)
+        val resolvedAccentColor = rawAccentColor?.let { raw ->
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = raw,
+                bg1 = colorScheme.background,
+                bg2 = effectiveBubbleBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: Color.Transparent
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = bubbleBg,
+            border = null,
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = if (rawAccentColor != null) accentBarWidth else 0.dp,
+            startAccentBarColor = resolvedAccentColor,
+        )
     }
 
     return ChatTranscriptRowSurfaceStyle(
