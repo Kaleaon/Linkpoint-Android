@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
 import org.junit.Assert.assertEquals
@@ -510,6 +511,123 @@ class WindowPostureTest {
         )
         val foldableBook = classifyWindowLayout(600f, 900f, bookPosture)
         assertTrue(foldableBook.supportsWideSplit)
+
+        // Compact-height window (700x420dp) blocks two-pane container gating even when width >= 600dp.
+        val compactLandscapeWindow = classifyWindowLayout(700f, 420f, WindowPostureState.FLAT)
+        assertTrue(compactLandscapeWindow.isCompactHeight)
+        assertFalse(compactLandscapeWindow.supportsTwoPaneForContainer(700.dp))
+        assertFalse(compactLandscapeWindow.supportsTwoPaneForContainer(600.dp))
+
+        val tallEnoughWindow = classifyWindowLayout(700f, 480f, WindowPostureState.FLAT)
+        assertFalse(tallEnoughWindow.isCompactHeight)
+        assertTrue(tallEnoughWindow.supportsTwoPaneForContainer(700.dp))
+        assertTrue(tallEnoughWindow.supportsTwoPaneForContainer(600.dp))
+        assertFalse(tallEnoughWindow.supportsTwoPaneForContainer(599.dp))
+    }
+
+    @Test
+    fun computeAdaptiveSidePaneWidth_scalesProportionallyWithBoundsAndPrimaryFloor() {
+        // FriendsScreen: 38% clamped to 220..340dp with 360dp primary floor.
+        val friends600 = computeAdaptiveSidePaneWidth(
+            containerWidth = 600.dp,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(228f, friends600.value, 0.01f)
+        assertTrue(600f - 1f - friends600.value >= 360f)
+
+        val friends672 = computeAdaptiveSidePaneWidth(
+            containerWidth = 672.dp,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(672f * 0.38f, friends672.value, 0.01f)
+        assertTrue(friends672.value in 220f..340f)
+
+        val friends900 = computeAdaptiveSidePaneWidth(
+            containerWidth = 900.dp,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(340f, friends900.value, 0.01f)
+
+        val friends1000 = computeAdaptiveSidePaneWidth(
+            containerWidth = 1000.dp,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(340f, friends1000.value, 0.01f)
+
+        // ChatScreen group roster: 36% clamped to 200..280dp with 370dp primary floor.
+        val roster600 = computeAdaptiveSidePaneWidth(
+            containerWidth = 600.dp,
+            fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+            minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+            maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+            minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(216f, roster600.value, 0.01f)
+        assertTrue(600f - 1f - roster600.value >= 370f)
+
+        val roster672 = computeAdaptiveSidePaneWidth(
+            containerWidth = 672.dp,
+            fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+            minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+            maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+            minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(672f * 0.36f, roster672.value, 0.01f)
+        assertTrue(roster672.value in 200f..280f)
+
+        val roster900 = computeAdaptiveSidePaneWidth(
+            containerWidth = 900.dp,
+            fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+            minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+            maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+            minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(280f, roster900.value, 0.01f)
+
+        val roster1000 = computeAdaptiveSidePaneWidth(
+            containerWidth = 1000.dp,
+            fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+            minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+            maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+            minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+        )
+        assertEquals(280f, roster1000.value, 0.01f)
+
+        // Primary floor caps aggressive fractions to preserve minimum primary width.
+        val primaryCapped = computeAdaptiveSidePaneWidth(
+            containerWidth = 600.dp,
+            fraction = 0.50f,
+            minWidth = 220.dp,
+            maxWidth = 340.dp,
+            minPrimaryWidth = 360.dp,
+            dividerWidth = 1.dp,
+        )
+        assertEquals(239f, primaryCapped.value, 0.01f)
+
+        // Degenerate/zero inputs never throw and stay non-negative.
+        assertEquals(
+            0f,
+            computeAdaptiveSidePaneWidth(
+                containerWidth = 0.dp,
+                fraction = Float.NaN,
+                minWidth = 220.dp,
+                maxWidth = 100.dp,
+                minPrimaryWidth = 360.dp,
+            ).value,
+            0.01f,
+        )
     }
 
     @Test
