@@ -2,9 +2,11 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpStatusException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -505,6 +507,9 @@ class LegacyMaterialFetcher(
     maxBatchSize: Int = DEFAULT_MAX_BATCH_SIZE,
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
     maxResponseBytes: Int = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+    maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
+    retryAfterMs: Long = DEFAULT_RETRY_AFTER_MS,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     private data class CacheSlot(val material: LegacyMaterial?)
 
@@ -534,6 +539,11 @@ class LegacyMaterialFetcher(
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val _completionVersion = MutableStateFlow(0L)
     private val lru = LinkedHashMap<UUID, CacheSlot>(128, 0.75f, true)
+    private val failures = BoundedFailureCache<UUID>(
+        maxEntries = maxFailureEntries,
+        clock = clock,
+        retryAfterMs = retryAfterMs,
+    )
     private val inFlight = HashSet<UUID>()
     private val pendingQueue = LinkedHashSet<UUID>()
     private var flushScheduled = false
@@ -562,6 +572,12 @@ class LegacyMaterialFetcher(
     val pending: Int
         get() = synchronized(lock) { inFlight.size }
 
+    /** Return the active transient failure while its cooldown is running, or null if retryable. */
+    fun failure(id: UUID): Throwable? {
+        if (id == FaceAppearance.NULL_ID) return null
+        return failures.get(id)
+    }
+
     /** Number of entries currently retained in the bounded LRU cache. */
     val cachedCount: Int
         get() = synchronized(lock) { lru.size }
@@ -576,7 +592,7 @@ class LegacyMaterialFetcher(
         val shouldSchedule: Boolean
         val batchGen: Long
         synchronized(lock) {
-            if (lru.containsKey(id) || id in inFlight) return
+            if (lru.containsKey(id) || id in inFlight || failures.contains(id)) return
             batchGen = generation.get()
             inFlight.add(id)
             pendingQueue.add(id)
@@ -648,7 +664,7 @@ class LegacyMaterialFetcher(
             }
             return
         }
-        val decoded = gate.withPermit {
+        val result = gate.withPermit {
             if (generation.get() != batchGen) return
             runCatching {
                 val body = LegacyMaterialCodec.encodeRequest(batch)
@@ -660,21 +676,25 @@ class LegacyMaterialFetcher(
                     30_000,
                     maxResponseBytes = maxResponseBytes,
                 )
-                if (!resp.ok) throw java.io.IOException("RenderMaterials HTTP ${resp.status}")
+                if (!resp.ok) throw HttpStatusException(resp.status, "RenderMaterials HTTP ${resp.status}")
                 LegacyMaterialCodec.decodeResponse(resp.body)
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-            }.getOrNull()
+            }
         }
+        val decoded = result.getOrNull()
+        val failure = result.exceptionOrNull()
         synchronized(lock) {
             if (generation.get() != batchGen) return
             for (id in batch) {
-                inFlight.remove(id)
+                val _ = inFlight.remove(id)
                 if (decoded != null) {
+                    failures.remove(id)
                     putBoundedLocked(id, CacheSlot(decoded[id]))
-                } else {
-                    // Negative-cache failed requests for the session to avoid retry storms.
-                    putBoundedLocked(id, CacheSlot(null))
+                } else if (failure != null) {
+                    // Record transient failures in the bounded cooldown cache rather than permanently
+                    // negative-caching null slots in the LRU for the entire session.
+                    val _ = failures.record(id, failure)
                 }
             }
             if (batch.isNotEmpty()) {
@@ -722,6 +742,7 @@ class LegacyMaterialFetcher(
     fun trimMemory() {
         synchronized(lock) {
             lru.clear()
+            failures.clear()
         }
     }
 
@@ -732,6 +753,7 @@ class LegacyMaterialFetcher(
             jobToCancel = drainJob
             drainJob = null
             lru.clear()
+            failures.clear()
             inFlight.clear()
             pendingQueue.clear()
             flushScheduled = false
@@ -744,6 +766,8 @@ class LegacyMaterialFetcher(
         const val DEFAULT_MAX_CACHE_ENTRIES: Int = 2048
         const val DEFAULT_MAX_CONCURRENT: Int = 2
         const val DEFAULT_MAX_BATCH_SIZE: Int = 64
+        const val DEFAULT_MAX_FAILURE_ENTRIES: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES
+        const val DEFAULT_RETRY_AFTER_MS: Long = BoundedFailureCache.DEFAULT_RETRY_AFTER_MS
 
         /** Construct a [LegacyMaterialFetcher] configured with the limits of [tier]. */
         fun forStreamingTier(
