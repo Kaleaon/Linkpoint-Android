@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -137,8 +136,8 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
-import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -1975,10 +1974,10 @@ fun WorldChatBar(
             NavChrome.SKEUOMORPH ->
                 Modifier
                     .fillMaxWidth()
-                    .skeuomorphRoundedBevel(
+                    .roundedTactileBevel(
                         cornerRadius = pack.cornerSmall,
                         raised = true,
-                        thickness = 1.5.dp,
+                        drawRim = false,
                     )
 
             NavChrome.MAC_AQUA ->
@@ -2658,13 +2657,11 @@ private fun NearbyChatOverlayStrip(
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
                 NavChrome.SKEUOMORPH ->
-                    Modifier
-                        .shadow(elevation = pillElevation, shape = shape, clip = false)
-                        .skeuomorphRoundedBevel(
-                            cornerRadius = pack.cornerMedium,
-                            raised = true,
-                            thickness = 1.25.dp,
-                        )
+                    Modifier.roundedTactileBevel(
+                        cornerRadius = pack.cornerMedium,
+                        raised = true,
+                        drawRim = false,
+                    )
 
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)

@@ -2627,10 +2627,10 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .skeuomorphRoundedBevel(
+                .roundedTactileBevel(
                     cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
                     raised = !isActive,
-                    thickness = 1.5.dp,
+                    drawRim = chipBorderPolicy.modifierBorder == null,
                     enabled = enabled,
                 )
 
