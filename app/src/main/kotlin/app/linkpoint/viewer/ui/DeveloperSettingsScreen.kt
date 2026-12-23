@@ -60,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -372,8 +371,9 @@ internal fun DeveloperSettingsScreen(
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
@@ -535,9 +535,9 @@ internal fun DeveloperSettingsScreen(
                     if (!statusMsg.isNullOrBlank()) {
                         val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                         ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
                             containerColor = statusColors.container,
                             contentColor = statusColors.content,
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus(statusMsg)
@@ -555,8 +555,9 @@ internal fun DeveloperSettingsScreen(
 
             item(key = "dev_settings_perf_hint_footer") {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLowest,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     androidx.compose.foundation.layout.Row(

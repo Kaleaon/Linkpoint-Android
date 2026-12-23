@@ -81,7 +81,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -812,8 +811,9 @@ private fun BindingRow(
 
     ThemedSurface(
         modifier = Modifier.fillMaxWidth(),
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),

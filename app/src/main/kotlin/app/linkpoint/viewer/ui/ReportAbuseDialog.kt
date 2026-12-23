@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -56,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -192,12 +192,13 @@ fun ReportAbuseDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.report_abuse_target_section))
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
+                shape = MaterialTheme.shapes.small,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("report_abuse_metadata_card"),
@@ -206,7 +207,7 @@ fun ReportAbuseDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
@@ -230,9 +231,9 @@ fun ReportAbuseDialog(
             Box(modifier = Modifier.fillMaxWidth()) {
                 val canSelectCategory = !isSubmitting && submittedResult == null
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
-                    borderColor = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else null,
+                    shape = MaterialTheme.shapes.small,
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -358,8 +359,8 @@ fun ReportAbuseDialog(
             submittedResult?.let { res ->
                 val successColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
                     containerColor = successColors.container,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("report_abuse_success_banner"),
@@ -369,7 +370,7 @@ fun ReportAbuseDialog(
                             .fillMaxWidth()
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
@@ -500,7 +501,7 @@ fun ReportAbuseDialog(
 private fun MetadataRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.Top,
     ) {
         Text(

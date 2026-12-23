@@ -59,7 +59,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
@@ -501,8 +500,9 @@ private fun EstateTopObjectCard(
     val itemTagPrefix = "estate_top_object_${entry.taskLocalId}"
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(itemTagPrefix),
@@ -518,7 +518,7 @@ private fun EstateTopObjectCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = objectTitle,

@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -57,7 +58,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
@@ -233,7 +233,7 @@ internal fun PostDisconnectChatSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.8f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (copiedAnnouncement.isNotBlank()) {
                 Box(
@@ -244,10 +244,10 @@ internal fun PostDisconnectChatSheet(
             }
 
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = cs.error,
-                borderColor = cs.error.copy(alpha = 0.40f),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.40f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("post_disconnect_chat_banner"),
@@ -256,7 +256,7 @@ internal fun PostDisconnectChatSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(

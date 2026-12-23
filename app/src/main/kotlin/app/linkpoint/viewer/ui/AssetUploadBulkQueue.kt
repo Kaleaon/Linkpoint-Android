@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -684,8 +684,9 @@ internal fun BulkUploadQueueSection(
         }
 
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -918,7 +919,7 @@ private fun BulkQueueItemThumbnail(
             .size(44.dp)
             .clip(shape)
             .background(boxBg)
-            .border(1.dp, borderColor, shape),
+            .themedBorder(color = borderColor, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -1043,8 +1044,9 @@ internal fun BulkUploadSharedSettingsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),

@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +66,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -375,10 +374,20 @@ fun ParcelAudioBarContent(
     val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val useShaderBackdrop = glassEnabled &&
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val surfaceTreatmentModifier = when {
-        look.surfaceTreatment == SurfaceTreatment.BEVEL -> Modifier.bevel3DFrame(
+        isSharpBevel -> Modifier.bevel3DFrame(
             sunken = false,
             doubleBevel = false,
+        )
+
+        isRoundedBevel -> Modifier.roundedTactileBevel(
+            cornerRadius = 0.dp,
+            bottomCornerRadius = 0.dp,
+            raised = true,
+            drawRim = false,
+            omitBottomEdgeWhenFlat = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
@@ -456,13 +465,10 @@ fun ParcelAudioBarContent(
             .fillMaxWidth()
             .then(surfaceTreatmentModifier)
             .testTag("parcel_audio_bar"),
-        role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
-        useDefaultBorder = false,
         tonalElevation = barElevation,
         shadowElevation = barElevation,
-        applySurfaceTreatment = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -632,10 +638,8 @@ fun ParcelAudioBarContent(
                 val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
                 val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
                     containerColor = alertContainerColor,
-                    contentColor = alertContentColor,
-                    useDefaultBorder = false,
+                    shape = look.badgeShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
@@ -703,7 +707,7 @@ private fun ParcelAudioBarActionButton(
                 .alpha(if (enabled) 1f else 0.5f)
                 .clip(shape)
                 .background(containerColor, shape)
-                .border(BorderStroke(borderWidth, borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
                 .audioClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -816,7 +820,7 @@ private fun ParcelAudioToggleButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(containerColor, shape)
-                .border(BorderStroke(borderWidth, borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
                 .audioToggleable(
                     value = checked,
                     role = Role.Switch,

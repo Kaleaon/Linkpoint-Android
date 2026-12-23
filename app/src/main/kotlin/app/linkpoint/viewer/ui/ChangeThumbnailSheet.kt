@@ -88,7 +88,6 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -746,7 +745,7 @@ internal fun ChangeThumbnailSheet(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.thumbnail_sheet_title, target.name),
@@ -795,7 +794,7 @@ internal fun ChangeThumbnailSheet(
                         )
                         .testTag("change_thumbnail_inline_status"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (busy || quotingUpload) {
                         CrystalLoader(
@@ -1098,8 +1097,9 @@ private fun ChangeThumbnailPreviewHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.large,
             containerColor = cs.surfaceContainer,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
                 .width(176.dp)
                 .aspectRatio(4f / 3f)
@@ -1301,9 +1301,8 @@ internal fun ChangeThumbnailActionRow(
         horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
             containerColor = cs.surfaceContainer,
-            useDefaultBorder = false,
             modifier = Modifier.size(40.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {

@@ -119,7 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -194,10 +193,10 @@ fun PresenceStatusChip(
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = container,
-        borderColor = border,
+        border = LocalLinkpointLook.current.borderStroke(color = border, width = layout.borderWidth),
+        useDefaultBorder = false,
         modifier =
         modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -216,7 +215,7 @@ fun PresenceStatusChip(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = presence.status.icon(),
@@ -519,7 +518,7 @@ fun PresenceSettingsDialog(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_presence_away_busy_rules_section))
             Text(
@@ -528,8 +527,9 @@ fun PresenceSettingsDialog(
                 color = cs.onSurfaceVariant,
             )
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
+                shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -644,8 +644,8 @@ fun PresenceSettingsDialog(
                 Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
                     val label = if (seconds == 0) {
@@ -912,12 +912,12 @@ fun ChatLogHistorySheet(
                 .heightIn(min = 320.dp, max = 620.dp)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
@@ -1177,7 +1177,7 @@ fun ChatLogHistorySheet(
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         items(
                             items = filtered,
@@ -1225,12 +1225,12 @@ fun ChatLogHistorySheet(
                                     .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
                                         Text(
@@ -1391,7 +1391,7 @@ fun AltAccountSwitcherDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .heightIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
                 Row(
@@ -1421,8 +1421,8 @@ fun AltAccountSwitcherDialog(
                     Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
                         ThemedHudChip(
@@ -1577,10 +1577,9 @@ private fun SavedAccountRow(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         shape = cardShape,
         containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        borderColor = if (isActive) cs.primary else null,
+        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = borderWidth),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1589,7 +1588,7 @@ private fun SavedAccountRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1601,7 +1600,7 @@ private fun SavedAccountRow(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = if (isActive) {

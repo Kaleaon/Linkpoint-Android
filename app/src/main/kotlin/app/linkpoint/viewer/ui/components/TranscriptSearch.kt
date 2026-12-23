@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -545,11 +543,7 @@ fun InlineTranscriptSearchBar(
                                 Modifier
                                     .clip(inputShape)
                                     .background(inputCs.surfaceContainerHigh)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
-                                        shape = inputShape,
-                                    )
+                                    .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
                                     .padding(start = 12.dp, end = 2.dp)
                             },
                         ),
@@ -608,10 +602,7 @@ fun InlineTranscriptSearchBar(
         }
 
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
-            shape = RectangleShape,
             containerColor = cs.surfaceContainerLow,
-            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_search_bar"),
@@ -636,7 +627,7 @@ fun InlineTranscriptSearchBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             searchInputField(
                                 Modifier
@@ -648,7 +639,7 @@ fun InlineTranscriptSearchBar(
                                     .fillMaxWidth()
                                     .padding(start = 12.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = counterText,
@@ -677,7 +668,7 @@ fun InlineTranscriptSearchBar(
                                 .fillMaxWidth()
                                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             searchInputField(Modifier.weight(1f))
 

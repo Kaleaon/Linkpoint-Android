@@ -28,6 +28,7 @@ import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -224,7 +225,9 @@ internal fun ObjectWeightsBreakdownCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -233,7 +236,7 @@ internal fun ObjectWeightsBreakdownCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -348,7 +351,9 @@ internal fun ParcelScriptInfoSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
+        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_script_info_section"),
@@ -357,7 +362,7 @@ internal fun ParcelScriptInfoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

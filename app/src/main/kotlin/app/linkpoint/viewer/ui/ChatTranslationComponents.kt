@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,6 +37,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -48,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
 
@@ -67,7 +66,7 @@ internal fun InlineTranslationFooter(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ThemedHorizontalDivider()
         when (state) {
@@ -105,7 +104,7 @@ internal fun InlineTranslationFooter(
                         }
                         .testTag("chat_translation_toggle_$messageId"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = "$translatedPrefix ·",
@@ -317,10 +316,7 @@ internal fun OutgoingTranslationPreviewStrip(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
         containerColor = cs.surfaceContainerLow,
-        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_outgoing_translation_preview"),
@@ -332,7 +328,7 @@ internal fun OutgoingTranslationPreviewStrip(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.social_chat_reply_in_chip, replyLanguageCode.uppercase()),

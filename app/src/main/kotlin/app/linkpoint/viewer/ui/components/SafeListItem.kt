@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
@@ -188,12 +187,8 @@ fun SafeListItem(
 
     ThemedSurface(
         modifier = modifier.fillMaxWidth(),
-        role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
         containerColor = containerColor,
         contentColor = contentColor,
-        useDefaultBorder = false,
-        applySurfaceTreatment = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Layout(
@@ -210,7 +205,7 @@ fun SafeListItem(
                     }
                     Column(
                         modifier = Modifier.layoutId(SAFE_LIST_SLOT_CONTENT),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
                             headlineContent()

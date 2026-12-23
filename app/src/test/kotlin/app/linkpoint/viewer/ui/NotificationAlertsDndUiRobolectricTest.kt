@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -797,5 +798,56 @@ class NotificationAlertsDndUiRobolectricTest {
             host.dndOverrideLostChannelIds.value.isEmpty()
         }
         composeRule.onNodeWithTag("sound_notif_dnd_reenable_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun playUiSoundRespectsAndroidDndForNonVipBusyBypassSoundsAndAllowsOnlyVipBypass() {
+        val host = createHost("play_ui_sound_dnd_decoupling_test")
+        val recorded = mutableListOf<Pair<UiSoundEffect, Boolean>>()
+
+        // Enable SL in-world Busy mode: non-VIP actions with respectDoNotDisturb = false still play,
+        // but must forward bypassDnd = false to LocalUiSounds.play so Android DND silences them.
+        host.session.setDoNotDisturb(true)
+
+        val nonVipEffects = listOf(
+            UiSoundEffect.TELEPORT,
+            UiSoundEffect.INVENTORY_UNPACKED,
+            UiSoundEffect.PAYMENT,
+            UiSoundEffect.SNAPSHOT_SHUTTER,
+        )
+        for (effect in nonVipEffects) {
+            host.uiSoundPolicy.resetCooldowns()
+            host.dispatchUiSound(
+                effect = effect,
+                respectDoNotDisturb = false,
+                play = { playedEffect, _, _, bypassDnd ->
+                    recorded += playedEffect to bypassDnd
+                    true
+                },
+            )
+        }
+
+        // Genuine VIP alert sets bypassSystemDnd = true and forwards bypassDnd = true.
+        host.dispatchUiSound(
+            effect = UiSoundEffect.IM_RECEIVED,
+            respectDoNotDisturb = false,
+            bypassSystemDnd = true,
+            channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            play = { playedEffect, _, _, bypassDnd ->
+                recorded += playedEffect to bypassDnd
+                true
+            },
+        )
+
+        assertEquals(
+            listOf(
+                UiSoundEffect.TELEPORT to false,
+                UiSoundEffect.INVENTORY_UNPACKED to false,
+                UiSoundEffect.PAYMENT to false,
+                UiSoundEffect.SNAPSHOT_SHUTTER to false,
+                UiSoundEffect.IM_RECEIVED to true,
+            ),
+            recorded,
+        )
     }
 }

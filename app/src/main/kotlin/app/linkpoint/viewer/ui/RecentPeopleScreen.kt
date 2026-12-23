@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -85,7 +82,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -96,11 +92,11 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -483,7 +479,7 @@ private fun RecentPeopleControlsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         val searchPlaceholder = stringResource(R.string.social_recent_search_placeholder)
         ThemedTextField(
@@ -522,8 +518,8 @@ private fun RecentPeopleControlsHeader(
                 modifier = Modifier
                     .selectableGroup()
                     .testTag("recent_people_filter_group"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for (option in RecentPeopleFilter.entries) {
                     ThemedChip(
@@ -543,7 +539,7 @@ private fun RecentPeopleControlsHeader(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(stringResource(R.string.social_recent_sort_label, activeSortName))
                             Icon(
@@ -651,15 +647,14 @@ private fun RecentPersonRow(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedClickableSurface(
-        onClick = onSelect,
-        role = ThemedSurfaceRole.TILE,
-        shape = RectangleShape,
-        color = rowBg,
+    ThemedSurface(
+        containerColor = rowBg,
         useDefaultBorder = false,
+        applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
+            .audioClickable(role = Role.Button, onClick = onSelect)
             .semantics { selected = isSelected }
             .testTag("recent_person_row_${person.id}"),
     ) {
@@ -680,7 +675,7 @@ private fun RecentPersonRow(
                     .size(40.dp)
                     .clip(badgeShape)
                     .background(avatarBg)
-                    .border(BorderStroke(1.dp, avatarBorder), badgeShape),
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = avatarBorder), shape = badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -693,7 +688,7 @@ private fun RecentPersonRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -708,10 +703,9 @@ private fun RecentPersonRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
                         containerColor = statusBg,
                         shape = badgeShape,
-                        borderColor = statusBorder,
+                        border = LocalLinkpointLook.current.borderStroke(color = statusBorder),
                         modifier = Modifier.testTag("recent_person_status_${person.id}"),
                     ) {
                         Text(
@@ -827,8 +821,8 @@ private fun RecentPersonDetailPanel(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val messageLabel = stringResource(R.string.social_people_message)
                 ThemedHudChip(
@@ -1028,12 +1022,12 @@ internal fun PeopleSearchResultRow(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

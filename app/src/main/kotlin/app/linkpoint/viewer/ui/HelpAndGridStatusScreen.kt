@@ -47,7 +47,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
@@ -337,8 +336,9 @@ fun HelpAndGridStatusScreen(
                     modifier = Modifier.testTag("help_grid_status_about_panel"),
                 ) {
                     ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                        shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_system_info_card"),
@@ -390,9 +390,9 @@ fun HelpAndGridStatusScreen(
                     copiedNotice?.let { notice ->
                         val noticeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                         ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
+                            shape = MaterialTheme.shapes.small,
                             containerColor = noticeColors.container,
-                            borderColor = cs.primary.copy(alpha = 0.4f),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus()

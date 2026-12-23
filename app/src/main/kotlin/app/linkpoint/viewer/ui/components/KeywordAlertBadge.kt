@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 
 /**
@@ -29,15 +30,15 @@ fun KeywordAlertBadge(
     modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.extraSmall,
         containerColor = style.badgeContainer,
-        borderColor = style.badgeBorder,
+        border = LocalLinkpointLook.current.borderStroke(color = style.badgeBorder),
         modifier = modifier,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.NotificationsActive,

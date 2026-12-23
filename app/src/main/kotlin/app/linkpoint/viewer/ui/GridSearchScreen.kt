@@ -81,7 +81,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -663,8 +662,9 @@ private fun GridSearchScreenState.FilterControlsSection(
 
     AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.medium,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("grid_search_filter_drawer"),
@@ -1577,7 +1577,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
@@ -2428,7 +2428,7 @@ internal fun SearchResultCard(
 ) {
     val rowEnabled = actionLabel == null || (!isLoading && !secondaryIsLoading)
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
         useDefaultBorder = false,
         enabled = rowEnabled,

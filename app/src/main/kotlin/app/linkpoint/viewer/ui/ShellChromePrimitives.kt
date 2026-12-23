@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -57,6 +56,7 @@ import androidx.compose.material3.NavigationRailItemColors
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -164,13 +164,13 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
@@ -1518,10 +1518,9 @@ internal fun ShellTabBadge(
     val contentColor = if (active) cs.onPrimary else cs.onPrimaryContainer
 
     ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
         containerColor = containerColor,
         contentColor = contentColor,
-        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -1760,15 +1759,12 @@ private fun DecoratedChromeSurface(
         },
     )
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
         containerColor = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
-        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
-        applySurfaceTreatment = false,
         modifier = decoratedModifier,
         content = content,
     )
@@ -2206,9 +2202,9 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2241,9 +2237,9 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
-            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2472,6 +2468,9 @@ internal fun AdaptiveM3NavigationRail(
     contentColor: Color,
     windowInsets: WindowInsets,
     modifier: Modifier = Modifier,
+    baseWidth: Dp? = null,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    packGeometry: LpPackGeometry? = null,
     baseGap: Dp = 4.dp,
     topSpacerHeight: Dp = 8.dp,
     itemCount: Int = NavDestination.ALL_ITEMS.size,
@@ -2480,6 +2479,19 @@ internal fun AdaptiveM3NavigationRail(
     overflowFadeColor: Color = containerColor,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
+    val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
+    val adaptiveWidthModifier = if (resolvedBaseWidth != null) {
+        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth, maxWidth = maxWidth))
+    } else {
+        val windowWidthDp = rememberWindowWidthDp()
+        val viewportCap = if (windowWidthDp > 0.dp) {
+            windowWidthDp * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION
+        } else {
+            maxWidth
+        }
+        val fallbackMaxWidth = minOf(maxWidth, viewportCap).coerceAtLeast(SHELL_PACK_RAIL_MIN_WIDTH)
+        Modifier.widthIn(max = fallbackMaxWidth)
+    }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -2502,7 +2514,9 @@ internal fun AdaptiveM3NavigationRail(
         containerColor = containerColor,
         contentColor = contentColor,
         windowInsets = windowInsets,
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier
+            .fillMaxHeight()
+            .then(adaptiveWidthModifier),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -2639,7 +2653,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 icon()
@@ -2975,7 +2989,7 @@ internal fun ShellTabSurface(
         modifier = modifier
             .clip(shape)
             .background(color, shape)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (border != null) Modifier.themedBorder(border = border, shape = shape) else Modifier)
             .shellTabSelectable(
                 selected = selected,
                 shape = shape,
@@ -3061,7 +3075,7 @@ internal fun MetroCompactPivotTab(
     ) {
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
@@ -3174,7 +3188,7 @@ internal fun MetroCompactAppBarRow(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = statusText,

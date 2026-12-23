@@ -2,9 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,7 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -79,6 +76,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
 import java.time.ZoneId
@@ -291,10 +289,7 @@ fun ScriptDebugConsoleSheet(
                         enabled = inScene,
                         variant = ThemedButtonVariant.TONAL,
                         shape = look.buttonShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f),
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("script_debug_action_inspect"),
@@ -381,7 +376,7 @@ fun ScriptDebugConsoleSheet(
                     .fillMaxWidth()
                     .background(cs.surfaceContainerLow.copy(alpha = 0.65f))
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -477,10 +472,10 @@ fun ScriptDebugConsoleSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -588,7 +583,7 @@ private fun ScriptDebugTabItem(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -601,9 +596,8 @@ private fun ScriptDebugTabItem(
             )
             if (badgeCount != null && badgeCount > 0) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.surfaceContainerHigh,
-                    useDefaultBorder = false,
+                    shape = look.badgeShape,
                 ) {
                     Text(
                         text = badgeCount.toString(),
@@ -731,7 +725,7 @@ fun ProjectedScriptErrorOverlay(
                         .size(if (reducedMotion) 36.dp else 38.dp)
                         .clip(look.badgeShape)
                         .background(cs.surface.copy(alpha = 0.86f))
-                        .border(1.5.dp, lp.warn.copy(alpha = 0.85f), look.badgeShape),
+                        .themedBorder(color = lp.warn.copy(alpha = 0.85f), width = 1.5.dp, shape = look.badgeShape),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Status.Warning,

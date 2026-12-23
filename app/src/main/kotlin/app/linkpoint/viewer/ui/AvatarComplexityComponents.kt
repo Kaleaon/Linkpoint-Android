@@ -276,8 +276,9 @@ internal fun SelfAvatarComplexitySummaryCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -366,9 +367,9 @@ internal fun SelfAvatarComplexityMetricsContent(
                 color = cs.onSurface,
             )
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
                 containerColor = complexityColors.badgeContainerColor,
-                borderColor = complexityColors.badgeBorderColor,
+                border = LocalLinkpointLook.current.borderStroke(color = complexityColors.badgeBorderColor),
             ) {
                 Text(
                     text = badgeLabel,

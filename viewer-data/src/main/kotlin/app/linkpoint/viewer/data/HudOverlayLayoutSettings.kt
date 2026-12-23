@@ -404,6 +404,7 @@ data class HudClusterVisibilitySettings(
     val performanceMonitorEnabled: Boolean = DEFAULT_PERFORMANCE_MONITOR_ENABLED,
     val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
     val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
+    val showInlineCamGfxOverlay: Boolean = DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY,
 ) {
     /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
     val showPerformanceOverlays: Boolean
@@ -421,7 +422,7 @@ data class HudClusterVisibilitySettings(
     val isDefault: Boolean
         get() = this == DEFAULT
 
-    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap and Performance toggles. */
+    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap, Performance, and Inline CAM/GFX toggles. */
     fun withAllPrimaryClustersShown(): HudClusterVisibilitySettings = copy(
         showTopEssentialsBar = true,
         showMovementPad = true,
@@ -438,6 +439,7 @@ data class HudClusterVisibilitySettings(
         const val DEFAULT_PERFORMANCE_MONITOR_ENABLED = false
         const val DEFAULT_SHOW_RENDER_STATS = false
         const val DEFAULT_SHOW_LAG_METER = false
+        const val DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY = false
 
         val DEFAULT = HudClusterVisibilitySettings()
     }

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -56,7 +54,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -398,10 +395,7 @@ internal fun AnimationExplorerPanelContent(
         val displayStatus = statusMessage ?: if (!isConnected) offlineBanner else null
         if (displayStatus != null) {
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                shape = RectangleShape,
                 containerColor = cs.surfaceContainerLow,
-                useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -591,10 +585,7 @@ private fun AnimationExplorerRowItem(
                     enabled = blacklistEnabled,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = BorderStroke(
-                        1.dp,
-                        if (blacklistEnabled) cs.error.copy(alpha = 0.55f) else cs.error.copy(alpha = 0.25f),
-                    ),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (blacklistEnabled) cs.error.copy(alpha = 0.55f) else cs.error.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("animation_explorer_action_blacklist_${row.animationId}"),

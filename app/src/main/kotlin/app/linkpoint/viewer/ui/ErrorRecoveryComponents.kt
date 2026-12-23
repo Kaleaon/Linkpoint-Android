@@ -6,7 +6,6 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -28,7 +27,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
@@ -80,11 +78,8 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .testTag("error_recovery_banner"),
-        role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
         containerColor = bannerBg,
         contentColor = bannerFg,
-        useDefaultBorder = false,
     ) {
         LinkpointLoadingState(
             modifier = Modifier.fillMaxWidth(),
@@ -144,9 +139,10 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
         maxWidth = 480.dp,
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLowest,
             contentColor = cs.onSurface,
+            shape = look.cardShape,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -238,14 +234,15 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
 
         if (showTelemetry) {
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
                 containerColor = cs.background,
                 contentColor = extra.ok,
+                shape = look.cardShape,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.shell_error_recovery_issue, err.code, err.category),

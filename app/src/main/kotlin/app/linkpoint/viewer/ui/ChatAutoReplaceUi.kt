@@ -37,7 +37,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import kotlinx.coroutines.delay
@@ -231,7 +230,7 @@ internal fun ChatAutoReplaceUndoBanner(
         edit.replacementText,
     )
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         modifier = modifier

@@ -112,7 +112,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1945,13 +1944,12 @@ internal fun SoundExplorerSection(
                 }
 
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
                     containerColor = if (isExpanded) {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
-                    useDefaultBorder = false,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

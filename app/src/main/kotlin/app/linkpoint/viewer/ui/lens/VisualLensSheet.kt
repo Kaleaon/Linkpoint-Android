@@ -170,7 +170,9 @@ fun VisualLensSheet(
                         VisualLensPartialFailureNotice(failedEngines = scanState.failedEngines)
                     }
                     ThemedSurface(
+                        shape = look.cardShape,
                         containerColor = cs.surfaceContainerLow,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
@@ -576,10 +578,10 @@ private fun VisualLensExtractedTextSection(
         else -> extractedText
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedSectionTitle(
@@ -603,7 +605,9 @@ private fun VisualLensExtractedTextSection(
         }
 
         ThemedSurface(
+            shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             SelectionContainer {
@@ -619,8 +623,8 @@ private fun VisualLensExtractedTextSection(
         }
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedHudChip(
@@ -703,7 +707,9 @@ private fun VisualLensTranslationFeedback(
     when (translationState) {
         is VisualLensTranslationState.ModelDownloadRequired -> {
             ThemedSurface(
+                shape = look.cardShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -711,7 +717,7 @@ private fun VisualLensTranslationFeedback(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(
@@ -777,7 +783,7 @@ private fun VisualLensTranslationFeedback(
                 VisualLensTranslationErrorReason.TRANSLATION_FAILED ->
                     stringResource(R.string.visual_lens_translation_error_failed)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,

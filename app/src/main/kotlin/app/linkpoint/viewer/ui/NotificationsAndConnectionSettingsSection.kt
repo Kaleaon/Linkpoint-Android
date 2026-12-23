@@ -91,7 +91,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -347,9 +346,9 @@ internal fun KeywordAlertsSettingsPanel(
             }
         }
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.medium,
             containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
-            borderColor = if (isPreviewMatch) highlightStyle.bubbleBorder else null,
+            border = LocalLinkpointLook.current.borderStroke(color = if (isPreviewMatch) highlightStyle.bubbleBorder else cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
@@ -660,9 +659,9 @@ internal fun NotificationsSettingsPanel(
         if (!osNotificationsEnabled) {
             val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                borderColor = cs.error.copy(alpha = 0.5f),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
@@ -874,7 +873,7 @@ internal fun FriendPresenceAlertsSubsection(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.friend_presence_alerts_title),
@@ -910,9 +909,9 @@ internal fun FriendPresenceAlertsSubsection(
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
         )
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (localChatEnabled) 1f else 0.45f)
@@ -1094,9 +1093,8 @@ internal fun ConnectionSettingsPanel(
                 BatteryComplianceState.RESTRICTED -> cs.errorContainer to cs.onErrorContainer
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
                 containerColor = badgeContainerColor,
-                useDefaultBorder = false,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -1160,11 +1158,8 @@ internal fun ConnectionSettingsPanel(
                     cs.errorContainer to cs.onErrorContainer
                 }
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
                     containerColor = alarmBadgeContainerColor,
-                    contentColor = alarmBadgeContentColor,
                     shape = MaterialTheme.shapes.small,
-                    useDefaultBorder = false,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(
@@ -1247,9 +1242,8 @@ internal fun ConnectionSettingsPanel(
                     modifier = Modifier.weight(1f),
                 )
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
                     containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    useDefaultBorder = false,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(
