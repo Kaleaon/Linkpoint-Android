@@ -642,6 +642,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         assertEquals(LayoutPacks.TERMINAL.key, app.host.layout.value)
         assertEquals("ink", app.host.palette.value)
         val _ = composeRule.onNodeWithText("[ TERMINAL · INK TERMINAL ]").assertExists()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_live_preview_top_rule").assertDoesNotExist()
     }
 
     @Test

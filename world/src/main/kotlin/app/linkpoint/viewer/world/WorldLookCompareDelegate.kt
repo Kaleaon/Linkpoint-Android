@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.ResolvedCinematicGrade
@@ -144,6 +145,9 @@ internal class WorldLookCompareDelegate(
         fovDegrees: Double,
         near: Double,
         far: Double,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        gpuOverloadedOrConserve: Boolean = false,
+        postProcessingSupported: Boolean = true,
     ) {
         val sanitized = comparison.sanitized()
         val splitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
@@ -152,6 +156,9 @@ internal class WorldLookCompareDelegate(
             stereoPreviewEnabled = stereoPreviewEnabled,
             isFilamentBackend = true,
             capturingPanorama = capturingPanorama,
+            deviceTier = deviceTier,
+            gpuOverloadedOrConserve = gpuOverloadedOrConserve,
+            postProcessingSupported = postProcessingSupported,
         )
         if (
             !splitAvailability.available ||
