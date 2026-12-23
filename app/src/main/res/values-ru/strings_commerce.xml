@@ -525,6 +525,7 @@
     <string name="upload_bulk_edit_done">Готово</string>
     <string name="upload_bulk_edit_name_label">Имя ресурса</string>
     <string name="upload_bulk_empty_queue">В очереди загрузки нет ресурсов</string>
+    <string name="upload_bulk_error_spool_missing">Кэшированные данные загрузки отсутствуют. Добавьте файл снова.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d элемент · Баланс %2$s</item>
         <item quantity="few">%1$d элемента · Баланс %2$s</item>
@@ -541,6 +542,7 @@
     <string name="upload_bulk_mesh_not_supported">3D-меши необходимо загружать по отдельности</string>
     <string name="upload_bulk_next_owner_label">Следующий владелец</string>
     <string name="upload_bulk_preparing">Подготовка…</string>
+    <string name="upload_bulk_queue_limit_reached">Достигнут лимит очереди (макс. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Очередь пакетной загрузки</string>
     <string name="upload_bulk_queue_summary">Очередь загрузки · %1$d совместимых, %2$d пропущено</string>
     <string name="upload_bulk_queue_summary_compatible_only">Очередь загрузки · %1$d совместимых</string>
@@ -560,6 +562,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Пропустить</string>
     <string name="upload_bulk_skipped_prefix">Пропущено · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Превышен лимит кэша пакета (макс. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Недостаточно свободного места для подготовки файла</string>
     <string name="upload_bulk_status_failed">Ошибка · %1$s</string>
     <string name="upload_bulk_status_uploaded">Загружено</string>
     <string name="upload_bulk_status_uploading">Загрузка…</string>
