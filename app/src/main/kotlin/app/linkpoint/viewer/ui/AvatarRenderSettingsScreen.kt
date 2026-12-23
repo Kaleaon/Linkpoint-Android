@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -437,7 +438,13 @@ internal fun AvatarRenderSettingsScreen(
                 }
             },
         ) {
-            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+            Text(
+                pluralStringResource(
+                    R.plurals.avatar_render_settings_clear_all_message,
+                    allRows.size,
+                    allRows.size,
+                ),
+            )
         }
     }
 }
@@ -578,7 +585,11 @@ private fun formatAvatarOverrideUpdatedLabel(
 
             days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
 
-            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+            days in 2L..6L -> context.resources.getQuantityString(
+                R.plurals.avatar_render_settings_updated_days_ago,
+                days.toInt(),
+                days.toInt(),
+            )
 
             days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
 
