@@ -9,6 +9,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -2218,6 +2219,210 @@ class WorldHudCoordinatorTest {
                 dragDeltaDp = 180.dp,
                 velocityPxPerSec = 900f,
                 viewportHeight = viewportHeight,
+            ),
+        )
+    }
+
+    @Test
+    fun oneHandedHudSettingsPersistModeSwapHandAndPreserveCustomClusterPositions() {
+        val customPos = mapOf(
+            Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0.15f, 0.80f),
+            Hud2dClusterId.TOP_ESSENTIALS to Hud2dClusterPosition(0.10f, 0.05f),
+        )
+        val base = HudOverlayLayoutSettings.DEFAULT.copy(clusterPositions = customPos)
+        assertEquals(OneHandedHudMode.OFF, base.oneHandedMode)
+
+        val right = base.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, right.oneHandedMode)
+        assertFalse("Non-OFF one-handed mode must not be considered default", right.isDefault)
+        assertEquals("Enabling one-handed mode must preserve custom 2D clusterPositions", customPos, right.clusterPositions)
+
+        val swappedLeft = right.withSwappedOneHandedHand()
+        assertEquals(OneHandedHudMode.LEFT_THUMB, swappedLeft.oneHandedMode)
+        assertEquals(customPos, swappedLeft.clusterPositions)
+
+        val swappedBackRight = swappedLeft.withSwappedOneHandedHand()
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, swappedBackRight.oneHandedMode)
+
+        val disabled = swappedBackRight.withOneHandedMode(OneHandedHudMode.OFF)
+        assertEquals(OneHandedHudMode.OFF, disabled.oneHandedMode)
+        assertEquals("Returning to OFF must preserve custom 2D clusterPositions", customPos, disabled.clusterPositions)
+
+        assertEquals(OneHandedHudMode.OFF, OneHandedHudMode.OFF.swapped())
+        assertEquals(OneHandedHudMode.OFF, OneHandedHudMode.fromKey("unknown_key"))
+        assertEquals(OneHandedHudMode.LEFT_THUMB, OneHandedHudMode.fromKey("left_thumb"))
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, OneHandedHudMode.fromKey("right_thumb"))
+    }
+
+    @Test
+    fun resolveEffectiveOneHandedHudModeActivatesOnlyOnCompactPortraitPhones() {
+        val compactPortrait = classifyLinkpointWindowClass(widthDp = 390f, heightDp = 844f)
+        val landscapePhone = classifyLinkpointWindowClass(widthDp = 844f, heightDp = 390f)
+        val tabletPortrait = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
+        val foldableBook = classifyLinkpointWindowClass(
+            widthDp = 390f,
+            heightDp = 844f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 520, bottom = 1200),
+                isSeparating = true,
+            ),
+        )
+        val foldableTabletop = classifyLinkpointWindowClass(
+            widthDp = 390f,
+            heightDp = 844f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 500, right = 1200, bottom = 520),
+                isSeparating = true,
+            ),
+        )
+        val desktopFloaters = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 800f,
+            desktopFloatersEnabled = true,
+        )
+
+        assertEquals(
+            OneHandedHudMode.RIGHT_THUMB,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, compactPortrait),
+        )
+        assertEquals(
+            OneHandedHudMode.LEFT_THUMB,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.LEFT_THUMB, compactPortrait),
+        )
+        assertEquals(
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.OFF, compactPortrait),
+        )
+        assertEquals(
+            "One-handed mode must suspend during 2D layout edit mode",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, compactPortrait, hud2dEditLayoutMode = true),
+        )
+        assertEquals(
+            "One-handed mode must suspend on landscape phones",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, landscapePhone),
+        )
+        assertEquals(
+            "One-handed mode must suspend on tablets",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, tabletPortrait),
+        )
+        assertEquals(
+            "One-handed mode must suspend on foldable BOOK posture",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, foldableBook),
+        )
+        assertEquals(
+            "One-handed mode must suspend on foldable TABLETOP posture",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, foldableTabletop),
+        )
+        assertEquals(
+            "One-handed mode must suspend on desktop floaters",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, desktopFloaters),
+        )
+    }
+
+    @Test
+    fun oneHandedSlotResolutionDocksMovementAndActionClusterOnActiveThumbSide() {
+        for (placement in ThumbstickPlacement.entries) {
+            val rightSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.RIGHT_THUMB)
+            assertTrue(rightSlots.isOneHandedActive)
+            assertEquals(androidx.compose.ui.Alignment.BottomEnd, rightSlots.movementPadAlignment)
+            assertEquals(androidx.compose.ui.Alignment.End, rightSlots.movementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.Alignment.BottomEnd, rightSlots.camFlyAlignment)
+            assertEquals(androidx.compose.ui.Alignment.End, rightSlots.camFlyHorizontalAlignment)
+
+            val leftSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.LEFT_THUMB)
+            assertTrue(leftSlots.isOneHandedActive)
+            assertEquals(androidx.compose.ui.Alignment.BottomStart, leftSlots.movementPadAlignment)
+            assertEquals(androidx.compose.ui.Alignment.Start, leftSlots.movementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.Alignment.BottomStart, leftSlots.camFlyAlignment)
+            assertEquals(androidx.compose.ui.Alignment.Start, leftSlots.camFlyHorizontalAlignment)
+        }
+    }
+
+    @Test
+    fun solveOneHandedSlotsKeepsControlsOverlapFreeInLowerThumbZoneAndMirrorsCleanly() {
+        val viewports = listOf(390f to 844f, 360f to 780f)
+        for ((width, height) in viewports) {
+            val rightSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+            val leftSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.LEFT_THUMB)
+
+            val rightGeom = requireNotNull(
+                WorldHudSlotLayout.solveOneHandedSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    layoutSettings = rightSettings,
+                    hasWornHud = true,
+                    chatBarVisible = true,
+                    bannerActive = true,
+                    bannerHeightDp = 56f,
+                    mcpKillSwitchVisible = true,
+                ),
+            )
+            val leftGeom = requireNotNull(
+                WorldHudSlotLayout.solveOneHandedSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    layoutSettings = leftSettings,
+                    hasWornHud = true,
+                    chatBarVisible = true,
+                    bannerActive = true,
+                    bannerHeightDp = 56f,
+                    mcpKillSwitchVisible = true,
+                ),
+            )
+
+            for (geom in listOf(rightGeom, leftGeom)) {
+                val label = "${width.toInt()}x${height.toInt()} ${geom.effectiveMode}"
+                val pad = requireNotNull(geom.movementPadBounds)
+                val action = requireNotNull(geom.actionClusterBounds)
+                val rail = geom.utilityRailBounds
+                val banner = requireNotNull(geom.bannerBounds)
+                val chat = requireNotNull(geom.chatBarBounds)
+
+                assertFalse("Action cluster must not overlap movement pad ($label)", action.overlaps(pad))
+                assertTrue("Action cluster must stack >= 8dp above movement pad ($label)", action.verticalGapTo(pad) >= 8f)
+                assertFalse("Utility rail must not overlap movement pad ($label)", rail.overlaps(pad))
+                assertFalse("Utility rail must not overlap action cluster ($label)", rail.overlaps(action))
+                assertFalse("Banner must not overlap movement pad ($label)", banner.overlaps(pad))
+                assertFalse("Banner must not overlap action cluster ($label)", banner.overlaps(action))
+                assertFalse("Banner must not overlap utility rail ($label)", banner.overlaps(rail))
+                assertFalse("Movement pad must not overlap chat bar ($label)", pad.overlaps(chat))
+                assertFalse("Utility rail must not overlap chat bar ($label)", rail.overlaps(chat))
+                assertTrue("Banner must sit >= 8dp above thumb dock ($label)", banner.verticalGapTo(action) >= 8f)
+                assertTrue("Banner must sit >= 8dp above utility rail ($label)", banner.verticalGapTo(rail) >= 8f)
+                assertTrue("Utility rail must remain inside viewport horizontal bounds ($label)", rail.left >= 0f && rail.right <= width)
+            }
+
+            // Verify exact horizontal mirroring between RIGHT_THUMB and LEFT_THUMB.
+            val rPad = requireNotNull(rightGeom.movementPadBounds)
+            val lPad = requireNotNull(leftGeom.movementPadBounds)
+            assertEquals("Mirrored movement pad left/right on ${width.toInt()}dp", width - rPad.right, lPad.left, 1e-2f)
+            assertEquals("Mirrored utility rail left/right on ${width.toInt()}dp", width - rightGeom.utilityRailBounds.right, leftGeom.utilityRailBounds.left, 1e-2f)
+        }
+
+        // Suspended on landscape phone and 2D edit mode.
+        assertEquals(
+            null,
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 844f,
+                viewportHeightDp = 390f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+            ),
+        )
+        assertEquals(
+            null,
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+                hud2dEditLayoutMode = true,
             ),
         )
     }
