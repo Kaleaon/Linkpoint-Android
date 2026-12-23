@@ -313,7 +313,7 @@ internal fun GroupsChat(
                                 headlineContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         Text(
                                             text = g.name.ifBlank { "—" },
@@ -342,7 +342,7 @@ internal fun GroupsChat(
                                     {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                         ) {
                                             if (noticeCount > 0) {
                                                 ThemedSurface(

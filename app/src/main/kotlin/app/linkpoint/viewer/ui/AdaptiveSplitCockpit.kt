@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,12 +253,12 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     onExpandFullScreen: (() -> Unit)? = null,
+    isStackedVertical: Boolean = LocalWindowPosture.current.isTabletop,
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val windowPosture = LocalWindowPosture.current
     val performUiAudio = rememberUiAudioPerformer()
     val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
@@ -286,7 +285,7 @@ fun AdaptiveSplitCockpitPane(
         playCloseSound = false,
         closeTestTag = "split_cockpit_collapse",
         closeContentDescription = stringResource(
-            if (windowPosture.isTabletop) {
+            if (isStackedVertical) {
                 R.string.shell_root_collapse_bottom_cockpit
             } else {
                 R.string.shell_root_collapse_side_cockpit
@@ -304,7 +303,10 @@ fun AdaptiveSplitCockpitPane(
                     shape = look.chipShape,
                     containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = BorderStroke(look.controlBorderWidth, headerContentTint.copy(alpha = 0.45f)),
+                    border = look.borderStroke(
+                        color = headerContentTint.copy(alpha = 0.45f),
+                        width = look.controlBorderWidth,
+                    ),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
@@ -331,7 +333,7 @@ fun AdaptiveSplitCockpitPane(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.System.Sliders,
@@ -368,10 +370,7 @@ fun AdaptiveSplitCockpitPane(
                             shape = look.panelShape,
                             containerColor = look.panelSurface,
                             contentColor = cs.onSurface,
-                            border = BorderStroke(
-                                width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                                color = look.controlBorder,
-                            ),
+                            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
                                 .onPreviewKeyEvent { keyEvent ->
@@ -434,7 +433,7 @@ fun AdaptiveSplitCockpitPane(
                                                 .weight(1f)
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
                                             Icon(
                                                 imageVector = pane.icon,

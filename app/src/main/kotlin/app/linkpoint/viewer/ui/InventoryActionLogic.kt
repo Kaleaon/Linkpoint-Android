@@ -2295,6 +2295,7 @@ object InventoryActionLogic {
         target: InventoryTarget,
         rlvaAllowsRez: Boolean = true,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -2333,6 +2334,7 @@ object InventoryActionLogic {
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
+                val hasWornDescendant = activeWornItemIds.isNotEmpty() && state.hasWornDescendant(folder.id, activeWornItemIds)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
                 var hasUnloadedDescendant = false
@@ -2371,9 +2373,9 @@ object InventoryActionLogic {
                     canCreateLink = false,
                     canRestoreFromTrash = !mutationBlocked && !inCurrentOutfit && inTrash,
                     canMoveToTrash = !mutationBlocked && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
-                    canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && (inTrash || trashId == null),
-                    canEmptyTrashWithConfirm = isTrashRoot,
-                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
+                    canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && !hasWornDescendant && (inTrash || trashId == null),
+                    canEmptyTrashWithConfirm = isTrashRoot && !hasWornDescendant,
+                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot && !hasWornDescendant,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
@@ -2417,6 +2419,7 @@ object InventoryActionLogic {
                 val inTrash = state.isItemInTrash(item)
                 val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
+                val isActivelyWorn = item.id in activeWornItemIds
                 val transferable = rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
@@ -2428,7 +2431,7 @@ object InventoryActionLogic {
                     canCreateLink = state.canCreateLinkTo(item),
                     canRestoreFromTrash = !inCurrentOutfit && inTrash,
                     canMoveToTrash = !inCurrentOutfit && trashId != null && !inTrash,
-                    canDeletePermanentlyWithConfirm = !inCurrentOutfit && (inTrash || trashId == null),
+                    canDeletePermanentlyWithConfirm = !inCurrentOutfit && !isActivelyWorn && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = false,
                     canShare = transferable,
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
@@ -2743,9 +2746,18 @@ object InventoryActionLogic {
         var hasUnloadedShareSubtree = false
         var hasUnloadedPermissionsSubtree = false
         var hasProtected = false
+        val activeWornItemIds = state.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
 
         for (target in targets) {
-            val caps = capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
+            val caps = capabilitiesFor(
+                state = state,
+                target = target,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
                 hasProtected = true
             }
