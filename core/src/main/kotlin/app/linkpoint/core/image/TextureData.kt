@@ -2858,6 +2858,7 @@ class TextureFetcher(
             downloadJob.invokeOnCompletion { val _ = inFlightRaw.remove(id, downloadJob) }
         } else {
             downloadJob.cancel()
+            telemetry.recordCoalescedJoin()
         }
         winner.start()
         val bytes = winner.await().getOrThrow()
