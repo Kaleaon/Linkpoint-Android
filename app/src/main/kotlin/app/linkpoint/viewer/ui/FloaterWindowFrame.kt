@@ -44,9 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -79,6 +81,7 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -316,6 +319,7 @@ internal fun FloaterWindowFrame(
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
             modifier = containerSizeModifier
+                .floaterHardOffsetShadow(chrome.shadow)
                 .then(
                     when {
                         chrome.isStargateTacticalFrame -> {
@@ -775,4 +779,27 @@ private fun FloaterCaptionButton(
             }
         }
     }
+}
+
+/**
+ * Draws a crisp, unclipped hard-offset drop shadow behind a floater surface when [shadow]
+ * specifies an enabled 0dp-blur shadow (such as [ShadowPolicy.BEVEL] on Win95 floaters).
+ * Elevated (`blurRadius > 0.dp`) and disabled shadows leave rendering to `ThemedSurface`
+ * elevation or render nothing.
+ */
+internal fun Modifier.floaterHardOffsetShadow(shadow: DesktopShadowSpec): Modifier = if (
+    shadow.enabled && shadow.blurRadius == 0.dp
+) {
+    this.drawBehind {
+        drawRect(
+            color = shadow.color,
+            topLeft = Offset(
+                x = shadow.offsetX.toPx(),
+                y = shadow.offsetY.toPx(),
+            ),
+            size = size,
+        )
+    }
+} else {
+    this
 }
