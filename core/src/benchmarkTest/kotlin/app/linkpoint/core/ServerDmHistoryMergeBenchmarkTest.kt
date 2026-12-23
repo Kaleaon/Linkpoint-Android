@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.model.ChatEntry
@@ -149,6 +150,8 @@ class ServerDmHistoryMergeBenchmarkTest {
         assertEquals(threadCount, pages.size)
 
         val threadBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         data class BenchResult(
             val elapsedMs: Double,
@@ -188,6 +191,7 @@ class ServerDmHistoryMergeBenchmarkTest {
                 for (page in pages) {
                     session.applyServerDmHistoryPage(selfId, page)
                     constructedServer += page.messages.size
+                    blackhole.consume(session.chat.value.size)
                 }
 
                 val elapsedNs = System.nanoTime() - startNs
@@ -284,6 +288,7 @@ class ServerDmHistoryMergeBenchmarkTest {
                     val localIm = rebuiltLocal.filter { it.kind == ChatKind.IM }
                     val merged = ChatHistoryDeduplicator.mergeImSources(primary = rebuiltServer, secondary = localIm)
                     legacyChat.value = (nonIm + merged).sortedBy { it.timestampMs }
+                    blackhole.consume(legacyChat.value.size)
                 }
 
                 val elapsedNs = System.nanoTime() - startNs
@@ -353,6 +358,9 @@ class ServerDmHistoryMergeBenchmarkTest {
             )
         }
 
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
         assertEquals(legacy.finalSize, incremental.finalSize)
         assertEquals(2_000, incremental.serverEntriesConstructed)
         assertEquals(1_050, incremental.localEntriesConverted)
