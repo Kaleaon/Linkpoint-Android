@@ -43,6 +43,8 @@ data class RenderTierPolicy(
     val skyCubemapSize: Int = STANDARD_SKY_CUBEMAP_SIZE,
     /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
     val allowPlanarMirrors: Boolean = allowWaterRefraction,
+    /** Whether dedicated offscreen planar water reflection passes are permitted on this tier. */
+    val allowWaterPlanarReflection: Boolean = allowPlanarMirrors,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
     val allowHeavyPostAndAa: Boolean,
     /** Whether optional post-FX (bloom, depth of field, weather precipitation) are capped off. */
