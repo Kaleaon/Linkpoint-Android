@@ -22,6 +22,24 @@ data class HopTourImportResult(
     val stagedForNextLogin: Boolean,
 )
 
+/** Undo token capturing a deleted tour and its prior index and active state for one account scope. */
+data class DeletedHopItinerary(
+    val accountScope: String,
+    val itinerary: HopItinerary,
+    val originalIndex: Int,
+    val wasActive: Boolean,
+    val wasPaused: Boolean,
+)
+
+/** Undo token capturing a removed stop and its prior index within a tour for one account scope. */
+data class DeletedHopStop(
+    val accountScope: String,
+    val itineraryId: String,
+    val itineraryName: String,
+    val stop: HopItineraryStop,
+    val originalIndex: Int,
+)
+
 /** Confirmation prompt shown when an itinerary stop targets a different grid than the active session. */
 data class CrossGridHopStopPrompt(
     val itineraryId: String,
@@ -185,6 +203,80 @@ class HopItineraryController(
         }
     }
 
+    /**
+     * Deletes [itineraryId] and returns a [DeletedHopItinerary] undo token capturing its original
+     * index and active/paused state, or `null` if no account is bound or the tour does not exist.
+     */
+    fun deleteItineraryWithUndo(itineraryId: String): DeletedHopItinerary? = synchronized(lock) {
+        val scope = boundAccountScope ?: return@synchronized null
+        val currentUi = _state.value
+        val originalIndex = currentUi.itineraries.indexOfFirst { it.id == itineraryId }
+        if (originalIndex < 0) return@synchronized null
+        val removed = currentUi.itineraries[originalIndex]
+        val wasActive = currentUi.activeItineraryId == itineraryId
+        val wasPaused = wasActive && currentUi.activePaused
+        val currentSnap = HopItinerarySnapshot(
+            itineraries = currentUi.itineraries,
+            activeItineraryId = currentUi.activeItineraryId,
+            activePaused = currentUi.activePaused,
+        )
+        val nextSnap = HopItineraryReducer.deleteItinerary(currentSnap, itineraryId)
+        store.save(scope, nextSnap)
+        _state.update {
+            it.copy(
+                itineraries = nextSnap.itineraries,
+                activeItineraryId = nextSnap.activeItineraryId,
+                activePaused = nextSnap.activePaused,
+                activeTargetStopId = if (wasActive) null else it.activeTargetStopId,
+                pendingCrossGridStop = if (it.pendingCrossGridStop?.itineraryId == itineraryId) {
+                    null
+                } else {
+                    it.pendingCrossGridStop
+                },
+            )
+        }
+        DeletedHopItinerary(
+            accountScope = scope,
+            itinerary = removed,
+            originalIndex = originalIndex,
+            wasActive = wasActive,
+            wasPaused = wasPaused,
+        )
+    }
+
+    /**
+     * Restores a previously deleted tour captured by [deleteItineraryWithUndo]. Returns `false` if
+     * the bound account changed or logged out, or if a tour with the same ID already exists.
+     */
+    fun restoreItinerary(deleted: DeletedHopItinerary): Boolean = synchronized(lock) {
+        val scope = boundAccountScope ?: return@synchronized false
+        if (!scope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
+        val currentUi = _state.value
+        val currentSnap = HopItinerarySnapshot(
+            itineraries = currentUi.itineraries,
+            activeItineraryId = currentUi.activeItineraryId,
+            activePaused = currentUi.activePaused,
+        )
+        if (currentSnap.itineraries.any { it.id == deleted.itinerary.id }) return@synchronized false
+        val nextSnap = HopItineraryReducer.restoreItinerary(
+            snapshot = currentSnap,
+            itinerary = deleted.itinerary,
+            index = deleted.originalIndex,
+            wasActive = deleted.wasActive,
+            wasPaused = deleted.wasPaused,
+        )
+        if (nextSnap == currentSnap) return@synchronized false
+        store.save(scope, nextSnap)
+        _state.update {
+            it.copy(
+                itineraries = nextSnap.itineraries,
+                activeItineraryId = nextSnap.activeItineraryId,
+                activePaused = nextSnap.activePaused,
+            )
+        }
+        true
+    }
+
     fun addStop(
         itineraryId: String?,
         stop: HopItineraryStop,
@@ -234,6 +326,83 @@ class HopItineraryController(
         val _ = mutateSnapshot { snap ->
             HopItineraryReducer.removeStop(snap, itineraryId, stopId, nowMs = clock())
         }
+    }
+
+    /**
+     * Removes [stopId] from [itineraryId] and returns a [DeletedHopStop] undo token capturing its
+     * original index and stop state, or `null` if unbound or the tour/stop does not exist.
+     */
+    fun removeStopWithUndo(itineraryId: String, stopId: String): DeletedHopStop? = synchronized(lock) {
+        val scope = boundAccountScope ?: return@synchronized null
+        val currentUi = _state.value
+        val itinerary = currentUi.itineraries.firstOrNull { it.id == itineraryId } ?: return@synchronized null
+        val originalIndex = itinerary.stops.indexOfFirst { it.id == stopId }
+        if (originalIndex < 0) return@synchronized null
+        val removed = itinerary.stops[originalIndex]
+        val currentSnap = HopItinerarySnapshot(
+            itineraries = currentUi.itineraries,
+            activeItineraryId = currentUi.activeItineraryId,
+            activePaused = currentUi.activePaused,
+        )
+        val nextSnap = HopItineraryReducer.removeStop(currentSnap, itineraryId, stopId, nowMs = clock())
+        store.save(scope, nextSnap)
+        _state.update {
+            it.copy(
+                itineraries = nextSnap.itineraries,
+                activeItineraryId = nextSnap.activeItineraryId,
+                activePaused = nextSnap.activePaused,
+                activeTargetStopId = if (it.activeTargetStopId == stopId) null else it.activeTargetStopId,
+                pendingCrossGridStop = if (
+                    it.pendingCrossGridStop?.itineraryId == itineraryId &&
+                    it.pendingCrossGridStop.stop.id == stopId
+                ) {
+                    null
+                } else {
+                    it.pendingCrossGridStop
+                },
+            )
+        }
+        DeletedHopStop(
+            accountScope = scope,
+            itineraryId = itineraryId,
+            itineraryName = itinerary.name,
+            stop = removed,
+            originalIndex = originalIndex,
+        )
+    }
+
+    /**
+     * Restores a previously removed stop captured by [removeStopWithUndo]. Returns `false` if the
+     * bound account changed or logged out, the tour no longer exists, or the stop ID already exists.
+     */
+    fun restoreStop(deleted: DeletedHopStop): Boolean = synchronized(lock) {
+        val scope = boundAccountScope ?: return@synchronized false
+        if (!scope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
+        val currentUi = _state.value
+        val currentSnap = HopItinerarySnapshot(
+            itineraries = currentUi.itineraries,
+            activeItineraryId = currentUi.activeItineraryId,
+            activePaused = currentUi.activePaused,
+        )
+        val target = currentSnap.itineraries.firstOrNull { it.id == deleted.itineraryId } ?: return@synchronized false
+        if (target.stops.any { it.id == deleted.stop.id }) return@synchronized false
+        val nextSnap = HopItineraryReducer.restoreStop(
+            snapshot = currentSnap,
+            itineraryId = deleted.itineraryId,
+            stop = deleted.stop,
+            index = deleted.originalIndex,
+            nowMs = clock(),
+        )
+        if (nextSnap == currentSnap) return@synchronized false
+        store.save(scope, nextSnap)
+        _state.update {
+            it.copy(
+                itineraries = nextSnap.itineraries,
+                activeItineraryId = nextSnap.activeItineraryId,
+                activePaused = nextSnap.activePaused,
+            )
+        }
+        true
     }
 
     fun moveStop(itineraryId: String, stopId: String, delta: Int) {
