@@ -43,6 +43,7 @@
 /gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
+/viewer-contracts/build.gradle.kts @Kaleaon
 /world/build.gradle.kts @Kaleaon
 /viewer-data/build.gradle.kts @Kaleaon
 /media-audio/build.gradle.kts @Kaleaon

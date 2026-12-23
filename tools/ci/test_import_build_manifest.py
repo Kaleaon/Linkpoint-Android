@@ -60,6 +60,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "build-logic/",
                 "core/src/main/",
                 "core/src/mcpSchema/",
+                "viewer-contracts/src/main/",
                 "world/src/main/",
                 "viewer-data/src/main/",
                 "media-audio/src/main/",
@@ -78,6 +79,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn(".gitattributes", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-contracts/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("world/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-data/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("media-audio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)

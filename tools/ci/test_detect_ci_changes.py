@@ -3877,6 +3877,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             root
             for root in (
                 cls.MAIN_KOTLIN_ROOT,
+                cls.REPO_ROOT / "viewer-contracts/src/main/kotlin",
                 cls.REPO_ROOT / "world/src/main/kotlin",
                 cls.REPO_ROOT / "viewer-data/src/main/kotlin",
                 cls.REPO_ROOT / "media-audio/src/main/kotlin",
