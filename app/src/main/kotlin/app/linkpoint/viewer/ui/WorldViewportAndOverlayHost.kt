@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
@@ -131,6 +132,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            if (!hudLoupeActive || !isActive || isInPip) {
+                renderer.cancelActiveTouchGestures()
+            }
         }
     }
 
@@ -251,6 +255,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                 )
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
@@ -689,6 +694,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
+                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }
@@ -718,20 +724,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             },
                         )
                     }
-                    DesktopCameraHudTaskbarToggle(
-                        visible = desktopCameraHudVisible,
-                        onToggle = { onToggleDesktopCameraHud() },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = desktopCameraHudPlacement.taskbarEndPaddingDp,
-                                bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
-                            ),
-                        onSizeMeasured = { widthPx, heightPx ->
-                            desktopCameraHudTaskbarWidthPx = widthPx
-                            desktopCameraHudTaskbarHeightPx = heightPx
-                        },
-                    )
+                    if (!hasDesktopTaskbar) {
+                        DesktopCameraHudTaskbarToggle(
+                            visible = desktopCameraHudVisible,
+                            onToggle = { onToggleDesktopCameraHud() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = desktopCameraHudPlacement.taskbarEndPaddingDp,
+                                    bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
+                                ),
+                            onSizeMeasured = { widthPx, heightPx ->
+                                desktopCameraHudTaskbarWidthPx = widthPx
+                                desktopCameraHudTaskbarHeightPx = heightPx
+                            },
+                        )
+                    }
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
@@ -933,6 +941,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         panelWidthDp = effectiveDesktopCameraHudWidthDp,
         panelHeightDp = effectiveDesktopCameraHudHeightDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
+        hasDesktopTaskbar = hasDesktopTaskbar,
         minimapBounds = minimapBounds,
         topBannerBounds = topBannerBounds,
     )
@@ -945,6 +954,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         panelHeightDp = effectiveDesktopCameraHudHeightDp,
         taskbarWidthDp = effectiveTaskbarWidthDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     return placement to obstacles
 }

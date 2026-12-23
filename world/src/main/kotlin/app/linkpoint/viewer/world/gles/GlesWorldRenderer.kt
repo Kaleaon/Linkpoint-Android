@@ -1456,13 +1456,21 @@ class GlesWorldRenderer(
         sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
-        activeTouchController?.cancelPendingSingleTap()
+        activeTouchController?.dispatchCancel()
         val touchController = createTouchController()
         activeTouchController = touchController
         sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
         sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
         sv.onMouseHoverExit = { clearViewportHover() }
         sv.setOnTouchListener(touchController)
+    }
+
+    override fun cancelActiveTouchGestures() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.dispatchCancel()
+        } else {
+            val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
+        }
     }
 
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
@@ -1531,7 +1539,7 @@ class GlesWorldRenderer(
 
     override fun stop() {
         cubemapCapture.onLifecycleStoppedOrDestroyed()
-        activeTouchController?.cancelPendingSingleTap()
+        activeTouchController?.dispatchCancel()
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
@@ -4637,6 +4645,9 @@ class GlesWorldRenderer(
             isFilamentBackend = false,
             capturingPanorama = activeFrameCubemapToken.pose != null,
             isGles3PostProcessSupported = useEs3Pipeline && post?.isFboBroken != true,
+            deviceTier = deviceTier,
+            gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
         )
         val resolvedGrade = resolveEffectiveGlesCinematicGrade(
             look = lookSnap,
