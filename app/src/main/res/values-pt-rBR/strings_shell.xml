@@ -1368,6 +1368,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Girar</string>
     <string name="shell_desktop_shortcut_build_stretch">Esticar</string>
+    <string name="shell_desktop_shortcut_command_palette">Paleta de comandos</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
