@@ -8,9 +8,13 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 import javax.inject.Inject
 
 @CacheableTask
@@ -48,5 +52,33 @@ constructor(
                 "AppFunctions XML schema generation failed (exit code ${result.exitValue}) for '${outFile.absolutePath}'.",
             )
         }
+    }
+}
+
+@DisableCachingByDefault(because = "Copies locally generated AppFunctions XML schema into variant assets.")
+abstract class StageAppFunctionsSchemaAssetsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val generatedSchemaDir: DirectoryProperty
+
+    @get:Input
+    abstract val assetFileName: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputAssetsDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val fileName = assetFileName.get()
+        val srcFile = generatedSchemaDir.get().asFile.resolve(fileName)
+        if (!srcFile.isFile || srcFile.length() == 0L) {
+            throw GradleException(
+                "Generated AppFunctions XML schema asset is missing or empty at '${srcFile.absolutePath}'.",
+            )
+        }
+        val dstDir = outputAssetsDir.get().asFile
+        dstDir.deleteRecursively()
+        dstDir.mkdirs()
+        srcFile.copyTo(dstDir.resolve(fileName), overwrite = true)
     }
 }

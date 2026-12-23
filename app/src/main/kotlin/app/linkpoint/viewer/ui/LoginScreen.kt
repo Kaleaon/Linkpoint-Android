@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Add
@@ -111,6 +110,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -129,7 +129,6 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -971,7 +970,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("login_header_editorial"),
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1411,15 +1413,25 @@ private fun ColumnScope.LoginBrandHeader(
         Column(Modifier.weight(1f)) {
             val context = LocalContext.current
             val appVersion = remember(context) { AppVersion.read(context) }
+            val typography = MaterialTheme.typography
+            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
             Text(
                 text = brandHeader,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+                } else {
+                    typography.headlineMedium
+                },
                 color = cs.primary,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+                } else {
+                    typography.labelMedium
+                },
                 color = cs.onSurfaceVariant,
             )
         }

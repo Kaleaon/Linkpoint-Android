@@ -42,7 +42,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -416,8 +418,12 @@ private fun ArCaptureModeSegment(
             .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
             .clip(look.buttonShape)
             .background(if (selected) scrimColors.modeSelectedContainer else Color.Transparent)
-            .semantics { this.selected = selected }
-            .audioClickable(role = Role.Tab, onClick = onClick)
+            .audioSelectable(
+                selected = selected,
+                role = Role.Tab,
+                sound = UiInteractionSound.SELECTION_TICK,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp),
     ) {
         Text(

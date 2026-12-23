@@ -419,6 +419,33 @@ internal fun BuildStudioContentsTab(
             ) {
                 Text(stringResource(R.string.world_build_studio_copy_and_wear))
             }
+            ThemedButton(
+                enabled = canBulkCopyContents,
+                onClick = {
+                    onClearCopyWearError()
+                    if (!backend.canMutate) {
+                        onCopyWearError(disconnectedMsg)
+                        onStatus(disconnectedMsg, true)
+                    } else {
+                        host.unpackRezzedObject(selectedObject, boxName, alsoWear = true, tryOn = true)
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_copying_wearing_items,
+                                eligibleCopyCount,
+                                eligibleCopyCount,
+                            ),
+                            false,
+                        )
+                    }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("contents_copy_and_try_on"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.try_on_action_copy_and_try_on))
+            }
         }
     }
     if (copyWearFeedback is AsyncActionFeedback.Running) {
