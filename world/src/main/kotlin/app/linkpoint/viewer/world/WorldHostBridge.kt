@@ -122,24 +122,21 @@ object WorldSharedMediaTapEvaluator {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract =
-            ObjectMediaPlayback.firstClickShouldInteract(
-                focused = mediaImpl?.focused == true,
-                firstClickInteract = entry.firstClickInteract,
-                settingAllows = settingAllows,
-            )
-        return if (shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldOpenSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
+        )
     }
 
     fun shouldFocusSharedMediaOnFirstClick(
@@ -147,24 +144,21 @@ object WorldSharedMediaTapEvaluator {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract =
-            ObjectMediaPlayback.firstClickShouldInteract(
-                focused = mediaImpl?.focused == true,
-                firstClickInteract = entry.firstClickInteract,
-                settingAllows = settingAllows,
-            )
-        return if (!shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldFocusSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
+        )
     }
 
     fun evaluateMediaTap(
@@ -172,22 +166,32 @@ object WorldSharedMediaTapEvaluator {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         mediaEnabled: Boolean,
-    ): TapDecision {
-        if (!mediaEnabled) return TapDecision.Fallthrough
-        val resolved =
-            shouldOpenSharedMediaOnFirstClick(
-                obj = obj,
-                pickedFaceIndex = pickedFaceIndex,
-                mediaImpl = mediaImpl,
-                settingAllows = true,
-            )
-        if (resolved != null) return TapDecision.OpenSheet(resolved)
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
-        return if (entry != null) {
-            TapDecision.FocusFace(pickedFaceIndex, entry)
-        } else {
-            TapDecision.Fallthrough
-        }
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): TapDecision = when (
+        val decision = ObjectMediaPlayback.evaluateMediaTap(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            mediaEnabled = mediaEnabled,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
+        )
+    ) {
+        is ObjectMediaPlayback.MediaTapDecision.OpenSheet -> TapDecision.OpenSheet(
+            ResolvedMediaFace(
+                faceIndex = decision.face.faceIndex,
+                entry = decision.face.entry,
+                isPickedFace = decision.face.isPickedFace,
+            ),
+        )
+
+        is ObjectMediaPlayback.MediaTapDecision.FocusFace -> TapDecision.FocusFace(
+            faceIndex = decision.faceIndex,
+            entry = decision.entry,
+        )
+
+        ObjectMediaPlayback.MediaTapDecision.Fallthrough -> TapDecision.Fallthrough
     }
 }
 
