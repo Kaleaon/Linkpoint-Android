@@ -6142,6 +6142,10 @@ class WorldRenderer(
             projectorShadowSceneMotionDirty = true
             forceSync = true
         }
+        val regionHandleForFrame = session.region.value?.handle ?: 0L
+        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+            forceSync = true
+        }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -6207,7 +6211,7 @@ class WorldRenderer(
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow)
+        syncLights(dt, shouldSyncNow, regionHandleForFrame)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -8841,8 +8845,11 @@ class WorldRenderer(
      * rare, and the entity reconcile only re-issues what moved (spec
      * change) or what faded (intensity change).
      */
-    private fun syncLights(dt: Float, shouldSyncNow: Boolean) {
-        val regionHandle = session.region.value?.handle ?: 0L
+    private fun syncLights(
+        dt: Float,
+        shouldSyncNow: Boolean,
+        regionHandle: Long = session.region.value?.handle ?: 0L,
+    ) {
         if (regionHandle != lastLightRegionHandle) {
             val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
@@ -14655,6 +14662,7 @@ class WorldRenderer(
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
+        gpuTextures.evictInactiveOnRegionChange()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         foliageCache.trim(aggressive = true, activeFaces = activeFaces)
