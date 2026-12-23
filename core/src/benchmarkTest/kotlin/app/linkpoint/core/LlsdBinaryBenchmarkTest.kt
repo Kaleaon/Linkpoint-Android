@@ -74,8 +74,8 @@ class LlsdBinaryBenchmarkTest {
         assertNotNull(notMap)
         assertEquals("Linkpoint Bench Sandbox", notMap?.get("region"))
 
-        val warmupBatches = 5
-        val samples = 15
+        val warmupBatches = 10
+        val samples = 30
         val opsPerSample = 20
 
         // Warmup
