@@ -820,6 +820,12 @@
     <string name="commerce_grid_search_region_dialog_title">Фильтр по региону</string>
     <string name="commerce_grid_search_region_input_label">Название региона</string>
     <string name="commerce_grid_search_reset_filters">Сбросить</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s результат</item>
+        <item quantity="few">%1$s результата</item>
+        <item quantity="many">%1$s результатов</item>
+        <item quantity="other">%1$s результатов</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s роль</item>
         <item quantity="few">%1$s роли</item>
@@ -1961,6 +1967,7 @@
     <string name="enum_palette_family_all">Все</string>
     <string name="enum_palette_family_console_amber">Консоль и янтарь</string>
     <string name="enum_palette_family_daylight">Дневной свет</string>
+    <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
@@ -2673,6 +2680,16 @@
     <string name="hop_itinerary_cross_grid_confirm">Всё равно телепортироваться</string>
     <string name="hop_itinerary_cross_grid_title">Остановка в другой сетке</string>
     <string name="hop_itinerary_default_name">Мой маршрут</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Этот маршрут сейчас активен и будет остановлен.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Удалить «%1$s» и %2$d точку? Вы сможете сразу отменить это действие.</item>
+        <item quantity="few">Удалить «%1$s» и %2$d точки? Вы сможете сразу отменить это действие.</item>
+        <item quantity="many">Удалить «%1$s» и %2$d точек? Вы сможете сразу отменить это действие.</item>
+        <item quantity="other">Удалить «%1$s» и %2$d точек? Вы сможете сразу отменить это действие.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Удалить «%1$s»? Вы сможете сразу отменить это действие.</string>
+    <string name="hop_itinerary_delete_confirm_title">Удалить маршрут?</string>
+    <string name="hop_itinerary_deleted_undo_message">Маршрут «%1$s» удалён</string>
     <string name="hop_itinerary_empty_hint">Создайте маршрут или импортируйте список SLURL или QR-код для последовательных телепортов.</string>
     <string name="hop_itinerary_hud_collapse_cd">Свернуть HUD маршрута</string>
     <string name="hop_itinerary_hud_completed">Маршрут завершён</string>
@@ -2710,6 +2727,7 @@
     <string name="hop_itinerary_start_tour">Начать маршрут</string>
     <string name="hop_itinerary_stop_actions_cd">Действия для остановки %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Отложено</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Точка «%1$s» удалена</string>
     <string name="hop_itinerary_teleport_stop_cd">Телепорт в %1$s</string>
     <string name="hover_height_decrease_cd">Уменьшить высоту парения на 0,01 метра</string>
     <string name="hover_height_increase_cd">Увеличить высоту парения на 0,01 метра</string>
@@ -7211,6 +7229,7 @@
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Адаптивные цвета Material You на основе обоев устройства</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7865,7 +7884,8 @@
     <string name="shell_desktop_shortcut_build_move">Переместить</string>
     <string name="shell_desktop_shortcut_build_rotate">Повернуть</string>
     <string name="shell_desktop_shortcut_build_stretch">Растянуть</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить боковую панель</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
@@ -11616,6 +11636,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -12847,6 +12868,7 @@
     <string name="world_hud_panel_title">Надетые HUD</string>
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_quick_prefs_restore_cd">Открыть быстрые настройки и видимость HUD</string>
+    <string name="world_hud_reattach_loading">Проверка инвентаря…</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
     <string name="world_hud_restore_chip">Показать HUD</string>

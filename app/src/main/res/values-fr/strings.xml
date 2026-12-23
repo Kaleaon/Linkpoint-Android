@@ -796,6 +796,11 @@
     <string name="commerce_grid_search_region_dialog_title">Filtrer par région</string>
     <string name="commerce_grid_search_region_input_label">Nom de la région</string>
     <string name="commerce_grid_search_reset_filters">Réinitialiser</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s résultat</item>
+        <item quantity="many">%1$s résultats</item>
+        <item quantity="other">%1$s résultats</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s rôle</item>
         <item quantity="many">%1$s rôles</item>
@@ -1915,6 +1920,7 @@
     <string name="enum_palette_family_all">Tous</string>
     <string name="enum_palette_family_console_amber">Console et ambre</string>
     <string name="enum_palette_family_daylight">Lumière du jour</string>
+    <string name="enum_palette_family_dynamic">Dynamique</string>
     <string name="enum_palette_family_metal_jewel">Métal et joyau</string>
     <string name="enum_palette_family_terminal_neon">Terminal et néon</string>
     <string name="enum_parcel_admin_tab_access">Accès et retour</string>
@@ -2619,6 +2625,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Téléporter quand même</string>
     <string name="hop_itinerary_cross_grid_title">Avertissement d\'étape inter-grille</string>
     <string name="hop_itinerary_default_name">Mon circuit</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Ce circuit est actuellement actif et sera arrêté.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Supprimer « %1$s » et son %2$d arrêt ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="many">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="other">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Supprimer « %1$s » ? Vous pouvez annuler cela immédiatement.</string>
+    <string name="hop_itinerary_delete_confirm_title">Supprimer le circuit ?</string>
+    <string name="hop_itinerary_deleted_undo_message">Circuit « %1$s » supprimé</string>
     <string name="hop_itinerary_empty_hint">Créez un circuit ou importez une liste SLURL ou un code QR partagé pour enchaîner les téléportations.</string>
     <string name="hop_itinerary_hud_collapse_cd">Réduire le HUD du circuit</string>
     <string name="hop_itinerary_hud_completed">Circuit terminé</string>
@@ -2656,6 +2671,7 @@
     <string name="hop_itinerary_start_tour">Démarrer le circuit</string>
     <string name="hop_itinerary_stop_actions_cd">Actions d\'étape pour %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Reportée</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Arrêt « %1$s » retiré</string>
     <string name="hop_itinerary_teleport_stop_cd">Téléporter vers %1$s</string>
     <string name="hover_height_decrease_cd">Hauteur de vol stationnaire inférieure de 0,01 mètre</string>
     <string name="hover_height_increase_cd">Relever la hauteur du vol stationnaire de 0,01 mètre</string>
@@ -7021,6 +7037,7 @@
     <string name="settings_settings_theme_style_tagline_all">Tous les packs de couleurs sélectionnés de chaque groupe de préréglages</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Palettes LCARS, ambre chaud, cramoisi et commandement tactique</string>
     <string name="settings_settings_theme_style_tagline_daylight">Thèmes clairs très lisibles : papier, aéro, civique et glacial</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Couleurs adaptatives Material You extraites du fond d\'écran</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons bijoux profonds associés à l\'or, l\'argent, le bronze et le platine</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Thèmes sombres très contrastés : télémétrie, phosphore et néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7655,7 +7672,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_build_move">Déplacer</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
     <string name="shell_desktop_shortcut_build_stretch">Étirer</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Changer de panneau latéral</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
@@ -11278,6 +11296,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Le rez du prim « %1$s » a été bloqué par la session du viewer.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Le rez s’est arrêté avant tout envoi ou prim : %1$d données d’assets intégrés référencés sont manquantes. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
@@ -12472,6 +12491,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_hud_panel_title">HUD portés</string>
     <string name="world_hud_quick_chip">Rapide</string>
     <string name="world_hud_quick_prefs_restore_cd">Ouvrir les réglages rapides et la visibilité du HUD</string>
+    <string name="world_hud_reattach_loading">Vérification de l\'inventaire…</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
     <string name="world_hud_restore_chip">Afficher HUD</string>

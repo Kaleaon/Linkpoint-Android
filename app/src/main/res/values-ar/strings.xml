@@ -868,6 +868,14 @@
     <string name="commerce_grid_search_region_dialog_title">التصفية حسب المنطقة</string>
     <string name="commerce_grid_search_region_input_label">اسم المنطقة</string>
     <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="zero">%1$s نتيجة</item>
+        <item quantity="one">نتيجة واحدة (%1$s)</item>
+        <item quantity="two">نتيجتان (%1$s)</item>
+        <item quantity="few">%1$s نتائج</item>
+        <item quantity="many">%1$s نتيجة</item>
+        <item quantity="other">%1$s نتيجة</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="zero">%1$s دور</item>
         <item quantity="one">دور واحد (%1$s)</item>
@@ -2053,6 +2061,7 @@
     <string name="enum_palette_family_all">كل شيء</string>
     <string name="enum_palette_family_console_amber">وحدة تحكم وكهرمان</string>
     <string name="enum_palette_family_daylight">ضوء النهار</string>
+    <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
@@ -2781,6 +2790,18 @@
     <string name="hop_itinerary_cross_grid_confirm">الانتقال على أي حال</string>
     <string name="hop_itinerary_cross_grid_title">تحذير محطة عبر شبكة أخرى</string>
     <string name="hop_itinerary_default_name">جولتي</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s هذه الجولة نشطة حالياً وسيتوقف تشغيلها.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="zero">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="one">حذف «%1$s» ومحطتها الواحدة (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="two">حذف «%1$s» ومحطتيها (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="few">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="many">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="other">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</string>
+    <string name="hop_itinerary_delete_confirm_title">حذف جولة التنقل؟</string>
+    <string name="hop_itinerary_deleted_undo_message">تم حذف الجولة «%1$s»</string>
     <string name="hop_itinerary_empty_hint">أنشئ جولة تنقل أو استورد قائمة SLURL أو رمز QR مشتركاً لجدولة عدة انتقالات.</string>
     <string name="hop_itinerary_hud_collapse_cd">طي شريط الجولة</string>
     <string name="hop_itinerary_hud_completed">اكتملت الجولة</string>
@@ -2818,6 +2839,7 @@
     <string name="hop_itinerary_start_tour">بدء الجولة</string>
     <string name="hop_itinerary_stop_actions_cd">إجراءات المحطة %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · مؤجلة</string>
+    <string name="hop_itinerary_stop_removed_undo_message">تمت إزالة المحطة «%1$s»</string>
     <string name="hop_itinerary_teleport_stop_cd">الانتقال إلى %1$s</string>
     <string name="hover_height_decrease_cd">ارتفاع أقل من القفزة بمقدار 0.01 متر</string>
     <string name="hover_height_increase_cd">ارتفاع مرفأ الرفع عند 0.01 متر</string>
@@ -7591,6 +7613,7 @@
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">ألوان Material You متكيفة تُستخلص من خلفية جهازك</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
@@ -8285,7 +8308,8 @@
     <string name="shell_desktop_shortcut_build_move">نقل</string>
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين الأجزاء الجانبية</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>
     <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
@@ -12292,6 +12316,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">توقف الإنشاء قبل أي رفع أو إنشاء كائن: هناك %1$d من بيانات الأصول المدمجة المشار إليها مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -13597,6 +13622,7 @@
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
     <string name="world_hud_quick_chip">سريع</string>
     <string name="world_hud_quick_prefs_restore_cd">فتح التفضيلات السريعة وعناصر التحكم في رؤية HUD</string>
+    <string name="world_hud_reattach_loading">جارٍ التحقق من المخزون…</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
     <string name="world_hud_restore_chip">إظهار HUD</string>

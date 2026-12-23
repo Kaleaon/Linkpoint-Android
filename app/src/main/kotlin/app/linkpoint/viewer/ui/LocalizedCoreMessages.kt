@@ -1833,6 +1833,12 @@ internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): S
 internal fun StudioPlanCompatibilityWarning.formatLocalized(): String = toSpec().resolveComposable()
 
 private fun StudioPlanRezFailureReason.toSpec(): LocalizedMessageSpec = when (this) {
+    is StudioPlanRezFailureReason.MissingBundledAssetPayload ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_failed_missing_asset_payload,
+            listOf(missingTextureIds.size + missingMaterialIds.size),
+        )
+
     is StudioPlanRezFailureReason.RezBlockedBySession ->
         LocalizedStringSpec(
             R.string.world_build_rez_studio_plan_failed_blocked_by_session,

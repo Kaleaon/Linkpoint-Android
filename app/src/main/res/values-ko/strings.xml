@@ -748,6 +748,9 @@
     <string name="commerce_grid_search_region_dialog_title">지역별 필터</string>
     <string name="commerce_grid_search_region_input_label">지역 이름</string>
     <string name="commerce_grid_search_reset_filters">초기화</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">결과 %1$s건</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">역할 %1$s개</item>
     </plurals>
@@ -1823,6 +1826,7 @@
     <string name="enum_palette_family_all">전체</string>
     <string name="enum_palette_family_console_amber">콘솔 및 앰버</string>
     <string name="enum_palette_family_daylight">주광</string>
+    <string name="enum_palette_family_dynamic">다이내믹</string>
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
@@ -2511,6 +2515,13 @@
     <string name="hop_itinerary_cross_grid_confirm">계속 텔레포트</string>
     <string name="hop_itinerary_cross_grid_title">다른 그리드 경유지 경고</string>
     <string name="hop_itinerary_default_name">내 홉 투어</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s 이 투어는 현재 실행 중이며 중지됩니다.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">“%1$s” 및 경유지 %2$d개를 삭제할까요? 바로 실행 취소할 수 있습니다.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">“%1$s”을(를) 삭제할까요? 바로 실행 취소할 수 있습니다.</string>
+    <string name="hop_itinerary_delete_confirm_title">홉 투어를 삭제할까요?</string>
+    <string name="hop_itinerary_deleted_undo_message">투어 “%1$s” 삭제됨</string>
     <string name="hop_itinerary_empty_hint">홉 투어를 만들거나 공유된 SLURL 목록 또는 QR 코드를 가져와 연속 텔레포트를 실행하세요.</string>
     <string name="hop_itinerary_hud_collapse_cd">홉 투어 HUD 접기</string>
     <string name="hop_itinerary_hud_completed">투어 완료</string>
@@ -2548,6 +2559,7 @@
     <string name="hop_itinerary_start_tour">투어 시작</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s 경유지 작업</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 보류됨</string>
+    <string name="hop_itinerary_stop_removed_undo_message">경유지 “%1$s” 제거됨</string>
     <string name="hop_itinerary_teleport_stop_cd">%1$s(으)로 텔레포트</string>
     <string name="hover_height_decrease_cd">0.01 미터에 의하여 낮은 hover 고도</string>
     <string name="hover_height_increase_cd">0.01 미터에 의하여 hover 고도를 절상하십시오</string>
@@ -6641,6 +6653,7 @@
     <string name="settings_settings_theme_style_tagline_all">모든 프리셋 그룹의 엄선된 색상 팩</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, 따뜻한 앰버, 크림슨 및 전술 지휘 팔레트</string>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">기기 배경화면에서 추출한 적응형 Material You 색상</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">고대비 텔레메트리, 형광체 및 네온 다크 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7235,7 +7248,8 @@
     <string name="shell_desktop_shortcut_build_move">이동</string>
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
     <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">사이드 패널 전환</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
@@ -10602,6 +10616,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
@@ -11722,6 +11737,7 @@
     <string name="world_hud_panel_title">착용 중인 HUD</string>
     <string name="world_hud_quick_chip">빠른 설정</string>
     <string name="world_hud_quick_prefs_restore_cd">빠른 설정 및 HUD 표시 설정 열기</string>
+    <string name="world_hud_reattach_loading">인벤토리 확인 중…</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
     <string name="world_hud_restore_chip">HUD 표시</string>

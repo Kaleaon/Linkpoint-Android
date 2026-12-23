@@ -748,6 +748,9 @@
     <string name="commerce_grid_search_region_dialog_title">按区域筛选</string>
     <string name="commerce_grid_search_region_input_label">区域名称</string>
     <string name="commerce_grid_search_reset_filters">重置</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">%1$s 条结果</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s 个角色</item>
     </plurals>
@@ -1823,6 +1826,7 @@
     <string name="enum_palette_family_all">全部( A)</string>
     <string name="enum_palette_family_console_amber">控制台与琥珀</string>
     <string name="enum_palette_family_daylight">日光</string>
+    <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
@@ -2511,6 +2515,13 @@
     <string name="hop_itinerary_cross_grid_confirm">仍要传送</string>
     <string name="hop_itinerary_cross_grid_title">跨网格站点警告</string>
     <string name="hop_itinerary_default_name">我的巡游行程</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s 此行程当前正在运行，删除后将停止。</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">删除“%1$s”及其 %2$d 个站点？你可以立即撤销此操作。</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">删除“%1$s”？你可以立即撤销此操作。</string>
+    <string name="hop_itinerary_delete_confirm_title">删除巡游行程？</string>
+    <string name="hop_itinerary_deleted_undo_message">已删除行程“%1$s”</string>
     <string name="hop_itinerary_empty_hint">创建巡游行程，或导入共享的 SLURL 列表或二维码以排队多站传送。</string>
     <string name="hop_itinerary_hud_collapse_cd">折叠巡游 HUD</string>
     <string name="hop_itinerary_hud_completed">行程已完成</string>
@@ -2548,6 +2559,7 @@
     <string name="hop_itinerary_start_tour">开始行程</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s 的站点操作</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 已延后</string>
+    <string name="hop_itinerary_stop_removed_undo_message">已移除站点“%1$s”</string>
     <string name="hop_itinerary_teleport_stop_cd">传送至 %1$s</string>
     <string name="hover_height_decrease_cd">下游悬浮高度为0.01米</string>
     <string name="hover_height_increase_cd">将徘徊高度提高0.01米</string>
@@ -6641,6 +6653,7 @@
     <string name="settings_settings_theme_style_tagline_all">所有预设组中的精选色彩包</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、暖琥珀、绯红与战术指挥调色板</string>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">根据设备壁纸自适应采样的 Material You 配色</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">深邃宝石色调配金、银、铜与铂金</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高对比度遥测、荧光与霓虹深色主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7235,7 +7248,8 @@
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
@@ -10602,6 +10616,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
@@ -11722,6 +11737,7 @@
     <string name="world_hud_panel_title">已佩戴的 HUD</string>
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_quick_prefs_restore_cd">打开快捷偏好与 HUD 可见性设置</string>
+    <string name="world_hud_reattach_loading">正在检查物品栏…</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
     <string name="world_hud_restore_chip">显示 HUD</string>

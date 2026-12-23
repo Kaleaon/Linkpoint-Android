@@ -796,6 +796,11 @@
     <string name="commerce_grid_search_region_dialog_title">Filtrar por região</string>
     <string name="commerce_grid_search_region_input_label">Nome da região</string>
     <string name="commerce_grid_search_reset_filters">Redefinir</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s resultado</item>
+        <item quantity="many">%1$s resultados</item>
+        <item quantity="other">%1$s resultados</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s função</item>
         <item quantity="many">%1$s funções</item>
@@ -1915,6 +1920,7 @@
     <string name="enum_palette_family_all">Todos.</string>
     <string name="enum_palette_family_console_amber">Console e âmbar</string>
     <string name="enum_palette_family_daylight">Luz do dia</string>
+    <string name="enum_palette_family_dynamic">Dinâmico</string>
     <string name="enum_palette_family_metal_jewel">Metal e joia</string>
     <string name="enum_palette_family_terminal_neon">Terminal e neon</string>
     <string name="enum_parcel_admin_tab_access">Acesso e devolução</string>
@@ -2619,6 +2625,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teleportar mesmo assim</string>
     <string name="hop_itinerary_cross_grid_title">Aviso de parada em outra grade</string>
     <string name="hop_itinerary_default_name">Meu roteiro</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Este roteiro está ativo no momento e será interrompido.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Excluir “%1$s” e sua %2$d parada? Você pode desfazer isso imediatamente.</item>
+        <item quantity="many">Excluir “%1$s” e suas %2$d paradas? Você pode desfazer isso imediatamente.</item>
+        <item quantity="other">Excluir “%1$s” e suas %2$d paradas? Você pode desfazer isso imediatamente.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Excluir “%1$s”? Você pode desfazer isso imediatamente.</string>
+    <string name="hop_itinerary_delete_confirm_title">Excluir roteiro?</string>
+    <string name="hop_itinerary_deleted_undo_message">Roteiro “%1$s” excluído</string>
     <string name="hop_itinerary_empty_hint">Crie um roteiro ou importe uma lista SLURL ou código QR compartilhado para enfileirar teleportes.</string>
     <string name="hop_itinerary_hud_collapse_cd">Recolher HUD do roteiro</string>
     <string name="hop_itinerary_hud_completed">Roteiro concluído</string>
@@ -2656,6 +2671,7 @@
     <string name="hop_itinerary_start_tour">Iniciar roteiro</string>
     <string name="hop_itinerary_stop_actions_cd">Ações da parada %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Adiada</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Parada “%1$s” removida</string>
     <string name="hop_itinerary_teleport_stop_cd">Teleportar para %1$s</string>
     <string name="hover_height_decrease_cd">Mais baixo a altura do hover por 0,01 metros.</string>
     <string name="hover_height_increase_cd">Aumente a altura do hover em 0,01 metros.</string>
@@ -7021,6 +7037,7 @@
     <string name="settings_settings_theme_style_tagline_all">Todos os pacotes de cores selecionados de cada grupo de predefinições</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Paletas LCARS, âmbar quente, carmesim e comando tático</string>
     <string name="settings_settings_theme_style_tagline_daylight">Temas claros muito legíveis: papel, aero, cívico e glacial</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Cores adaptáveis do Material You extraídas do papel de parede</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7655,7 +7672,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Girar</string>
     <string name="shell_desktop_shortcut_build_stretch">Esticar</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar painel lateral</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construção</string>
@@ -11278,6 +11296,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">O arquivo do plano do estúdio excede o limite de %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">A materialização do prim \"%1$s\" foi bloqueada pela sessão do visualizador.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">A materialização parou antes de qualquer envio ou prim: faltam %1$d dados de recursos incluídos referenciados. Exporte o plano novamente com seus recursos ou desative o envio de recursos incluídos.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Tempo esgotado aguardando ObjectUpdate do simulador para \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Falha ao materializar (%2$s). %1$d prim já foi materializado no mundo.</item>
@@ -12472,6 +12491,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_panel_title">HUDs usados</string>
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_quick_prefs_restore_cd">Abrir preferências rápidas e visibilidade do HUD</string>
+    <string name="world_hud_reattach_loading">Verificando inventário…</string>
     <string name="world_hud_reattach_unavailable">Reanexar indisponível (não está no inventário)</string>
     <string name="world_hud_recenter_xr_chip">Centralizar XR</string>
     <string name="world_hud_restore_chip">Mostrar HUD</string>

@@ -772,6 +772,10 @@
     <string name="commerce_grid_search_region_dialog_title">Nach Region filtern</string>
     <string name="commerce_grid_search_region_input_label">Regionsname</string>
     <string name="commerce_grid_search_reset_filters">Zurücksetzen</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s Ergebnis</item>
+        <item quantity="other">%1$s Ergebnisse</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s Rolle</item>
         <item quantity="other">%1$s Rollen</item>
@@ -1869,6 +1873,7 @@
     <string name="enum_palette_family_all">alle</string>
     <string name="enum_palette_family_console_amber">Konsole &amp; Bernstein</string>
     <string name="enum_palette_family_daylight">Tageslicht</string>
+    <string name="enum_palette_family_dynamic">Dynamisch</string>
     <string name="enum_palette_family_metal_jewel">Metall &amp; Juwel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Zugriff &amp; Rückgabe</string>
@@ -2565,6 +2570,14 @@
     <string name="hop_itinerary_cross_grid_confirm">Trotzdem teleportieren</string>
     <string name="hop_itinerary_cross_grid_title">Grid-Wechsel-Warnung</string>
     <string name="hop_itinerary_default_name">Meine Hop-Tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Diese Tour ist derzeit aktiv und wird beendet.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">„%1$s“ und ihren %2$d Stopp löschen? Du kannst dies sofort rückgängig machen.</item>
+        <item quantity="other">„%1$s“ und ihre %2$d Stopps löschen? Du kannst dies sofort rückgängig machen.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">„%1$s“ löschen? Du kannst dies sofort rückgängig machen.</string>
+    <string name="hop_itinerary_delete_confirm_title">Hop-Tour löschen?</string>
+    <string name="hop_itinerary_deleted_undo_message">Tour „%1$s“ gelöscht</string>
     <string name="hop_itinerary_empty_hint">Erstelle eine Hop-Tour oder importiere eine geteilte SLURL-Liste oder einen QR-Code für mehrstufige Teleports.</string>
     <string name="hop_itinerary_hud_collapse_cd">Hop-Tour-HUD einklappen</string>
     <string name="hop_itinerary_hud_completed">Tour abgeschlossen</string>
@@ -2602,6 +2615,7 @@
     <string name="hop_itinerary_start_tour">Tour starten</string>
     <string name="hop_itinerary_stop_actions_cd">Stopp-Aktionen für %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Zurückgestellt</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Stopp „%1$s“ entfernt</string>
     <string name="hop_itinerary_teleport_stop_cd">Zu %1$s teleportieren</string>
     <string name="hover_height_decrease_cd">Niedrigere Schwebeflughöhe um 0,01 Meter</string>
     <string name="hover_height_increase_cd">Höhe des Schwebekörpers um 0,01 Meter erhöhen</string>
@@ -6831,6 +6845,7 @@
     <string name="settings_settings_theme_style_tagline_all">Alle kuratierten Farbpakete aus allen Preset-Gruppen</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warmes Bernstein, Purpur und taktische Kommandopaletten</string>
     <string name="settings_settings_theme_style_tagline_daylight">Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Adaptive Material You-Farben aus dem Geräte-Hintergrundbild</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -7445,7 +7460,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Verschieben</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
     <string name="shell_desktop_shortcut_build_stretch">Strecken</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Seitenbereich wechseln</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
     <string name="shell_desktop_shortcut_friends">Freunde</string>
     <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
@@ -10940,6 +10956,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Daten fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
@@ -12097,6 +12114,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_panel_title">Angelegte HUDs</string>
     <string name="world_hud_quick_chip">Schnell</string>
     <string name="world_hud_quick_prefs_restore_cd">Schnelleinstellungen und HUD-Sichtbarkeit öffnen</string>
+    <string name="world_hud_reattach_loading">Inventar wird geprüft…</string>
     <string name="world_hud_reattach_unavailable">Erneut anlegen nicht verfügbar (nicht im Inventar)</string>
     <string name="world_hud_recenter_xr_chip">XR zentrieren</string>
     <string name="world_hud_restore_chip">HUD zeigen</string>
