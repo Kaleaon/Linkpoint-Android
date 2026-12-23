@@ -2329,6 +2329,112 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @Test
+    fun allTwentyOneLayoutPacksRenderDesktopBarsAndBarControlsWithAndWithoutGlassEffects() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        var activePack by mutableStateOf(LayoutPacks.ALL.first())
+        var glassEnabled by mutableStateOf(true)
+        var camHudActive by mutableStateOf(true)
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        val sentMessages = mutableListOf<String>()
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons(activeIds = setOf(DesktopDockButtonId.FLY))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopWorkspaceShell(
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = camHudActive,
+                                    dockButtons = dockButtons,
+                                    onSendNearbyChat = { sentMessages += it },
+                                    onFloaterPillClick = { clickedPills += it },
+                                    onToggleCamHud = { camHudActive = !camHudActive },
+                                    onDockButtonClick = { clickedDockButtons += it },
+                                ),
+                            ),
+                        ) {
+                            Text("21-Pack Desktop Surface Treatment Parity")
+                        }
+                    }
+                }
+            }
+        }
+
+        val interactiveSpotCheckPacks = setOf(
+            "liquid_glass",
+            "polished",
+            "orbital",
+            "psp_xmb",
+            "mac_aqua",
+            "frutiger_aero",
+            "win95",
+            "skeuomorph",
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            val adaptation = requireNotNull(Palettes.ALL.first().desktopAdaptation)
+            val expectedMenuHeight = LookResolver.resolveDesktopMenuBarChrome(adaptation, isSharpBevel).height
+            val expectedTaskbarHeight = LookResolver.resolveDesktopTaskbarChrome(adaptation, isSharpBevel).height
+
+            for (glass in listOf(true, false)) {
+                composeRule.runOnIdle {
+                    activePack = pack
+                    glassEnabled = glass
+                }
+                composeRule.waitForIdle()
+
+                val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pack ${pack.key} (glass=$glass) menu bar height (${menuBounds.height}) must be >= $expectedMenuHeight",
+                    menuBounds.height >= expectedMenuHeight - 1.dp,
+                )
+                assertTrue(
+                    "Pack ${pack.key} (glass=$glass) taskbar height (${taskbarBounds.height}) must be >= $expectedTaskbarHeight",
+                    taskbarBounds.height >= expectedTaskbarHeight - 1.dp,
+                )
+
+                val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed()
+
+                if (glass && pack.key in interactiveSpotCheckPacks) {
+                    val prevPills = clickedPills.size
+                    val prevDock = clickedDockButtons.size
+                    val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+                    val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+                    composeRule.waitForIdle()
+                    assertEquals("Pack ${pack.key} pill click must fire", prevPills + 1, clickedPills.size)
+                    assertEquals("Pack ${pack.key} dock click must fire", prevDock + 1, clickedDockButtons.size)
+                }
+            }
+        }
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

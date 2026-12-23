@@ -2198,6 +2198,7 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
+    bevelRaised: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -2299,6 +2300,7 @@ fun ThemedSurface(
                 bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = surfacePolicy.surfaceBorder == null,
                 cornerRadii = asymmetricCornerRadii,
+                bevelRaised = bevelRaised,
             )
         } else {
             Modifier
