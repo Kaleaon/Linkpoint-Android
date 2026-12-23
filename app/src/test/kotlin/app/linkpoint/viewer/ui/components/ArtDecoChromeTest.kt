@@ -340,13 +340,9 @@ class ArtDecoChromeTest {
                 expected,
                 resolved.statusDotShape,
             )
-            val expectedHudShape = when {
-                LookResolver.usesWireframeHudChrome(pack) || pack.look.card == CardStyle.CHAMFER -> resolved.badgeShape
-                pack.look.card == CardStyle.RULE -> resolved.statusDotShape
-                else -> CircleShape
-            }
+            val expectedHudShape = LookResolver.hudStatusIndicatorShapeFor(pack)
             assertEquals(
-                "Pack ${pack.key} hudStatusIndicatorShape must match wireframe/chamfer badgeShape, rule statusDotShape, or CircleShape",
+                "Pack ${pack.key} hudStatusIndicatorShape must match LookResolver.hudStatusIndicatorShapeFor",
                 expectedHudShape,
                 resolved.hudStatusIndicatorShape,
             )
