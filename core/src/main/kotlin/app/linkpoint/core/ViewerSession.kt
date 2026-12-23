@@ -2089,6 +2089,15 @@ class ViewerSession(
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
     private val typingPeerTracker = TypingPeerTracker()
 
+    internal val _localTypingPeers = MutableStateFlow<Map<UUID, String>>(emptyMap())
+
+    /**
+     * Nearby residents currently typing in local chat (`ChatType.START_TYPING` / `STOP_TYPING`),
+     * keyed by resident UUID with their display name.
+     */
+    val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
+    private val localTypingPeerTracker = TypingPeerTracker()
+
     /**
      * Records an inbound 1-to-1 IM typing signal. A start (or a repeated
      * start, which some clients send while typing continues) refreshes
@@ -2115,9 +2124,35 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Records an inbound local-chat typing signal (`ChatType.START_TYPING` / `STOP_TYPING`) for a
+     * nearby avatar. Refreshes the 20-second TTL deadline on start and clears immediately on stop,
+     * delivered local chat, mute purge, or session disconnect/region clear.
+     */
+    internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) {
+        if (from == Messages.NULL_UUID || from == agentIdBacking) return
+        if (!typing) {
+            localTypingPeerTracker.noteStop(from)
+            _localTypingPeers.update { current -> if (from in current) current - from else current }
+            return
+        }
+        val resolvedName = fromName.trim().ifEmpty { names[from]?.trim().orEmpty() }
+        val deadline = localTypingPeerTracker.noteStart(from, clock())
+        _localTypingPeers.update { it + (from to resolvedName) }
+        scope.launch {
+            delay((deadline - clock()).coerceAtLeast(1L))
+            val expired = localTypingPeerTracker.expireDue(clock())
+            if (expired.isNotEmpty()) {
+                _localTypingPeers.update { it - expired }
+            }
+        }
+    }
+
     internal fun clearTypingPeers() {
         typingPeerTracker.clear()
         _typingPeers.value = emptySet()
+        localTypingPeerTracker.clear()
+        _localTypingPeers.value = emptyMap()
     }
     private val outgoingTypingLock = Any()
     private var localTypingIndicatorSent = false
@@ -8417,7 +8452,20 @@ class ViewerSession(
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
-            is Incoming.ChatFromSimulator -> if (m.message.isNotBlank()) {
+            is Incoming.ChatFromSimulator -> {
+                if (m.sourceType == 1 && (m.chatType == ChatType.START_TYPING || m.chatType == ChatType.STOP_TYPING)) {
+                    if (m.chatType == ChatType.STOP_TYPING) {
+                        noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
+                    } else {
+                        val exemptLinden = MuteListCodec.isLinden(m.fromName)
+                        val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
+                        if (!senderMuted && rlva.canReceiveChat()) {
+                            noteLocalTypingPeer(m.sourceId, m.fromName, typing = true)
+                        }
+                    }
+                    return
+                }
+                if (m.message.isBlank()) return
                 // Never filter simulator system alerts (ChatSourceType == 0, CHAT_SOURCE_SYSTEM).
                 if (m.sourceType != 0) {
                     val exemptLinden = m.sourceType != 2 && MuteListCodec.isLinden(m.fromName)
@@ -8460,6 +8508,10 @@ class ViewerSession(
                     }
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (!rlva.canReceiveChat() && _localTypingPeers.value.isNotEmpty()) {
+                        localTypingPeerTracker.clear()
+                        _localTypingPeers.value = emptyMap()
+                    }
                     if (runStateCleared || !effectiveRunAllowed) {
                         syncSimulatorAlwaysRun()
                     }
@@ -8518,6 +8570,9 @@ class ViewerSession(
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
+                if (m.sourceType == 1) {
+                    noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
+                }
                 val chatEntryId = nextId()
                 val chatTimestampMs = clock()
                 if (m.sourceType != 0 &&
@@ -12273,6 +12328,51 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Returns the union of actively worn inventory item IDs across live [wornWearables],
+     * live [wornAttachmentIds], and resolved `AT_LINK` targets inside the Current Outfit folder.
+     */
+    fun activeWornItemIds(inv: InventoryState = _inventory.value): Set<UUID> = inv.activeWornItemIds(
+        wornWearables = wornWearables.value,
+        wornAttachmentIds = wornAttachmentIds.value,
+    )
+
+    private fun requireItemNotActivelyWornForTrash(itemId: UUID, item: InventoryItem?) {
+        val state = _inventory.value
+        if (itemId in activeWornItemIds(state)) {
+            val msg = if (item != null && item.name.isNotBlank()) {
+                "\"${item.name}\" is currently worn and cannot be moved to Trash. Take off or detach it first."
+            } else {
+                "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+            }
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.WornItemCannotTrash(item?.name?.takeIf { it.isNotBlank() }),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
+    private fun requireFolderHasNoWornDescendantForTrash(folder: InventoryFolder) {
+        val state = _inventory.value
+        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        if (wornDescendant != null) {
+            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be moved to Trash. Take off or detach it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsWornItem(
+                        folderName = folder.name,
+                        wornItemName = wornDescendant.name,
+                    ),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
@@ -12667,6 +12767,9 @@ class ViewerSession(
     ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        if (allowTrash) {
+            requireFolderHasNoWornDescendantForTrash(existing)
+        }
         requireValidInventoryDestination(
             destinationFolderId = newParentId,
             movingFolderId = folderId,
@@ -13088,6 +13191,9 @@ class ViewerSession(
                     if (allowTrash) CurrentOutfitItemAction.MOVE_TO_TRASH else CurrentOutfitItemAction.MOVE,
                 ),
             )
+        }
+        if (allowTrash) {
+            requireItemNotActivelyWornForTrash(itemId, source)
         }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
@@ -15526,7 +15632,7 @@ class ViewerSession(
                 (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
                     (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
             if (isOptimisticallyDetached) return
-            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 root.attachItemId?.let { lockedItemIds += it }
                 root.fullId?.let { lockedItemIds += it }
                 return
@@ -15599,7 +15705,7 @@ class ViewerSession(
                 return
             }
 
-            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 lockedItemIds += rawId
                 lockedItemIds += targetId
                 return
@@ -15747,7 +15853,7 @@ class ViewerSession(
                         current.keys.filter { slot ->
                             !slot.isMandatoryBodyPart &&
                                 !slot.isBodyPart &&
-                                rlva.canRemoveOutfit(slot.rlvaName) &&
+                                rlva.canRemoveOutfitLayer(slot.rlvaName) &&
                                 current[slot].orEmpty().isNotEmpty()
                         }
                     } else {
@@ -15755,7 +15861,7 @@ class ViewerSession(
                         if (targetSlot == null ||
                             targetSlot.isMandatoryBodyPart ||
                             targetSlot.isBodyPart ||
-                            !rlva.canRemoveOutfit(targetSlot.rlvaName) ||
+                            !rlva.canRemoveOutfitLayer(targetSlot.rlvaName) ||
                             current[targetSlot].orEmpty().isEmpty()
                         ) {
                             emptyList()
@@ -28623,6 +28729,15 @@ class ViewerSession(
         overheadChatBuffer.purgeMuted { speakerId, speakerName, ownerId ->
             isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                 (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
+        val mutedLocalTypers = _localTypingPeers.value
+            .filter { (peerId, peerName) ->
+                !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+            }
+            .keys
+        if (mutedLocalTypers.isNotEmpty()) {
+            mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
+            _localTypingPeers.update { it - mutedLocalTypers }
         }
     }
 
