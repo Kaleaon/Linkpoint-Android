@@ -523,6 +523,7 @@
     <string name="my_land_parcels_heading">Собственные участки</string>
     <string name="my_land_parcels_loading">Загрузка ваших участков…</string>
     <string name="my_land_parcels_search_placeholder">Поиск участков по названию или региону…</string>
+    <string name="my_land_parcels_timeout_error">Время ожидания данных о земельных участках от симулятора истекло.</string>
     <string name="my_land_refresh_cd">Обновить Мои земли</string>
     <string name="my_land_sqm_format">%1$s м²</string>
     <string name="my_land_teleport_failed">Не удалось телепортироваться на участок</string>
@@ -2849,6 +2850,23 @@
         <item quantity="many">%1$d ошибок</item>
         <item quantity="other">%1$d ошибки</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Несоответствующий закрывающий символ \'%1$s\' (ожидался \'%2$s\' для \'%3$s\' в строке %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Отсутствует \';\' в конце оператора</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ОШИБКА</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">ПРЕДУПРЕЖДЕНИЕ</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Блок \'repeat\' в строке %1$d должен закрываться \'until\', а не \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Незакрытый блок \'%1$s\' (отсутствует \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Неожиданный \'end\' без соответствующего начала блока</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Неожиданный \'until\' без соответствующего \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Незакрытый \'%1$s\' (отсутствует \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Неожиданный закрывающий символ \'%1$s\' без соответствующего \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Неизвестная функция LSL \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Неизвестная функция SLua \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Незакрытый блочный комментарий \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Незакрытый многострочный строковый литерал</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Незакрытый блочный комментарий SLua</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Незакрытый строковый литерал</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' ожидает %2$d аргумент(ов), получено %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
@@ -3428,8 +3446,10 @@
     <string name="world_perf_overlay_thermal">Нагрев: %1$s · %2$s (запас %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Диафрагма (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Выйти из режима камеры</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Используется 2D-режим для сохранения производительности устройства.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Используется 2D-режим для фронтальной камеры.</string>
     <string name="world_phototools_arcore_fallback_install_required">Установите сервисы Google Play для AR для 6DoF; используется 2D-режим.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Используется 2D-режим при экономии бюджета кадров.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Отслеживание ARCore недоступно; используется 2D-режим.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore не поддерживается на этом устройстве; используется 2D-режим.</string>
     <string name="world_phototools_arcore_hint">Нажмите на поверхность для закрепления, проведите для поворота, сведите пальцы для масштаба.</string>

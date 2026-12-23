@@ -28,6 +28,8 @@ class OrbitalHudFrostedContrastTest {
     private companion object {
         const val ORBITAL_GLASS_ALPHA = 0.82f
         const val ORBITAL_GLASS_REFRACTION = 0.95f
+        const val LOGIN_CARD_GLASS_ALPHA = 0.84f
+        const val LOGIN_CARD_GLASS_REFRACTION = 1.0f
         const val ORBITAL_CHIP_GLASS_ALPHA = 0.74f
         const val ORBITAL_CHIP_GLASS_REFRACTION = 0.80f
         const val CONTRAST_EPSILON = 0.01
@@ -235,6 +237,76 @@ class OrbitalHudFrostedContrastTest {
                     accentBorder,
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalLoginBeaconColor_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf("stargate_atlantis", "noir", "liquid_glass")
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val opaqueCardSurface = look.cardSurface.copy(alpha = 1f)
+
+            val singleArgOpaque = resolveOrbitalLoginBeaconColor(scheme)
+            val explicitOpaque = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = false,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            assertEquals(
+                "${palette.key} single-arg resolveOrbitalLoginBeaconColor must match glassEnabled=false",
+                singleArgOpaque,
+                explicitOpaque,
+            )
+            assertMinContrast(
+                "${palette.key} opaque login beacon vs cardSurface",
+                singleArgOpaque,
+                opaqueCardSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val frostedBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = true,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            val envelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                alpha = LOGIN_CARD_GLASS_ALPHA,
+                refractionStrength = LOGIN_CARD_GLASS_REFRACTION,
+            )
+            assertEquals(4, envelope.size)
+            assertMinContrast(
+                "${palette.key} frosted login beacon vs opaque cardSurface",
+                frostedBeacon,
+                opaqueCardSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            envelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} frosted login beacon vs envelope[$idx]",
+                    frostedBeacon,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
                 )
             }
 
