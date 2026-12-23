@@ -457,6 +457,8 @@
     <string name="hud_visibility_action_cluster_title">Grupo de ações</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Compositor de chat local e histórico rápido</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barra inferior de chat</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Faixa rápida de predefinições de câmera e leituras gráficas</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Faixa integrada de câmera e gráficos</string>
     <string name="hud_visibility_minimap_summary">Sobreposição flutuante do minimapa 3D da região</string>
     <string name="hud_visibility_minimap_title">Minimapa</string>
     <string name="hud_visibility_movement_pad_summary">Joystick na tela ou botões direcionais</string>
@@ -2140,6 +2142,7 @@
     <string name="world_cam_state_following">Seguindo %1$s</string>
     <string name="world_cam_state_orbit">Órbita livre ativa</string>
     <string name="world_cam_state_pan">Panorâmica ativa</string>
+    <string name="world_cam_toggle_inline_strip_action">Alternar faixa integrada de câmera e gráficos</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Divisão por zero</string>
     <string name="world_chat_error_calc_expected_number">Era esperado um número</string>
@@ -3233,10 +3236,12 @@
     <string name="world_oxp_backup_deny_not_owner">Não pertence a você</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso não suportado para exportação .oxp</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Faltam %1$d recursos e %2$d itens de conteúdo que falharam ao baixar.</string>
     <string name="world_oxp_backup_failed_summary">Falha na exportação (%1$d de %2$d recursos baixados): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Incluir scripts, notas, sons e animações permitidos</string>
     <string name="world_oxp_backup_include_contents_title">Incluir conteúdo do objeto</string>
     <string name="world_oxp_backup_interrupted_summary">Desconectado durante a exportação (%1$d de %2$d recursos baixados).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Não foi possível carregar o inventário de tarefas para: %1$s. Alguns conteúdos podem estar ausentes.</string>
     <string name="world_oxp_backup_item_permitted">Permitido</string>
     <string name="world_oxp_backup_open_output_error">Não foi possível abrir o arquivo de destino para gravação.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecionando prims: %1$s</string>
