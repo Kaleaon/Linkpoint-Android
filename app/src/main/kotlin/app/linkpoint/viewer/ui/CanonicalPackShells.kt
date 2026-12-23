@@ -797,33 +797,88 @@ internal fun SkeuomorphShell(
 
 internal data class CyberpunkShellChromeColors(
     val activeTabBorder: Color,
+    val activeTabContainer: Color,
+    val activeTabContent: Color,
     val inactiveTabBorder: Color,
     val railDivider: Color,
     val topBarDivider: Color,
 )
 
-internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
-    activeTabBorder = ColorContrast.ensureMinContrast(
+internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors {
+    val outerSurface = cs.surfaceContainerLowest
+    val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         cs.primary,
         cs.primaryContainer,
         ColorContrast.WCAG_AA_CHROME,
-    ),
-    inactiveTabBorder = ColorContrast.ensureMinContrast(
-        cs.outlineVariant,
-        cs.surfaceContainer,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-    railDivider = ColorContrast.ensureMinContrast(
-        cs.primary,
-        cs.surfaceContainerLowest,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-    topBarDivider = ColorContrast.ensureMinContrast(
-        cs.primary,
-        cs.surfaceContainerLow,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-)
+    )
+    val (activeTabBorder, activeTabContainer, activeTabContent) = if (
+        ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+    ) {
+        Triple(singleSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+    } else {
+        val dualSurfaceBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            cs.primary,
+            cs.primaryContainer,
+            outerSurface,
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        if (
+            ColorContrast.contrastRatio(dualSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+        ) {
+            Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+        } else {
+            val borderAnchor = if (
+                ColorContrast.contrastRatio(Color.White, outerSurface) >=
+                ColorContrast.contrastRatio(Color.Black, outerSurface)
+            ) {
+                Color.White
+            } else {
+                Color.Black
+            }
+            val adjustedContainer = ColorContrast.ensureMinContrast(
+                cs.primaryContainer,
+                borderAnchor,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                cs.primary,
+                adjustedContainer,
+                outerSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedContent = ColorContrast.bestOnColor(
+                container = adjustedContainer,
+                preferred = cs.onPrimaryContainer,
+                alternate = cs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            Triple(adjustedBorder, adjustedContainer, adjustedContent)
+        }
+    }
+
+    return CyberpunkShellChromeColors(
+        activeTabBorder = activeTabBorder,
+        activeTabContainer = activeTabContainer,
+        activeTabContent = activeTabContent,
+        inactiveTabBorder = ColorContrast.ensureMinContrast(
+            cs.outlineVariant,
+            cs.surfaceContainer,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        railDivider = ColorContrast.ensureMinContrast(
+            cs.primary,
+            outerSurface,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        topBarDivider = ColorContrast.ensureMinContrast(
+            cs.primary,
+            cs.surfaceContainerLow,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
 
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
 private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
@@ -941,8 +996,8 @@ internal fun CyberpunkShell(
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
-                        color = if (active) cs.primaryContainer else cs.surfaceContainer,
-                        contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
+                        contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
                         border = state.look.borderStroke(
                             color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -963,7 +1018,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -987,7 +1042,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1059,8 +1114,8 @@ internal fun CyberpunkShell(
                         ShellTabSurface(
                             selected = active,
                             shape = navShape,
-                            color = if (active) cs.primaryContainer else cs.surfaceContainer,
-                            contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
+                            contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
                             border = state.look.borderStroke(
                                 color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1082,7 +1137,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )

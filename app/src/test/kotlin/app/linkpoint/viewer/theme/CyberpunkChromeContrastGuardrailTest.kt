@@ -18,7 +18,8 @@ import org.junit.Test
  * Exhaustive 64-palette pure-JVM WCAG 2.1 AA non-text (3.0:1) contrast guardrail for
  * Cyberpunk HUD chrome and shared [CardStyle.CHAMFER] tool panels:
  * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
- * 2. `CyberpunkShell` active tab border against `primaryContainer`
+ * 2. `CyberpunkShell` active tab border against both `activeTabContainer` and `surfaceContainerLowest`,
+ *    plus `activeTabContent` (4.5:1) against `activeTabContainer`
  * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
  * 4. `CyberpunkShell` rail edge / compact merged rail header divider (`railDivider`) and
  *    top bar divider (`topBarDivider`) against their adjacent surfaces
@@ -55,8 +56,16 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag switch unchecked thumb/track", uncheckedSwitch.thumb, uncheckedSwitch.track)
             checkContrast(failures, "$tag switch unchecked border/cardSurface", uncheckedSwitch.border, resolved.cardSurface)
 
-            // 2. CyberpunkShell active tab border vs primaryContainer
-            checkContrast(failures, "$tag active tab border", shellChrome.activeTabBorder, cs.primaryContainer)
+            // 2. CyberpunkShell active tab border vs inner fill and outer rail/bar backdrop, plus active tab content
+            checkContrast(failures, "$tag active tab border (inner)", shellChrome.activeTabBorder, shellChrome.activeTabContainer)
+            checkContrast(failures, "$tag active tab border (outer)", shellChrome.activeTabBorder, cs.surfaceContainerLowest)
+            checkContrast(
+                failures,
+                "$tag active tab content",
+                shellChrome.activeTabContent,
+                shellChrome.activeTabContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
 
             // 3. CyberpunkShell inactive tab border vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
@@ -185,6 +194,12 @@ class CyberpunkChromeContrastGuardrailTest {
             "aero",
             "solarpunk",
             "liquid_glass",
+            "royals",
+            "amber",
+            "midcentury",
+            "cassette",
+            "charcoal",
+            "bauhaus",
         )
 
         for (paletteKey in regressionPalettes) {
@@ -209,8 +224,16 @@ class CyberpunkChromeContrastGuardrailTest {
                 ColorContrast.contrastRatio(checkedSwitch.thumb, checkedSwitch.track) >= ColorContrast.WCAG_AA_CHROME,
             )
             assertTrue(
-                "$paletteKey active tab border contrast must be >= 3.0:1",
-                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+                "$paletteKey active tab border inner contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab border outer contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab content contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabContent, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertTrue(
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
@@ -272,19 +295,48 @@ class CyberpunkChromeContrastGuardrailTest {
         }
     }
 
+    @Test
+    fun alreadyPassingPalettesPreserveUnmodifiedActiveTabTokens() {
+        val layout = LayoutPacks.CYBERPUNK
+        var unchangedCount = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val singleSurfaceBorder = ColorContrast.ensureMinContrast(
+                cs.primary,
+                cs.primaryContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val passesBothUnchanged =
+                ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(singleSurfaceBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME
+
+            if (passesBothUnchanged) {
+                unchangedCount++
+                assertEquals("${palette.key} must preserve single-surface activeTabBorder", singleSurfaceBorder, shellChrome.activeTabBorder)
+                assertEquals("${palette.key} must preserve cs.primaryContainer", cs.primaryContainer, shellChrome.activeTabContainer)
+                assertEquals("${palette.key} must preserve cs.onPrimaryContainer", cs.onPrimaryContainer, shellChrome.activeTabContent)
+            }
+        }
+
+        assertTrue("Most canonical palettes should stay on the unmodified fast path (was $unchangedCount)", unchangedCount >= 50)
+    }
+
     private fun checkContrast(
         failures: MutableList<String>,
         label: String,
         fg: Color,
         bg: Color,
+        minRatio: Double = ColorContrast.WCAG_AA_CHROME,
     ) {
         if (fg.alpha < 1f) {
             failures += "$label: foreground color must be opaque (alpha=${fg.alpha})"
             return
         }
         val ratio = ColorContrast.contrastRatio(fg, bg.copy(alpha = 1f))
-        if (ratio < ColorContrast.WCAG_AA_CHROME) {
-            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(ColorContrast.WCAG_AA_CHROME)}:1"
+        if (ratio < minRatio) {
+            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(minRatio)}:1"
         }
     }
 }
