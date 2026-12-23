@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
@@ -4411,5 +4413,133 @@ class LookTokenAndControlContractTest {
             "$label best two-color contrast ratio ${"%.2f".format(bestRatio)}:1 is below ${"%.1f".format(minRatio)}:1",
             bestRatio >= minRatio - 0.01,
         )
+    }
+
+    @Test
+    fun frostedPacksMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        fun frostedEnvelope(
+            look: ResolvedLook,
+            extra: LinkpointColors,
+            baseSurface: Color,
+            alpha: Float,
+            refractionStrength: Float,
+        ): List<Color> {
+            val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseSurface,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                baseSurface
+            }
+            val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = baseWithOverlay,
+                alpha = alpha,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            return listOf(baseSurface.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = resolvedTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+        }
+
+        for (pack in frostedPacks) {
+            assertEquals("${pack.key} must resolve SurfaceTreatment.FROSTED", SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(pack))
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects)
+
+                val cardEnvelope = frostedEnvelope(
+                    look = look,
+                    extra = extra,
+                    baseSurface = look.cardContrastSurface,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                for (bg in cardEnvelope) {
+                    assertMinContrast("$tag textButtonContent", look.textButtonContent, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                val chipEnvelope = frostedEnvelope(
+                    look = look,
+                    extra = extra,
+                    baseSurface = look.chipInactiveContainer,
+                    alpha = 0.76f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                ) + cardEnvelope
+                for (bg in chipEnvelope) {
+                    assertMinContrast("$tag chipInactiveContent", look.chipInactiveContent, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag chipBorderColor", look.chipBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                val segRefBg = if (look.segInactiveContainer == Color.Transparent) cs.surface else look.segInactiveContainer
+                val segEnvelope = frostedEnvelope(
+                    look = look,
+                    extra = extra,
+                    baseSurface = segRefBg,
+                    alpha = 0.72f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                ) + cardEnvelope
+                for (bg in segEnvelope) {
+                    assertMinContrast("$tag segInactiveContent", look.segInactiveContent, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                val inputEnvelope = frostedEnvelope(
+                    look = look,
+                    extra = extra,
+                    baseSurface = look.inputContainer,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                ) + cardEnvelope
+                for (bg in inputEnvelope) {
+                    assertMinContrast("$tag inputTextColor", look.inputTextColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag inputPlaceholderColor", look.inputPlaceholderColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag inputFocusedBorder", look.inputFocusedBorder, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$tag inputUnfocusedBorder", look.inputUnfocusedBorder, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // Verify frosted control surface tint + rim border resolution for controls & segmented bar
+                val controlSpecs = listOf(
+                    Triple("textField", look.inputContainer, ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+                    Triple("chip", look.chipInactiveContainer, 0.76f),
+                    Triple("tabRow", cs.surfaceContainerHigh, ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+                    Triple("tonalIconBtn", cs.secondaryContainer, 0.80f),
+                    Triple("segBar", segRefBg, 0.72f),
+                )
+                for ((controlName, baseContainer, alpha) in controlSpecs) {
+                    val spec = resolveFrostedControlSurface(
+                        baseContainer = baseContainer,
+                        alpha = alpha,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        rawBorderColor = cs.outlineVariant,
+                        look = look,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                    )
+                    for (bg in spec.compositeEnvelope) {
+                        assertMinContrast("$tag $controlName rimBorder", spec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    }
+                }
+            }
+        }
+
+        // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
     }
 }

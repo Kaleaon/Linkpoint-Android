@@ -179,11 +179,19 @@ fun ThemedSegmentedSubViewBar(
     val inactiveContent = look.segInactiveContent
     val dividerColor = look.headerDividerColor
 
-    val frostedOuterBorder = ColorContrast.ensureMinContrast(
-        fg = cs.outlineVariant,
-        bg = inactiveContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val frostedContainerSurface = if (useFrostedGlass) {
+        resolveFrostedControlSurface(
+            baseContainer = inactiveContainer,
+            alpha = 0.72f,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = cs.outlineVariant,
+            look = look,
+            highlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
+    } else {
+        null
+    }
     val frostedActiveBorder = ColorContrast.ensureMinContrast(
         fg = cs.primary,
         bg = activeContainer.copy(alpha = 1f),
@@ -274,16 +282,19 @@ fun ThemedSegmentedSubViewBar(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
-        val frostedContainerModifier = if (useFrostedGlass) {
+        val frostedContainerModifier = if (frostedContainerSurface != null) {
             Modifier.liquidGlassSurface(
-                tint = inactiveContainer.copy(alpha = 0.72f),
+                tint = frostedContainerSurface.tint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = layout.cornerLarge,
                 isLight = lp.isLight,
-                refractionStrength = 0.85f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
-                borderColor = frostedOuterBorder,
+                borderColor = frostedContainerSurface.rimBorderColor,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
             )
         } else {
             Modifier

@@ -1596,6 +1596,7 @@ internal fun hudSurfaceColors(
     containerColorOverride: Color? = null,
     contentColorOverride: Color? = null,
     resolvedLook: ResolvedLook? = null,
+    glassEnabled: Boolean = true,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
@@ -1615,16 +1616,56 @@ internal fun hudSurfaceColors(
         baseBg
     }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
-    val fg = if (isGloss) {
-        ColorContrast.bestOnGlossedColor(
+    val fg = when {
+        isFrosted && glassEnabled -> {
+            val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
+            val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseBg,
+                    overlayColor = resolved.paletteOverlayColor,
+                    overlayOpacity = resolved.paletteOverlayOpacity,
+                    overlayBlendMode = resolved.paletteOverlayBlendMode,
+                )
+            } else {
+                baseBg
+            }
+            val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = frostedBaseTint,
+                alpha = 0.82f,
+                highlight = glossHighlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            )
+            val frostedHudEnvelope = listOf(refBg) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedHudTint,
+                highlight = glossHighlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            )
+            val preferred = preferredFg.copy(alpha = 1f)
+            val alternate = colorScheme.onSurface.copy(alpha = 1f)
+            when {
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= ColorContrast.WCAG_AA_TEXT } -> preferred
+
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= ColorContrast.WCAG_AA_TEXT } -> alternate
+
+                else -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = preferred,
+                    backgrounds = frostedHudEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        isGloss -> ColorContrast.bestOnGlossedColor(
             base = baseBg,
             highlight = glossHighlight,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
-    } else {
-        ColorContrast.bestOnColor(
+
+        else -> ColorContrast.bestOnColor(
             container = refBg,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
@@ -1672,6 +1713,7 @@ fun ThemedHudSurface(
         containerColorOverride = containerColorOverride,
         contentColorOverride = contentColorOverride,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
