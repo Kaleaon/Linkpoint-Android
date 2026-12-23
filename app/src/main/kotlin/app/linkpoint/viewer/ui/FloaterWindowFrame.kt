@@ -183,7 +183,6 @@ internal fun FloaterWindowFrame(
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val performUiAudio = rememberUiAudioPerformer()
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
@@ -199,7 +198,6 @@ internal fun FloaterWindowFrame(
         }
     }
 
-    val performUiAudio = rememberUiAudioPerformer()
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)

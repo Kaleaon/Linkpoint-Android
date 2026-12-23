@@ -224,6 +224,7 @@ internal fun LslPreprocessorSummaryStrip(
                     Text(
                         text = stringResource(R.string.world_lsl_preproc_chip_optimizer),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -255,6 +256,7 @@ internal fun LslPreprocessorSummaryStrip(
                     Text(
                         text = stringResource(R.string.world_lsl_preproc_chip_switch),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -286,6 +288,7 @@ internal fun LslPreprocessorSummaryStrip(
                     Text(
                         text = stringResource(R.string.world_lsl_preproc_chip_lazy_lists),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -304,6 +307,7 @@ internal fun LslPreprocessorSummaryStrip(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
                         .testTag("lsl_preproc_includes_badge"),
@@ -475,6 +479,7 @@ internal fun LslPreprocessedPreviewPane(
                 ),
                 color = cs.outline,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
