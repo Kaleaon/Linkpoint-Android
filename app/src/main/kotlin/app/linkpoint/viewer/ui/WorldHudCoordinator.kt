@@ -432,29 +432,6 @@ internal fun computeTopBannerSlotLayout(
 }
 
 /**
- * Computes the maximum width for the centered Top-Center priority banner slot so it never
- * overlaps the top-right minimap or a tablet trailing docked drawer on wide viewports
- * (e.g. 720x360dp landscape phones or tablets).
- */
-internal fun computeTopBannerMaxWidth(
-    viewportWidthDp: Dp,
-    minimapVisible: Boolean,
-    minimapWidthDp: Dp,
-    edgeMargin: Dp = 12.dp,
-    minimapEndPadding: Dp = 10.dp,
-    gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
-    trailingOcclusionWidthDp: Dp = 0.dp,
-): Dp = computeTopBannerSlotLayout(
-    viewportWidthDp = viewportWidthDp,
-    minimapVisible = minimapVisible,
-    minimapWidthDp = minimapWidthDp,
-    edgeMargin = edgeMargin,
-    minimapEndPadding = minimapEndPadding,
-    gutter = gutter,
-    trailingOcclusionWidthDp = trailingOcclusionWidthDp,
-).maxWidthDp
-
-/**
  * Computes the 2D minimap size budget from viewport width, open vertical gap between
  * the minimap top clearance and the bottom HUD cluster, and the user's [scale] multiplier.
  *
@@ -1550,57 +1527,6 @@ internal fun computeHudMacroStripBounds(
 }
 
 /**
- * Computes the available horizontal width (in dp) for `BasicTextField` inside [WorldChatBar]
- * given the viewport width. On viewports narrower than 420dp, the range toggle and channel label
- * combine into a single 48dp stacked pill (`Say` over `Ch 0`), and secondary dictation/translation
- * controls collapse into the trailing 48dp overflow/send slot so the primary row renders at most
- * three 48dp buttons and leaves >= 180dp on a 360dp phone.
- */
-internal fun computeChatBarInputWidthDp(
-    viewportWidthDp: Float,
-    outerHorizontalPaddingDp: Float = 16f,
-    rowHorizontalPaddingDp: Float = 8f,
-    itemSpacingDp: Float = 2f,
-    historyButtonWidthDp: Float = 48f,
-    sendButtonWidthDp: Float = 48f,
-    compactRangeChannelWidthDp: Float = 48f,
-    wideRangeWidthDp: Float = 62f,
-    wideChannelWidthDp: Float = 46f,
-    wideInputInnerPaddingDp: Float = 8f,
-    compactInputInnerPaddingDp: Float = 4f,
-    dictateButtonWidthDp: Float = 48f,
-    translateButtonWidthDp: Float = 48f,
-    speechRecognitionAvailable: Boolean = true,
-): Float {
-    val barWidth = (viewportWidthDp - outerHorizontalPaddingDp).coerceAtMost(680f).coerceAtLeast(0f)
-    val isCompact = viewportWidthDp < HUD_COMPACT_CHAT_BAR_MAX_WIDTH.value
-    val fixedChrome = if (isCompact) {
-        // 4 row items (history, stacked range+channel pill, input box, trailing send/overflow slot) -> 3 gaps
-        rowHorizontalPaddingDp +
-            (itemSpacingDp * 3f) +
-            historyButtonWidthDp +
-            compactRangeChannelWidthDp +
-            sendButtonWidthDp +
-            compactInputInnerPaddingDp
-    } else {
-        // 5 or 6 row items (history, range, input box with channel badge, optional dictate, translate, send)
-        val gapCount = if (speechRecognitionAvailable) 5f else 4f
-        val dictateChrome = if (speechRecognitionAvailable) dictateButtonWidthDp else 0f
-        rowHorizontalPaddingDp +
-            (itemSpacingDp * gapCount) +
-            historyButtonWidthDp +
-            wideRangeWidthDp +
-            wideChannelWidthDp +
-            6f +
-            dictateChrome +
-            translateButtonWidthDp +
-            sendButtonWidthDp +
-            wideInputInnerPaddingDp
-    }
-    return (barWidth - fixedChrome).coerceAtLeast(0f)
-}
-
-/**
  * Immutable coordination model for mutually exclusive transient 3D HUD overlays on [WorldScreen].
  *
  * Rules:
@@ -1740,6 +1666,7 @@ enum class TopCenterBannerKind {
     MCP_APPROVAL,
     LOVENSE_CONSENT,
     GRIEF_GUARD,
+    SAFE_ARRIVAL,
     RENDER_FALLBACK,
     LAND_WATCHDOG,
     AUTOPILOT,
@@ -1759,6 +1686,7 @@ object WorldHudBannerQueue {
         mcpApprovalPending: Boolean = false,
         lovenseConsentPending: Boolean = false,
         griefGuardBannerVisible: Boolean = false,
+        safeArrivalActive: Boolean = false,
         renderFallbackVisible: Boolean = false,
         landQuotaBannerVisible: Boolean = false,
         autopilotActive: Boolean = false,
@@ -1774,6 +1702,7 @@ object WorldHudBannerQueue {
         mcpApprovalPending -> TopCenterBannerKind.MCP_APPROVAL
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
+        safeArrivalActive -> TopCenterBannerKind.SAFE_ARRIVAL
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
