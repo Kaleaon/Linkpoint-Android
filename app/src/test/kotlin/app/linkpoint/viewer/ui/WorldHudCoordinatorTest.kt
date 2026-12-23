@@ -2459,6 +2459,312 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun oneHandedMinimapClearanceReservesStackedThumbDockAndOmitsTopBannerOffset() {
+        val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp, 412.dp to 915.dp)
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 78.dp
+
+        for ((widthDp, heightDp) in viewports) {
+            for (scale in scales) {
+                val joystickDiameter = computeJoystickDiameter(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    scale = scale,
+                )
+                val measuredMovementPadHeight = (152f * scale).dp
+                val measuredActionClusterHeight = (102f * scale).dp
+                val stackedRightDockHeight = measuredMovementPadHeight + measuredActionClusterHeight + HUD_SLOT_VERTICAL_GUTTER
+                val rightThumbClearance = computeMinimapAndBannerClearance(
+                    viewportWidthDp = widthDp,
+                    viewportMaxHeightDp = heightDp,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBannerHeight = 64.dp,
+                    isCompactPhone = true,
+                    bannerActive = false,
+                    camFlyOnTrailingEdge = true,
+                    measuredActionClusterHeight = measuredActionClusterHeight,
+                    measuredMovementPadHeight = measuredMovementPadHeight,
+                    isNarrowActionStack = true,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameterDp = joystickDiameter,
+                    zenMode = false,
+                    imeVisible = false,
+                    minimapScale = scale,
+                    extraHorizontalInsetDp = 0.dp,
+                    minimapVisible = true,
+                    minimapPanned = false,
+                    anyBottomSheetExpanded = false,
+                    trailingDrawerClearance = 0.dp,
+                    effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+                )
+
+                val label = "${widthDp.value.toInt()}x${heightDp.value.toInt()} scale=$scale"
+                assertEquals(
+                    "One-handed mode must not add top-banner offset to minimapTopClearance ($label)",
+                    hudTopClearance,
+                    rightThumbClearance.minimapTopClearance,
+                )
+                assertTrue(
+                    "RIGHT_THUMB bottomReservedForMinimap (${rightThumbClearance.bottomReservedForMinimap}) must clear stacked dock ($stackedRightDockHeight) + gutter ($label)",
+                    rightThumbClearance.bottomReservedForMinimap >= hudBottomClearance + stackedRightDockHeight + HUD_SLOT_VERTICAL_GUTTER,
+                )
+                val minimapBottomDp = rightThumbClearance.minimapTopClearance + rightThumbClearance.minimapBudget.totalHeightDp
+                val thumbStackTopDp = heightDp - hudBottomClearance - stackedRightDockHeight
+                assertTrue(
+                    "Minimap bottom ($minimapBottomDp) must not overlap RIGHT_THUMB stack top ($thumbStackTopDp) ($label)",
+                    minimapBottomDp <= thumbStackTopDp - HUD_SLOT_VERTICAL_GUTTER,
+                )
+            }
+        }
+
+        // Pre-measurement fallback (0dp measured) in RIGHT_THUMB mode still reserves fallback movement pad + 48dp action + gutter.
+        val (_, fallbackPadHeight) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
+        )
+        val preMeasureRightThumb = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 800.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+        )
+        assertEquals(
+            hudBottomClearance + fallbackPadHeight + 48.dp + HUD_SLOT_VERTICAL_GUTTER + HUD_SLOT_VERTICAL_GUTTER,
+            preMeasureRightThumb.bottomReservedForMinimap,
+        )
+    }
+
+    @Test
+    fun oneHandedDockedBottomCenterBandClearsStackedThumbDockAndUtilityRailAcrossPhones() {
+        val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp, 412.dp to 915.dp)
+        val hudBottomClearance = 78.dp
+        val customTopPositions = HudOverlayLayoutSettings.DEFAULT.copy(
+            clusterPositions = mapOf(
+                Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0.1f, 0.1f),
+                Hud2dClusterId.ACTION_CLUSTER to Hud2dClusterPosition(0.9f, 0.1f),
+            ),
+        )
+
+        for ((widthDp, heightDp) in viewports) {
+            for (mode in listOf(OneHandedHudMode.LEFT_THUMB, OneHandedHudMode.RIGHT_THUMB)) {
+                val label = "${widthDp.value.toInt()}x${heightDp.value.toInt()} $mode"
+                val layout = customTopPositions.withOneHandedMode(mode)
+
+                // Utility rail taller than stacked thumb dock (272dp vs 152 + 102 + 8 = 262dp) -> clears utility rail.
+                val utilityRailTall = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = true,
+                    showActionCluster = true,
+                    hudOverlayLayout = layout,
+                    isNarrowActionStack = true,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    isCompactPhone = true,
+                    imeVisible = false,
+                    isSeated = true,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    hudAdjustActive = false,
+                    actionChipMinHeight = 48.dp,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredMovementPadWidth = 96.dp,
+                    measuredMovementPadHeight = 152.dp,
+                    measuredActionClusterWidth = 104.dp,
+                    measuredActionClusterHeight = 102.dp,
+                    extraHudPadH = 0.dp,
+                    trailingDrawerClearance = 0.dp,
+                    isOneHandedActive = true,
+                    measuredUtilityRailHeight = 272.dp,
+                )
+                assertEquals(
+                    "Bottom-center band must clear utility rail ($label)",
+                    hudBottomClearance + 272.dp + HUD_SLOT_VERTICAL_GUTTER,
+                    utilityRailTall,
+                )
+
+                // Stacked thumb dock taller than utility rail (210 + 140 + 8 = 358dp vs 272dp) -> clears stacked thumb dock.
+                val stackTall = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = true,
+                    showActionCluster = true,
+                    hudOverlayLayout = layout,
+                    isNarrowActionStack = true,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    isCompactPhone = true,
+                    imeVisible = false,
+                    isSeated = true,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    hudAdjustActive = false,
+                    actionChipMinHeight = 48.dp,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredMovementPadWidth = 120.dp,
+                    measuredMovementPadHeight = 210.dp,
+                    measuredActionClusterWidth = 128.dp,
+                    measuredActionClusterHeight = 140.dp,
+                    extraHudPadH = 0.dp,
+                    trailingDrawerClearance = 0.dp,
+                    isOneHandedActive = true,
+                    measuredUtilityRailHeight = 272.dp,
+                )
+                assertEquals(
+                    "Bottom-center band must clear stacked movement pad + action cluster ($label)",
+                    hudBottomClearance + 210.dp + 140.dp + HUD_SLOT_VERTICAL_GUTTER + HUD_SLOT_VERTICAL_GUTTER,
+                    stackTall,
+                )
+
+                // IME open collapses bottom-center band to hudBottomClearance (thumb stack & utility rail hidden).
+                val imeOpen = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = true,
+                    showActionCluster = true,
+                    hudOverlayLayout = layout,
+                    isNarrowActionStack = true,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameter = HUD_COMPACT_JOYSTICK_DIAMETER,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    isCompactPhone = true,
+                    imeVisible = true,
+                    isSeated = true,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    hudAdjustActive = false,
+                    actionChipMinHeight = 48.dp,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredMovementPadWidth = 96.dp,
+                    measuredMovementPadHeight = 152.dp,
+                    measuredActionClusterWidth = 104.dp,
+                    measuredActionClusterHeight = 102.dp,
+                    extraHudPadH = 0.dp,
+                    trailingDrawerClearance = 0.dp,
+                    isOneHandedActive = true,
+                    measuredUtilityRailHeight = 272.dp,
+                )
+                assertEquals(
+                    "IME visible must collapse bottom-center band to hudBottomClearance ($label)",
+                    hudBottomClearance,
+                    imeOpen,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun oneHandedBannerPaddingClampsInsideViewportAndUtilityRailHidesOnIme() {
+        assertTrue(shouldShowOneHandedUtilityRail(isOneHandedActive = true, imeVisible = false))
+        assertFalse(shouldShowOneHandedUtilityRail(isOneHandedActive = true, imeVisible = true))
+        assertFalse(shouldShowOneHandedUtilityRail(isOneHandedActive = false, imeVisible = false))
+        assertFalse(shouldShowOneHandedUtilityRail(isOneHandedActive = false, imeVisible = true))
+
+        val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp, 412.dp to 915.dp)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 82.dp
+
+        for ((widthDp, heightDp) in viewports) {
+            val label = "${widthDp.value.toInt()}x${heightDp.value.toInt()}"
+            val maxAllowed = (heightDp - hudTopClearance - HUD_MIN_TOP_BANNER_HEIGHT - HUD_SLOT_VERTICAL_GUTTER)
+                .coerceAtLeast(hudBottomClearance)
+
+            // Normal 1.0x one-handed stack sits cleanly above utility rail/thumb dock without clamping.
+            val normalPadding = computeOneHandedThumbDockBannerBottomPadding(
+                maxHeightDp = heightDp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadHeight = 152.dp,
+                measuredActionClusterHeight = 102.dp,
+                measuredUtilityRailHeight = 272.dp,
+                zenMode = false,
+                imeVisible = false,
+            )
+            assertEquals(
+                "Normal 1.0x banner padding must clear utility rail ($label)",
+                hudBottomClearance + 272.dp + HUD_SLOT_VERTICAL_GUTTER,
+                normalPadding,
+            )
+            assertTrue("Normal banner padding must remain inside viewport ($label)", normalPadding <= maxAllowed)
+
+            // Extreme 1.40x scale (tall D-pad + multi-row action cluster) clamps inside viewport so banner never clips.
+            val scaledPadding = computeOneHandedThumbDockBannerBottomPadding(
+                maxHeightDp = heightDp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadHeight = 420.dp,
+                measuredActionClusterHeight = 420.dp,
+                measuredUtilityRailHeight = 380.dp,
+                zenMode = false,
+                imeVisible = false,
+            )
+            assertEquals(
+                "1.40x scaled banner padding must clamp to maxAllowed ($label)",
+                maxAllowed,
+                scaledPadding,
+            )
+            val bannerTopDp = heightDp - scaledPadding - HUD_MIN_TOP_BANNER_HEIGHT
+            assertTrue(
+                "Clamped banner top ($bannerTopDp) must stay below hudTopClearance ($hudTopClearance) ($label)",
+                bannerTopDp >= hudTopClearance + HUD_SLOT_VERTICAL_GUTTER,
+            )
+
+            // IME visible collapses banner padding directly to hudBottomClearance.
+            val imePadding = computeOneHandedThumbDockBannerBottomPadding(
+                maxHeightDp = 420.dp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadHeight = 210.dp,
+                measuredActionClusterHeight = 140.dp,
+                measuredUtilityRailHeight = 272.dp,
+                zenMode = false,
+                imeVisible = true,
+            )
+            assertEquals(
+                "IME visible must collapse one-handed banner padding to hudBottomClearance ($label)",
+                hudBottomClearance,
+                imePadding,
+            )
+        }
+    }
+
+    @Test
     fun desktopCameraHudMinimapClearancePreventsOverlapAcrossDesktopViewportsAndScales() {
         val viewports = listOf(840.dp to 480.dp, 1024.dp to 600.dp, 1280.dp to 720.dp)
         val minimapConfigs = listOf(
