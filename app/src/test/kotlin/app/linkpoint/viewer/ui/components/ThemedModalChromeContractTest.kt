@@ -1284,4 +1284,135 @@ class ThemedModalChromeContractTest {
             }
         }
     }
+
+    private val bareThemedChipCallRegex = Regex("""(?<![A-Za-z0-9_.])ThemedChip\s*\(""")
+    private val bareThemedFilledTonalIconButtonCallRegex = Regex(
+        """(?<![A-Za-z0-9_.])ThemedFilledTonalIconButton\s*\(""",
+    )
+    private val desktopCameraHudTaskbarToggleRegex = Regex(
+        """fun\s+DesktopCameraHudTaskbarToggle\b[\s\S]*""",
+    )
+
+    private val floatingHudOverlayFullFiles = setOf(
+        "WorldCamFlyActionCluster.kt",
+        "WorldHudTopOverlay.kt",
+        "WorldZenToggleAndRenderReasons.kt",
+    )
+
+    private fun evaluateFloatingHudOverlayPrimitiveContract(
+        fileSources: Map<String, String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+
+        for (relPath in floatingHudOverlayFullFiles.sorted()) {
+            val source = fileSources[relPath]
+            if (source == null) {
+                violations += "$relPath is missing from guarded floating HUD overlay files"
+                continue
+            }
+            val stripped = stripKotlinComments(source)
+            val bareChipCount = countRegexMatches(bareThemedChipCallRegex, stripped)
+            val bareIconButtonCount = countRegexMatches(bareThemedFilledTonalIconButtonCallRegex, stripped)
+            if (bareChipCount > 0) {
+                violations += "$relPath must use ThemedHudChip instead of bare ThemedChip( (found $bareChipCount)"
+            }
+            if (bareIconButtonCount > 0) {
+                violations += "$relPath must use ThemedHudIconButton instead of bare " +
+                    "ThemedFilledTonalIconButton( (found $bareIconButtonCount)"
+            }
+        }
+
+        val desktopHudSource = fileSources["DesktopCameraHud.kt"]
+        if (desktopHudSource == null) {
+            violations += "DesktopCameraHud.kt is missing from guarded floating HUD overlay files"
+        } else {
+            val stripped = stripKotlinComments(desktopHudSource)
+            val taskbarToggleBody = desktopCameraHudTaskbarToggleRegex.find(stripped)?.value
+            if (taskbarToggleBody == null) {
+                violations += "DesktopCameraHud.kt must define DesktopCameraHudTaskbarToggle"
+            } else {
+                val bareChipCount = countRegexMatches(bareThemedChipCallRegex, taskbarToggleBody)
+                val bareIconButtonCount = countRegexMatches(
+                    bareThemedFilledTonalIconButtonCallRegex,
+                    taskbarToggleBody,
+                )
+                if (bareChipCount > 0) {
+                    violations += "DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip " +
+                        "instead of bare ThemedChip( (found $bareChipCount)"
+                }
+                if (bareIconButtonCount > 0) {
+                    violations += "DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use " +
+                        "ThemedHudIconButton instead of bare ThemedFilledTonalIconButton( " +
+                        "(found $bareIconButtonCount)"
+                }
+            }
+        }
+
+        return violations
+    }
+
+    @Test
+    fun floatingHudOverlayFilesUseThemedHudPrimitives() {
+        val uiDir = resolveUiDir()
+        val fileSources = listUiKotlinFiles(uiDir).associate { (relPath, file) ->
+            relPath to readSourceLines(file).joinToString("\n")
+        }
+
+        val violations = evaluateFloatingHudOverlayPrimitiveContract(fileSources)
+        assertTrue(
+            "Floating 3D HUD overlay primitive contract violations:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun floatingHudOverlayPrimitiveContractRejectsRegressionsInFixtures() {
+        val cleanFixture = mapOf(
+            "WorldCamFlyActionCluster.kt" to """
+                // ThemedChip(selected = false)
+                /* ThemedFilledTonalIconButton(onClick = {}) {} */
+                ThemedHudChip(label = "Fly", onClick = {})
+                ThemedHudIconButton(onClick = {}) {}
+            """.trimIndent(),
+            "WorldHudTopOverlay.kt" to "ThemedHudIconButton(onClick = {}) {}",
+            "WorldZenToggleAndRenderReasons.kt" to "ThemedHudIconButton(onClick = {}) {}",
+            "DesktopCameraHud.kt" to """
+                fun DesktopCameraHud() {
+                    ThemedFilledTonalIconButton(onClick = {}) {}
+                }
+                fun DesktopCameraHudTaskbarToggle() {
+                    ThemedHudChip(label = "CAM HUD", onClick = {})
+                }
+            """.trimIndent(),
+        )
+        assertTrue(evaluateFloatingHudOverlayPrimitiveContract(cleanFixture).isEmpty())
+
+        val bareChipRegression = cleanFixture + (
+            "WorldCamFlyActionCluster.kt" to "ThemedChip(selected = false, onClick = {})"
+            )
+        val bareChipViolations = evaluateFloatingHudOverlayPrimitiveContract(bareChipRegression)
+        assertEquals(1, bareChipViolations.size)
+        assertTrue(bareChipViolations.first().startsWith("WorldCamFlyActionCluster.kt must use ThemedHudChip"))
+
+        val bareIconRegression = cleanFixture + (
+            "WorldHudTopOverlay.kt" to "ThemedFilledTonalIconButton(onClick = {}) {}"
+            )
+        val bareIconViolations = evaluateFloatingHudOverlayPrimitiveContract(bareIconRegression)
+        assertEquals(1, bareIconViolations.size)
+        assertTrue(bareIconViolations.first().startsWith("WorldHudTopOverlay.kt must use ThemedHudIconButton"))
+
+        val taskbarChipRegression = cleanFixture + (
+            "DesktopCameraHud.kt" to """
+                fun DesktopCameraHudTaskbarToggle() {
+                    ThemedChip(selected = true, onClick = {})
+                }
+            """.trimIndent()
+            )
+        val taskbarViolations = evaluateFloatingHudOverlayPrimitiveContract(taskbarChipRegression)
+        assertEquals(1, taskbarViolations.size)
+        assertTrue(
+            taskbarViolations.first().startsWith("DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip"),
+        )
+    }
 }

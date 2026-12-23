@@ -149,11 +149,6 @@ class UiSemanticTokenGuardrailTest {
      * `resolveTintedSurfaceColors`; do not add new files here.
      */
     private val legacySelfTintedSemanticFillExemptFiles = setOf(
-        "AssetUploadPreviewCards.kt",
-        "ChatScreen.kt",
-        "ConnectedSessionActions.kt",
-        "CustomThemeStudioSection.kt",
-        "MeshUploadDialog.kt",
         "ParcelAdminScreen.kt",
         "WorldMinimapOverlay.kt",
     )
@@ -3921,6 +3916,51 @@ class UiSemanticTokenGuardrailTest {
                 "SampleDesktopChrome.kt:2: Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
             ),
             violations,
+        )
+    }
+
+    @Test
+    fun viewportOverlaysUseSemanticTokensAndSafeAreaInsets() {
+        val uiDir = resolveUiDir()
+        val guardedOverlays = listOf(
+            "WorldCameraPassthroughOverlay.kt",
+            "lens/VisualLensCropOverlay.kt",
+            "lens/VisualLensHost.kt",
+            "LookCompareOverlay.kt",
+        )
+        val safeAreaInsetRegex = Regex(
+            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|WindowInsets\.safeDrawing)\b""",
+        )
+        val rawClickableRegex = Regex("""\.clickable\s*\(""")
+        val violations = mutableListOf<String>()
+
+        for (relPath in guardedOverlays + "ViewportOverlayTokens.kt") {
+            val file = File(uiDir, relPath)
+            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+            val lines = readSourceLines(file)
+            violations += findHardcodedColorViolations(relPath, lines)
+
+            if (relPath in guardedOverlays) {
+                val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+                if (safeAreaInsetRegex.find(code) == null) {
+                    violations += "$relPath: missing viewport overlay safe-area inset handling " +
+                        "(expected viewportOverlayTopSafeAreaPadding/viewportOverlayBottomSafeAreaPadding/WindowInsets.safeDrawing)"
+                }
+            }
+            if (relPath == "WorldCameraPassthroughOverlay.kt") {
+                val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+                if (rawClickableRegex.find(code) != null) {
+                    violations += "$relPath: raw .clickable(...) call found (use audioClickable instead)"
+                }
+                if (literalSpacedByRegex.find(code) != null) {
+                    violations += "$relPath: literal Arrangement.spacedBy(...) found (use densityTokens instead)"
+                }
+            }
+        }
+
+        assertTrue(
+            "Viewport overlay guardrail violations:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
         )
     }
 }
