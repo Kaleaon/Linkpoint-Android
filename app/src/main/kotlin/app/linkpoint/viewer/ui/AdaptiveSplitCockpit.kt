@@ -21,17 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -71,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -92,14 +86,14 @@ internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
     PEOPLE(R.string.tab_people, Icons.Filled.People),
-    INVENTORY(R.string.tab_inventory, Icons.Filled.Inventory2),
-    MAP(R.string.tab_map, Icons.Filled.Map),
-    SEARCH(R.string.shell_split_cockpit_pane_search, Icons.Filled.Search),
-    OUTFITS(R.string.tab_outfits, Icons.Filled.Checkroom),
+    INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
+    MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
+    SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
+    OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
     VOICE(R.string.shell_split_cockpit_pane_voice, Icons.Filled.RecordVoiceOver),
     OBJECTS(R.string.tab_objects, Icons.Filled.ViewInAr),
     PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
-    SOUND(R.string.shell_split_cockpit_pane_sound, Icons.AutoMirrored.Filled.VolumeUp),
+    SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
 }
 
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
@@ -334,7 +328,7 @@ fun AdaptiveSplitCockpitPane(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Tune,
+                            imageVector = LinkpointIcons.System.Sliders,
                             contentDescription = null,
                             tint = headerContentTint,
                             modifier = Modifier.size(16.dp),
@@ -440,7 +434,7 @@ fun AdaptiveSplitCockpitPane(
                                             )
                                             if (isSelected) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.Check,
+                                                    imageVector = LinkpointIcons.Status.Confirm,
                                                     contentDescription = null,
                                                     tint = cs.primary,
                                                     modifier = Modifier.size(18.dp),
