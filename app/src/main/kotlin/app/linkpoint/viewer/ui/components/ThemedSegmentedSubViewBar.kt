@@ -173,6 +173,7 @@ fun ThemedSegmentedSubViewBar(
     val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
     val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
     val inactiveContainer = look.segInactiveContainer
@@ -224,14 +225,20 @@ fun ThemedSegmentedSubViewBar(
         .fillMaxWidth()
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
         .then(
-            if (isRetroBevel && segStyle == SegStyle.FILL) {
-                Modifier.retroBevelChrome(
+            when {
+                isRetroBevel && segStyle == SegStyle.FILL -> Modifier.retroBevelChrome(
                     look = look,
                     polarity = RetroBevelPolarity.SUNKEN,
                     doubleBevel = false,
                 )
-            } else {
-                Modifier
+
+                isSkeuomorphBevel && segStyle == SegStyle.FILL -> Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = false,
+                    drawRim = containerBorder == null,
+                )
+
+                else -> Modifier
             },
         )
         .then(
@@ -439,7 +446,7 @@ fun ThemedSegmentedSubViewBar(
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
                     val segmentInteractionSource = remember { MutableInteractionSource() }
-                    val isSegmentPressed = if (isRetroBevel) {
+                    val isSegmentPressed = if (isRetroBevel || isSkeuomorphBevel) {
                         segmentInteractionSource.collectIsPressedAsState().value
                     } else {
                         false
@@ -485,6 +492,17 @@ fun ThemedSegmentedSubViewBar(
                                     look = look,
                                     polarity = segmentBevelPolarity,
                                     doubleBevel = false,
+                                )
+                                .then(
+                                    if (isSkeuomorphBevel && segStyle == SegStyle.FILL) {
+                                        Modifier.roundedTactileBevel(
+                                            cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                            raised = !selected && !isSegmentPressed,
+                                            drawRim = true,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                                 .then(underlineModifier)
                                 .audioSelectable(

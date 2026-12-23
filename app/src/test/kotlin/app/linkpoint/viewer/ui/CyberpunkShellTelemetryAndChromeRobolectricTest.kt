@@ -235,7 +235,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         )
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
