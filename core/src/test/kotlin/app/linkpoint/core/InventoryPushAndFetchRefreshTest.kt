@@ -452,7 +452,9 @@ class InventoryPushAndFetchRefreshTest {
             session.copyTaskInventoryToFolder(localId = 1003L, folderId = notecardsId, itemId = UUID.randomUUID())
             assertFalse("copyTaskInventoryToFolder should invalidate target folder", notecardsId in session.inventory.value.loaded)
 
-            // 4. acceptOffer marks target folder stale (task offer -> assetType folder; resident offer -> folder + Received Items)
+            // 4. acceptOffer awaits live delivery before invalidating target folders on timeout
+            //    (task offer -> assetType folder; resident offer -> folder + Received Items)
+            session.inventoryOfferDeliveryTimeoutMs = 100L
             session.fetchInventoryFolder(notecardsId)
             assertTrue(notecardsId in session.inventory.value.loaded)
             val taskFetchGate = CompletableDeferred<Unit>()
@@ -467,7 +469,8 @@ class InventoryPushAndFetchRefreshTest {
                     isTaskOffer = true,
                 ),
             )
-            assertFalse("acceptOffer(task) should invalidate Notecards folder", notecardsId in session.inventory.value.loaded)
+            assertTrue("acceptOffer(task) must keep Notecards loaded while awaiting live delivery", notecardsId in session.inventory.value.loaded)
+            val _ = session.inventory.awaitState(what = "Notecards folder invalidated on delivery timeout") { notecardsId !in it.loaded }
             fetchGate.set(null)
             taskFetchGate.complete(Unit)
             val _ = session.inventory.awaitState(what = "Notecards folder loaded") { notecardsId in it.loaded }
@@ -486,8 +489,11 @@ class InventoryPushAndFetchRefreshTest {
                     isTaskOffer = false,
                 ),
             )
-            assertFalse("acceptOffer(resident) should invalidate Objects folder", objectsId in session.inventory.value.loaded)
-            assertFalse("acceptOffer(resident) should invalidate Received Items folder", receivedId in session.inventory.value.loaded)
+            assertTrue("acceptOffer(resident) must keep Objects loaded while awaiting live delivery", objectsId in session.inventory.value.loaded)
+            assertTrue("acceptOffer(resident) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
+            val _ = session.inventory.awaitState(what = "Objects and Received Items invalidated on delivery timeout") {
+                objectsId !in it.loaded && receivedId !in it.loaded
+            }
             fetchGate.set(null)
             residentFetchGate.complete(Unit)
             val _ = session.inventory.awaitState(what = "Objects and Received Items folders loaded") {
@@ -965,6 +971,7 @@ class InventoryPushAndFetchRefreshTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
+            session.inventoryOfferDeliveryTimeoutMs = 100L
             val _ = session.region.awaitState(what = "region") { it != null }
             val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 

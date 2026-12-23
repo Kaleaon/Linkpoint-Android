@@ -82,6 +82,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -1553,7 +1554,7 @@ internal fun ConferenceParticipantPickerSheet(
                     Text(stringResource(R.string.chat_conference_picker_search_placeholder))
                 },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
+                    Icon(LinkpointIcons.Action.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -1562,7 +1563,7 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.chat_im_compose_clear_search_cd),
                             )
                         }
@@ -1599,7 +1600,7 @@ internal fun ConferenceParticipantPickerSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Icon(
-                                        imageVector = Icons.Filled.Close,
+                                        imageVector = LinkpointIcons.Action.Close,
                                         contentDescription = stringResource(
                                             R.string.chat_conference_picker_remove_chip_cd,
                                             LocaleFormatters.isolateBidi(selectedName),

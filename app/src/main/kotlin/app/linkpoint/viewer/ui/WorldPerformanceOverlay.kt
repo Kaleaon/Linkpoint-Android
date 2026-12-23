@@ -51,6 +51,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -195,19 +196,20 @@ internal fun WorldPerformanceMonitorOverlay(
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = fpsColor,
-            surfaceBackground = look.panelSurface,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
     }
     val monoFont = look.monoFontFamily
+    val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     val headerTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontFamily = monoFont,
         fontWeight = FontWeight.Bold,
-    ).scaledForHudOverlay(clampedScale)
+    ).scaledForHudOverlay(clampedScale, minMetadataDp)
     val bodyTextStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = monoFont,
-    ).scaledForHudOverlay(clampedScale)
+    ).scaledForHudOverlay(clampedScale, minMetadataDp)
     val horizontalPad = (10f * clampedScale).dp
     val verticalPad = (6f * clampedScale).dp
     val rowSpacing = (3f * clampedScale).dp
@@ -243,7 +245,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 StargateChevronTelemetryAccent(
                     activeIndex = activeChevron,
                     accentColor = fpsColor,
-                    surfaceBackground = look.panelSurface,
+                    surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)

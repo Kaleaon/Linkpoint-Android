@@ -7,7 +7,6 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +24,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -254,7 +254,7 @@ internal fun ImHeaderOverflowMenuItems(
         ThemedDropdownMenuItem(
             enabled = isConnected,
             text = { Text(stringResource(R.string.chat_conference_add_to_conference)) },
-            leadingIcon = { Icon(imageVector = Icons.Filled.PersonAdd, contentDescription = null) },
+            leadingIcon = { Icon(imageVector = LinkpointIcons.Avatar.AddFriend, contentDescription = null) },
             onClick = {
                 onDismiss()
                 onAddToConference()

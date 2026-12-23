@@ -234,6 +234,7 @@ internal fun OfflineDressingRoomSheet(
         account.gridCacheKey,
         gridCacheKeyResolver,
         preFlight,
+        filamentApiPreference,
         force2DFallback,
     ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
@@ -248,6 +249,7 @@ internal fun OfflineDressingRoomSheet(
                     deviceTier = host.deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     requestedFilamentApi = preFlight.activeFilamentApi,
+                    filamentApiPreference = filamentApiPreference,
                     settings = DressingRoomRenderSettings(
                         batterySaverEnabled = host.batterySaverEnabled.value,
                         frameRateCap = host.frameRateCap.value,

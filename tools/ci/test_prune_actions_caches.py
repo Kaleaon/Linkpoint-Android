@@ -172,6 +172,62 @@ class PruneActionsCachesTest(unittest.TestCase):
         candidates = select_caches_to_delete(caches)
         self.assertEqual({c.cache_id for c in candidates}, {1, 2})
 
+    def test_prunes_superseded_v2_config_caches_across_all_scopes_on_main(self) -> None:
+        caches = [
+            # wear-test-and-lint-release: keep newest (103), prune older (101, 102).
+            _cache(101, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash1", created_at="2026-12-20T00:00:00Z"),
+            _cache(102, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash2", created_at="2026-12-21T00:00:00Z"),
+            _cache(103, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash3", created_at="2026-12-22T00:00:00Z"),
+            # wear-test-and-lint-debug: separate scope, single entry -> keep (104).
+            _cache(104, "gradle-config-cache-v2-Linux-wear-test-and-lint-debug-hash1", created_at="2026-12-19T00:00:00Z"),
+            # import-build-compile: keep newest (106), prune older (105).
+            _cache(105, "gradle-config-cache-v2-Linux-import-build-compile-oldhash", created_at="2026-12-20T00:00:00Z"),
+            _cache(106, "gradle-config-cache-v2-Linux-import-build-compile-newhash", created_at="2026-12-22T00:00:00Z"),
+            # app-macrobenchmark-full: keep newest (108), prune older (107).
+            _cache(107, "gradle-config-cache-v2-Linux-app-macrobenchmark-full-oldhash", created_at="2026-12-21T01:00:00Z"),
+            _cache(108, "gradle-config-cache-v2-Linux-app-macrobenchmark-full-newhash", created_at="2026-12-22T01:00:00Z"),
+            # core-and-mockgrid composite scope: keep newest (110), prune older (109).
+            _cache(
+                109,
+                "gradle-config-cache-v2-Linux-core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true-oldhash",
+                created_at="2026-12-21T00:00:00Z",
+            ),
+            _cache(
+                110,
+                "gradle-config-cache-v2-Linux-core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true-newhash",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Legacy app-build v2 must still always be deleted even as a single entry (111).
+            _cache(111, "gradle-config-cache-v2-Linux-app-build-onlylegacy", created_at="2026-12-22T02:00:00Z"),
+            # PR-scoped v2 config cache on a PR merge ref must not be touched (112, 113).
+            _cache(
+                112,
+                "gradle-config-cache-v2-Linux-wear-test-and-lint-debug-oldprhash",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                113,
+                "gradle-config-cache-v2-Linux-wear-test-and-lint-debug-newprhash",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-21T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {101, 102, 105, 107, 109, 111})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[101], "superseded-gradle-config-cache-v2:wear-test-and-lint-release")
+        self.assertEqual(reasons[102], "superseded-gradle-config-cache-v2:wear-test-and-lint-release")
+        self.assertEqual(reasons[105], "superseded-gradle-config-cache-v2:import-build-compile")
+        self.assertEqual(reasons[107], "superseded-gradle-config-cache-v2:app-macrobenchmark-full")
+        self.assertEqual(
+            reasons[109],
+            "superseded-gradle-config-cache-v2:core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true",
+        )
+        self.assertEqual(reasons[111], "legacy-app-build-config-cache-v2")
+
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)

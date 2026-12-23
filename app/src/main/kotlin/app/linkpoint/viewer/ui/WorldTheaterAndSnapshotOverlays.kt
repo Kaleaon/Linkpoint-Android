@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -32,6 +34,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     composeHudFocused = false
                 }
             }
+            val locomotion by host.session.locomotion.collectAsStateWithLifecycle()
             val cockpitInteractions = remember(
                 fwdInteraction,
                 backInteraction,
@@ -49,33 +52,8 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     down = downInteraction,
                 )
             }
-            WorldTouchCockpit(
-                host = host,
-                presentationState = externalPresentationState,
-                cameraRig = renderer.cameraRig,
-                selectedTab = theaterCockpitTab,
-                onSelectTab = { theaterCockpitTab = it },
-                worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
-                driveState = TouchCockpitDriveState(
-                    isConnected = isConnected,
-                    isSeated = isSeated,
-                    isGroundSitting = isGroundSitting,
-                    isFlying = isFlying,
-                    alwaysRun = alwaysRun,
-                    camMode = camMode,
-                    movementControlStyle = movementControlStyle,
-                    joystickHorizontalMode = joystickHorizontalMode,
-                    parcelAllowsFly = parcelAllowsFly,
-                    rlvaCanFly = rlvaCanFly,
-                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                    rlvaCanSitGround = rlvaCanSitGround,
-                    rlvaCanUnsit = rlvaCanUnsit,
-                    scriptControls = scriptControls,
-                    inputEnabled = !anyOverlayOpen,
-                    touchFirePressed = touchFirePressed,
-                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
-                ),
-                driveCallbacks = TouchCockpitDriveCallbacks(
+            val cockpitDriveCallbacks = remember(this) {
+                TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
                     onPulseForwardStep = ::pulseForwardStep,
                     onPulseTurnStep = ::pulseTurnStep,
@@ -106,7 +84,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                         }
                     },
                     onSitOnGround = {
-                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanSitGround && host.session.sitOnGround()) {
+                        if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             upStepJob?.cancel()
                             stepUp = 0
@@ -145,7 +123,39 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
                     onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
                     onToggleMouselook = ::toggleMouselookWithHaptic,
+                )
+            }
+            WorldTouchCockpit(
+                host = host,
+                presentationState = externalPresentationState,
+                cameraRig = renderer.cameraRig,
+                selectedTab = theaterCockpitTab,
+                onSelectTab = { theaterCockpitTab = it },
+                worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
+                driveState = TouchCockpitDriveState(
+                    isConnected = isConnected,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    isLocomotionFlying = locomotion.isFlying,
+                    isFlyingSlow = locomotion.isFlyingSlow,
+                    isFalling = locomotion.isFalling,
+                    isJumping = locomotion.isJumping,
+                    alwaysRun = alwaysRun,
+                    camMode = camMode,
+                    movementControlStyle = movementControlStyle,
+                    joystickHorizontalMode = joystickHorizontalMode,
+                    parcelAllowsFly = parcelAllowsFly,
+                    rlvaCanFly = rlvaCanFly,
+                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                    rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                    scriptControls = scriptControls,
+                    inputEnabled = !anyOverlayOpen,
+                    touchFirePressed = touchFirePressed,
+                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
                 ),
+                driveCallbacks = cockpitDriveCallbacks,
                 driveInteractions = cockpitInteractions,
                 phototoolsContent = {
                     WorldPhototoolsDrawer(

@@ -111,6 +111,8 @@ internal fun ResidentPickerDialog(
     noCopyNameOverride: String? = null,
     isVerifyingShare: Boolean = false,
     shareBlockedMessage: String? = null,
+    canSelectRecipient: ((UUID) -> Boolean)? = null,
+    recipientBlockedLabel: String? = null,
 ) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
@@ -148,8 +150,9 @@ internal fun ResidentPickerDialog(
     val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
     val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
+        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
             friends
+                .filter { it.id != host.session.selfId }
                 .map { f ->
                     val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
                     val status =
@@ -169,8 +172,9 @@ internal fun ResidentPickerDialog(
         }
 
     val nearbyOptions =
-        remember(nearby, knownNames, query, activeLocaleTags, defaultLocale) {
+        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale) {
             nearby
+                .filter { it.id != host.session.selfId }
                 .map { n ->
                     val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
                     val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m") } ?: "—"
@@ -211,14 +215,18 @@ internal fun ResidentPickerDialog(
 
     val canConfirmRecipient = !isVerifyingShare && shareBlockedMessage == null
 
-    LaunchedEffect(canConfirmRecipient) {
-        if (!canConfirmRecipient) {
+    fun isRecipientSelectable(recipientId: UUID): Boolean = canConfirmRecipient && (canSelectRecipient?.invoke(recipientId) != false)
+
+    LaunchedEffect(canConfirmRecipient, canSelectRecipient) {
+        val pending = pendingNoCopyRecipient
+        if (!canConfirmRecipient || (pending != null && !isRecipientSelectable(pending.id))) {
             pendingNoCopyRecipient = null
         }
     }
 
     fun selectRecipient(option: ShareRecipientOption) {
         if (!canConfirmRecipient) return
+        if (!isRecipientSelectable(option.id)) return
         if (requiresNoCopyConfirm) {
             pendingNoCopyRecipient = option
         } else {
@@ -241,7 +249,9 @@ internal fun ResidentPickerDialog(
                 ThemedButton(
                     onClick = {
                         pendingNoCopyRecipient = null
-                        onConfirmShare(recipient.id, recipient.displayName)
+                        if (isRecipientSelectable(recipient.id)) {
+                            onConfirmShare(recipient.id, recipient.displayName)
+                        }
                     },
                     modifier =
                     Modifier
@@ -411,6 +421,8 @@ internal fun ResidentPickerDialog(
                         .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp),
                 ) {
                     items(activeList, key = { it.id }) { option ->
+                        val recipientAllowed = canSelectRecipient?.invoke(option.id) != false
+                        val rowEnabled = canConfirmRecipient && recipientAllowed
                         SafeListItem(
                             headlineContent = {
                                 Text(
@@ -419,13 +431,27 @@ internal fun ResidentPickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            supportingContent = { Text(option.subtitle) },
+                            supportingContent = {
+                                if (!recipientAllowed && !recipientBlockedLabel.isNullOrBlank()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(option.subtitle)
+                                        Text(
+                                            text = recipientBlockedLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                } else {
+                                    Text(option.subtitle)
+                                }
+                            },
                             leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (canConfirmRecipient) 1f else 0.5f)
-                                .audioClickable(enabled = canConfirmRecipient, role = Role.Button) {
+                                .alpha(if (rowEnabled) 1f else 0.5f)
+                                .testTag("inventory_share_recipient_${option.id}")
+                                .audioClickable(enabled = rowEnabled, role = Role.Button) {
                                     selectRecipient(option)
                                 },
                         )
@@ -446,7 +472,21 @@ internal fun ResidentPickerDialog(
                         .testTag("inventory_share_uuid_input"),
                 )
                 if (parsedFallbackUuid != null) {
+                    val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
+                    val fallbackEnabled = canConfirmRecipient && fallbackAllowed
                     val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                    if (!fallbackAllowed && !recipientBlockedLabel.isNullOrBlank()) {
+                        Text(
+                            text = recipientBlockedLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("inventory_share_uuid_blocked_error")
+                                .linkpointPoliteStatus(),
+                        )
+                    }
                     ThemedButton(
                         onClick = {
                             selectRecipient(
@@ -457,7 +497,7 @@ internal fun ResidentPickerDialog(
                                 ),
                             )
                         },
-                        enabled = canConfirmRecipient,
+                        enabled = fallbackEnabled,
                         modifier =
                         Modifier
                             .fillMaxWidth()

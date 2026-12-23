@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (12), compact bottom tabs (6), compact Metro pivot sections (5), canonical More hub categories (3), and all 28 combined More hub destinations with explicit platform visibility flags.",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (12), compact bottom tabs (6), compact Metro pivot sections (5), canonical More hub categories (3), and all 30 combined More hub destinations with explicit platform visibility flags.",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -166,6 +166,18 @@
       "id": "ASSET_BLACKLIST",
       "label": "Asset Blacklist",
       "category": "World and Assets",
+      "platforms": ["android"]
+    },
+    {
+      "id": "AVATAR_RENDER_SETTINGS",
+      "label": "Avatar Render Settings",
+      "category": "World and Assets",
+      "platforms": ["android"]
+    },
+    {
+      "id": "EXPERIENCES",
+      "label": "Experiences",
+      "category": "Social and Grid",
       "platforms": ["android"]
     },
     {

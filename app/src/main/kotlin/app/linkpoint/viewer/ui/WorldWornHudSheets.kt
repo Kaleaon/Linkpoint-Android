@@ -73,10 +73,16 @@ internal fun WorldWornHudSheet(
     onOpenHudMediaTarget: (SharedMediaTarget) -> Unit,
     onStartEditingHud: () -> Unit,
     onDismiss: () -> Unit,
+    loupeModeEnabled: Boolean = false,
+    macroRecordModeEnabled: Boolean = false,
+    onToggleLoupeMode: () -> Unit = {},
+    onToggleMacroRecordMode: () -> Unit = {},
 ) {
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
+    val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+    val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
     val isOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val canMutateAttachments = connectionState == ConnectionState.CONNECTED && !isOutfitMutationBusy
     val mutationBlockedNotice = when {
@@ -162,6 +168,45 @@ internal fun WorldWornHudSheet(
                 mutationBlockedNotice = mutationBlockedNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
+                loupeModeEnabled = loupeModeEnabled,
+                onToggleLoupeMode = {
+                    if (!canShowHuds) return@WornHudPanel
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onToggleLoupeMode()
+                },
+                macroRecordModeEnabled = macroRecordModeEnabled,
+                onToggleMacroRecordMode = {
+                    if (!canShowHuds) return@WornHudPanel
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onToggleMacroRecordMode()
+                },
+                macroStripVisible = hudMacroStripVisible,
+                onToggleMacroStripVisible = { visible ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.setHudMacroStripVisible(visible)
+                },
+                hudTapMacros = hudTapMacros,
+                onTriggerMacro = { macro ->
+                    val result = host.triggerHudTapMacro(macro)
+                    performHaptic(if (result.succeeded) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    hudPanelStatusMessage = result.message
+                    hudPanelStatusIsError = !result.succeeded
+                },
+                onRenameMacro = { macroId, newLabel ->
+                    if (host.renameHudTapMacro(macroId, newLabel)) {
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                },
+                onMoveMacro = { macroId, newIndex ->
+                    if (host.reorderHudTapMacro(macroId, newIndex)) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                    }
+                },
+                onDeleteMacro = { macroId ->
+                    if (host.deleteHudTapMacro(macroId)) {
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                },
                 onShowAll = {
                     if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
