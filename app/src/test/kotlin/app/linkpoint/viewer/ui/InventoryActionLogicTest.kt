@@ -122,7 +122,7 @@ class InventoryActionLogicTest {
         )
         val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
         assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
-        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals("Script", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_SCRIPT))
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
             InventoryActionLogic.primaryTapDecision(scriptItem),
@@ -348,11 +348,11 @@ class InventoryActionLogicTest {
             assetId = UUID.fromString("90000000-0000-4000-8000-000000000006"),
         )
 
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK_FOLDER))
-        assertEquals("Material", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_MATERIAL))
-        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabel(state, loadedNotecardLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedClothLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK_FOLDER))
+        assertEquals("Material", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_MATERIAL))
+        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedNotecardLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedClothLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedClothLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, loadedNotecardLink))
         assertEquals(
@@ -430,27 +430,27 @@ class InventoryActionLogicTest {
         )
 
         // Direct mesh item
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
         assertTrue(InventoryActionLogic.isAttachableObject(state, meshItem))
         assertFalse(InventoryActionLogic.isWearable(state, meshItem))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, meshItem))
 
         // Loaded mesh link
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, loadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, loadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, loadedMeshLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, loadedMeshLink))
 
         // Unloaded mesh link (resolved via invType == 22)
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, unloadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, unloadedMeshLink))
 
         // Unresolved generic link
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(state, unresolvedGenericLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(state, unresolvedGenericLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, unresolvedGenericLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, unresolvedGenericLink))
 
@@ -937,11 +937,45 @@ class InventoryActionLogicTest {
         assertEquals((now - 7L * 86_400L).toInt(), RecentTimeWindow.LAST_7D.cutoffEpochSec(now, login))
         assertEquals((now - 30L * 86_400L).toInt(), RecentTimeWindow.LAST_30D.cutoffEpochSec(now, login))
 
-        assertNull(InventoryActionLogic.formatRelativeAge(0, now))
-        assertEquals("Just now", InventoryActionLogic.formatRelativeAge((now - 30L).toInt(), now))
-        assertEquals("15m ago", InventoryActionLogic.formatRelativeAge((now - 900L).toInt(), now))
-        assertEquals("2h ago", InventoryActionLogic.formatRelativeAge((now - 7_200L).toInt(), now))
-        assertEquals("3d ago", InventoryActionLogic.formatRelativeAge((now - 3L * 86_400L).toInt(), now))
+        assertEquals(
+            "Just now",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(30L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "15m ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(900L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2h ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(7_200L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "3d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(3L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2mo ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(65L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "65d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+                65L * 86_400L,
+                monthsTemplate = null,
+                locale = java.util.Locale.ENGLISH,
+            ),
+        )
+        val arabicLocale = java.util.Locale.forLanguageTag("ar")
+        val arabicAge = app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+            elapsedSeconds = 900L,
+            minutesTemplate = "منذ %1\$s د",
+            locale = arabicLocale,
+        )
+        assertTrue(
+            "Arabic relative age must isolate numeric count with LRI/PDI: $arabicAge",
+            arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.LRI) &&
+                arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.PDI),
+        )
     }
 
     @Test
@@ -1466,11 +1500,11 @@ class InventoryActionLogicTest {
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedZeroFlagWearableLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedSkinLink))
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedZeroFlagWearableLink))
-        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedSkinLink))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedZeroFlagWearableLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedSkinLink))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(state, validFolderLink))
 
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
