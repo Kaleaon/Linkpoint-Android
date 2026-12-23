@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -27,11 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,9 +47,13 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.shouldRouteOverlayEscapeToDismissHandler
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -124,6 +130,7 @@ internal fun WorldCameraPassthroughOverlay(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
 
     val statusTitle = formatArHudLabel(resolveArPassthroughStatusTitle(state), look)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {
@@ -143,9 +150,9 @@ internal fun WorldCameraPassthroughOverlay(
     val topBarChromeModifier = if (isBrutalist) {
         Modifier
             .background(scrimColors.topScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
+            .themedBorder(
                 color = scrimColors.glassPillBorder,
+                width = look.hudOverlayBorderWidth,
                 shape = look.cardShape,
             )
     } else {
@@ -159,9 +166,9 @@ internal fun WorldCameraPassthroughOverlay(
     val bottomBarChromeModifier = if (isBrutalist) {
         Modifier
             .background(scrimColors.bottomScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
+            .themedBorder(
                 color = scrimColors.glassPillBorder,
+                width = look.hudOverlayBorderWidth,
                 shape = look.cardShape,
             )
     } else {
@@ -175,6 +182,22 @@ internal fun WorldCameraPassthroughOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .accessibleOverlayPane(paneTitle)
+            .onPreviewKeyEvent { keyEvent ->
+                if (
+                    shouldRouteOverlayEscapeToDismissHandler(
+                        key = keyEvent.key,
+                        type = keyEvent.type,
+                        dismissOnBackPress = true,
+                        canDismiss = true,
+                    )
+                ) {
+                    onExitPassthrough()
+                    true
+                } else {
+                    false
+                }
+            }
             .testTag("world_ar_passthrough_overlay"),
     ) {
         // Full-bleed top scrim + safe-area-padded navigation / tracking status / reset anchor bar
@@ -229,6 +252,7 @@ internal fun WorldCameraPassthroughOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = densityTokens.listSpacing)
+                            .linkpointPoliteStatus()
                             .testTag("ar_passthrough_status_title"),
                     )
 
@@ -315,7 +339,9 @@ internal fun WorldCameraPassthroughOverlay(
                         containerColor = scrimColors.glassPillContainer,
                         contentColor = scrimColors.glassPillContent,
                         borderColor = scrimColors.glassPillBorder,
-                        modifier = Modifier.testTag("ar_passthrough_notice"),
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("ar_passthrough_notice"),
                     ) {
                         Text(
                             text = topNotice,
@@ -392,6 +418,7 @@ internal fun WorldCameraPassthroughOverlay(
                         ArViewfinderPillButton(
                             label = stringResource(R.string.world_phototools_arcore_live_light_match),
                             active = state.liveLightMatchEnabled,
+                            toggleable = true,
                             showActiveDot = true,
                             icon = null,
                             scrimColors = scrimColors,
@@ -479,11 +506,24 @@ private fun ArViewfinderPillButton(
     look: ResolvedLook,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    toggleable: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     val containerColor = if (active) scrimColors.activeAccentContainer else scrimColors.glassPillContainer
     val contentColor = if (active) scrimColors.activeAccentContent else scrimColors.glassPillContent
     val borderColor = if (active) scrimColors.activeAccentBorder else scrimColors.glassPillBorder
+    val interactionModifier = if (toggleable) {
+        Modifier.audioToggleable(
+            value = active,
+            role = Role.Switch,
+            onValueChange = { onClick() },
+        )
+    } else {
+        Modifier.audioClickable(
+            role = Role.Button,
+            onClick = onClick,
+        )
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
@@ -497,8 +537,7 @@ private fun ArViewfinderPillButton(
                 minHeight = densityTokens.minTouchTarget,
             )
             .clip(look.chipShape)
-            .semantics { selected = active }
-            .audioClickable(role = Role.Button, onClick = onClick),
+            .then(interactionModifier),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -558,7 +597,9 @@ private fun ArCaptureModeToggle(
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
     ) {
         Row(
-            modifier = Modifier.padding(segmentGap),
+            modifier = Modifier
+                .selectableGroup()
+                .padding(segmentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ArCaptureModeSegment(
@@ -651,7 +692,7 @@ private fun ArShutterButton(
         modifier = Modifier
             .size(72.dp)
             .clip(look.buttonShape)
-            .border(width = 4.dp, color = scrimColors.shutterRingColor, shape = look.buttonShape)
+            .themedBorder(color = scrimColors.shutterRingColor, width = 4.dp, shape = look.buttonShape)
             .semantics { contentDescription = cd }
             .audioClickable(
                 enabled = !isCapturingPhoto && !isVideoBusy,

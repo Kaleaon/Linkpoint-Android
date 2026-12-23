@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -8,9 +10,14 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
+import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
+import app.linkpoint.viewer.ui.resolvePaletteRowBorder
+import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -110,6 +117,7 @@ class TonalBorderlessSurfaceContractTest {
 
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                pack.navChrome == NavChrome.STARGATE_COMMAND ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS ||
                 pack.look.card == CardStyle.TONAL
@@ -249,6 +257,160 @@ class TonalBorderlessSurfaceContractTest {
                     0.dp
                 }
                 assertEquals("${pack.key} WorldChatBar tonalElevation", expectedTonal, tonalElevation)
+            }
+        }
+    }
+
+    @Test
+    fun tonalInputContainerUsesSurfaceContainerHighestAndNonTonalPacksPreserveExistingContainers() {
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+
+                when (pack.look.card) {
+                    CardStyle.TONAL -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} tonal inputContainer must use surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            resolved.inputContainer,
+                        )
+                    }
+
+                    CardStyle.CAP -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} CAP inputContainer must remain surfaceContainerLow",
+                            cs.surfaceContainerLow,
+                            resolved.inputContainer,
+                        )
+                    }
+
+                    CardStyle.BOX -> {
+                        val expected = if (!pack.uppercaseHeaders) cs.surfaceContainerLow else cs.background
+                        assertEquals("${palette.key}/${pack.key} BOX inputContainer", expected, resolved.inputContainer)
+                    }
+
+                    CardStyle.CRT -> {
+                        assertEquals("${palette.key}/${pack.key} CRT inputContainer", cs.background, resolved.inputContainer)
+                    }
+
+                    else -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} non-tonal inputContainer must remain surfaceContainerLowest",
+                            cs.surfaceContainerLowest,
+                            resolved.inputContainer,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonOmitsBorderForTonalAndPreservesPrimaryBorderForNonTonalPacks() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val enabledStyle = resolveThemedIconButtonContainerStyle(
+                look = resolved,
+                enabled = true,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = cs.secondaryContainer,
+                onSecondaryContainer = cs.onSecondaryContainer,
+                primary = cs.primary,
+            )
+            val disabledStyle = resolveThemedIconButtonContainerStyle(
+                look = resolved,
+                enabled = false,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = cs.secondaryContainer,
+                onSecondaryContainer = cs.onSecondaryContainer,
+                primary = cs.primary,
+            )
+
+            assertEquals("${pack.key} active icon button must fill with secondaryContainer", cs.secondaryContainer, enabledStyle.containerColor)
+            assertEquals("${pack.key} active icon button must use onSecondaryContainer", cs.onSecondaryContainer, enabledStyle.contentColor)
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} enabled active icon button must omit border", enabledStyle.borderColor)
+                assertNull("${pack.key} disabled active icon button must omit border", disabledStyle.borderColor)
+            } else {
+                assertEquals("${pack.key} enabled active icon button must preserve primary border", cs.primary, enabledStyle.borderColor)
+                assertEquals(
+                    "${pack.key} disabled active icon button must preserve dimmed primary border",
+                    cs.primary.copy(alpha = 0.38f),
+                    disabledStyle.borderColor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun appearancePickerCardsAndTilesAreBorderlessForTonalAndPreserveBordersForNonTonalPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val presetExpandedBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = false,
+                isExpanded = true,
+                groupAccent = cs.primary,
+            )
+            val presetActiveBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = true,
+                isExpanded = false,
+                groupAccent = cs.primary,
+            )
+            val presetIdleBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = false,
+                isExpanded = false,
+                groupAccent = cs.primary,
+            )
+            val layoutTileSelectedBorder = resolveLayoutPackTileBorder(pack, resolved, selected = true, colorScheme = cs)
+            val layoutTileUnselectedBorder = resolveLayoutPackTileBorder(pack, resolved, selected = false, colorScheme = cs)
+            val materialYouSelectedBorder = resolveMaterialYouPaletteTileBorder(resolved, selected = true, colorScheme = cs)
+            val materialYouUnselectedBorder = resolveMaterialYouPaletteTileBorder(resolved, selected = false, colorScheme = cs)
+            val paletteRowSelectedBorder = resolvePaletteRowBorder(pack, resolved, selected = true, groupAccent = cs.primary)
+            val paletteRowUnselectedBorder = resolvePaletteRowBorder(pack, resolved, selected = false, groupAccent = cs.primary)
+
+            assertNull("${pack.key} idle preset group card border must be null", presetIdleBorder)
+            assertNull("${pack.key} unselected palette row border must be null", paletteRowUnselectedBorder)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} expanded preset group card must be borderless", presetExpandedBorder)
+                assertNull("${pack.key} active preset group card must be borderless", presetActiveBorder)
+                assertNull("${pack.key} selected LayoutPackTile must be borderless", layoutTileSelectedBorder)
+                assertNull("${pack.key} unselected LayoutPackTile must be borderless", layoutTileUnselectedBorder)
+                assertNull("${pack.key} selected MaterialYouPaletteTile must be borderless", materialYouSelectedBorder)
+                assertNull("${pack.key} unselected MaterialYouPaletteTile must be borderless", materialYouUnselectedBorder)
+                assertNull("${pack.key} selected PaletteRow must be borderless", paletteRowSelectedBorder)
+            } else {
+                assertNotNull("${pack.key} expanded preset group card must keep border", presetExpandedBorder)
+                assertNotNull("${pack.key} active preset group card must keep border", presetActiveBorder)
+                assertNotNull("${pack.key} selected LayoutPackTile must keep border", layoutTileSelectedBorder)
+                assertNotNull("${pack.key} unselected LayoutPackTile must keep border", layoutTileUnselectedBorder)
+                assertNotNull("${pack.key} selected MaterialYouPaletteTile must keep border", materialYouSelectedBorder)
+                assertNotNull("${pack.key} unselected MaterialYouPaletteTile must keep border", materialYouUnselectedBorder)
+                assertNotNull("${pack.key} selected PaletteRow must keep border", paletteRowSelectedBorder)
             }
         }
     }

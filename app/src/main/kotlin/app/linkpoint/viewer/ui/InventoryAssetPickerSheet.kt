@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -34,12 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -182,12 +183,13 @@ internal fun InventoryAssetPickerSheet(
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -205,10 +207,14 @@ internal fun InventoryAssetPickerSheet(
                         .linkpointHeading(),
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("inventory_picker_close"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
@@ -246,7 +252,7 @@ internal fun InventoryAssetPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("inventory_picker_root_switcher"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
@@ -286,7 +292,7 @@ internal fun InventoryAssetPickerSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     if (parentFolderId != null && activeFolderId != inv.rootId && activeFolderId != inv.libraryRootId) {
                         ThemedIconButton(
@@ -339,10 +345,10 @@ internal fun InventoryAssetPickerSheet(
             }
 
             if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
-                Surface(
-                    color = cs.surfaceContainerLow,
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -358,13 +364,13 @@ internal fun InventoryAssetPickerSheet(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .testTag("inventory_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     items(visible.folders, key = { "folder_${it.id}" }) { folder ->
-                        Surface(
-                            color = cs.surfaceContainerLow,
+                        ThemedSurface(
+                            containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -376,7 +382,7 @@ internal fun InventoryAssetPickerSheet(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Folder,
@@ -399,10 +405,10 @@ internal fun InventoryAssetPickerSheet(
                         val resolvedAssetId = BuildStudioTextureLogic.resolvePickerAssetId(inv, item)
                         if (resolvedAssetId != null) {
                             val displayName = BuildStudioTextureLogic.resolvePickerDisplayName(inv, item)
-                            Surface(
-                                color = cs.surfaceContainerHigh,
+                            ThemedSurface(
+                                containerColor = cs.surfaceContainerHigh,
                                 shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -417,7 +423,7 @@ internal fun InventoryAssetPickerSheet(
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
                                         imageVector = if (assetType == InventoryActionLogic.ASSET_MATERIAL) {

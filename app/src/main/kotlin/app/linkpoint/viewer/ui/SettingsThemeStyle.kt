@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +55,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -64,8 +63,10 @@ import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
 
@@ -84,8 +85,9 @@ enum class SettingsSectionRole {
 
 /**
  * Pure, JVM-testable theme & preset-group styling contract for [SettingsScreen] and [AppearancePicker].
- * Adapts section accents, spacing, button/badge shapes, and preset-group labels to all 8 [LayoutPack]s
- * and all 4 [PaletteFamily] preset groups using only Material 3 [ColorScheme] and [LinkpointColors] tokens.
+ * Adapts section accents, spacing, button/badge shapes, and preset-group labels to all [LayoutPack]s
+ * (resolved exhaustively per [NavChrome] via [LookResolver]) and all 4 [PaletteFamily] preset groups
+ * using only Material 3 [ColorScheme] and [LinkpointColors] tokens.
  */
 object SettingsThemeStyle {
     fun presetGroupTaglineRes(family: PaletteFamily): Int = when (family) {
@@ -94,6 +96,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> R.string.settings_settings_theme_style_tagline_console_amber
         PaletteFamily.METAL_JEWEL -> R.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> R.string.settings_settings_theme_style_tagline_daylight
+        PaletteFamily.DYNAMIC -> R.string.settings_settings_theme_style_tagline_dynamic
     }
 
     fun formatTitle(
@@ -129,6 +132,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
         PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
         PaletteFamily.DAYLIGHT -> colorScheme.secondary
+        PaletteFamily.DYNAMIC -> colorScheme.primary
     }
 
     /**
@@ -183,7 +187,7 @@ object SettingsThemeStyle {
             }
         }
 
-        PaletteFamily.DAYLIGHT, PaletteFamily.ALL -> {
+        PaletteFamily.DAYLIGHT, PaletteFamily.ALL, PaletteFamily.DYNAMIC -> {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
@@ -211,7 +215,7 @@ fun SettingsAccentBadge(
     val shape = SettingsThemeStyle.badgeShape(layout)
     val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
     val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else LocalLinkpointLook.current.borderStroke(color = accent.copy(alpha = 0.55f))
 
     ThemedSurface(
         modifier = modifier,
@@ -265,12 +269,12 @@ fun SettingsHeroBanner(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             LinkpointLogo(Modifier.size(64.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 val context = LocalContext.current
                 val appVersion = remember(context) { AppVersion.read(context) }
@@ -290,8 +294,8 @@ fun SettingsHeroBanner(
                     color = cs.onSurface,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     SettingsAccentBadge(
                         text = stringResource(group.labelRes),
@@ -312,7 +316,7 @@ fun SettingsHeroBanner(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             val swatches =
                 listOf(cs.background, cs.surfaceContainerHigh, cs.primary, cs.secondary, cs.tertiary, lp.ok, lp.warn)
@@ -324,7 +328,7 @@ fun SettingsHeroBanner(
                         .height(8.dp)
                         .clip(SettingsThemeStyle.badgeShape(layout))
                         .background(sw)
-                        .border(0.5.dp, cs.outlineVariant, SettingsThemeStyle.badgeShape(layout)),
+                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = SettingsThemeStyle.badgeShape(layout)),
                 )
             }
         }
@@ -352,6 +356,7 @@ fun PresetGroupHeaderStrip(
     previewColors: List<Color> = emptyList(),
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val groupAccent = SettingsThemeStyle.presetGroupAccent(family, cs, lp)
@@ -364,11 +369,11 @@ fun PresetGroupHeaderStrip(
             .semantics(mergeDescendants = true) { heading() }
             .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        when (layout.navChrome) {
-            NavChrome.LCARS_SPLIT_FRAME -> {
-                val lcars = LocalLinkpointLook.current.lcars
+        when (look.presetGroupHeaderIndicator) {
+            PresetGroupHeaderIndicator.LCARS_PILL_CAP -> {
+                val lcars = look.lcars
                 LcarsPillCap(
                     color = groupAccent,
                     width = lcars.settingsCapWidth,
@@ -377,15 +382,23 @@ fun PresetGroupHeaderStrip(
                 )
             }
 
-            NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
+            PresetGroupHeaderIndicator.TERMINAL_COLONS -> {
                 Text(
-                    text = if (layout.navChrome == NavChrome.PIP_BOY) "[::]" else "::",
+                    text = "::",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
                 )
             }
 
-            NavChrome.STARGATE_COMMAND -> {
+            PresetGroupHeaderIndicator.PIP_BOY_BRACKETS -> {
+                Text(
+                    text = "[::]",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = groupAccent,
+                )
+            }
+
+            PresetGroupHeaderIndicator.STARGATE_CHEVRON -> {
                 Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
@@ -394,33 +407,35 @@ fun PresetGroupHeaderStrip(
                 )
             }
 
-            NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> {
+            PresetGroupHeaderIndicator.VERTICAL_RULE -> {
                 Box(Modifier.size(width = 3.dp, height = 16.dp).background(groupAccent))
             }
 
-            NavChrome.MAC_AQUA -> {
-                val badgeShape = LocalLinkpointLook.current.badgeShape
+            PresetGroupHeaderIndicator.METRO_BAR -> {
+                Box(Modifier.size(width = 3.dp, height = 18.dp).background(groupAccent))
+            }
+
+            PresetGroupHeaderIndicator.MAC_AQUA_GEL -> {
                 Box(
                     Modifier
                         .size(width = 18.dp, height = 10.dp)
-                        .clip(badgeShape)
+                        .clip(look.badgeShape)
                         .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
                         .testTag("preset_group_indicator_mac_aqua"),
                 )
             }
 
-            NavChrome.FRUTIGER_AERO -> {
-                val badgeShape = LocalLinkpointLook.current.badgeShape
+            PresetGroupHeaderIndicator.FRUTIGER_AERO_GLOSS -> {
                 Box(
                     Modifier
                         .size(width = 18.dp, height = 10.dp)
-                        .clip(badgeShape)
+                        .clip(look.badgeShape)
                         .frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
                         .testTag("preset_group_indicator_frutiger_aero"),
                 )
             }
 
-            NavChrome.CYBERPUNK -> {
+            PresetGroupHeaderIndicator.CYBERPUNK_SLASH -> {
                 Text(
                     text = "[//]",
                     style = MaterialTheme.typography.labelMedium.copy(
@@ -431,7 +446,60 @@ fun PresetGroupHeaderStrip(
                 )
             }
 
-            else -> {
+            PresetGroupHeaderIndicator.M3_EXPRESSIVE_PILL -> {
+                Box(
+                    Modifier
+                        .size(width = 4.dp, height = 16.dp)
+                        .clip(look.badgeShape)
+                        .background(groupAccent),
+                )
+            }
+
+            PresetGroupHeaderIndicator.WINAMP_LED_BAR -> {
+                Box(
+                    Modifier
+                        .size(width = 12.dp, height = 4.dp)
+                        .background(groupAccent),
+                )
+            }
+
+            PresetGroupHeaderIndicator.WIN95_BEVEL_SQUARE -> {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(groupAccent)
+                        .bevel3DFrame(raised = true, thickness = 1.dp),
+                )
+            }
+
+            PresetGroupHeaderIndicator.ORBITAL_BEACON -> {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(look.hudStatusIndicatorShape)
+                        .background(groupAccent),
+                )
+            }
+
+            PresetGroupHeaderIndicator.BRUTALIST_BLOCK -> {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(look.badgeShape)
+                        .background(groupAccent),
+                )
+            }
+
+            PresetGroupHeaderIndicator.TACTILE_DOT -> {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(look.badgeShape)
+                        .background(groupAccent),
+                )
+            }
+
+            PresetGroupHeaderIndicator.SOFT_BADGE_DOT -> {
                 Box(
                     Modifier
                         .size(10.dp)
@@ -442,11 +510,11 @@ fun PresetGroupHeaderStrip(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = SettingsThemeStyle.formatTitle(stringResource(family.labelRes), layout),
@@ -471,7 +539,7 @@ fun PresetGroupHeaderStrip(
             )
             if (expanded != true && previewColors.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
@@ -482,7 +550,7 @@ fun PresetGroupHeaderStrip(
                                 .size(width = 16.dp, height = 8.dp)
                                 .clip(shape)
                                 .background(sw)
-                                .border(0.75.dp, cs.outlineVariant, shape),
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = shape),
                         )
                     }
                 }
