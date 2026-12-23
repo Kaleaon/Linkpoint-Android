@@ -86,8 +86,9 @@ class EventReminderAudioPolicyRobolectricTest {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
         org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true)
-        // Enable all 12 notification categories (9 BackgroundNotificationChannel + voice/update)
+        // Enable all 13 notification categories (10 BackgroundNotificationChannel + voice/update)
         app.host.setNotifyPrivateIm(true)
+        app.host.setNotifyVipFriendIm(true)
         app.host.setNotifyGroupChat(true)
         app.host.setNotifyLocalChat(true)
         app.host.setNotifyInventoryOffers(true)
@@ -112,16 +113,16 @@ class EventReminderAudioPolicyRobolectricTest {
         }
 
         val total = BackgroundNotificationChannel.entries.size + 3
-        assertEquals(12, total)
-        val _ = composeRule.onNodeWithText("12 of 12 channels active", substring = true).assertIsDisplayed()
+        assertEquals(13, total)
+        val _ = composeRule.onNodeWithText("13 of 13 channels active", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Event Reminders", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("MCP Approvals", substring = true).assertIsDisplayed()
 
-        // Disabling Event Reminders and MCP Approvals drops active count from 12 to 10 of 12.
+        // Disabling Event Reminders and MCP Approvals drops active count from 13 to 11 of 13.
         app.host.setNotifyEventReminders(false)
         app.host.setNotifyMcpApprovals(false)
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("10 of 12 channels active", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertIsDisplayed()
     }
 
     @Test

@@ -885,6 +885,8 @@
     <string name="settings_controls_settings_binding_conflict">Conflit contraignant</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilité de l\'appareil photo: %1$s</string>
     <string name="settings_controls_settings_clear_binding">Effacer la liaison</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s est réservé au raccourci bureau « %2$s » et l\'interceptera lorsque la vue 3D a le focus. L\'assigner quand même ?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Conflit avec le raccourci bureau : %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Contrôleur de jeu (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Clavier matériel (standard LS)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Inverser le regard X (Yaw)</string>

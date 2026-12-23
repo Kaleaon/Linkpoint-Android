@@ -7875,16 +7875,16 @@
         "windowChrome": {
           "titleBarHeightDp": 28,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
-          "borderWidthDp": 1,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 0,
+          "controlRadiusDp": 0,
+          "borderWidthDp": 2,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 12,
-            "blurRadiusDp": 32,
-            "color": "#00000059"
+            "offsetXDp": 3,
+            "offsetYDp": 3,
+            "blurRadiusDp": 0,
+            "color": "#00000073"
           }
         },
         "menuBar": {
@@ -7892,35 +7892,35 @@
           "fontSizeSp": 11,
           "letterSpacingEm": 0.06,
           "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 10,
+          "dropdownRadiusDp": 0,
           "dropdownShadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 10,
-            "blurRadiusDp": 24,
-            "color": "#0000004D"
+            "offsetXDp": 2,
+            "offsetYDp": 2,
+            "blurRadiusDp": 0,
+            "color": "#00000066"
           }
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 8,
+          "buttonRadiusDp": 0,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 8
+          "quickChatBorderRadiusDp": 0
         },
         "cameraHud": {
-          "panelRadiusDp": 10,
-          "buttonRadiusDp": 8,
+          "panelRadiusDp": 0,
+          "buttonRadiusDp": 0,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 8,
-            "blurRadiusDp": 20,
-            "color": "#00000040"
+            "offsetXDp": 2,
+            "offsetYDp": 2,
+            "blurRadiusDp": 0,
+            "color": "#00000066"
           }
         },
         "sweep": {
           "elbowWidthDp": 30,
-          "titleCapRadiusDp": 10,
+          "titleCapRadiusDp": 0,
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }

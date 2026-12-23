@@ -1328,7 +1328,7 @@ class GlesWorldRenderer(
     }
 
     @androidx.annotation.VisibleForTesting
-    internal fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
+    fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
         displayPowerMonitor.setThermalOverrideForTesting(override)
         vsyncDirty = true
     }
@@ -7168,7 +7168,7 @@ class GlesWorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
-    internal fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
+    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
         if (destroyed) {
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }

@@ -23,7 +23,10 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenToolbarExposesAccessibleManualRefreshForLoadedFolders() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        // InventoryHeaderAndBreadcrumbs lives in its own file; join it so
+        // the refresh-button pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
         assertTrue("Refresh button must use Icons.Filled.Refresh", infoSrc.contains("Icons.Filled.Refresh"))
@@ -45,7 +48,7 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryFolderEffectsKeyOnLoadedMembershipToRefreshStaleOpenFolders() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
 
         assertTrue(
             "Inventory browser LaunchedEffect must key on current in inv.loaded",
@@ -147,7 +150,7 @@ class InventoryRefreshUiTest {
             InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.ALL),
         )
 
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
         assertTrue(
             "Eager tab load must key on filterState.tab, resolved eagerTabTargetFolderId, and inv.loaded membership",
             infoSrc.contains(
@@ -162,10 +165,14 @@ class InventoryRefreshUiTest {
 
     @Test
     fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
-        // FolderRow/ItemRow live in their own file; join it so the ItemRow
-        // attached-status pins below still span the moved block.
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt")
+        // FolderRow/ItemRow and InventoryContentListSection live in their own
+        // files; join them so the ItemRow attached-status pins below still span
+        // the moved blocks.
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt",
+            "app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
@@ -203,11 +210,15 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenBindsToolbarUploadOutfitAndRetryToTabFolderContext() {
-        // InventorySearchAndStatusSection lives in its own file; join it so
-        // the tab-context pins below still span the moved block.
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt")
+        // InventoryHeaderAndBreadcrumbs, InventoryModalsHost, and
+        // InventorySearchAndStatusSection live in their own files; join them so
+        // the tab-context pins below still span the moved blocks.
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
+            "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
+            "app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",

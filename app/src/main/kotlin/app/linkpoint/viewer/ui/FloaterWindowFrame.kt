@@ -36,7 +36,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -63,12 +65,15 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
@@ -207,13 +212,29 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val listSpacing = look.listSpacing
+        val floaterChrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
+        val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || floaterChrome.isBevelFrame
+        val useBevelButtons = isBevelChrome || floaterChrome.actionButtonUseBevel
+        val titleBarSpacing = if (floaterChrome.isTitlebarChrome || isBevelChrome) {
+            floaterChrome.titleBarGap
+        } else {
+            listSpacing / 2
+        }
+        val bevelButtonBackground = floaterChrome.windowSurface
+        val bevelButtonForeground = ColorContrast.bestOnColor(
+            container = bevelButtonBackground,
+            preferred = cs.onSurface,
+            alternate = cs.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = look.panelShape,
-            containerColor = look.panelSurface,
+            shape = floaterChrome.shape,
+            containerColor = floaterChrome.windowSurface,
             contentColor = cs.onSurface,
-            borderColor = if (isFocused) cs.primary else look.controlBorder,
-            shadowElevation = look.cardElevation,
+            border = floaterChrome.border,
+            useDefaultBorder = !floaterChrome.isBevelFrame,
+            shadowElevation = floaterChrome.elevation,
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -222,8 +243,15 @@ internal fun FloaterWindowFrame(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(headerHeightDp)
-                        .background(if (isFocused) look.headerBackground else look.recessedSurface)
-                        .padding(start = 12.dp, end = 4.dp)
+                        .background(floaterChrome.titleBarBackground)
+                        .then(
+                            if (isBevelChrome) {
+                                Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(floaterChrome.titleBarPadding)
                         .focusable()
                         .semantics { contentDescription = titlebarCd }
                         .onKeyEvent { event ->
@@ -293,9 +321,9 @@ internal fun FloaterWindowFrame(
                         }
                         .testTag("floater_titlebar_$panelId"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing / 2),
+                    horizontalArrangement = Arrangement.spacedBy(titleBarSpacing),
                 ) {
-                    val headerTint = if (isFocused) look.headerForeground else cs.onSurface
+                    val headerTint = floaterChrome.titleBarForeground
                     Text(
                         text = displayTitle,
                         style = MaterialTheme.typography.titleSmall,
@@ -318,12 +346,30 @@ internal fun FloaterWindowFrame(
                             .minimumInteractiveComponentSize()
                             .testTag("floater_shade_$panelId"),
                     ) {
-                        Icon(
-                            imageVector = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                            contentDescription = shadeCd,
-                            tint = headerTint,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        if (useBevelButtons) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RectangleShape)
+                                    .background(bevelButtonBackground)
+                                    .bevel3DFrame(sunken = false, doubleBevel = false),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                    contentDescription = shadeCd,
+                                    tint = bevelButtonForeground,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                contentDescription = shadeCd,
+                                tint = headerTint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                     if (canMinimise) {
                         ThemedIconButton(
@@ -337,12 +383,30 @@ internal fun FloaterWindowFrame(
                                 .minimumInteractiveComponentSize()
                                 .testTag("floater_minimise_$panelId"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Remove,
-                                contentDescription = minimiseCd,
-                                tint = headerTint,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            if (useBevelButtons) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(RectangleShape)
+                                        .background(bevelButtonBackground)
+                                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Remove,
+                                        contentDescription = minimiseCd,
+                                        tint = bevelButtonForeground,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = minimiseCd,
+                                    tint = headerTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                     if (canClose) {
@@ -357,12 +421,30 @@ internal fun FloaterWindowFrame(
                                 .minimumInteractiveComponentSize()
                                 .testTag("floater_close_$panelId"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = closeCd,
-                                tint = headerTint,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            if (useBevelButtons) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(RectangleShape)
+                                        .background(bevelButtonBackground)
+                                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = closeCd,
+                                        tint = bevelButtonForeground,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = closeCd,
+                                    tint = headerTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

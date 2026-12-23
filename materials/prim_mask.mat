@@ -8,6 +8,7 @@ material {
     shadingModel : unlit,
     blending : masked,
     maskThreshold : 0.5,
+    alphaToCoverage : true,
     doubleSided : false,
     variantFilter : [ shadowReceiver, vsm, stereo ],
     variables : [
@@ -86,6 +87,11 @@ fragment {
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);
-        material.baseColor = vec4(outColor, c.a);
+        float sharpenedAlpha = clamp(
+            (c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5,
+            0.0,
+            1.0
+        );
+        material.baseColor = vec4(outColor, sharpenedAlpha);
     }
 }
