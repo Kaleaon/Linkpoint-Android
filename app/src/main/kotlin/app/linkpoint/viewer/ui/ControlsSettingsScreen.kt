@@ -32,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,13 +124,13 @@ private data class PendingConflict(
  */
 @Composable
 fun ControlsSettingsScreen(host: ViewerHost) {
-    val config by host.worldInput.config.collectAsState()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val gamepads by host.worldInput.connectedGamepads.collectAsState()
-    val gamepadLive by host.worldInput.gamepadLive.collectAsState()
-    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
+    val config by host.worldInput.config.collectAsStateWithLifecycle()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
+    val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
