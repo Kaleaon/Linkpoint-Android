@@ -31,8 +31,6 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SculptKind
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix

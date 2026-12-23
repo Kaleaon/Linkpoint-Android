@@ -7,7 +7,6 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

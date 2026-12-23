@@ -12,7 +12,6 @@ import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirLandResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
-import app.linkpoint.core.model.EstateAccessListFlags
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.EventDirectoryInfo

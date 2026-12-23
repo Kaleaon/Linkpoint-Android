@@ -6,9 +6,6 @@ import android.os.SystemClock
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.sunShadowsEnabled
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** Identifier for each shader program in Linkpoint's Lumiya-inspired OpenGL ES pipeline. */
 enum class GlesShaderProgramId(
