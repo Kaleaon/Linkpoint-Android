@@ -13,7 +13,9 @@
     <string name="automation_custom_chip">自定义</string>
     <string name="automation_custom_cooldown_label">自定义冷却（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">自定义延迟（%1$d–%2$d秒）</string>
-    <string name="automation_custom_range_error">请输入%1$d到%2$d秒之间的整数。</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">请输入 %1$d 到 %2$d 秒之间的整数。</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">自定义例程</string>
     <string name="automation_custom_routines_heading">自定义例程</string>
     <string name="automation_custom_seconds_chip">自定义：%1$d秒</string>
@@ -388,6 +390,8 @@
     <string name="land_watchdog_field_box_name">租箱名称</string>
     <string name="land_watchdog_field_cycle_days">周期（天）</string>
     <string name="land_watchdog_field_expiry">到期时间（YYYY-MM-DD HH:MM）</string>
+    <string name="land_watchdog_field_expiry_date">到期日期</string>
+    <string name="land_watchdog_field_expiry_time">到期时间</string>
     <string name="land_watchdog_field_parcel_name">地块名称</string>
     <string name="land_watchdog_field_slurl">租箱 SLURL</string>
     <string name="land_watchdog_group_fallback">群组土地</string>

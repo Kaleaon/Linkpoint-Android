@@ -2606,6 +2606,7 @@ internal fun ShellTabSurface(
     }
 }
 
+internal val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**
@@ -2613,6 +2614,16 @@ internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
  * Metro collapses the top eyebrow [ShellHeaderRow] and slims its pivot/app bars to `48.dp`.
  */
 internal fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
+
+/**
+ * Resolves the minimum height of Metro's [ShellHeaderRow]: `48.dp` on compact phones to trim
+ * non-World fixed chrome while preserving `48.dp` touch targets, and `toolbarHeight` on wide
+ * viewports to preserve the `64.dp` Metro header contract.
+ */
+internal fun resolveMetroCompactHeaderMinHeight(
+    isWide: Boolean,
+    toolbarHeight: Dp,
+): Dp = if (isWide) toolbarHeight else METRO_COMPACT_HEADER_MIN_HEIGHT
 
 /**
  * Resolves the minimum height of `shell_metro_appbar`: `48.dp` on compact phones to keep total
@@ -2626,12 +2637,12 @@ internal fun resolveMetroCompactAppBarMinHeight(
 
 internal fun resolveMetroCompactPivotContentPadding(
     spacingUnit: Dp,
-    compactWorldMode: Boolean,
+    compactPhoneMode: Boolean,
 ): PaddingValues = PaddingValues(
     start = spacingUnit.coerceIn(12.dp, 16.dp),
     end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
     top = 0.dp,
-    bottom = if (compactWorldMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+    bottom = if (compactPhoneMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
 )
 
 @Composable
@@ -2639,14 +2650,14 @@ internal fun MetroCompactPivotTab(
     dest: NavDestination,
     active: Boolean,
     badgeCount: Int,
-    compactWorldMode: Boolean,
+    compactPhoneMode: Boolean,
     navShape: Shape,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val verticalPadding = if (compactWorldMode) {
+    val verticalPadding = if (compactPhoneMode) {
         PaddingValues(vertical = 2.dp)
     } else {
         PaddingValues(top = 2.dp, bottom = 4.dp)
@@ -2663,7 +2674,7 @@ internal fun MetroCompactPivotTab(
             )
             .padding(verticalPadding)
             .testTag("nav_tab_${dest.testTagKey}"),
-        verticalArrangement = if (compactWorldMode) Arrangement.Center else Arrangement.Bottom,
+        verticalArrangement = if (compactPhoneMode) Arrangement.Center else Arrangement.Bottom,
     ) {
         Row(
             verticalAlignment = Alignment.Top,
@@ -2671,26 +2682,26 @@ internal fun MetroCompactPivotTab(
         ) {
             Text(
                 text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                style = if (compactWorldMode) {
+                style = if (compactPhoneMode) {
                     MaterialTheme.typography.titleLarge
                 } else {
                     MaterialTheme.typography.headlineLarge
                 },
                 fontWeight = FontWeight.Light,
-                letterSpacing = if (compactWorldMode) (-0.25).sp else (-0.5).sp,
+                letterSpacing = if (compactPhoneMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
             )
             LinkpointBadge(
                 count = badgeCount,
                 tag = "nav_badge_${dest.testTagKey}",
-                modifier = Modifier.padding(top = if (compactWorldMode) 2.dp else 4.dp),
+                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else 4.dp),
             )
         }
-        Spacer(Modifier.height(if (compactWorldMode) 2.dp else 3.dp))
+        Spacer(Modifier.height(if (compactPhoneMode) 2.dp else 3.dp))
         Box(
             modifier = Modifier
-                .width(if (active) (if (compactWorldMode) 36.dp else 44.dp) else 0.dp)
+                .width(if (active) (if (compactPhoneMode) 36.dp else 44.dp) else 0.dp)
                 .height(3.dp)
                 .background(if (active) cs.primary else Color.Transparent),
         )
