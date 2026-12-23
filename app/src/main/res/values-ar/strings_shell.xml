@@ -885,6 +885,7 @@
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
+    <string name="persistent_map_mini_footer">الشمال للأعلى · مدى الرسم %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
     <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
@@ -2199,6 +2200,7 @@
         <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
         <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">مساحة التخزين الحرة غير كافية (المطلوب %1$s، المتوفر %2$s)</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
@@ -2258,6 +2260,7 @@
     <string name="split_detail_label_distance">المسافة</string>
     <string name="split_detail_label_flags">الأعلام</string>
     <string name="split_detail_label_folders">المجلدات</string>
+    <string name="split_detail_label_heading">الاتجاه</string>
     <string name="split_detail_label_items">العناصر</string>
     <string name="split_detail_label_nearby_objects">الكائنات القريبة</string>
     <string name="split_detail_label_position">الموقع</string>

@@ -797,6 +797,29 @@ class TerrainRenderer(
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+
+    /** Number of terrain chunks currently attached to the Filament scene. */
+    val activeDrawCalls: Int
+        get() {
+            var calls = 0
+            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                if (chunkInScene[i] && chunkFaces[i] != null) calls++
+            }
+            return calls
+        }
+
+    /** Total triangles across all terrain chunks currently attached to the Filament scene. */
+    val activeTriangleCount: Int
+        get() {
+            var tris = 0
+            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                if (chunkInScene[i]) {
+                    val face = chunkFaces[i]
+                    if (face != null) tris += face.indexCount / 3
+                }
+            }
+            return tris
+        }
     private val chunkVisibilityBatch = EntityBatchBuffer(initialCapacity = TerrainChunkGrid.CHUNK_COUNT)
     private var composition: Texture? = null
     private var compositionValues: FloatArray? = null
