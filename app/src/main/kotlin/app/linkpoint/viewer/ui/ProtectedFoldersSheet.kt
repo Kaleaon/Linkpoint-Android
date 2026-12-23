@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -288,7 +289,7 @@ private fun ProtectedFolderRow(
             .padding(vertical = 10.dp)
             .testTag("protected_folder_row_${entry.folder.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
         Box(
             modifier = Modifier

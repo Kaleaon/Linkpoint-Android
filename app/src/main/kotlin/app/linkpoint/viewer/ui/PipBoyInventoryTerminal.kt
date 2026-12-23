@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +88,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -652,30 +652,37 @@ private fun PipBoyCommandButton(
     val look = LocalLinkpointLook.current
     val bg = if (active) cs.primary else Color.Transparent
     val fg = if (active) cs.onPrimary else cs.primary
-    val border = BorderStroke(
-        width = look.panelBorder?.width ?: 1.dp,
+    val border = look.borderStroke(
         color = if (active) cs.primary else cs.primary.copy(alpha = 0.55f),
+        width = look.panelBorder?.width ?: 1.dp,
     )
-    Box(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.buttonShape,
+        containerColor = bg,
+        contentColor = fg,
+        border = border,
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)
-            .background(bg)
-            .border(border)
-            .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
+            .alpha(if (enabled) 1f else 0.45f),
     ) {
-        Text(
-            text = "[$label]",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
-            color = fg,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "[$label]",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -1190,26 +1197,36 @@ private fun PipBoyInspectorActionButton(
     val look = LocalLinkpointLook.current
     val bg = if (primary) cs.primary else Color.Transparent
     val fg = if (primary) cs.onPrimary else cs.primary
-    Box(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.buttonShape,
+        containerColor = bg,
+        contentColor = fg,
+        border = look.borderStroke(
+            color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),
+            width = look.panelBorder?.width ?: 1.dp,
+        ),
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)
-            .background(bg)
-            .border(BorderStroke(look.panelBorder?.width ?: 1.dp, cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f)))
-            .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .alpha(if (enabled) 1f else 0.45f),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = fg,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -1261,7 +1278,10 @@ internal fun PipBoyInventoryThumbTabs(
                     shape = look.navIndicatorShape,
                     containerColor = if (selected) cs.primary else Color.Transparent,
                     contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = BorderStroke(ruleWidth, if (selected) cs.primary else cs.primary.copy(alpha = 0.45f)),
+                    border = look.borderStroke(
+                        color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f),
+                        width = ruleWidth,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
                         .audioSelectable(
@@ -2348,7 +2368,7 @@ internal fun PipBoyItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.primaryContainer.copy(alpha = 0.15f),
+                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = if (isPipBoyInverted) cs.onPrimary else cs.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {

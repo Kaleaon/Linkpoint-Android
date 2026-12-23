@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -371,7 +370,10 @@ internal fun OfflineBuildStudioScreen(
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                            border = BorderStroke(1.dp, if (canDelete) cs.error else cs.outlineVariant),
+                            border = LocalLinkpointLook.current.borderStroke(
+                                color = if (canDelete) cs.error else cs.outlineVariant,
+                                width = 1.dp,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_build_delete_prim_button"),

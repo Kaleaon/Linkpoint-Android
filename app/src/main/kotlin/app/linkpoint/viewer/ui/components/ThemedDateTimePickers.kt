@@ -265,7 +265,7 @@ private fun DateTimePickerTriggerCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = icon,

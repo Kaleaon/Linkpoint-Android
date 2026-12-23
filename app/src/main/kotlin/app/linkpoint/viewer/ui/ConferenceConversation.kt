@@ -256,7 +256,7 @@ internal fun ConferenceConversationView(
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing.coerceAtMost(4.dp)),
         ) {
             ThemedIconButton(
                 onClick = onBack,

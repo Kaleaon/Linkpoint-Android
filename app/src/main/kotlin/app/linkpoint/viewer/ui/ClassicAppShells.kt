@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -1777,7 +1776,7 @@ internal fun PspXmbShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(if (active) 7.dp else 5.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(state.look.badgeShape)
                                                         .background(if (active) cs.primary else cs.onSurfaceVariant)
                                                         .testTag("xmb_pivot_dot_${dest.testTagKey}"),
                                                 )

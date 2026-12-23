@@ -43,6 +43,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -437,8 +438,9 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for ((index, entry) in entries.withIndex()) {

@@ -101,9 +101,9 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
     "core-and-mockgrid": (
         "gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-"
         "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
-        "spotless-${{ needs.preflight.outputs.spotless }}-"
-        "core-${{ needs.preflight.outputs.core }}-"
-        "mockgrid-${{ needs.preflight.outputs.mockgrid }}-"
+        "spotless-${{ needs.detect-changes.outputs.spotless }}-"
+        "core-${{ needs.detect-changes.outputs.core }}-"
+        "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}-"
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
@@ -323,7 +323,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
                     if job_id == "app-test-and-lint":
-                        self.assertIn("needs.preflight.outputs.app == 'true'", build_save_if)
+                        self.assertIn("needs.detect-changes.outputs.app == 'true'", build_save_if)
 
                     prune_steps = [
                         (idx, s)
@@ -485,8 +485,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         self.assertIn(".gradle/configuration-cache", check_run)
 
                 if job_id == "app-test-and-lint":
-                    self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
-                    self.assertIn("needs.preflight.outputs.app == 'true'", check_if)
+                    self.assertIn("needs.detect-changes.outputs.app == 'true'", config_save_if)
+                    self.assertIn("needs.detect-changes.outputs.app == 'true'", check_if)
                 if job_id == "app-instrumentation":
                     self.assertNotIn(
                         "steps.app-instrumentation-tests.outcome == 'success'",
@@ -864,10 +864,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-tests.outcome != 'skipped'", str(junit_steps[0].get("if") or ""))
 
         lint_job = self._jobs["app-lint-debug"]
-        self.assertEqual(lint_job.get("needs"), ["preflight"])
+        self.assertEqual(lint_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             lint_job.get("if"),
-            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
         )
 
         lint_steps = lint_job["steps"]
@@ -1197,7 +1197,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
-        preflight_steps = self._jobs["preflight"]["steps"]
+        preflight_steps = self._jobs["detect-changes"]["steps"]
         preflight_runs = "\n".join(
             str(step.get("run") or "")
             for step in preflight_steps
@@ -1211,10 +1211,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("ci-helper-tests", self._jobs)
         helper_job = self._jobs["ci-helper-tests"]
-        self.assertEqual(helper_job.get("needs"), ["preflight"])
+        self.assertEqual(helper_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             helper_job.get("if"),
-            "needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
+            "needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
 
         helper_steps = helper_job.get("steps", [])
@@ -1242,7 +1242,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         gate_env = gate_step.get("env", {})
         self.assertEqual(
             gate_env.get("RUN_CI_HELPER_TESTS"),
-            "${{ needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}",
+            "${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}",
         )
         self.assertEqual(
             gate_env.get("CI_HELPER_TESTS_RESULT"),
@@ -1255,7 +1255,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
     def test_benchmarks_job_and_verify_gate_use_preflight_benchmarks_output(self) -> None:
-        preflight_outputs = self._jobs["preflight"]["outputs"]
+        preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
             "${{ steps.changes.outputs.benchmarks }}",
@@ -1264,7 +1264,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
             benchmarks_job.get("if"),
-            "needs.preflight.outputs.benchmarks == 'true'",
+            "needs.detect-changes.outputs.benchmarks == 'true'",
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -1310,7 +1310,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertTrue(gate_envs, "verify-gate must define an env block")
         self.assertEqual(
             gate_envs[0].get("RUN_BENCHMARKS"),
-            "${{ needs.preflight.outputs.benchmarks == 'true' }}",
+            "${{ needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
 
     def test_app_macrobenchmark_runs_in_parallel_job_with_iterations_and_baseline_gate(self) -> None:
@@ -1329,7 +1329,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["preflight"])
+        self.assertEqual(macro_job.get("needs"), ["detect-changes"])
         self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
@@ -1914,8 +1914,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("refresh-macrobenchmark-baseline", jobs)
         self.assertNotIn("refresh-baseline-profile", jobs)
 
-    def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
-        steps = self._jobs["preflight"]["steps"]
+    def test_repo_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
+        steps = self._jobs["repo-guardrails"]["steps"]
         guardrail_steps = [
             s
             for s in steps

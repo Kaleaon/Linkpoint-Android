@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +42,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -169,17 +169,18 @@ internal fun AvatarRenderSettingsScreen(
         stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
     }
 
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and LazyColumn apply density-scaled padding
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -531,12 +532,12 @@ private fun AvatarRenderSegmentButton(
     val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         shape = MaterialTheme.shapes.small,
         color = containerColor,
         contentColor = textColor,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics {

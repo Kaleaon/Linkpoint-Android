@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -99,8 +98,9 @@ fun HopItineraryHudPill(
         shape = look.panelShape,
         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+        border = look.borderStroke(cs.primary.copy(alpha = 0.55f), 1.dp),
     ) {
+        val densityTokens = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,7 +109,7 @@ fun HopItineraryHudPill(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,

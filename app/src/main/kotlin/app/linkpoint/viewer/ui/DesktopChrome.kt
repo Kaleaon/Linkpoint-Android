@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +60,9 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -109,8 +109,9 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = state.look.densityTokens
     val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .height(DESKTOP_MENU_BAR_HEIGHT)
@@ -122,9 +123,13 @@ internal fun DesktopMenuBar(
                 },
             )
             .testTag("desktop_menu_bar"),
-        color = cs.surfaceContainer,
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else state.look.borderStroke(cs.outlineVariant, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
     ) {
         Row(
             modifier = Modifier
@@ -132,7 +137,7 @@ internal fun DesktopMenuBar(
                 .fillMaxHeight()
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -284,7 +289,7 @@ internal fun DesktopMenuButtonsRow(
                     }
                     items.forEachIndexed { itemIdx, item ->
                         if (item.isSeparator) {
-                            HorizontalDivider(
+                            ThemedHorizontalDivider(
                                 modifier = Modifier.padding(vertical = 2.dp),
                                 color = cs.outlineVariant,
                             )
@@ -438,7 +443,8 @@ internal fun DesktopTaskbar(
     val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
     val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
 
-    Surface(
+    val densityTokens = state.look.densityTokens
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
@@ -451,9 +457,13 @@ internal fun DesktopTaskbar(
                 },
             )
             .testTag("desktop_taskbar"),
-        color = cs.surfaceContainer,
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else state.look.borderStroke(cs.outlineVariant, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
     ) {
         val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
@@ -462,7 +472,7 @@ internal fun DesktopTaskbar(
                 .fillMaxHeight()
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
             DesktopInlineChatInput(

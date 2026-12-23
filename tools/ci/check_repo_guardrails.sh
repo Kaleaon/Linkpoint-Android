@@ -25,7 +25,8 @@
 #      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
 #      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
-#      in preflight, and needs: [preflight] on every downstream verification job),
+#      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
+#      verification job, and both detect-changes + repo-guardrails in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
 #      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
 #      (all required status checks listed in docs/AUTO-PUBLISH.md), and
@@ -1705,32 +1706,54 @@ reusable_jobs = reusable_verify.is_a?(Hash) && reusable_verify["jobs"].is_a?(Has
 if reusable_jobs.empty?
   errors << "reusable-verify.yml: must define at least one job"
 else
-  preflight_job = reusable_jobs["preflight"]
-  if !preflight_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a preflight job"
+  detect_changes_job = reusable_jobs["detect-changes"]
+  if !detect_changes_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a detect-changes job"
   else
-    if preflight_job.key?("if")
-      errors << "reusable-verify.yml (job preflight): must not set a job-level \"if\" condition (got #{preflight_job["if"].inspect})"
+    if detect_changes_job.key?("if")
+      errors << "reusable-verify.yml (job detect-changes): must not set a job-level \"if\" condition (got #{detect_changes_job["if"].inspect})"
     end
-    preflight_steps = preflight_job["steps"].is_a?(Array) ? preflight_job["steps"] : []
-    guardrail_steps = preflight_steps.each_with_index.select do |step, _idx|
+    detect_steps = detect_changes_job["steps"].is_a?(Array) ? detect_changes_job["steps"] : []
+    detect_guardrail_steps = detect_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
+    end
+    unless detect_guardrail_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/check_repo_guardrails.sh (keep repo-guardrails separate so guardrail failures do not block downstream test jobs)"
+    end
+    detect_gate_steps = detect_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless detect_gate_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    end
+  end
+
+  repo_guardrails_job = reusable_jobs["repo-guardrails"]
+  if !repo_guardrails_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a repo-guardrails job"
+  else
+    if repo_guardrails_job.key?("if")
+      errors << "reusable-verify.yml (job repo-guardrails): must not set a job-level \"if\" condition (got #{repo_guardrails_job["if"].inspect})"
+    end
+    guardrails_steps = repo_guardrails_job["steps"].is_a?(Array) ? repo_guardrails_job["steps"] : []
+    guardrail_steps = guardrails_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
     end
     if guardrail_steps.empty?
-      errors << "reusable-verify.yml (job preflight): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+      errors << "reusable-verify.yml (job repo-guardrails): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
     else
       guardrail_steps.each do |step, idx|
         if step.key?("if")
           step_label = step["name"] || "step ##{idx + 1}"
-          errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+          errors << "reusable-verify.yml (job repo-guardrails, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
     end
-    preflight_gate_steps = preflight_steps.select do |step|
+    guardrails_gate_steps = guardrails_steps.select do |step|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
     end
-    unless preflight_gate_steps.empty?
-      errors << "reusable-verify.yml (job preflight): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    unless guardrails_gate_steps.empty?
+      errors << "reusable-verify.yml (job repo-guardrails): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
     end
   end
 
@@ -1762,7 +1785,7 @@ else
   end
 
   reusable_jobs.each do |job_id, job|
-    next if job_id == "preflight"
+    next if job_id == "detect-changes" || job_id == "repo-guardrails"
     next unless job.is_a?(Hash)
 
     raw_needs = job["needs"]
@@ -1771,8 +1794,11 @@ else
                  when String then [raw_needs]
                  else []
                  end
-    unless needs_list.include?("preflight")
-      errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
+    unless needs_list.include?("detect-changes")
+      errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
+    end
+    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so guardrail failures do not block downstream verification jobs (got #{raw_needs.inspect})"
     end
   end
 
@@ -1780,6 +1806,10 @@ else
   if !verify_gate_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define a verify-gate job"
   else
+    verify_gate_needs = Array(verify_gate_job["needs"]).map(&:to_s)
+    unless verify_gate_needs.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job verify-gate): must include repo-guardrails in needs (got #{verify_gate_job["needs"].inspect})"
+    end
     verify_gate_if = verify_gate_job["if"]
     if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
       errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
@@ -1809,12 +1839,12 @@ else
     errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
-    if lint_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-test-and-lint (got #{lint_needs.inspect})"
+    if lint_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\"] so :app:lintDebug runs in parallel independent of app-test-and-lint (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
-    unless lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
+    unless lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
     has_lint_debug_run = lint_steps.any? do |step|

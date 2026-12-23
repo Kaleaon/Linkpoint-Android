@@ -71,7 +71,7 @@ internal fun RadarPresenceAlertsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Text(
                 text = stringResource(R.string.radar_alerts_section_zones),

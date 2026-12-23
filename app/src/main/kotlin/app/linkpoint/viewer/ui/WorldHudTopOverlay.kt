@@ -549,7 +549,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         ),
                     ) {
                         if (perfLagActive) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp))) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
                                     showRenderStats = showRenderStats,

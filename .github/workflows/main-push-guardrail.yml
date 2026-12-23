@@ -11,7 +11,7 @@ name: Main Push Guardrail
 # - On `workflow_dispatch`, supports manual range audits using `baseline_sha`
 #   + `acknowledgment_reason` or `.github/main-push-guardrail-baseline.json`.
 # - Repository guardrails and `tools/ci` unit tests already run in
-#   `.github/workflows/reusable-verify.yml` (`preflight` and `ci-helper-tests`).
+#   `.github/workflows/reusable-verify.yml` (`repo-guardrails` and `ci-helper-tests`).
 
 on:
   push:

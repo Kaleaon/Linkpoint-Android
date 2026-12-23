@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -13,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -47,6 +45,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal const val FLOATER_KEY_STEP_DP: Float = 10f
@@ -355,7 +355,7 @@ internal fun DesktopFloaterFrame(
     val shape = layout.cameraHudPanelShape()
     val resizeCd = stringResource(R.string.desktop_floater_resize_handle_cd)
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .zIndex(frame.zIndex.toFloat())
             .offset(x = frame.xDp.dp, y = frame.yDp.dp)
@@ -389,14 +389,17 @@ internal fun DesktopFloaterFrame(
             )
             .semantics { paneTitle = title }
             .testTag("desktop_floater_frame_$id"),
+        role = ThemedSurfaceRole.PANEL,
         shape = shape,
-        color = cs.surfaceContainerHigh,
+        containerColor = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
-        border = BorderStroke(
-            width = if (isFocused) (layout.borderWidth + 1.dp).coerceAtLeast(2.dp) else layout.borderWidth.coerceAtLeast(1.dp),
+        border = look.borderStroke(
             color = if (isFocused) cs.primary else cs.outlineVariant,
+            width = if (isFocused) (layout.borderWidth + 1.dp).coerceAtLeast(2.dp) else layout.borderWidth.coerceAtLeast(1.dp),
         ),
+        useDefaultBorder = false,
         shadowElevation = if (layout.shadowPolicy == ShadowPolicy.ELEVATED) look.cardElevation else 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             content()

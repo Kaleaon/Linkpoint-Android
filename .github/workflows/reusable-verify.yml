@@ -27,8 +27,8 @@ permissions:
   contents: read
 
 jobs:
-  preflight:
-    name: Preflight & Repo Guardrails
+  detect-changes:
+    name: Detect Changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -114,6 +114,16 @@ jobs:
             --event "${GITHUB_EVENT_NAME}" \
             --merge-group-base-sha "${MERGE_GROUP_BASE_SHA}"
 
+  repo-guardrails:
+    name: Repo Guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
       - name: Verify repository guardrails
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -124,8 +134,8 @@ jobs:
 
   ci-helper-tests:
     name: CI & OpenSim Helper Unit Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -162,8 +172,8 @@ jobs:
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.jvm_gradle == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.jvm_gradle == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -200,7 +210,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
         id: core-mockgrid-tests
@@ -209,10 +219,10 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
-          RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
-          SPOTLESS_FULL: ${{ needs.preflight.outputs.spotless_full }}
-          RUN_CORE: ${{ needs.preflight.outputs.core }}
-          RUN_MOCKGRID: ${{ needs.preflight.outputs.mockgrid }}
+          RUN_SPOTLESS: ${{ needs.detect-changes.outputs.spotless }}
+          SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
+          RUN_CORE: ${{ needs.detect-changes.outputs.core }}
+          RUN_MOCKGRID: ${{ needs.detect-changes.outputs.mockgrid }}
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_SPOTLESS}" = "true" ]; then
@@ -285,7 +295,7 @@ jobs:
           fi
 
       - name: Publish core & mockgrid JUnit test report
-        if: ${{ !cancelled() && needs.preflight.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && needs.detect-changes.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.core-mockgrid-tests.outcome }}
         run: |
@@ -297,7 +307,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload core and mockgrid JUnit XML test reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.jvm_tests == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.jvm_tests == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: core-junit-reports-${{ github.run_attempt }}
@@ -337,12 +347,12 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
   app-test-and-lint:
     name: Android App Unit Tests & Lint
-    needs: [preflight]
-    if: needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -354,14 +364,14 @@ jobs:
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Android SDK 37
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: false
@@ -370,7 +380,7 @@ jobs:
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
@@ -378,7 +388,7 @@ jobs:
 
       - name: Restore shared Gradle build cache (app-debug)
         id: restore-build-cache
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -390,7 +400,7 @@ jobs:
 
       - name: Restore Gradle configuration cache (app-test-and-lint)
         id: restore-config-cache
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -398,7 +408,7 @@ jobs:
 
       - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, Roborazzi visual snapshots, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-tests
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         run: >-
           ./gradlew
           --init-script tools/ci/gradle-cache-retention.init.gradle.kts
@@ -418,7 +428,7 @@ jobs:
           --stacktrace
 
       - name: Publish app JUnit test report
-        if: ${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.app-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-tests.outcome }}
         run: |
@@ -429,7 +439,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-test-and-lint-reports-${{ github.run_attempt }}
@@ -441,7 +451,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-roborazzi-diffs-${{ github.run_attempt }}
@@ -451,11 +461,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
 
       - name: Save shared Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -463,7 +473,7 @@ jobs:
 
       - name: Check local Gradle configuration cache (app-test-and-lint)
         id: check-config-cache
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
@@ -473,7 +483,7 @@ jobs:
           fi
 
       - name: Save Gradle configuration cache (app-test-and-lint)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -481,8 +491,8 @@ jobs:
 
   app-lint-debug:
     name: Android App Debug Lint
-    needs: [preflight]
-    if: github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [detect-changes]
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -550,8 +560,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [preflight]
-    if: github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [detect-changes]
+    if: github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -637,8 +647,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [preflight]
-    if: inputs.assemble_apks && needs.preflight.outputs.app_build == 'true'
+    needs: [detect-changes]
+    if: inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -780,8 +790,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -981,8 +991,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -1172,8 +1182,8 @@ jobs:
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
-    needs: [preflight]
-    if: needs.preflight.outputs.wear == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.wear == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1296,8 +1306,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [preflight]
-    if: needs.preflight.outputs.import_build == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.import_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1445,8 +1455,8 @@ jobs:
 
   benchmarks:
     name: JVM Benchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.benchmarks == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.benchmarks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1659,40 +1669,42 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify reusable-verify workflow outcome
         env:
-          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
+          DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
+          REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
+          RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
-          RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
+          RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
-          RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
+          RUN_APP_TEST_LINT: ${{ needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true' }}
           APP_TEST_LINT_RESULT: ${{ needs.app-test-and-lint.result }}
-          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_DEBUG_RESULT: ${{ needs.app-lint-debug.result }}
-          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
-          RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
+          RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
-          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
+          RUN_APP_INSTRUMENTATION: ${{ needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
-          RUN_APP_MACROBENCHMARK: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
+          RUN_APP_MACROBENCHMARK: ${{ needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true') }}
           APP_MACROBENCHMARK_RESULT: ${{ needs.app-macrobenchmark.result }}
           INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
-          RUN_WEAR_TEST_LINT: ${{ needs.preflight.outputs.wear == 'true' }}
+          RUN_WEAR_TEST_LINT: ${{ needs.detect-changes.outputs.wear == 'true' }}
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
-          RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
+          RUN_IMPORT_BUILD: ${{ needs.detect-changes.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
-          RUN_BENCHMARKS: ${{ needs.preflight.outputs.benchmarks == 'true' }}
+          RUN_BENCHMARKS: ${{ needs.detect-changes.outputs.benchmarks == 'true' }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
           set -euo pipefail
-          echo "preflight=${PREFLIGHT_RESULT}"
+          echo "detect-changes=${DETECT_CHANGES_RESULT}"
+          echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
@@ -1705,8 +1717,13 @@ jobs:
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
 
-          if [ "${PREFLIGHT_RESULT}" != "success" ]; then
-            echo "Preflight job did not succeed (${PREFLIGHT_RESULT})." >&2
+          if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then
+            echo "Detect Changes job did not succeed (${DETECT_CHANGES_RESULT})." >&2
+            exit 1
+          fi
+
+          if [ "${REPO_GUARDRAILS_RESULT}" != "success" ]; then
+            echo "Repo Guardrails job did not succeed (${REPO_GUARDRAILS_RESULT})." >&2
             exit 1
           fi
 

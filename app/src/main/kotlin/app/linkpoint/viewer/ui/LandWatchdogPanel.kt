@@ -50,6 +50,7 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.land.LandWatchdogTimeFormat
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
@@ -128,7 +129,7 @@ internal fun LandQuotaHudChip(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Warning,

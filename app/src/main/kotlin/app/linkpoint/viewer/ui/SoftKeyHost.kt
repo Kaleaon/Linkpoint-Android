@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -297,7 +300,8 @@ internal fun SoftKeyBar(
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
 
-    Surface(
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("soft_key_bar")
@@ -306,10 +310,14 @@ internal fun SoftKeyBar(
                     .filter { it.isNotBlank() }
                     .joinToString(" | ")
             },
-        color = containerColor,
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = containerColor,
         contentColor = foregroundColor,
+        useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Column(
             modifier = Modifier
@@ -321,7 +329,7 @@ internal fun SoftKeyBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {

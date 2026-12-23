@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
@@ -18,6 +17,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.RenderFallbackReason
@@ -40,31 +41,40 @@ internal fun WorldZenToggleButton(
         navChrome = look.navChrome,
         colorScheme = cs,
     )
-    ThemedFilledTonalIconButton(
-        onClick = {
-            val nextZen = !zenMode
-            LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
-            LinkpointUiAudio.performToggle(performUiAudio, nextZen)
-            onToggleZen()
-        },
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
-            contentColor = cs.onSurface,
-        ),
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.5.dp, borderColor, look.buttonShape),
-        playInteractionSound = false,
+        containerColor = cs.surface.copy(alpha = 0.94f),
+        contentColor = cs.onSurface,
+        border = look.borderStroke(borderColor, 1.5.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        modifier = modifier,
     ) {
-        Icon(
-            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            contentDescription = if (zenMode) {
-                stringResource(R.string.world_zen_mode_exit_cd)
-            } else {
-                stringResource(R.string.world_zen_mode_enter_cd)
+        ThemedFilledTonalIconButton(
+            onClick = {
+                val nextZen = !zenMode
+                LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
+                LinkpointUiAudio.performToggle(performUiAudio, nextZen)
+                onToggleZen()
             },
-        )
+            shape = look.buttonShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = cs.surface.copy(alpha = 0.94f),
+                contentColor = cs.onSurface,
+            ),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            playInteractionSound = false,
+        ) {
+            Icon(
+                imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                contentDescription = if (zenMode) {
+                    stringResource(R.string.world_zen_mode_exit_cd)
+                } else {
+                    stringResource(R.string.world_zen_mode_enter_cd)
+                },
+            )
+        }
     }
 }
 

@@ -30,6 +30,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
@@ -75,7 +76,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(4.dp)),
             ) {
                 SkeletonCardList(
                     count = 2,

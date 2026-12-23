@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -322,96 +320,105 @@ internal fun DesktopInlineChatInput(
     submitFrameModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
 
-    Row(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = cs.surface,
+        contentColor = cs.onSurface,
+        border = if (frameModifier == null) look.borderStroke(cs.outlineVariant, 1.dp) else null,
+        applySurfaceTreatment = false,
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
             .height(height)
-            .clip(shape)
-            .background(cs.surface)
-            .then(frameModifier ?: Modifier.border(1.dp, cs.outlineVariant, shape))
+            .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.CenterStart,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (value.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    interactionSource = inputInteractionSource,
+                    textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
+                    cursorBrush = SolidColor(cs.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics {
+                            contentDescription = chatInputLabel
+                        }
+                        .onFocusChanged { focusState ->
+                            onFocusChanged(focusState.isFocused)
+                        }
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                            ) {
+                                onSubmit()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        .testTag("desktop_taskbar_chat_input"),
                 )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                interactionSource = inputInteractionSource,
-                textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+                    .fillMaxHeight()
+                    .background(cs.primary)
+                    .then(submitFrameModifier)
                     .semantics {
-                        contentDescription = chatInputLabel
+                        contentDescription = sayButtonDescription
                     }
-                    .onFocusChanged { focusState ->
-                        onFocusChanged(focusState.isFocused)
-                    }
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    .testTag("desktop_taskbar_chat_input"),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-                .fillMaxHeight()
-                .background(cs.primary)
-                .then(submitFrameModifier)
-                .semantics {
-                    contentDescription = sayButtonDescription
-                }
-                .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
-                .clickable(
-                    interactionSource = sayInteractionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClick = onSubmit,
+                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
+                    .clickable(
+                        interactionSource = sayInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onSubmit,
+                    )
+                    .padding(horizontal = 10.dp)
+                    .testTag("desktop_taskbar_chat_say"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_desktop_say_button),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
-                .padding(horizontal = 10.dp)
-                .testTag("desktop_taskbar_chat_say"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.shell_desktop_say_button),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = cs.onPrimary,
-                maxLines = 1,
-                softWrap = false,
-            )
+            }
         }
     }
 }
@@ -434,6 +441,8 @@ internal fun DesktopTaskbarWindowPill(
     frameModifier: Modifier? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val interactionSource = remember { MutableInteractionSource() }
     val pillContainerColor = when {
         isFocused -> cs.primaryContainer
@@ -457,13 +466,17 @@ internal fun DesktopTaskbarWindowPill(
         else -> stringResource(R.string.shell_desktop_window_state_open)
     }
 
-    Row(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = pillContainerColor,
+        contentColor = pillContentColor,
+        border = if (frameModifier == null) look.borderStroke(pillBorderColor, pillBorderWidth) else null,
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .height(height)
-            .clip(shape)
-            .background(pillContainerColor)
-            .then(frameModifier ?: Modifier.border(pillBorderWidth, pillBorderColor, shape))
+            .then(frameModifier ?: Modifier)
             .semantics {
                 selected = isFocused
                 stateDescription = windowStateLabel
@@ -474,40 +487,43 @@ internal fun DesktopTaskbarWindowPill(
                 indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        when {
-            isFocused -> {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(pillContentColor),
-                )
-            }
-
-            isMinimized -> {
-                Icon(
-                    imageVector = Icons.Filled.Minimize,
-                    contentDescription = null,
-                    tint = pillContentColor,
-                    modifier = Modifier.size(12.dp),
-                )
-            }
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
             ),
-            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-            color = pillContentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
+        ) {
+            when {
+                isFocused -> {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(look.badgeShape)
+                            .background(pillContentColor),
+                    )
+                }
+
+                isMinimized -> {
+                    Icon(
+                        imageVector = Icons.Filled.Minimize,
+                        contentDescription = null,
+                        tint = pillContentColor,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
+                ),
+                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                color = pillContentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -534,19 +550,25 @@ internal fun DesktopTaskbarToggleButton(
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val interactionSource = remember { MutableInteractionSource() }
     val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary else cs.outlineVariant
     val borderWidth = if (active) 2.dp else 1.dp
 
-    Row(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = if (frameModifier == null) look.borderStroke(borderColor, borderWidth) else null,
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .height(height)
-            .clip(shape)
-            .background(containerColor)
-            .then(frameModifier ?: Modifier.border(borderWidth, borderColor, shape))
+            .then(frameModifier ?: Modifier)
             .semantics {
                 contentDescription = accessibleLabel
             }
@@ -558,27 +580,30 @@ internal fun DesktopTaskbarToggleButton(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onValueChange = { onClick() },
-            )
-            .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ),
     ) {
-        if (active) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier
-                    .size(11.dp)
-                    .then(
-                        if (activeIndicatorTestTag != null) {
-                            Modifier.testTag(activeIndicatorTestTag)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
+        ) {
+            if (active) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(11.dp)
+                        .then(
+                            if (activeIndicatorTestTag != null) {
+                                Modifier.testTag(activeIndicatorTestTag)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
+            content(contentColor)
         }
-        content(contentColor)
     }
 }

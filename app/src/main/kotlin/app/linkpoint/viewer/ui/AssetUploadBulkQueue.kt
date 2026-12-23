@@ -3,10 +3,8 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -40,7 +37,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -71,8 +66,10 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -554,15 +551,15 @@ internal fun BulkUploadActionBar(
     onAddFiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onAddPhotos,
             enabled = !busy,
             variant = ThemedButtonVariant.OUTLINED,
-            shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -580,7 +577,6 @@ internal fun BulkUploadActionBar(
             onClick = onAddFiles,
             enabled = !busy,
             variant = ThemedButtonVariant.OUTLINED,
-            shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -657,10 +653,12 @@ internal fun BulkUploadQueueSection(
             }
         }
 
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -728,9 +726,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.16f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.18f)
-        isUploaded -> lp.ok.copy(alpha = 0.10f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
+        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -884,60 +882,66 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.25f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.25f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(shape)
-            .background(boxBg)
-            .border(1.dp, borderColor, shape),
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = boxBg,
+        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        modifier = Modifier.size(44.dp),
     ) {
-        when {
-            isSkipped -> Icon(
-                imageVector = Icons.Filled.Warning,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(22.dp),
-            )
-
-            isFailed -> Icon(
-                imageVector = Icons.Filled.Warning,
-                contentDescription = null,
-                tint = cs.error,
-                modifier = Modifier.size(22.dp),
-            )
-
-            thumbnail != null && !thumbnail.isRecycled -> {
-                Image(
-                    bitmap = thumbnail.asImageBitmap(),
-                    contentDescription = item.assetName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isUploaded) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
-                        tint = lp.ok,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp),
-                    )
-                }
-            }
-
-            else -> {
-                Icon(
-                    imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                isSkipped -> Icon(
+                    imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = if (isUploaded) lp.ok else cs.primary,
+                    tint = cs.tertiary,
                     modifier = Modifier.size(22.dp),
                 )
+
+                isFailed -> Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(22.dp),
+                )
+
+                thumbnail != null && !thumbnail.isRecycled -> {
+                    Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = item.assetName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isUploaded) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
+                            tint = lp.ok,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(2.dp)
+                                .size(16.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    Icon(
+                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                        contentDescription = null,
+                        tint = if (isUploaded) lp.ok else cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
@@ -1017,10 +1021,12 @@ internal fun BulkUploadSharedSettingsCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
+        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),
@@ -1247,7 +1253,6 @@ internal fun BulkUploadBottomTray(
                     onClick = onRetryFailed,
                     enabled = hasUploadCap,
                     variant = ThemedButtonVariant.OUTLINED,
-                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1293,7 +1298,6 @@ internal fun BulkUploadBottomTray(
             ThemedButton(
                 onClick = onQuoteOrConfirmUpload,
                 enabled = primaryEnabled,
-                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

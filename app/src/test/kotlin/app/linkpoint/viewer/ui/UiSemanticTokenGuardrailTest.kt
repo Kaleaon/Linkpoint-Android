@@ -108,7 +108,6 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacySelfTintedSemanticFillExemptFiles = setOf(
         "AssetUploadPreviewCards.kt",
-        "ChatScreen.kt",
         "ConnectedSessionActions.kt",
         "CustomThemeStudioSection.kt",
         "MeshUploadDialog.kt",
@@ -380,7 +379,7 @@ class UiSemanticTokenGuardrailTest {
         "InventoryScreen.kt" to 1,
         "LoginScreen.kt" to 2,
         "OutfitLookbookSheet.kt" to 1,
-        "SavedOutfitLookbookCard.kt" to 2,
+        "SavedOutfitLookbookCard.kt" to 1,
         "ParcelAdminScreen.kt" to 2,
         "ProfileScreen.kt" to 2,
         "Root.kt" to 1,
@@ -399,6 +398,7 @@ class UiSemanticTokenGuardrailTest {
      */
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
+        "components/ThemedControlStateTokens.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -597,7 +597,7 @@ class UiSemanticTokenGuardrailTest {
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 1,
         "CustomThemeStudioSection.kt" to 3,
-        "DesignPackShells.kt" to 6,
+        "DesignPackShells.kt" to 4,
         "InboundShareDestinationSheet.kt" to 1,
         "MapScreen.kt" to 3,
         "MoreScreens.kt" to 1,
@@ -615,7 +615,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldHudTopOverlay.kt" to 1,
         "WorldLagMeterOverlay.kt" to 3,
         "WorldMovementPadOverlay.kt" to 4,
-        "WorldScreen.kt" to 1,
         "WorldTouchCockpit.kt" to 3,
         "WorldViewportLabelsAndReticle.kt" to 2,
         "components/AccessibleControls.kt" to 2,
@@ -3050,6 +3049,7 @@ class UiSemanticTokenGuardrailTest {
         val wrapperViolations = evaluateCountRatchetGuardrail(
             files = listOf(
                 "components/ThemedControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
+                "components/ThemedControlStateTokens.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/SkinNativeControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/ThemedBottomSheet.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/UndoSnackbar.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
