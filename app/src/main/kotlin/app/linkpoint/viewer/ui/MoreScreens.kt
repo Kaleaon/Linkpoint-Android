@@ -398,6 +398,12 @@ internal enum class MoreScreen(
         icon = Icons.Filled.VisibilityOff,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    AVATAR_RENDER_SETTINGS(
+        labelRes = R.string.more_avatar_render_settings_label,
+        subtitleRes = R.string.more_avatar_render_settings_subtitle,
+        icon = Icons.Filled.AccountCircle,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     PROFILE(
         labelRes = R.string.more_profile_label,
         subtitleRes = R.string.more_profile_subtitle,
@@ -1183,6 +1189,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
+        MoreScreen.AVATAR_RENDER_SETTINGS -> AvatarRenderSettingsScreen(host)
+
         MoreScreen.CALENDAR -> CalendarScreen(host = host)
 
         MoreScreen.SETTINGS -> SettingsScreen(
@@ -1191,6 +1199,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 
         MoreScreen.CACHE -> CacheScreen(host)

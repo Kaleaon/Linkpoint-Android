@@ -334,6 +334,22 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">%1$d個のプリムを削除しました</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">プリム作成</string>
+    <string name="offline_build_edit_kind_delete">プリム削除</string>
+    <string name="offline_build_edit_kind_nudge">微調整</string>
+    <string name="offline_build_edit_kind_position">位置</string>
+    <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
+    <string name="offline_build_edit_kind_rotation">回転</string>
+    <string name="offline_build_edit_kind_scale">サイズ</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$sをやり直しました（%2$d個のプリム）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$sを元に戻しました（%2$d個のプリム）</item>
+    </plurals>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>
@@ -1023,6 +1039,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">カメラHUD</string>
     <string name="shell_desktop_floater_open">開く</string>
+    <string name="shell_desktop_menu_build">構築</string>
+    <string name="shell_desktop_menu_edit">編集</string>
+    <string name="shell_desktop_menu_file">ファイル</string>
+    <string name="shell_desktop_menu_help">ヘルプ</string>
+    <string name="shell_desktop_menu_view">表示</string>
+    <string name="shell_desktop_menu_world">ワールド</string>
     <string name="shell_desktop_nearby_chat_placeholder">近くのチャット…</string>
     <string name="shell_desktop_say_button">発言</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
