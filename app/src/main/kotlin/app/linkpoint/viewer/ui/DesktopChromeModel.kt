@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -65,6 +66,9 @@ internal sealed interface DesktopMenuAction {
     data object OpenAvatarHealth : DesktopMenuAction
     data object OpenCache : DesktopMenuAction
     data object OpenAbout : DesktopMenuAction
+
+    data object CycleWindowOrPaneForward : DesktopMenuAction
+    data object CycleWindowOrPaneBackward : DesktopMenuAction
 }
 
 /**
@@ -167,6 +171,7 @@ internal data class DesktopChromeState(
     val onSendNearbyChat: (String) -> Unit = {},
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
+    val onPreviewShortcutKeyEvent: ((KeyEvent) -> Boolean)? = null,
 )
 
 /**
@@ -624,4 +629,30 @@ internal fun resolveDesktopShortcutAction(
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
     )
+}
+
+/**
+ * Resolves the next (or previous, when [reverse] is true) open non-minimized desktop floater
+ * panel ID in deterministic [LpLayoutModel.REGISTRY] order. Returns `null` when fewer than two
+ * open non-minimized floaters exist.
+ */
+internal fun resolveNextDesktopFloaterToFocus(
+    layoutState: LpLayoutState,
+    focusedFloaterId: String?,
+    reverse: Boolean = false,
+): String? {
+    val openVisible = LpLayoutModel.REGISTRY.mapNotNull { def ->
+        if (def.id == "world_3d") return@mapNotNull null
+        val panel = layoutState.panels[def.id] ?: return@mapNotNull null
+        if (!panel.open || panel.minimised) return@mapNotNull null
+        def.id to panel.stackIndex
+    }
+    if (openVisible.size < 2) return null
+    val currentId = focusedFloaterId?.takeIf { id -> openVisible.any { it.first == id } }
+        ?: openVisible.maxByOrNull { it.second }?.first
+    val currentIndex = openVisible.indexOfFirst { it.first == currentId }
+    if (currentIndex < 0) return openVisible.first().first
+    val step = if (reverse) -1 else 1
+    val nextIndex = (currentIndex + step + openVisible.size) % openVisible.size
+    return openVisible[nextIndex].first
 }

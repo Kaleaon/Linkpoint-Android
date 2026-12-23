@@ -1035,7 +1035,7 @@ private fun InventoryBulkActionDialogsHost(
                     ) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
                     if (plan.skippedWornCount > 0) {
                         Text(

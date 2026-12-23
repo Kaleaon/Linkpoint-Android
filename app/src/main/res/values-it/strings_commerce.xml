@@ -148,6 +148,11 @@
     <string name="commerce_grid_search_region_dialog_title">Filtra per regione</string>
     <string name="commerce_grid_search_region_input_label">Nome regione</string>
     <string name="commerce_grid_search_reset_filters">Reimposta</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s risultato</item>
+        <item quantity="many">%1$s risultati</item>
+        <item quantity="other">%1$s risultati</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s ruolo</item>
         <item quantity="many">%1$s ruoli</item>
@@ -267,6 +272,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Conferma la tariffa di caricamento in L$ preventivata</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Importi rapidi</string>
     <string name="commerce_linden_payment_modal_recipient">Destinatario</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">UUID del destinatario</string>
     <string name="commerce_linden_payment_modal_refresh">Aggiorna</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Trasferimento a residente</string>
     <string name="commerce_linden_payment_modal_review_amount">Rivedi %1$s</string>
@@ -277,6 +283,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">Cronologia transazioni</string>
     <string name="commerce_linden_payment_modal_upload_fee">Tariffa caricamento</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Importi del distributore</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Verifica del destinatario…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">In attesa della verifica del nome dal simulatore prima di continuare il pagamento.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Impossibile verificare ancora il nome del destinatario. Puoi riprovare o annullare.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Sorgente glTF</string>
     <string name="commerce_mesh_upload_description">Descrizione</string>

@@ -5,7 +5,6 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -14,30 +13,14 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,6 +91,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -142,7 +126,9 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1141,7 +1127,7 @@ internal fun MapPortraitActionFooter(
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -1152,7 +1138,7 @@ internal fun MapPortraitActionFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("map_teleport_button"),
             ) {
-                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.world_map_landmarks_teleport),
@@ -1312,7 +1298,7 @@ private fun MapInspectorSheet(
                     }
                     Column(
                         modifier = scrollModifier,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         MapInspectorTeleportHeader(
                             host = host,
@@ -1456,7 +1442,7 @@ internal fun MapInspectorPeekHandle(
             .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
             .padding(vertical = 4.dp)
             .testTag("map_inspector_handle"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -1472,7 +1458,7 @@ internal fun MapInspectorPeekHandle(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = headerTitle,
@@ -1491,7 +1477,7 @@ internal fun MapInspectorPeekHandle(
                 )
             }
             Icon(
-                imageVector = if (isExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                imageVector = if (isExpanded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
@@ -1637,7 +1623,7 @@ private fun WorldMapCanvasPanel(
         } else {
             Modifier
                 .clip(mapLook.tileShape)
-                .border(1.dp, if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, mapLook.tileShape)
+                .themedBorder(color = if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, shape = mapLook.tileShape)
                 .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
@@ -1741,6 +1727,7 @@ private fun WorldMapCanvasPanel(
             PipBoyMapTerrainScrimOverlay(
                 isPipBoy = isPipBoyMap,
                 background = cs.background,
+                isLight = LocalLinkpoint.current.isLight,
                 testTagValue = "world_map_pipboy_scrim",
             )
 
@@ -1790,7 +1777,7 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
                         borderColor = cs.tertiary,
@@ -1839,7 +1826,7 @@ private fun WorldMapCanvasPanel(
                         )
                         onDestinationChange("$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}")
                     },
-                    shape = CircleShape,
+                    shape = mapLook.badgeShape,
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
@@ -1850,7 +1837,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (lm.isFavorite) Icons.Filled.Star else Icons.Filled.Place,
+                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else Icons.Filled.Place,
                             contentDescription = lm.name,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1889,14 +1876,14 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.LocationOn,
+                                imageVector = LinkpointIcons.World.LandmarkPin,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1941,7 +1928,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -1994,7 +1981,7 @@ private fun WorldMapCanvasPanel(
                                     .testTag("map_refresh_blocks_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
+                                    imageVector = LinkpointIcons.Action.Refresh,
                                     contentDescription = stringResource(R.string.world_map_refresh),
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -2028,13 +2015,13 @@ private fun WorldMapCanvasPanel(
                             start = 8.dp,
                             end = floatingSearchEndInset,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (placeFloatingSearchAndHudSideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             WorldMapFloatingSearchBar(
                                 destination = destination,
@@ -2317,7 +2304,7 @@ internal fun WorldMapFloatingSearchBar(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedTextField(
                 value = destination,
@@ -2352,7 +2339,7 @@ internal fun WorldMapFloatingSearchBar(
                     .testTag("map_find_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = stringResource(R.string.world_map_find),
                     tint = if (isConnected && destination.isNotBlank() && !isSearching) {
                         cs.primary
@@ -2390,7 +2377,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     SkeletonCardList(
                         count = 2,
@@ -2499,7 +2486,7 @@ internal fun WorldMapAdaptiveZoomStack(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("map_zoom_in"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
+            Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
         }
     }
     val zoomOutButton: @Composable () -> Unit = {
@@ -2509,7 +2496,7 @@ internal fun WorldMapAdaptiveZoomStack(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("map_zoom_out"),
         ) {
-            Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
+            Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.world_map_action_zoom_out))
         }
     }
     val recenterButton: @Composable () -> Unit = {
@@ -2519,7 +2506,7 @@ internal fun WorldMapAdaptiveZoomStack(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("map_recenter"),
         ) {
-            Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
+            Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
         }
     }
     val legendButton: @Composable () -> Unit = {
@@ -2531,7 +2518,7 @@ internal fun WorldMapAdaptiveZoomStack(
                 .testTag("map_legend_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Layers,
+                imageVector = LinkpointIcons.Layout.Layers,
                 contentDescription = stringResource(R.string.world_map_legend_button_cd),
                 tint = if (showLegendSheet) cs.primary else cs.onSurface,
             )
@@ -2610,7 +2597,7 @@ internal fun WorldMapDirectionalPanBar(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_pan_west"),
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.world_map_pan_west_cd))
+                Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = stringResource(R.string.world_map_pan_west_cd))
             }
             ThemedIconButton(
                 onClick = onPanNorth,
@@ -2618,7 +2605,7 @@ internal fun WorldMapDirectionalPanBar(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_pan_north"),
             ) {
-                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.world_map_pan_north_cd))
+                Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = stringResource(R.string.world_map_pan_north_cd))
             }
             ThemedIconButton(
                 onClick = onPanSouth,
@@ -2626,7 +2613,7 @@ internal fun WorldMapDirectionalPanBar(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_pan_south"),
             ) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.world_map_pan_south_cd))
+                Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = stringResource(R.string.world_map_pan_south_cd))
             }
             ThemedIconButton(
                 onClick = onPanEast,
@@ -2634,7 +2621,7 @@ internal fun WorldMapDirectionalPanBar(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_pan_east"),
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.world_map_pan_east_cd))
+                Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = stringResource(R.string.world_map_pan_east_cd))
             }
         }
     }
@@ -2698,7 +2685,7 @@ internal fun MapDestinationBar(
                     modifier = Modifier.testTag("map_copy_slurl"),
                 ) {
                     Icon(
-                        Icons.Filled.ContentCopy,
+                        LinkpointIcons.Action.Copy,
                         contentDescription = stringResource(R.string.world_places_action_copy_slurl),
                         modifier = Modifier.size(18.dp),
                     )
@@ -2734,7 +2721,7 @@ internal fun MapDestinationBar(
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 destinationField(Modifier.fillMaxWidth())
                 ThemedFlowActionRow(
@@ -2749,7 +2736,7 @@ internal fun MapDestinationBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 destinationField(Modifier.weight(1f))
                 findButton()
@@ -3064,10 +3051,7 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
-            .border(
-                width = if (isCurrent) 2.dp else 0.5.dp,
-                color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
-            )
+            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f), width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->
                     val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
@@ -3223,6 +3207,13 @@ private fun WorldMapLiveOverlayContent(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val pinPalette = rememberWorldMapPinPalette()
     val reticleHalo = pinPalette.halo
     val reticleInk = cs.primary
@@ -3238,8 +3229,10 @@ private fun WorldMapLiveOverlayContent(
 
         drawPipBoyMapScopeOverlay(
             isPipBoy = isPipBoy,
-            primary = cs.primary,
-            reticleStroke = lp.trackOutline,
+            primary = pipBoyTokens.scopeCardinalTick,
+            reticleStroke = pipBoyTokens.scopeMinorTick,
+            crosshairColor = pipBoyTokens.scopeCrosshair,
+            haloColor = pipBoyTokens.scopeHalo,
         )
 
         // Nearby avatars rendered as green circles on the current region
@@ -3550,7 +3543,7 @@ internal fun MiniMapView(
         modifier = modifier
             .widthIn(max = 320.dp)
             .testTag("map_mini_view"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MiniMapCoordsPanel(
@@ -3567,7 +3560,7 @@ internal fun MiniMapView(
                     .size(miniSize)
                     .align(Alignment.CenterHorizontally)
                     .clip(look.tileShape)
-                    .border(1.dp, if (isPipBoy) pipBoyAccent else cs.outlineVariant, look.tileShape)
+                    .themedBorder(color = if (isPipBoy) pipBoyAccent else cs.outlineVariant, shape = look.tileShape)
                     .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
                     .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
                     .testTag("map_mini_canvas"),
@@ -3610,6 +3603,7 @@ internal fun MiniMapView(
                 PipBoyMapTerrainScrimOverlay(
                     isPipBoy = isPipBoy,
                     background = cs.background,
+                    isLight = lp.isLight,
                     testTagValue = "map_mini_pipboy_scrim",
                 )
                 MiniMapRadarCanvas(
@@ -3651,7 +3645,7 @@ internal fun MiniMapView(
                         .testTag("map_mini_recenter_button"),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_map_mini_recenter))
                 }
@@ -3663,7 +3657,7 @@ internal fun MiniMapView(
                         .testTag("map_mini_home_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_map_mini_home))
                 }
@@ -3723,6 +3717,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val okColor = lp.ok
     val reticleHalo = cs.surface
     val reticleInk = cs.primary
@@ -3733,8 +3734,10 @@ internal fun MiniMapRadarCanvas(
         val ch = size.height
         drawPipBoyMapScopeOverlay(
             isPipBoy = isPipBoy,
-            primary = cs.primary,
-            reticleStroke = lp.trackOutline,
+            primary = pipBoyTokens.scopeCardinalTick,
+            reticleStroke = pipBoyTokens.scopeMinorTick,
+            crosshairColor = pipBoyTokens.scopeCrosshair,
+            haloColor = pipBoyTokens.scopeHalo,
         )
         for (a in nearbyState.value) {
             val ax = (a.x / 256f).coerceIn(0f, 1f) * cw
