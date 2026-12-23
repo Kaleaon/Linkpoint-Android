@@ -1394,6 +1394,9 @@ fun OfflineGridScreen(
                             onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
                         )
                     }
+                    item(key = "offline_grid_iar") {
+                        OfflineGridIarPanel()
+                    }
                     item(key = "offline_grid_pfs") {
                         OfflineGridPfsProjectPanel(
                             onScenePrimsUpdated = { updated ->
