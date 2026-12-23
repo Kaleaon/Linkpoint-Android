@@ -97,6 +97,7 @@ internal fun InventoryContextualActionSheetHost(
                 target = target,
                 inv = inv,
                 host = host,
+                mutationBusy = mutationBusy,
                 onDismiss = { activeSheetTarget = null },
                 onPrimaryLandmarkTeleport = { item ->
                     activeSheetTarget = null
@@ -349,12 +350,16 @@ internal fun InventoryContextualActionSheetHost(
                     outfitNotice = formatInventoryClipboardCopiedNotice(ctx, listOf(clipboardItem))
                 },
                 onPasteIntoFolder = { folder ->
-                    activeSheetTarget = null
-                    onPasteClipboard(folder)
+                    if (host.session.state.value == ConnectionState.CONNECTED && !mutationBusy) {
+                        activeSheetTarget = null
+                        onPasteClipboard(folder)
+                    }
                 },
                 onPasteLinkIntoFolder = { folder ->
-                    activeSheetTarget = null
-                    onPasteClipboardAsLink(folder)
+                    if (host.session.state.value == ConnectionState.CONNECTED && !mutationBusy) {
+                        activeSheetTarget = null
+                        onPasteClipboardAsLink(folder)
+                    }
                 },
                 onShare = { t ->
                     activeSheetTarget = null
@@ -442,24 +447,25 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
-                    host.inventoryClipboard.value = when (t) {
-                        is InventoryTarget.Item ->
-                            InventoryClipboardPolicy.pruneOnItemsDeleted(
-                                host.inventoryClipboard.value,
-                                listOf(t.item.id),
-                            )
-
-                        is InventoryTarget.Folder ->
-                            InventoryClipboardPolicy.pruneOnFolderDeleted(
-                                inv,
-                                host.inventoryClipboard.value,
-                                t.folder.id,
-                            )
-                    }
+                    val preDeleteState = host.session.inventory.value
                     runMutation("move to Trash") {
                         when (t) {
                             is InventoryTarget.Folder -> host.session.trashInventoryFolderAsync(t.folder.id)
                             is InventoryTarget.Item -> host.session.trashInventoryItemAsync(t.item.id)
+                        }
+                        host.inventoryClipboard.value = when (t) {
+                            is InventoryTarget.Item ->
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    listOf(t.item.id),
+                                )
+
+                            is InventoryTarget.Folder ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                    preDeleteState,
+                                    host.inventoryClipboard.value,
+                                    t.folder.id,
+                                )
                         }
                     }
                 },

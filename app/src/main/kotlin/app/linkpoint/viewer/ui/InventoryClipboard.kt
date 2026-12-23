@@ -119,6 +119,44 @@ data class InventoryClipboardBatchResult<T>(
 )
 
 /**
+ * Destination classification for the session inventory clipboard bar.
+ */
+enum class InventoryClipboardDestinationState {
+    /** Active view is a writable folder that can receive Paste / Paste as Link. */
+    WRITABLE_FOLDER,
+
+    /** Active view is a read-only folder (Trash, Current Outfit, Library) that cannot receive pastes. */
+    READ_ONLY_FOLDER,
+
+    /** Active view has no target folder (e.g. Global Search, Recent, or unloaded folder). */
+    NO_TARGET_FOLDER,
+}
+
+/**
+ * Unified pure UI projection for the session inventory clipboard.
+ *
+ * Computed from current [InventoryState] and active session scope so every UI
+ * surface (clipboard bar and folder action sheet) agrees on visibility,
+ * destination warnings, and per-action eligible counts.
+ */
+data class InventoryClipboardProjection(
+    val liveEntries: List<InventoryClipboardItem>,
+    val destinationState: InventoryClipboardDestinationState,
+    val targetFolder: InventoryFolder?,
+    val copyEntries: List<InventoryClipboardItem>,
+    val linkPayloads: List<InventoryPasteLinkPayload>,
+) {
+    val isVisible: Boolean get() = liveEntries.isNotEmpty()
+    val liveCount: Int get() = liveEntries.size
+    val copyCount: Int get() = copyEntries.size
+    val linkCount: Int get() = linkPayloads.size
+    val canReceivePaste: Boolean get() = destinationState == InventoryClipboardDestinationState.WRITABLE_FOLDER
+    val showReadOnlyHint: Boolean get() = destinationState == InventoryClipboardDestinationState.READ_ONLY_FOLDER
+    val canPaste: Boolean get() = canReceivePaste && copyEntries.isNotEmpty()
+    val canPasteAsLink: Boolean get() = canReceivePaste && linkPayloads.isNotEmpty()
+}
+
+/**
  * Pure gates for the session inventory clipboard. Host/UI wiring owns the
  * clipboard state itself (cleared on logout, and when the copied item or
  * an ancestor folder is deleted); this policy only decides what may be
@@ -269,19 +307,80 @@ object InventoryClipboardPolicy {
     }
 
     /**
-     * True when deleting [deletedItemId] must clear the clipboard: the
-     * copied entry itself is gone, so a later paste would target a
-     * deleted item.
+     * Projects the session [clipboard] against the current [state] and optional
+     * [targetFolderId] into a single UI-ready snapshot.
+     *
+     * - Filters out entries from another grid/account scope and entries that are
+     *   no longer actionable for either Paste or Paste as Link (deleted, trashed,
+     *   moved to Current Outfit, folder links, or links to ineligible targets),
+     *   while preserving unloaded-link resolution rules in [resolvePasteLinkTarget].
+     * - Distinguishes writable folders, read-only folders (Trash, Current Outfit,
+     *   Library), and views without a target folder (Global Search, Recent).
+     * - Computes separate eligible lists/counts for Paste and Paste as Link.
+     */
+    fun project(
+        state: InventoryState,
+        clipboard: List<InventoryClipboardItem>,
+        targetFolderId: UUID?,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
+    ): InventoryClipboardProjection {
+        val scoped = clipboard.filter {
+            matchesSessionScope(it, activeGridCacheKey, activeAgentId)
+        }
+        val eligibleCopyEntries = scoped.filter { canPasteCopyEntry(state, it) }
+        val eligibleCopyIds = eligibleCopyEntries.mapTo(HashSet()) { it.itemId }
+        val eligibleLinkPayloads = ArrayList<InventoryPasteLinkPayload>()
+        val resolvedLinkItemIds = HashSet<UUID>()
+        for (entry in scoped) {
+            val payload = resolvePasteLinkTarget(state, entry, activeGridCacheKey, activeAgentId)
+            if (payload != null) {
+                resolvedLinkItemIds.add(entry.itemId)
+                eligibleLinkPayloads.add(payload)
+            }
+        }
+        val liveEntries = scoped.filter { entry ->
+            entry.itemId in eligibleCopyIds || entry.itemId in resolvedLinkItemIds
+        }
+        val targetFolder = targetFolderId?.let { state.folders[it] }
+        val destinationState = when {
+            targetFolderId == null || targetFolder == null -> InventoryClipboardDestinationState.NO_TARGET_FOLDER
+            canReceivePaste(state, targetFolderId) -> InventoryClipboardDestinationState.WRITABLE_FOLDER
+            else -> InventoryClipboardDestinationState.READ_ONLY_FOLDER
+        }
+        val copyEntries = if (destinationState == InventoryClipboardDestinationState.WRITABLE_FOLDER) {
+            eligibleCopyEntries
+        } else {
+            emptyList()
+        }
+        val linkPayloads = if (destinationState == InventoryClipboardDestinationState.WRITABLE_FOLDER) {
+            eligibleLinkPayloads.distinctBy { it.targetId }
+        } else {
+            emptyList()
+        }
+        return InventoryClipboardProjection(
+            liveEntries = liveEntries,
+            destinationState = destinationState,
+            targetFolder = targetFolder,
+            copyEntries = copyEntries,
+            linkPayloads = linkPayloads,
+        )
+    }
+
+    /**
+     * True when deleting [deletedItemId] must clear the clipboard: either the
+     * copied entry itself is gone or it is a link whose target item was deleted.
      */
     fun shouldClearOnItemDeleted(
         clipboard: InventoryClipboardItem?,
         deletedItemId: UUID,
-    ): Boolean = clipboard != null && clipboard.itemId == deletedItemId
+    ): Boolean = clipboard != null &&
+        (clipboard.itemId == deletedItemId || (clipboard.isLink && clipboard.assetId == deletedItemId))
 
     /**
-     * True when deleting [deletedFolderId] must clear the clipboard: the
-     * copied item lives in that folder's subtree (checked against the
-     * pre-delete [state]).
+     * True when deleting [deletedFolderId] must clear the clipboard: either the
+     * copied item itself or (for a copied link) its target item/folder lived in
+     * that folder's subtree (checked against the pre-delete [state]).
      */
     fun shouldClearOnFolderDeleted(
         state: InventoryState,
@@ -289,8 +388,35 @@ object InventoryClipboardPolicy {
         deletedFolderId: UUID,
     ): Boolean {
         if (clipboard == null) return false
-        val item = state.findItem(clipboard.itemId) ?: return false
-        return state.isInSubtree(item.parentId, deletedFolderId)
+        val item = state.findItem(clipboard.itemId)
+        if (item != null && state.isInSubtree(item.parentId, deletedFolderId)) {
+            return true
+        }
+        if (clipboard.isLink) {
+            if (clipboard.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) {
+                val linkedFolderId = item?.assetId ?: clipboard.assetId
+                if (linkedFolderId != null && state.isInSubtree(linkedFolderId, deletedFolderId)) {
+                    return true
+                }
+            }
+            val directTargetId = item?.assetId ?: clipboard.assetId
+            val directTarget = directTargetId?.let { state.findItem(it) }
+            if (directTarget != null && state.isInSubtree(directTarget.parentId, deletedFolderId)) {
+                return true
+            }
+            val unwrappedTargetId = when {
+                item != null -> state.linkTargetId(item)
+                directTarget != null -> state.linkTargetId(directTarget)
+                else -> null
+            }
+            if (unwrappedTargetId != null && unwrappedTargetId != directTargetId) {
+                val unwrappedTarget = state.findItem(unwrappedTargetId)
+                if (unwrappedTarget != null && state.isInSubtree(unwrappedTarget.parentId, deletedFolderId)) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /**
@@ -449,25 +575,49 @@ object InventoryClipboardPolicy {
     }
 
     /**
-     * Clipboard after [deletedItemIds] are deleted: only the deleted
-     * entries drop out, the rest stay pasteable (unlike the single-item
-     * clipboard, which cleared outright).
+     * Clipboard after [deletedItemIds] are deleted: entries whose own item ID
+     * or link target (`assetId`) was deleted drop out; the rest stay pasteable.
      */
     fun pruneOnItemsDeleted(
         clipboard: List<InventoryClipboardItem>,
         deletedItemIds: Collection<UUID>,
-    ): List<InventoryClipboardItem> = clipboard.filterNot { it.itemId in deletedItemIds }
+    ): List<InventoryClipboardItem> {
+        if (deletedItemIds.isEmpty()) return clipboard
+        val deletedSet = deletedItemIds as? Set<UUID> ?: deletedItemIds.toSet()
+        return clipboard.filterNot { entry ->
+            entry.itemId in deletedSet || (entry.isLink && entry.assetId != null && entry.assetId in deletedSet)
+        }
+    }
 
     /**
-     * Clipboard after [deletedFolderId] is deleted: entries whose item
-     * lived in that folder's subtree (checked against the pre-delete
-     * [state]) drop out, the rest stay pasteable.
+     * Clipboard after [deletedFolderId] is deleted: entries whose item (or link
+     * target) lived in that folder's subtree (checked against the pre-delete
+     * [state]) drop out; the rest stay pasteable.
      */
     fun pruneOnFolderDeleted(
         state: InventoryState,
         clipboard: List<InventoryClipboardItem>,
         deletedFolderId: UUID,
     ): List<InventoryClipboardItem> = clipboard.filterNot { shouldClearOnFolderDeleted(state, it, deletedFolderId) }
+
+    /**
+     * Clipboard after a bulk delete/trash completes, pruning only the targets in
+     * [deletedItemIds] and [deletedFolderIds] that are not listed in [failedIds].
+     */
+    fun pruneOnBulkDeleted(
+        preDeleteState: InventoryState,
+        clipboard: List<InventoryClipboardItem>,
+        deletedItemIds: Collection<UUID>,
+        deletedFolderIds: Collection<UUID>,
+        failedIds: Set<UUID> = emptySet(),
+    ): List<InventoryClipboardItem> {
+        val succeededItemIds = deletedItemIds.filterNot { it in failedIds }
+        val succeededFolderIds = deletedFolderIds.filterNot { it in failedIds }
+        val afterItems = pruneOnItemsDeleted(clipboard, succeededItemIds)
+        return succeededFolderIds.fold(afterItems) { entries, folderId ->
+            pruneOnFolderDeleted(preDeleteState, entries, folderId)
+        }
+    }
 
     /**
      * Executes a batch clipboard paste or paste-as-link loop with per-item
@@ -695,11 +845,7 @@ internal fun formatInventoryClipboardCopiedNotice(
  */
 @Composable
 internal fun InventoryClipboardBar(
-    clipboard: List<InventoryClipboardItem>,
-    targetFolderName: String?,
-    canReceivePaste: Boolean,
-    canPaste: Boolean,
-    canPasteAsLink: Boolean,
+    projection: InventoryClipboardProjection,
     pasteEnabled: Boolean,
     clearEnabled: Boolean,
     onPaste: () -> Unit,
@@ -707,25 +853,53 @@ internal fun InventoryClipboardBar(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (clipboard.isEmpty()) return
+    if (!projection.isVisible) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val clipboardSummary = if (clipboard.size == 1) {
-        LocaleFormatters.isolateBidi(clipboard.single().name)
+    val clipboardSummary = if (projection.liveCount == 1) {
+        LocaleFormatters.isolateBidi(projection.liveEntries.single().name)
     } else {
         pluralStringResource(
             R.plurals.inventory_clipboard_count,
-            clipboard.size,
-            clipboard.size,
+            projection.liveCount,
+            projection.liveCount,
         )
     }
     val folderFallback = stringResource(R.string.social_info_folder_fallback)
     val resolvedFolderName = LocaleFormatters.isolateBidi(
-        targetFolderName?.takeIf { it.isNotBlank() } ?: folderFallback,
+        projection.targetFolder?.name?.takeIf { it.isNotBlank() } ?: folderFallback,
     )
-    val pasteLabel = stringResource(R.string.inventory_action_paste)
-    val pasteLinkLabel = stringResource(R.string.inventory_action_paste_as_link)
+    val basePasteLabel = stringResource(R.string.inventory_action_paste)
+    val basePasteLinkLabel = stringResource(R.string.inventory_action_paste_as_link)
+    val pasteLabel = if (projection.liveCount > 1) {
+        "$basePasteLabel (${projection.copyCount})"
+    } else {
+        basePasteLabel
+    }
+    val pasteLinkLabel = if (projection.liveCount > 1) {
+        "$basePasteLinkLabel (${projection.linkCount})"
+    } else {
+        basePasteLinkLabel
+    }
+    val pasteCopySummary = if (projection.copyCount == 1) {
+        LocaleFormatters.isolateBidi(projection.copyEntries.single().name)
+    } else {
+        pluralStringResource(
+            R.plurals.inventory_clipboard_count,
+            projection.copyCount,
+            projection.copyCount,
+        )
+    }
+    val pasteLinkSummary = if (projection.linkCount == 1) {
+        LocaleFormatters.isolateBidi(projection.linkPayloads.single().name)
+    } else {
+        pluralStringResource(
+            R.plurals.inventory_clipboard_count,
+            projection.linkCount,
+            projection.linkCount,
+        )
+    }
     val clearLabel = stringResource(R.string.inventory_clipboard_clear)
 
     ThemedSurface(
@@ -764,15 +938,30 @@ internal fun InventoryClipboardBar(
                         .testTag("inventory_clipboard_bar_label"),
                 )
             }
-            if (!canReceivePaste) {
-                Text(
-                    text = stringResource(R.string.inventory_clipboard_readonly_folder),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("inventory_clipboard_readonly_hint"),
-                )
+            when (projection.destinationState) {
+                InventoryClipboardDestinationState.READ_ONLY_FOLDER -> {
+                    Text(
+                        text = stringResource(R.string.inventory_clipboard_readonly_folder),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inventory_clipboard_readonly_hint"),
+                    )
+                }
+
+                InventoryClipboardDestinationState.NO_TARGET_FOLDER -> {
+                    Text(
+                        text = stringResource(R.string.inventory_clipboard_open_folder_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inventory_clipboard_no_target_hint"),
+                    )
+                }
+
+                InventoryClipboardDestinationState.WRITABLE_FOLDER -> Unit
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -780,7 +969,7 @@ internal fun InventoryClipboardBar(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (canPaste) {
+                if (projection.canPaste) {
                     ThemedHudChip(
                         label = pasteLabel,
                         icon = Icons.Filled.ContentPaste,
@@ -788,7 +977,7 @@ internal fun InventoryClipboardBar(
                         enabled = pasteEnabled,
                         accessibilityLabel = stringResource(
                             R.string.inventory_clipboard_paste_cd,
-                            clipboardSummary,
+                            pasteCopySummary,
                             resolvedFolderName,
                         ),
                         onClick = onPaste,
@@ -797,16 +986,16 @@ internal fun InventoryClipboardBar(
                             .testTag("inventory_clipboard_paste"),
                     )
                 }
-                if (canPasteAsLink) {
+                if (projection.canPasteAsLink) {
                     ThemedHudChip(
                         label = pasteLinkLabel,
                         icon = Icons.Filled.Link,
-                        active = !canPaste,
+                        active = !projection.canPaste,
                         enabled = pasteEnabled,
                         stateDescription = null,
                         accessibilityLabel = stringResource(
                             R.string.inventory_clipboard_paste_link_cd,
-                            clipboardSummary,
+                            pasteLinkSummary,
                             resolvedFolderName,
                         ),
                         onClick = onPasteAsLink,
@@ -828,4 +1017,63 @@ internal fun InventoryClipboardBar(
             }
         }
     }
+}
+
+@Composable
+internal fun InventoryClipboardBar(
+    clipboard: List<InventoryClipboardItem>,
+    targetFolderName: String?,
+    canReceivePaste: Boolean,
+    canPaste: Boolean,
+    canPasteAsLink: Boolean,
+    pasteEnabled: Boolean,
+    clearEnabled: Boolean,
+    onPaste: () -> Unit,
+    onPasteAsLink: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val destinationState = when {
+        canReceivePaste -> InventoryClipboardDestinationState.WRITABLE_FOLDER
+        targetFolderName != null -> InventoryClipboardDestinationState.READ_ONLY_FOLDER
+        else -> InventoryClipboardDestinationState.NO_TARGET_FOLDER
+    }
+    val syntheticFolder = targetFolderName?.let {
+        InventoryFolder(
+            id = UUID(0L, 0L),
+            parentId = null,
+            name = it,
+            typeDefault = -1,
+            version = 0,
+        )
+    }
+    val copyEntries = if (canReceivePaste && canPaste) clipboard else emptyList()
+    val linkPayloads = if (canReceivePaste && canPasteAsLink) {
+        clipboard.map {
+            InventoryPasteLinkPayload(
+                targetId = it.assetId ?: it.itemId,
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = it.invType,
+                name = it.name,
+                description = it.description,
+            )
+        }
+    } else {
+        emptyList()
+    }
+    InventoryClipboardBar(
+        projection = InventoryClipboardProjection(
+            liveEntries = clipboard,
+            destinationState = destinationState,
+            targetFolder = syntheticFolder,
+            copyEntries = copyEntries,
+            linkPayloads = linkPayloads,
+        ),
+        pasteEnabled = pasteEnabled,
+        clearEnabled = clearEnabled,
+        onPaste = onPaste,
+        onPasteAsLink = onPasteAsLink,
+        onClear = onClear,
+        modifier = modifier,
+    )
 }
