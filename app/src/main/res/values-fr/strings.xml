@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">Le dossier protégé %1$s ne peut pas être vidé. Retirez d\'abord la protection.</string>
     <string name="core_notice_user_folder_protected">Le dossier protégé %1$s ne peut pas être modifié. Retirez d\'abord la protection.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Les éléments portés ne peuvent pas être mis à la corbeille. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>

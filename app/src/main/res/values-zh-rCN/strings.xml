@@ -182,6 +182,8 @@
     <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
     <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法删除。请先脱下或卸下。</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法清空。请先脱下或卸下。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -386,6 +388,8 @@
     <string name="core_notice_user_folder_cannot_empty">无法清空受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_user_folder_protected">无法修改受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s 正在穿戴，无法删除。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">正在穿戴的项目无法删除。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s 正在穿戴，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">正在穿戴的项目无法移至回收站。请先脱下或卸下。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
