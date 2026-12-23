@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.OxpPrim
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -286,7 +287,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                 matId to OxpBundledAsset(matId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "gold.gltf", bytes = "{\"asset\":{\"version\":\"2.0\"}}".toByteArray()),
                 scriptId to OxpBundledAsset(scriptId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Main.lsl", bytes = "default{}".toByteArray()),
                 notecardId to OxpBundledAsset(notecardId, OxpArchiveCodec.ASSET_TYPE_NOTECARD, "Readme", bytes = "Hello".toByteArray()),
-                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.wav", bytes = byteArrayOf(3, 4)),
+                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.ogg", bytes = minimalValidOggVorbisBytes()),
             ),
         )
 
@@ -784,6 +785,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
@@ -831,8 +833,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
             val id = nextLocalId++
+            val spawnPos = Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -840,29 +843,66 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = Vec3(128f, 128f, 25f),
+                            position = spawnPos,
                         ),
                     ),
                 ),
             )
-            return true
+            scene.updateObjectLocal(id) {
+                it.copy(
+                    ownerId = selfId,
+                    updateFlags = it.updateFlags or addFlags,
+                    params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                )
+            }
+            return spawnPos
         }
 
+        override fun inspectObject(localId: Long) = Unit
+        override fun deselectObject(localId: Long) = Unit
         override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             if (position != null) recordedPositions[localId] = position
         }
         override fun renameObject(localId: Long, name: String, description: String) = Unit
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) = Unit
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) = Unit
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = Unit
         override fun updateObjectLight(localId: Long, params: LightParams?) = Unit
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = Unit
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
-        override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial) = true
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls.add(localIds)
         }
+    }
+
+    private fun minimalValidOggVorbisBytes(sampleRate: Int = 44_100, totalSamples: Long = 44_100L): ByteArray {
+        val bytes = ByteArray(27 + 1 + 30)
+        // OggS capture pattern
+        bytes[0] = 'O'.code.toByte()
+        bytes[1] = 'g'.code.toByte()
+        bytes[2] = 'g'.code.toByte()
+        bytes[3] = 'S'.code.toByte()
+        // Granule position (little-endian 64-bit at offset 6)
+        for (i in 0..7) {
+            bytes[6 + i] = ((totalSamples ushr (i * 8)) and 0xFF).toByte()
+        }
+        // 1 segment of length 30
+        bytes[26] = 1
+        bytes[27] = 30
+        // Vorbis identification header at offset 28
+        val bodyAt = 28
+        bytes[bodyAt] = 1
+        "vorbis".toByteArray(Charsets.ISO_8859_1).copyInto(bytes, destinationOffset = bodyAt + 1)
+        bytes[bodyAt + 11] = 1 // channels
+        for (i in 0..3) {
+            bytes[bodyAt + 12 + i] = ((sampleRate ushr (i * 8)) and 0xFF).toByte()
+        }
+        return bytes
     }
 }

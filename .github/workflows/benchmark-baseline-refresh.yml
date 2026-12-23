@@ -25,7 +25,7 @@ on:
       min_samples:
         description: 'Minimum required sampleCount per benchmark metric'
         required: false
-        default: '15'
+        default: '30'
         type: string
       opensim_samples:
         description: 'Number of samples per OpenSim workload profile to capture for baseline calibration'
@@ -109,7 +109,7 @@ jobs:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '50' }}
           P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '75' }}
-          MIN_SAMPLES: ${{ inputs.min_samples || '15' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '30' }}
         run: |
           set -euo pipefail
           RERUN_FILE="build/reports/spread_rerun_suites.txt"
