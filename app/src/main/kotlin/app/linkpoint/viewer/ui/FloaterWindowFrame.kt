@@ -82,18 +82,21 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
@@ -164,6 +167,7 @@ internal fun FloaterWindowFrame(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
@@ -281,6 +285,7 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -294,16 +299,26 @@ internal fun FloaterWindowFrame(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (chrome.isStargateTacticalFrame) {
-                        Modifier.stargateTacticalFrameForSurface(
-                            accentColor = stargateAccentColor,
-                            containerColor = chrome.windowSurface,
-                            colorScheme = cs,
-                            chamferSize = if (shaded) 4.dp else 6.dp,
-                            showChevronNotches = !shaded && clampedRect.widthDp >= 240,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        chrome.isStargateTacticalFrame -> {
+                            Modifier.stargateTacticalFrameForSurface(
+                                accentColor = stargateAccentColor,
+                                containerColor = chrome.windowSurface,
+                                colorScheme = cs,
+                                chamferSize = if (shaded) 4.dp else 6.dp,
+                                showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            )
+                        }
+
+                        isGeometricSteppedChrome -> {
+                            Modifier
+                                .artDecoSteppedFrame(
+                                    outerStrokeWidth = chrome.borderWidth,
+                                )
+                                .testTag("floater_art_deco_frame_$panelId")
+                        }
+
+                        else -> Modifier
                     },
                 ),
         ) {
@@ -415,6 +430,7 @@ internal fun FloaterWindowFrame(
                                 color = chrome.elbowBadge.foreground,
                                 letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -520,7 +536,13 @@ internal fun FloaterWindowFrame(
                     }
                 }
                 if (!shaded) {
-                    ThemedHorizontalDivider()
+                    if (isGeometricSteppedChrome) {
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                        )
+                    } else {
+                        ThemedHorizontalDivider()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
