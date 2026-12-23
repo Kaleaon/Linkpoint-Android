@@ -530,4 +530,72 @@ class AlertEventClassifierTest {
             AlertEventClassifier.classifyPresentedNotification(presentedRecord),
         )
     }
+
+    @Test
+    fun `VIP friend IM classifies on VIP_FRIEND_IM with DND bypass and isolated cooldown while non-VIP, OBJECT_IM, and conference do not`() {
+        val vipId = UUID.randomUUID()
+        val regularId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+
+        val vipIm = AlertEventClassifier.classifyChat(
+            ChatEntry(1L, ChatKind.IM, vipId, "Partner VIP", "Hey!", timestampMs = 1_000L),
+            isVipFriend = { it == vipId },
+        )!!
+        assertEquals(UiSoundEffect.IM_RECEIVED, vipIm.soundEffect)
+        assertEquals(UiSoundCategory.IM_AND_GROUPS, vipIm.soundCategory)
+        assertEquals(AlertBackgroundChannel.VIP_FRIEND_IM, vipIm.backgroundChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipIm.backgroundChannel.toNotificationChannel())
+        assertEquals(vipId, vipIm.senderId)
+        assertFalse(vipIm.respectDoNotDisturb)
+        assertEquals(AlertPriority.HIGH, vipIm.priority)
+        assertEquals(UiSoundCooldownBucket.VIP_FRIEND_IM, vipIm.cooldownBucket)
+
+        // VIP IM matching a keyword alert escalates to KEYWORD_ALERTS while preserving respectDoNotDisturb = false.
+        val vipKeywordIm = AlertEventClassifier.classifyChat(
+            ChatEntry(2L, ChatKind.IM, vipId, "Partner VIP", "This is urgent!", timestampMs = 2_000L),
+            keywordMatcher = matcher,
+            isVipFriend = { it == vipId },
+        )!!
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, vipKeywordIm.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, vipKeywordIm.backgroundChannel)
+        assertFalse(vipKeywordIm.respectDoNotDisturb)
+        assertEquals(AlertPriority.CRITICAL, vipKeywordIm.priority)
+        assertEquals(UiSoundCooldownBucket.KEYWORD_ALERT, vipKeywordIm.cooldownBucket)
+
+        // Non-VIP IM stays on PRIVATE_IM with respectDoNotDisturb = true.
+        val regularIm = AlertEventClassifier.classifyChat(
+            ChatEntry(3L, ChatKind.IM, regularId, "Regular Friend", "Hi", timestampMs = 3_000L),
+            isVipFriend = { it == vipId },
+        )!!
+        assertEquals(AlertBackgroundChannel.PRIVATE_IM, regularIm.backgroundChannel)
+        assertTrue(regularIm.respectDoNotDisturb)
+        assertEquals(UiSoundCooldownBucket.PRIVATE_IM, regularIm.cooldownBucket)
+
+        // OBJECT_IM must never inherit VIP_FRIEND_IM channel or DND bypass even if fromId matches a VIP ID.
+        val objectIm = AlertEventClassifier.classifyChat(
+            ChatEntry(4L, ChatKind.OBJECT_IM, vipId, "Vendor Box", "Delivered", timestampMs = 4_000L),
+            isVipFriend = { it == vipId },
+        )!!
+        assertEquals(AlertBackgroundChannel.PRIVATE_IM, objectIm.backgroundChannel)
+        assertTrue(objectIm.respectDoNotDisturb)
+        assertEquals(UiSoundCooldownBucket.PRIVATE_IM, objectIm.cooldownBucket)
+
+        // Conference chat must not inherit VIP_FRIEND_IM DND bypass.
+        val conferenceIm = AlertEventClassifier.classifyConferenceChat(
+            ConferenceChatEntry(5L, sessionId, vipId, "Partner VIP", "In conference", timestampMs = 5_000L),
+        )!!
+        assertEquals(AlertBackgroundChannel.PRIVATE_IM, conferenceIm.backgroundChannel)
+        assertTrue(conferenceIm.respectDoNotDisturb)
+    }
 }

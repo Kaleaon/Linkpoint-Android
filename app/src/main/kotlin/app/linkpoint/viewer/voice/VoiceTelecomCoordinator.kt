@@ -123,6 +123,7 @@ class VoiceTelecomCoordinator internal constructor(
     private val onTelecomOwnershipChanged: (owned: Boolean) -> Unit = {},
     private val onTelecomRoutingChanged: (availableRoutes: List<VoiceAudioRoute>, activeRoute: VoiceAudioRoute?) -> Unit = { _, _ -> },
     private val stringsProvider: () -> VoiceTelecomStrings = { VoiceTelecomStrings() },
+    private val shouldSuppressSpatialTelecomForHeadsetPtt: () -> Boolean = { false },
 ) {
     constructor(
         context: Context,
@@ -134,6 +135,7 @@ class VoiceTelecomCoordinator internal constructor(
         onTelecomHoldChanged: (held: Boolean) -> Unit = {},
         onTelecomOwnershipChanged: (owned: Boolean) -> Unit = {},
         onTelecomRoutingChanged: (availableRoutes: List<VoiceAudioRoute>, activeRoute: VoiceAudioRoute?) -> Unit = { _, _ -> },
+        shouldSuppressSpatialTelecomForHeadsetPtt: () -> Boolean = { false },
     ) : this(
         scope = scope,
         bridge = AndroidTelecomCallsBridge(context.applicationContext ?: context),
@@ -145,6 +147,7 @@ class VoiceTelecomCoordinator internal constructor(
         onTelecomOwnershipChanged = onTelecomOwnershipChanged,
         onTelecomRoutingChanged = onTelecomRoutingChanged,
         stringsProvider = { VoiceTelecomStrings.fromContext(context.applicationContext ?: context) },
+        shouldSuppressSpatialTelecomForHeadsetPtt = shouldSuppressSpatialTelecomForHeadsetPtt,
     )
 
     private class ActiveSession(
@@ -257,6 +260,7 @@ class VoiceTelecomCoordinator internal constructor(
         activeCallLabel: String?,
         regionName: String?,
         incomingCall: IncomingVoiceCall?,
+        headsetHookPttActive: Boolean = shouldSuppressSpatialTelecomForHeadsetPtt(),
     ) {
         if (!_isTelecomRegistered.value) return
 
@@ -284,6 +288,17 @@ class VoiceTelecomCoordinator internal constructor(
                     DisconnectCause.LOCAL
                 }
                 disconnectSessionAsync(current, cause)
+            }
+            return
+        }
+
+        // When Headset Button PTT is active during spatial voice, keep Android Telecom out of the
+        // spatial call so KEYCODE_HEADSETHOOK routes to our Media3 session instead of hanging up
+        // spatial voice. Direct/group calls and incoming invites keep full Telecom call control.
+        if (isSpatialChannel && headsetHookPttActive) {
+            val current = synchronized(lock) { activeSession }
+            if (current != null && !current.disconnected.get() && current.isSpatial) {
+                disconnectSessionAsync(current, DisconnectCause.LOCAL)
             }
             return
         }
@@ -661,9 +676,11 @@ class VoiceTelecomCoordinator internal constructor(
                         }
                         clearSessionIfCurrent(session)
                         if (firstDisconnect) {
+                            val suppressSpatialHangUp = session.isSpatial &&
+                                shouldSuppressSpatialTelecomForHeadsetPtt()
                             if (session.isIncoming && !session.answered) {
                                 onTelecomRejectIncoming(session.callId)
-                            } else if (!wasPendingAlongsideActive) {
+                            } else if (!wasPendingAlongsideActive && !suppressSpatialHangUp) {
                                 onTelecomHangUp()
                             }
                         }

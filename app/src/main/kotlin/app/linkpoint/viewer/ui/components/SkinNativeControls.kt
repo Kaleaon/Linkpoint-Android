@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
@@ -1356,21 +1357,27 @@ fun SkinRadioIndicator(
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
+            val outerShape = resolved.radioShape
+            val innerShape = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                resolved.controlThumbShape
+            } else {
+                CircleShape
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(CircleShape)
+                    .clip(outerShape)
                     .border(
                         resolved.controlBorderWidth,
                         if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
-                        CircleShape,
+                        outerShape,
                     )
                     .testTag("skin_radio_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(10.dp).clip(innerShape).background(cs.primary))
                 }
             }
         }
@@ -2178,22 +2185,44 @@ fun SkinSlider(
                             val gap = 3.dp.toPx()
                             val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
                             val blockH = 8.dp.toPx()
+                            val cornerRadiusPx = resolveSegmentedBlockCornerRadius(resolved)
+                                .toPx()
+                                .coerceAtMost(blockH / 2f)
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                             for (i in 0 until blocks) {
                                 val x = i * (blockW + gap)
                                 val topLeft = Offset(x, centerY - blockH / 2f)
                                 val blockSize = Size(blockW, blockH)
-                                drawRect(
-                                    color = if (i < filled) cs.primary else lp.trackFill,
-                                    topLeft = topLeft,
-                                    size = blockSize,
-                                )
-                                drawRect(
-                                    color = if (i < filled) cs.primary else lp.trackOutline,
-                                    topLeft = topLeft,
-                                    size = blockSize,
-                                    style = Stroke(width = strokePx),
-                                )
+                                val fillColor = if (i < filled) cs.primary else lp.trackFill
+                                val outlineColor = if (i < filled) cs.primary else lp.trackOutline
+                                if (cornerRadiusPx > 0f) {
+                                    val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                                    drawRoundRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                } else {
+                                    drawRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                    )
+                                    drawRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
                             }
                         }
 
@@ -2433,6 +2462,8 @@ internal data class HairlineSliderTrackColors(
 )
 
 internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp
 
 internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
     trackColor = look.controlBorder,

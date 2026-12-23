@@ -139,9 +139,9 @@ class ThemedToolPanelStyleTest {
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
 
                 val expectedDivider = when (layout.navChrome) {
-                    NavChrome.BOTTOM_EDITORIAL,
-                    NavChrome.LEFT_RAIL,
-                    -> PanelDividerStyle.DOUBLE_EDITORIAL
+                    NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+
+                    NavChrome.LEFT_RAIL -> PanelDividerStyle.ART_DECO_RULE
 
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
@@ -161,6 +161,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
                     NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
+                    NavChrome.LEFT_RAIL -> PanelLeadingBadge.ART_DECO_DIAMOND
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -976,13 +977,16 @@ class ThemedToolPanelStyleTest {
             extra = extra,
         )
 
-        assertEquals(PanelDividerStyle.DOUBLE_EDITORIAL, style.divider)
+        assertEquals(PanelDividerStyle.ART_DECO_RULE, style.divider)
+        assertEquals(PanelLeadingBadge.ART_DECO_DIAMOND, style.leadingBadge)
+        assertEquals("INVENTORY", style.formatTitle("Inventory"))
         assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
         assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
         assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
+        assertNull(sectionTitleDividerStyle(NavChrome.TOP_PIVOT))
     }
 
     @Test

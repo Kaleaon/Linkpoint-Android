@@ -1,14 +1,31 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.MoreScreen
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,5 +85,71 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertExists().assertIsDisplayed()
+    }
+
+    @Test
+    fun moreScreenUnderPspXmbDoesNotMountNestedWaveBackdropAndUsesFrostedChrome() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first()
+        val pack = LayoutPacks.PSP_XMB
+        val look = LookResolver.resolve(
+            pack,
+            buildLinkpointColorScheme(palette, pack),
+            buildLinkpointExtraColors(palette, pack),
+        )
+
+        val frostedConfig = resolveMoreHubChromeConfig(
+            layout = pack,
+            look = look,
+            glassEnabled = true,
+        )
+        assertEquals(Color.Transparent, frostedConfig.profileSurfaceColor)
+        assertNull(frostedConfig.profileAndTileBorder)
+
+        val fallbackConfig = resolveMoreHubChromeConfig(
+            layout = pack,
+            look = look,
+            glassEnabled = false,
+        )
+        assertEquals(look.cardSurface.copy(alpha = 1f), fallbackConfig.profileSurfaceColor)
+        assertEquals(1f, fallbackConfig.profileSurfaceColor.alpha, 0.001f)
+        assertEquals(look.cardBorder, fallbackConfig.profileAndTileBorder)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = pack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = app.host)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
+    }
+
+    @Test
+    fun moreScreenUnderPspXmbWithGlassDisabledRendersProfileWithoutNestedWaveBackdrop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = app.host)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
     }
 }

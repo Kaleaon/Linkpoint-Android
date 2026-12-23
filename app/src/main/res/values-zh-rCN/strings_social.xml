@@ -238,6 +238,9 @@
         <item quantity="other">将 %1$d 个试用版项目移至回收站？当前装扮、资料库和受保护的系统文件夹将被跳过，不会永久删除任何内容。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">移至回收站</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
