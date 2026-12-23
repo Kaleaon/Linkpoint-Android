@@ -1123,7 +1123,8 @@ fun WorldActionSheet(
                     selfId = session.selfId,
                     activeGroupId = activeGroupId,
                 )
-                val gridPlatform = session.gridCapabilityProfile.value.platform
+                val gridCapabilityProfile by session.gridCapabilityProfile.collectAsStateWithLifecycle()
+                val gridPlatform = gridCapabilityProfile.platform
                 val canShowBackupObject =
                     unpackTargetOwnerId == null ||
                         unpackTargetOwnerId == session.selfId ||
