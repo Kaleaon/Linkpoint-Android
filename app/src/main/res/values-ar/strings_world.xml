@@ -3608,7 +3608,14 @@
     <string name="world_oxp_import_estimated_fee_label">رسوم الرفع التقديرية:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">غير مسعّر</string>
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
-    <string name="world_oxp_import_failed_summary">فشل الاستيراد بعد %1$d بريم: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="zero">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+        <item quantity="one">فشل الاستيراد بعد بريم واحد (%1$d): %2$s</item>
+        <item quantity="two">فشل الاستيراد بعد بريمين (%1$d): %2$s</item>
+        <item quantity="few">فشل الاستيراد بعد %1$d بريمات: %2$s</item>
+        <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
+        <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
