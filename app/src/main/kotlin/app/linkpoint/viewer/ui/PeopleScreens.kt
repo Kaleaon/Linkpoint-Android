@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -4616,7 +4615,7 @@ private fun RadarAvatarCard(
                         } else {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 containerColor = markerTint.copy(alpha = 0.14f),
                                 borderColor = markerTint.copy(alpha = 0.45f),
                                 modifier = Modifier.size(36.dp),
