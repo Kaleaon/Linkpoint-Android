@@ -1,10 +1,14 @@
 package app.linkpoint.viewer
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class McpUiAutomationTest {
 
@@ -395,5 +399,134 @@ class McpUiAutomationTest {
         assertEquals("w1/0", findProtectedMcpGovernanceAtPoint(nodes, 300f, 520f)?.id)
         assertEquals("w0/2", findProtectedMcpGovernanceAtPoint(nodes, 100f, 50f)?.id)
         assertNull(findProtectedMcpGovernanceAtPoint(nodes, 200f, 750f))
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy returns bitmap without recycling on success`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+
+        val captured = awaitMcpPixelCopy(
+            bitmap = fakeBitmap,
+            timeoutMs = 100L,
+            successCode = 0,
+            errorUnknownCode = 1,
+            recycle = { val _ = recycleCount.incrementAndGet() },
+        ) { _, onFinished ->
+            onFinished(0)
+        }
+
+        assertSame(fakeBitmap, captured)
+        assertEquals(0, recycleCount.get())
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy recycles bitmap once and returns null on non-success status code`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+
+        val captured = awaitMcpPixelCopy(
+            bitmap = fakeBitmap,
+            timeoutMs = 100L,
+            successCode = 0,
+            errorUnknownCode = 1,
+            recycle = { val _ = recycleCount.incrementAndGet() },
+        ) { _, onFinished ->
+            onFinished(3)
+        }
+
+        assertNull(captured)
+        assertEquals(1, recycleCount.get())
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy catches synchronous IllegalArgumentException recycles once and returns null`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+
+        val captured = awaitMcpPixelCopy(
+            bitmap = fakeBitmap,
+            timeoutMs = 100L,
+            successCode = 0,
+            errorUnknownCode = 1,
+            recycle = { val _ = recycleCount.incrementAndGet() },
+        ) { _, _ ->
+            throw IllegalArgumentException("Window doesn't have a backing surface!")
+        }
+
+        assertNull(captured)
+        assertEquals(1, recycleCount.get())
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy catches synchronous RuntimeException recycles once and returns null`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+
+        val captured = awaitMcpPixelCopy(
+            bitmap = fakeBitmap,
+            timeoutMs = 100L,
+            successCode = 0,
+            errorUnknownCode = 1,
+            recycle = { val _ = recycleCount.incrementAndGet() },
+        ) { _, _ ->
+            throw IllegalStateException("Unexpected PixelCopy failure")
+        }
+
+        assertNull(captured)
+        assertEquals(1, recycleCount.get())
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy rethrows CancellationException and recycles bitmap once`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+        var caughtCancellation = false
+
+        try {
+            val _ = awaitMcpPixelCopy(
+                bitmap = fakeBitmap,
+                timeoutMs = 100L,
+                successCode = 0,
+                errorUnknownCode = 1,
+                recycle = { val _ = recycleCount.incrementAndGet() },
+            ) { _, _ ->
+                throw CancellationException("Cancelled during request")
+            }
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+
+        assertTrue(caughtCancellation)
+        assertEquals(1, recycleCount.get())
+    }
+
+    @Test
+    fun `awaitMcpPixelCopy preserves listener-owned exact-once recycling on timeout`() = runTest {
+        val fakeBitmap = Any()
+        val recycleCount = AtomicInteger(0)
+        var delayedCallback: ((Int) -> Unit)? = null
+
+        val captured = awaitMcpPixelCopy(
+            bitmap = fakeBitmap,
+            timeoutMs = 50L,
+            successCode = 0,
+            errorUnknownCode = 1,
+            recycle = { val _ = recycleCount.incrementAndGet() },
+        ) { _, onFinished ->
+            delayedCallback = onFinished
+        }
+
+        assertNull(captured)
+        // Must not recycle on timeout while PixelCopy may still be writing.
+        assertEquals(0, recycleCount.get())
+
+        // Once the delayed callback fires, it owns recycling exactly once.
+        val callback = requireNotNull(delayedCallback)
+        callback(0)
+        assertEquals(1, recycleCount.get())
+        // Subsequent invocations must not double-recycle.
+        callback(1)
+        assertEquals(1, recycleCount.get())
     }
 }

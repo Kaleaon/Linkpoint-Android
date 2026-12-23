@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
@@ -172,5 +175,97 @@ class BuildStudioFeaturesLogicTest {
         val registry = ScreenSubViewRegistry()
         registry.select(ScreenSubViewRegistry.SCREEN_BUILD, "features")
         assertEquals("features", registry.activeSubView(ScreenSubViewRegistry.SCREEN_BUILD))
+    }
+
+    @Test
+    fun buildReflectionProbeParamsParsesLocaleDecimalsClampsAndRejectsInvalidValues() {
+        val de = Locale.GERMANY
+        val probe = BuildStudioFeaturesLogic.buildReflectionProbeParams(
+            ambiance = 0.35f,
+            clipDistanceRaw = "0,25",
+            isBox = true,
+            updateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC_MIRROR,
+            locale = de,
+        )
+        assertNotNull(probe)
+        assertEquals(0.35f, probe!!.ambiance, 1e-4f)
+        assertEquals(0.25f, probe.clipDistance, 1e-4f)
+        assertTrue(probe.isBox)
+        assertTrue(probe.isDynamic)
+        assertTrue(probe.isMirror)
+        assertEquals(
+            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC_MIRROR,
+            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.fromParams(probe),
+        )
+
+        val clamped = BuildStudioFeaturesLogic.buildReflectionProbeParams(
+            ambiance = -5f,
+            clipDistanceRaw = "-10",
+            isBox = false,
+            updateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.MIRROR,
+            locale = Locale.ROOT,
+        )
+        assertNotNull(clamped)
+        assertEquals(0f, clamped!!.ambiance, 1e-4f)
+        assertEquals(0f, clamped.clipDistance, 1e-4f)
+        assertFalse(clamped.isBox)
+        assertFalse(clamped.isDynamic)
+        assertTrue(clamped.isMirror)
+
+        assertNull(
+            BuildStudioFeaturesLogic.buildReflectionProbeParams(
+                ambiance = Float.NaN,
+                clipDistanceRaw = "0.25",
+                isBox = false,
+                updateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.STATIC,
+                locale = Locale.ROOT,
+            ),
+        )
+        assertNull(
+            BuildStudioFeaturesLogic.buildReflectionProbeParams(
+                ambiance = 0.5f,
+                clipDistanceRaw = "not-a-number",
+                isBox = false,
+                updateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.STATIC,
+                locale = Locale.ROOT,
+            ),
+        )
+    }
+
+    @Test
+    fun reflectionProbeAndAnimeshEligibilityFollowSecondLifeRules() {
+        val prim = SimObject(localId = 10L, parentId = 0L)
+        val mesh = SimObject(localId = 11L, parentId = 0L, sculpt = SculptInfo(UUID.randomUUID(), 5))
+        val sculpt = SimObject(localId = 12L, parentId = 0L, sculpt = SculptInfo(UUID.randomUUID(), 1))
+        val childPrim = SimObject(localId = 13L, parentId = 10L)
+
+        assertTrue(BuildStudioFeaturesLogic.canEnableReflectionProbe(prim))
+        assertTrue(BuildStudioFeaturesLogic.canEnableReflectionProbe(sculpt))
+        assertFalse(BuildStudioFeaturesLogic.canEnableReflectionProbe(mesh))
+
+        assertTrue(BuildStudioFeaturesLogic.canEditAnimesh(prim, canModify = true, isConnected = true))
+        assertTrue(BuildStudioFeaturesLogic.canEditAnimesh(mesh, canModify = true, isConnected = true))
+        assertFalse(BuildStudioFeaturesLogic.canEditAnimesh(childPrim, canModify = true, isConnected = true))
+        assertFalse(BuildStudioFeaturesLogic.canEditAnimesh(prim, canModify = false, isConnected = true))
+        assertFalse(BuildStudioFeaturesLogic.canEditAnimesh(prim, canModify = true, isConnected = false))
+    }
+
+    @Test
+    fun buildFeaturesSnapshotCapturesReflectionProbeAndAnimeshState() {
+        val probe = ReflectionProbeParams(
+            ambiance = 0.4f,
+            clipDistance = 0.5f,
+            isBox = true,
+            isDynamic = true,
+            isMirror = false,
+        )
+        val obj = SimObject(
+            localId = 99L,
+            reflectionProbe = probe,
+            isAnimesh = true,
+        )
+        val snapshot = BuildFeaturesSnapshot.from(obj)
+        assertEquals(probe, snapshot.reflectionProbe)
+        assertTrue(snapshot.isAnimesh)
     }
 }
