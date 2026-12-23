@@ -1329,6 +1329,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2547,6 +2548,10 @@
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_close_search">Suchen und Ersetzen schließen</string>
+    <string name="world_lsl_script_editor_dictate_listening">Skript-Diktat läuft…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Hört zu… (Raum-Sprachchat stummgeschaltet)</string>
+    <string name="world_lsl_script_editor_dictate_start">Sprachdiktat starten</string>
+    <string name="world_lsl_script_editor_dictate_stop">Sprachdiktat beenden</string>
     <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>
     <string name="world_lsl_script_editor_discard_confirm">Rückwurf</string>
     <string name="world_lsl_script_editor_discard_keep">Bearbeiten</string>
@@ -2563,10 +2568,20 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Lokale Syntaxprüfung: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">Keine Probleme</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d Problem</item>
+        <item quantity="other">%1$d Probleme</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
     <string name="world_lsl_script_editor_loading">Scriptquelle laden…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">%1$d lokales Syntaxproblem gefunden</item>
+        <item quantity="other">%1$d lokale Syntaxprobleme gefunden</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Groß-/Kleinschreibung beachten</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2586,6 +2601,7 @@
     <string name="world_lsl_script_editor_running">Laufen</string>
     <string name="world_lsl_script_editor_save_compile">Speichern und Kompilieren</string>
     <string name="world_lsl_script_editor_saving">Rettung…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Parametersignatur: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
     <string name="world_lsl_script_editor_snippets">Snippet einfügen</string>
@@ -2610,6 +2626,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Rückgängig</string>
     <string name="world_lsl_script_editor_unsaved_changes">Nicht gespeicherte Änderungen</string>
+    <string name="world_lsl_script_editor_upload_anyway">Trotzdem hochladen</string>
     <string name="world_lsl_source_code_cd">LSL-Skript-Quellcode</string>
     <string name="world_map_action_pan_east">Pan nach Osten</string>
     <string name="world_map_action_pan_north">Pannen</string>

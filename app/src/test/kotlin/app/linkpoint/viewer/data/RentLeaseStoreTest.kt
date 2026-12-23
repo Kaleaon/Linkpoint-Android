@@ -76,4 +76,54 @@ class RentLeaseStoreTest {
         reloaded.clearGrid("osgrid_org")
         assertTrue(reloaded.loadAll(accountB).isEmpty())
     }
+
+    @Test
+    fun reportsPerGridLegacyAndTotalBytesOnDiskAccurately() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+
+        assertEquals(0L, isolatedStore.totalBytesOnDisk())
+        assertTrue(isolatedStore.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, isolatedStore.sharedLegacyBytesOnDisk())
+
+        val leaseAgni = RentLeaseRecord(
+            id = "lease-agni",
+            rentBoxName = "Agni Loft",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = 1_800_000_000_000L,
+        )
+        val leaseOsgrid = leaseAgni.copy(id = "lease-osgrid", rentBoxName = "OSGrid Skybox", gridScope = "osgrid_org")
+        val leaseLegacy = leaseAgni.copy(id = "lease-legacy", rentBoxName = "Legacy Box", gridScope = "")
+
+        val agniAccount = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val osgridAccount = "osgrid_org_${AccountKey.of("osgrid_org", "bob.resident")}"
+        val legacyAccount = "legacy_flat_account"
+
+        val _ = isolatedStore.upsert(agniAccount, leaseAgni)
+        val _ = isolatedStore.upsert(osgridAccount, leaseOsgrid)
+        val _ = isolatedStore.upsert(legacyAccount, leaseLegacy)
+
+        val agniBytes = File(isolatedStore.dirForAccount(agniAccount), RentLeaseStore.LEASES_FILENAME).length()
+        val osgridBytes = File(isolatedStore.dirForAccount(osgridAccount), RentLeaseStore.LEASES_FILENAME).length()
+        val legacyBytes = File(isolatedStore.dirForAccount(legacyAccount), RentLeaseStore.LEASES_FILENAME).length()
+
+        assertTrue(agniBytes > 0L)
+        assertTrue(osgridBytes > 0L)
+        assertTrue(legacyBytes > 0L)
+
+        val perGrid = isolatedStore.perGridBytesOnDisk()
+        assertEquals(mapOf("secondlife_agni" to agniBytes, "osgrid_org" to osgridBytes), perGrid)
+        assertEquals(legacyBytes, isolatedStore.sharedLegacyBytesOnDisk())
+        assertEquals(agniBytes + osgridBytes + legacyBytes, isolatedStore.totalBytesOnDisk())
+
+        isolatedStore.clearGrid("osgrid_org")
+        assertEquals(mapOf("secondlife_agni" to agniBytes), isolatedStore.perGridBytesOnDisk())
+        assertEquals(legacyBytes, isolatedStore.sharedLegacyBytesOnDisk())
+        assertEquals(agniBytes + legacyBytes, isolatedStore.totalBytesOnDisk())
+
+        isolatedStore.clear(legacyAccount)
+        assertEquals(0L, isolatedStore.sharedLegacyBytesOnDisk())
+        assertEquals(agniBytes, isolatedStore.totalBytesOnDisk())
+    }
 }

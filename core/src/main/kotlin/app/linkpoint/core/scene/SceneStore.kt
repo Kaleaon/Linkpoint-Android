@@ -23,6 +23,7 @@ import kotlin.math.exp
  */
 class SceneStore(
     private val clockNanos: () -> Long = System::nanoTime,
+    private val selfIdProvider: () -> java.util.UUID? = { null },
 ) {
     /** Immutable per-object dead-reckoning error-smoothing state, updated on packet arrival. */
     private data class MotionState(
@@ -144,6 +145,41 @@ class SceneStore(
     private fun bumpStructuralVersion() {
         structuralVersion++
         _structuralRevision.update { it + 1L }
+    }
+
+    private val _selfAttachmentRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter incremented non-blockingly only when the local avatar object
+     * or an object parented to the local avatar changes topology, attachment point, flags,
+     * or geometry.
+     */
+    val selfAttachmentRevision: StateFlow<Long> = _selfAttachmentRevision.asStateFlow()
+
+    private fun bumpSelfAttachmentRevision() {
+        _selfAttachmentRevision.update { it + 1L }
+    }
+
+    private fun currentSelfAvatarId(): java.util.UUID? = selfIdProvider()
+
+    private fun currentSelfLocalId(selfId: java.util.UUID? = currentSelfAvatarId()): Long? = selfId?.let { fullIdToLocalId[it] }
+
+    private fun isSelfAvatarOrDescendant(
+        obj: SimObject?,
+        selfId: java.util.UUID?,
+        selfLocalId: Long?,
+    ): Boolean {
+        if (obj == null || selfId == null) return false
+        if (obj.fullId == selfId) return true
+        if (selfLocalId == null) return false
+        if (obj.localId == selfLocalId || obj.parentId == selfLocalId) return true
+        var parentId = obj.parentId
+        var depth = 0
+        while (parentId != 0L && depth++ < 8) {
+            if (parentId == selfLocalId) return true
+            parentId = objects[parentId]?.parentId ?: return false
+        }
+        return false
     }
 
     val size: Int get() = objects.size
@@ -592,10 +628,15 @@ class SceneStore(
             transform(obj)
         }
         if (next != null) {
+            val selfId = currentSelfAvatarId()
+            val prevSelfLocalId = currentSelfLocalId(selfId)
+            val affectsSelfBefore = isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
             onObjectReplaced(prev, next)
+            val affectsSelfAfter = isSelfAvatarOrDescendant(next, selfId, currentSelfLocalId(selfId))
             recordMediaAndWaterDirty(prev, next)
             if (isLightRelevantReplacement(prev, next)) lightVersion++
             bumpStructuralVersion()
+            if (affectsSelfBefore || affectsSelfAfter) bumpSelfAttachmentRevision()
             version++
         }
     }
@@ -606,6 +647,8 @@ class SceneStore(
      */
     fun removeObjectLocal(localId: Long): Boolean {
         val existing = objects[localId] ?: return false
+        val selfId = currentSelfAvatarId()
+        val affectsSelf = isSelfAvatarOrDescendant(existing, selfId, currentSelfLocalId(selfId))
         val rootWorldTransform = worldTransform(existing)
         val wasAttached = isAttachedObject(existing)
         val removed = objects.remove(localId) ?: return false
@@ -621,11 +664,13 @@ class SceneStore(
         if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
         if (cleanup.lightChanged) lightVersion++
         bumpStructuralVersion()
+        if (affectsSelf) bumpSelfAttachmentRevision()
         version++
         return true
     }
 
     fun clear() {
+        val hadSelf = currentSelfLocalId() != null
         objects.clear()
         fullIdToLocalId.clear()
         attachItemToLocalId.clear()
@@ -655,6 +700,7 @@ class SceneStore(
         _appearanceRevision.update { it + 1L }
         lightVersion++
         bumpStructuralVersion()
+        if (hadSelf) bumpSelfAttachmentRevision()
         version++
     }
 
@@ -683,12 +729,17 @@ class SceneStore(
         } else {
             obj
         }
+        val selfId = currentSelfAvatarId()
+        val prevSelfLocalId = currentSelfLocalId(selfId)
         val prev = objects.put(stamped.localId, stamped)
+        val affectsSelfBefore = isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
         recordMotionState(prev, stamped, stamped.motionTimestampNanos)
         onObjectReplaced(prev, stamped)
+        val affectsSelfAfter = isSelfAvatarOrDescendant(stamped, selfId, currentSelfLocalId(selfId))
         recordMediaAndWaterDirty(prev, stamped)
         if (isLightRelevantReplacement(prev, stamped)) lightVersion++
         bumpStructuralVersion()
+        if (affectsSelfBefore || affectsSelfAfter) bumpSelfAttachmentRevision()
         version++
     }
 
@@ -1286,13 +1337,17 @@ class SceneStore(
             set += localId
         }
         var structuralChanged = false
+        var selfAttachmentChanged = false
         var appearanceChanged = false
         var lightChanged = false
+        val selfId = currentSelfAvatarId()
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
                     structuralChanged = true
                     val prev = objects[c.obj.localId]
+                    val prevSelfLocalId = currentSelfLocalId(selfId)
+                    val affectsSelfBefore = !selfAttachmentChanged && isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
                     val animStartNanos = resolveTextureAnimStartNanos(prev, c.obj, now)
                     val baseIncoming = if (
                         c.obj.attachItemId == null &&
@@ -1323,6 +1378,9 @@ class SceneStore(
                     objects[incoming.localId] = incoming
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
+                    if (!selfAttachmentChanged && (affectsSelfBefore || isSelfAvatarOrDescendant(incoming, selfId, currentSelfLocalId(selfId)))) {
+                        selfAttachmentChanged = true
+                    }
                     if (!lightChanged && isLightRelevantReplacement(prev, incoming)) {
                         lightChanged = true
                     }
@@ -1404,10 +1462,19 @@ class SceneStore(
                     }
                     if (updatedObj != null) {
                         val prev = prevObj
-                        if (prev != null && !prev.isAvatar && prev.attachmentPoint != updatedObj.attachmentPoint) {
+                        val attachPointChanged = prev != null && !prev.isAvatar && prev.attachmentPoint != updatedObj.attachmentPoint
+                        if (attachPointChanged) {
                             structuralChanged = true
                             recordMediaAndWaterDirty(prev, updatedObj)
                             emitAttachmentLifecycleEvents(prev, updatedObj)
+                        }
+                        if (!selfAttachmentChanged && (attachPointChanged || c.textures != null)) {
+                            val selfLocalId = currentSelfLocalId(selfId)
+                            if (isSelfAvatarOrDescendant(prev, selfId, selfLocalId) ||
+                                isSelfAvatarOrDescendant(updatedObj, selfId, selfLocalId)
+                            ) {
+                                selfAttachmentChanged = true
+                            }
                         }
                         recordMotionState(prevObj, updatedObj, now)
                         val movedIds = ArrayList<Long>(4)
@@ -1432,6 +1499,11 @@ class SceneStore(
 
                 is ObjectChange.Killed -> {
                     val existing = objects[c.localId]
+                    val killedSelfLocalId = currentSelfLocalId(selfId)
+                    val killedAffectsSelf = !selfAttachmentChanged && (
+                        isSelfAvatarOrDescendant(existing, selfId, killedSelfLocalId) ||
+                            (killedSelfLocalId != null && c.localId == killedSelfLocalId)
+                        )
                     val rootWorldTransform = existing?.let(::worldTransform)
                     val wasAttached = existing != null && isAttachedObject(existing)
                     val removed = objects.remove(c.localId)
@@ -1440,6 +1512,7 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
+                        if (killedAffectsSelf) selfAttachmentChanged = true
                         val cleanup = removeObjectAndDescendants(
                             removed = removed,
                             rootWorldTransform = rootWorldTransform,
@@ -1456,7 +1529,10 @@ class SceneStore(
                             nowNanos = now,
                             ancestorAttached = false,
                         )
-                        if (cleanup.structuralChanged) structuralChanged = true
+                        if (cleanup.structuralChanged) {
+                            structuralChanged = true
+                            if (killedAffectsSelf) selfAttachmentChanged = true
+                        }
                         if (cleanup.appearanceChanged) appearanceChanged = true
                         if (cleanup.lightChanged) lightChanged = true
                     }
@@ -1474,6 +1550,9 @@ class SceneStore(
                             // flag-only change must not request a full update.
                             objects[entry.localId] = existing.copy(updateFlags = entry.updateFlags)
                             structuralChanged = true
+                            if (!selfAttachmentChanged && isSelfAvatarOrDescendant(existing, selfId, currentSelfLocalId(selfId))) {
+                                selfAttachmentChanged = true
+                            }
                         }
                     }
                 }
@@ -1482,6 +1561,7 @@ class SceneStore(
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
         if (lightChanged) lightVersion++
         if (structuralChanged) bumpStructuralVersion()
+        if (selfAttachmentChanged) bumpSelfAttachmentRevision()
         version++
         return need?.toList() ?: emptyList()
     }

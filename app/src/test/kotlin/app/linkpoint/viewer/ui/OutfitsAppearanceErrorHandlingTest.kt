@@ -154,9 +154,9 @@ class OutfitsAppearanceErrorHandlingTest {
             src.contains("fetchOutfitScreenFolders(") && src.contains("host.session::fetchInventoryFolders"),
         )
         assertTrue(
-            "OutfitsAppearanceScreen LaunchedEffect must key on cofId and myOutfitsId inv.loaded membership",
-            src.contains("cofId != null && cofId in inv.loaded") &&
-                src.contains("myOutfitsId != null && myOutfitsId in inv.loaded"),
+            "OutfitsAppearanceScreen LaunchedEffect must key on cofId and myOutfitsId loaded membership",
+            src.contains("outfitsSnapshot.cofLoaded") &&
+                src.contains("outfitsSnapshot.myOutfitsLoaded"),
         )
         assertFalse(
             "OutfitsAppearanceScreen must not gate in-place saving on nonexistent UpdateWearableAgentInventory",
