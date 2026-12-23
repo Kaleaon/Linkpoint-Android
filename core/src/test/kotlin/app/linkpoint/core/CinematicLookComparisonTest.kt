@@ -305,6 +305,44 @@ class CinematicLookComparisonTest {
         )
         assertFalse(gles3Thermal.available)
         assertEquals(LiveSplitWipeFallbackReason.THERMAL_THROTTLING, gles3Thermal.fallbackReason)
+
+        // GLES 3 enforces deviceTier and gpuOverloadedOrConserve parity with Filament and LookCompareOverlay.
+        val gles3Constrained = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = false,
+        )
+        assertFalse(gles3Constrained.available)
+        assertEquals(LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE, gles3Constrained.fallbackReason)
+
+        val gles3Conserve = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+            deviceTier = DeviceTier.STANDARD,
+            gpuOverloadedOrConserve = true,
+        )
+        assertFalse(gles3Conserve.available)
+        assertEquals(LiveSplitWipeFallbackReason.GPU_OVERLOADED, gles3Conserve.fallbackReason)
+
+        // Standard tier in BALANCED budget (gpuOverloadedOrConserve = false) keeps split-wipe enabled on both backends.
+        val filamentBalanced = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.STANDARD,
+            gpuOverloadedOrConserve = false,
+            postProcessingSupported = true,
+        )
+        assertTrue(filamentBalanced.available)
+        assertNull(filamentBalanced.fallbackReason)
     }
 
     @Test
