@@ -107,6 +107,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
@@ -552,6 +553,9 @@ internal class WorldScreenState(
     var showLookAtCrosshairs by mutableStateOf(false)
     var showLookAtLines by mutableStateOf(false)
     var effectiveShowChatBubbles by mutableStateOf(true)
+    var effectiveShowVoiceCaptionBubbles by mutableStateOf(false)
+    var effectiveShowEdgeVoiceCaptionPills by mutableStateOf(false)
+    var rlvaCanReceiveChat by mutableStateOf(true)
     var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
@@ -1869,6 +1873,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
     val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
     val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
+    val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
+    val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -1891,12 +1897,62 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         savedShowChatBubbles = showChatBubbles,
         rlvaCanReceiveChat = rlvaCanReceiveChat,
     )
+    val effectiveShowVoiceCaptionBubbles = privacyShield.effectiveShowVoiceCaptionBubbles(
+        savedShowVoiceCaptionBubbles = liveCaptionState.supported &&
+            liveCaptionState.enabled &&
+            liveCaptionState.layoutMode.showsSpatialBubbles,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
+    val effectiveShowEdgeVoiceCaptionPills = privacyShield.effectiveShowVoiceCaptionBubbles(
+        savedShowVoiceCaptionBubbles = liveCaptionState.supported &&
+            liveCaptionState.enabled &&
+            liveCaptionState.layoutMode.showsEdgePills,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
+    val projectedVoiceCaptionInputs = remember(
+        effectiveShowVoiceCaptionBubbles,
+        liveCaptionState.activeCaptionsBySpeaker,
+        liveCaptionState.translationEnabled,
+        liveCaptionState.displayMode,
+        voiceParticipants,
+    ) {
+        if (!effectiveShowVoiceCaptionBubbles) {
+            emptyMap()
+        } else {
+            val active = liveCaptionState.activeSpeakerCaptions(nowMs = System.currentTimeMillis())
+            if (active.isEmpty()) {
+                emptyMap()
+            } else {
+                val out = LinkedHashMap<UUID, ProjectedVoiceCaptionInput>(active.size)
+                for ((speakerId, segment) in active) {
+                    val formatted = segment.formattedCaptionText(
+                        translationEnabled = liveCaptionState.translationEnabled,
+                        displayMode = liveCaptionState.displayMode,
+                    )
+                    if (formatted.isEmpty()) continue
+                    val participant = voiceParticipants[speakerId]
+                    val intensity = participant?.level?.coerceIn(0f, 1f)
+                        ?: if (!segment.isFinal) 1f else 0.5f
+                    out[speakerId] = ProjectedVoiceCaptionInput(
+                        speakerId = speakerId,
+                        text = formatted,
+                        timestampMs = segment.timestampMs,
+                        isFinal = segment.isFinal,
+                        intensity = intensity,
+                    )
+                }
+                out
+            }
+        }
+    }
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
     }
     LaunchedEffect(
         renderer,
         effectiveShowChatBubbles,
+        effectiveShowVoiceCaptionBubbles,
+        projectedVoiceCaptionInputs,
         rlvaCanReceiveChat,
         privacyShield.isActive,
         showObjectChatBubbles,
@@ -1908,6 +1964,9 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.showObjectChatBubbleLabels = showObjectChatBubbles
         renderer.chatBubbleOpacity = chatBubbleOpacity
         renderer.chatBubbleFadeDurationMs = chatBubbleFadeSeconds * 1_000L
+        renderer.showVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles
+        renderer.allowVoiceCaptionBubbles = rlvaCanReceiveChat && !privacyShield.isActive
+        renderer.voiceCaptionInputs = projectedVoiceCaptionInputs
     }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
@@ -1940,6 +1999,9 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
+    this.effectiveShowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles
+    this.effectiveShowEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills
+    this.rlvaCanReceiveChat = rlvaCanReceiveChat
     this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
