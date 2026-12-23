@@ -412,7 +412,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbitar cámara hacia arriba</string>
     <string name="desktop_camera_hud_reset_cd">Restablecer cámara a la vista predeterminada</string>
     <string name="desktop_camera_hud_title">Controles de cámara</string>
-    <string name="desktop_floater_resize_handle_cd">Cambiar tamaño de ventana flotante</string>
     <string name="desktop_taskbar_cam_hud">CÁM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flotante de controles de cámara</string>
     <string name="diagnostics_active_agents_label">Agentes activos</string>

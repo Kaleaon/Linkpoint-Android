@@ -426,7 +426,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Повернуть камеру вверх</string>
     <string name="desktop_camera_hud_reset_cd">Сбросить камеру к виду по умолчанию</string>
     <string name="desktop_camera_hud_title">Управление камерой</string>
-    <string name="desktop_floater_resize_handle_cd">Изменить размер плавающего окна</string>
     <string name="desktop_taskbar_cam_hud">КАМЕРА</string>
     <string name="desktop_taskbar_cam_hud_cd">Переключить плавающую панель управления камерой</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>

@@ -759,7 +759,6 @@ internal fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
-    val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -1002,19 +1001,7 @@ internal fun Main(
                                     dispatchDesktopMenuAction(desktopShortcut)
                                     true
                                 } else {
-                                    floaterKeyboardController.updateWorkspaceBounds(
-                                        DesktopWorkspaceBounds(
-                                            widthDp = currentWindowClassForKeys.widthDp,
-                                            heightDp = currentWindowClassForKeys.heightDp,
-                                        ),
-                                    )
-                                    floaterKeyboardController.handleKeyEvent(
-                                        key = keyEvent.key,
-                                        type = keyEvent.type,
-                                        isShiftPressed = keyEvent.isShiftPressed,
-                                        textInputFocused = host.worldInput.textInputFocused,
-                                        hasOpenModal = hasOpenModal,
-                                    )
+                                    false
                                 }
                             }
                         },
@@ -1235,7 +1222,6 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
-        LocalFloaterKeyboardController provides floaterKeyboardController,
     ) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {

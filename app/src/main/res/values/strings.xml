@@ -402,7 +402,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbit camera up</string>
     <string name="desktop_camera_hud_reset_cd">Reset camera to default view</string>
     <string name="desktop_camera_hud_title">Camera Controls</string>
-    <string name="desktop_floater_resize_handle_cd">Resize floater window</string>
     <string name="desktop_taskbar_cam_hud">CAM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Toggle floating camera controls HUD</string>
     <string name="diagnostics_active_agents_label">Active agents</string>
