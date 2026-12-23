@@ -4354,6 +4354,7 @@ private fun LiveGroupRosterPanel(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
     var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
     var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
@@ -4402,7 +4403,10 @@ private fun LiveGroupRosterPanel(
                     )
                     pendingMuteOverrides = pendingMuteOverrides - targetId
                     if (!result.ok) {
-                        moderationError = result.errorMessage ?: fallbackError
+                        result.diagnosticDetail?.let { detail ->
+                            val _ = android.util.Log.w("GroupModeration", "Group mute rejected by simulator: $detail")
+                        }
+                        moderationError = result.failureReason?.formatLocalized(context) ?: fallbackError
                     }
                 }
             },

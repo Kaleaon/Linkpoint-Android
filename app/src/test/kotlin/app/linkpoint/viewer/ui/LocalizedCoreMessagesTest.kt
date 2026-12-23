@@ -26,6 +26,7 @@ import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
 import app.linkpoint.core.model.EditableInventoryItemKind
+import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
@@ -862,5 +863,45 @@ class LocalizedCoreMessagesTest {
         val genericDe = IllegalStateException("internal raw english stack text").formatDirectDeliveryError(deContext)
         assertEquals(DirectDeliveryError.LoadFailed.formatLocalized(deContext), genericDe)
         assertFalse(genericDe.contains("internal raw english stack text"))
+    }
+
+    @Test
+    fun allGroupModerationFailureReasonsFormatLocalizedAcrossLocales() {
+        val locales = listOf(
+            Locale.GERMAN,
+            Locale.FRENCH,
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("ru"),
+            Locale.JAPANESE,
+            Locale.KOREAN,
+            Locale.SIMPLIFIED_CHINESE,
+            Locale.ITALIAN,
+            Locale.forLanguageTag("pt-BR"),
+        )
+        val localizedContexts = locales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        for (reason in GroupModerationFailureReason.entries) {
+            val en = reason.formatLocalized(context)
+            assertTrue("Expected non-blank EN text for $reason", en.isNotBlank())
+            assertFalse("Unformatted placeholder in EN for $reason -> $en", en.contains("%1$"))
+            for ((locale, locCtx) in localizedContexts) {
+                val translated = reason.formatLocalized(locCtx)
+                assertTrue("Expected non-blank ${locale.toLanguageTag()} text for $reason", translated.isNotBlank())
+                assertFalse(
+                    "Unformatted placeholder in ${locale.toLanguageTag()} for $reason -> $translated",
+                    translated.contains("%1$"),
+                )
+                assertNotEquals(
+                    "Expected ${locale.toLanguageTag()} translation to differ from EN for $reason",
+                    en,
+                    translated,
+                )
+            }
+        }
     }
 }
