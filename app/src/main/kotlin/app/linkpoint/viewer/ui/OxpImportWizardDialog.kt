@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -53,6 +54,7 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
+import app.linkpoint.core.scene.detectLegacyParentLocalOxpArchive
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SafDocumentReadResult
@@ -134,6 +136,12 @@ internal fun OxpImportWizardDialog(
 
     var uploadBundledAssets by remember { mutableStateOf(true) }
     var restoreScriptsAndNotecards by remember { mutableStateOf(true) }
+    val legacyParentLocalDetected = remember(selectedArchive) {
+        selectedArchive?.let(::detectLegacyParentLocalOxpArchive) == true
+    }
+    var recoverLegacyParentLocal by remember(selectedArchive) {
+        mutableStateOf(legacyParentLocalDetected)
+    }
     var quoteJob by remember { mutableStateOf<Job?>(null) }
     var activeQuoteRequestToken by remember { mutableLongStateOf(0L) }
     var isQuoting by remember { mutableStateOf(false) }
@@ -260,54 +268,16 @@ internal fun OxpImportWizardDialog(
         outcome = null
         pendingFeeConfirmation = null
         scope.launch {
-            try {
-                val readResult = withContext(Dispatchers.IO) {
-                    SafDocumentReader.readDocument(
-                        context = context,
-                        uri = uri,
-                        maxBytes = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
-                        fallbackDisplayName = "backup.oxp",
-                    )
+            when (val result = loadOxpArchiveFromUri(context = context, uri = uri)) {
+                is OxpUriLoadResult.Success -> {
+                    selectedArchive = result.archive
+                    selectedFileName = result.displayName
                 }
-                when (readResult) {
-                    is SafDocumentReadResult.Success -> {
-                        val parsed = withContext(Dispatchers.IO) {
-                            OxpArchiveCodec.readBytes(readResult.bytes)
-                        }
-                        selectedArchive = parsed
-                        selectedFileName = resolveOxpDisplayName(readResult.displayName, parsed.name)
-                    }
 
-                    is SafDocumentReadResult.TooLarge -> {
-                        selectedArchive = null
-                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
-                        loadError = resources.getString(
-                            R.string.world_oxp_import_load_error,
-                            resources.getString(R.string.settings_backup_restore_too_large, maxMb),
-                        )
-                    }
-
-                    is SafDocumentReadResult.Unreadable -> {
-                        selectedArchive = null
-                        val detail = readResult.message.ifBlank {
-                            resources.getString(R.string.world_oxp_import_error_open_file)
-                        }
-                        loadError = resources.getString(
-                            R.string.world_oxp_import_load_error,
-                            detail,
-                        )
-                    }
+                is OxpUriLoadResult.Error -> {
+                    selectedArchive = null
+                    loadError = result.message
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                selectedArchive = null
-                val detail = if (e is OxpCodecException) {
-                    e.formatLocalized(context)
-                } else {
-                    e.toUserFacingError(context = context, logTag = "OxpImportWizard")
-                }
-                loadError = resources.getString(R.string.world_oxp_import_load_error, detail)
             }
         }
     }
@@ -336,6 +306,7 @@ internal fun OxpImportWizardDialog(
                         uploadBundledAssets = uploadBundledAssets,
                         restoreScriptsAndNotecards = restoreScriptsAndNotecards,
                         prequotedUploads = confirmedQuote?.quotesByAssetId.orEmpty(),
+                        useLegacyParentLocalRecovery = recoverLegacyParentLocal,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
@@ -470,6 +441,13 @@ internal fun OxpImportWizardDialog(
 
                 if (selectedArchive != null && preflight != null) {
                     OxpImportPreflightSection(preflight = preflight)
+
+                    if (legacyParentLocalDetected) {
+                        OxpImportLegacyCoordinatesSection(
+                            recoverLegacyParentLocal = recoverLegacyParentLocal,
+                            onRecoverLegacyParentLocalChange = { recoverLegacyParentLocal = it },
+                        )
+                    }
 
                     OxpImportCrossGridAssetsSection(
                         uploadBundledAssets = uploadBundledAssets,
@@ -827,6 +805,39 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
 }
 
 @Composable
+private fun OxpImportLegacyCoordinatesSection(
+    recoverLegacyParentLocal: Boolean,
+    onRecoverLegacyParentLocalChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.world_oxp_import_legacy_coords_banner),
+        tone = StatusBadgeTone.WARNING,
+        modifier = Modifier.testTag("oxp_import_legacy_coords_banner"),
+    )
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("oxp_import_legacy_coords_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_oxp_import_legacy_coords_toggle),
+                summary = stringResource(R.string.world_oxp_import_legacy_coords_summary),
+                checked = recoverLegacyParentLocal,
+                onCheckedChange = onRecoverLegacyParentLocalChange,
+                modifier = Modifier.testTag("oxp_import_legacy_coords_toggle"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun OxpImportCrossGridAssetsSection(
     uploadBundledAssets: Boolean,
     onUploadBundledAssetsChange: (Boolean) -> Unit,
@@ -1123,6 +1134,13 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
             blocker.required,
             blocker.available,
         )
+
+    is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_limit,
+            blocker.primCount,
+            blocker.maxPrims,
+        )
 }
 
 internal fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {
@@ -1143,6 +1161,76 @@ internal fun OxpCodecException.formatLocalized(context: Context): String = when 
     is OxpParseFailure.TotalSizeLimitExceeded,
     is OxpParseFailure.PrimLimitExceeded,
     -> context.getString(R.string.world_oxp_import_error_safety_limit)
+}
+
+internal sealed interface OxpUriLoadResult {
+    data class Success(
+        val archive: OxpArchive,
+        val displayName: String,
+    ) : OxpUriLoadResult
+
+    data class Error(
+        val message: String,
+    ) : OxpUriLoadResult
+}
+
+internal suspend fun loadOxpArchiveFromUri(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
+): OxpUriLoadResult {
+    val resources = context.resources
+    return try {
+        val readResult = withContext(Dispatchers.IO) {
+            SafDocumentReader.readDocument(
+                context = context,
+                uri = uri,
+                maxBytes = maxBytes,
+                fallbackDisplayName = "linkset.oxp",
+            )
+        }
+        when (readResult) {
+            is SafDocumentReadResult.Success -> {
+                val parsed = withContext(Dispatchers.IO) {
+                    OxpArchiveCodec.readBytes(readResult.bytes)
+                }
+                OxpUriLoadResult.Success(
+                    archive = parsed,
+                    displayName = resolveOxpDisplayName(readResult.displayName, parsed.name),
+                )
+            }
+
+            is SafDocumentReadResult.TooLarge -> {
+                val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                OxpUriLoadResult.Error(
+                    resources.getString(
+                        R.string.world_oxp_import_load_error,
+                        resources.getString(R.string.settings_backup_restore_too_large, maxMb),
+                    ),
+                )
+            }
+
+            is SafDocumentReadResult.Unreadable -> {
+                val detail = readResult.message.ifBlank {
+                    resources.getString(R.string.world_oxp_import_error_open_file)
+                }
+                OxpUriLoadResult.Error(
+                    resources.getString(R.string.world_oxp_import_load_error, detail),
+                )
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val detail = if (e is OxpCodecException) {
+            e.formatLocalized(context)
+        } else {
+            e.toUserFacingError(context = context, logTag = "OxpImportWizard")
+        }
+        OxpUriLoadResult.Error(
+            resources.getString(R.string.world_oxp_import_load_error, detail),
+        )
+    }
 }
 
 internal fun resolveOxpDisplayName(displayName: String?, archiveName: String): String {

@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.SimObject
@@ -275,6 +276,60 @@ class StudioLocalAssetStoreTest {
 
             // Online face binding is cleared, but persisted studio project texture & files remain intact.
             assertNull(session.localTextures.bindingForFace(primLocalId, 0))
+            assertEquals(1, studioStore.size)
+            assertNotNull(studioStore.get(persistedEntry.id))
+            assertTrue(studioStore.pngFileFor(persistedEntry.id).isFile)
+            assertTrue(studioStore.manifestFile.isFile)
+            assertNotNull(studioStore.resolveTextureData(persistedEntry.id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `ViewerSession disconnect with studioLocalAssets clears BoM overrides notifies appearanceRevision and preserves disk store`() = runTest {
+        val projectDir = tempFolder.newFolder("session_logout_bom_project")
+        val studioStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val (persistedEntry, _) = studioStore.register(
+            displayName = "Persisted Studio Asset",
+            width = 32,
+            height = 32,
+            rgbaBottomUp = patternedRgba(32, 32),
+            hasAlpha = false,
+        )
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(
+                http = stubHttp(),
+                scope = scope,
+                studioLocalAssets = studioStore,
+            )
+            val (bomEntry, _) = session.localTextures.register(
+                displayName = "Session BoM Tattoo",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = patternedRgba(32, 32, alpha = 220),
+                hasAlpha = true,
+                pngBytes = byteArrayOf(1, 2, 3),
+            )
+
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, bomEntry.id))
+            assertEquals(bomEntry.id, session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+            assertEquals(1, session.localTextures.activeBomBindings.value.size)
+
+            val revBeforeDisconnect = session.scene.appearanceRevision.value
+            val structBeforeDisconnect = session.scene.structuralVersion
+            session.triggerTransientDisconnectForTesting()
+
+            // BoM binding is cleared and appearance revision bumped, while StudioLocalAssetStore remains intact on disk.
+            assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+            assertTrue(session.localTextures.activeBomBindings.value.isEmpty())
+            assertTrue(session.scene.appearanceRevision.value > revBeforeDisconnect)
+            assertTrue(session.scene.structuralVersion > structBeforeDisconnect)
             assertEquals(1, studioStore.size)
             assertNotNull(studioStore.get(persistedEntry.id))
             assertTrue(studioStore.pngFileFor(persistedEntry.id).isFile)
