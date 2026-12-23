@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import app.linkpoint.core.model.BulkScriptRecompileSkipReason
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -463,7 +463,7 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
                 )
 
                 BulkScriptRecompileItemState.SKIPPED -> Icon(
-                    imageVector = Icons.Filled.Lock,
+                    imageVector = LinkpointIcons.System.Locked,
                     contentDescription = null,
                     tint = cs.tertiary,
                     modifier = Modifier.size(20.dp),

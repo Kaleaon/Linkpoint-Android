@@ -143,6 +143,7 @@ enum class RecentTimeWindow(
 data class AssetTypeFilterChip(
     val label: String,
     val assetType: Int,
+    @param:StringRes val labelRes: Int,
 )
 
 enum class InventoryTab {
@@ -464,91 +465,110 @@ object InventoryActionLogic {
     const val ATTACHMENT_ADD_FLAG = 0x80
 
     val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
-        AssetTypeFilterChip("Clothing", ASSET_CLOTHING),
-        AssetTypeFilterChip("Object", ASSET_OBJECT),
-        AssetTypeFilterChip("Landmark", ASSET_LANDMARK),
-        AssetTypeFilterChip("Notecard", ASSET_NOTECARD),
-        AssetTypeFilterChip("Texture", ASSET_TEXTURE),
-        AssetTypeFilterChip("Animation", ASSET_ANIMATION),
-        AssetTypeFilterChip("Gesture", ASSET_GESTURE),
-        AssetTypeFilterChip("Script", ASSET_SCRIPT),
-        AssetTypeFilterChip("Sound", ASSET_SOUND),
-        AssetTypeFilterChip("Settings", ASSET_SETTINGS),
+        AssetTypeFilterChip("Clothing", ASSET_CLOTHING, R.string.notecard_asset_type_clothing),
+        AssetTypeFilterChip("Object", ASSET_OBJECT, R.string.notecard_asset_type_object),
+        AssetTypeFilterChip("Landmark", ASSET_LANDMARK, R.string.notecard_asset_type_landmark),
+        AssetTypeFilterChip("Notecard", ASSET_NOTECARD, R.string.notecard_asset_type_notecard),
+        AssetTypeFilterChip("Texture", ASSET_TEXTURE, R.string.notecard_asset_type_texture),
+        AssetTypeFilterChip("Animation", ASSET_ANIMATION, R.string.notecard_asset_type_animation),
+        AssetTypeFilterChip("Gesture", ASSET_GESTURE, R.string.notecard_asset_type_gesture),
+        AssetTypeFilterChip("Script", ASSET_SCRIPT, R.string.notecard_asset_type_script),
+        AssetTypeFilterChip("Sound", ASSET_SOUND, R.string.notecard_asset_type_sound),
+        AssetTypeFilterChip("Settings", ASSET_SETTINGS, R.string.notecard_asset_type_settings),
     )
 
     /**
-     * Human-readable asset type label. With a [context] the label resolves through
-     * `notecard_asset_type_*` / `inventory_asset_type_*` string resources; without one it
-     * returns the English label (search matching and JVM tests rely on that form).
+     * Localized human-readable asset type label resolved through `notecard_asset_type_*` and
+     * `inventory_asset_type_*` string resources.
      */
     fun assetTypeLabel(
         type: Int,
-        context: Context? = null,
-    ): String {
-        if (context == null) {
-            return when (type) {
-                ASSET_TEXTURE -> "Texture"
-                ASSET_SOUND -> "Sound"
-                2 -> "Calling card"
-                ASSET_LANDMARK -> "Landmark"
-                ASSET_CLOTHING -> "Clothing"
-                ASSET_OBJECT -> "Object"
-                ASSET_NOTECARD -> "Notecard"
-                ASSET_SCRIPT -> "Script"
-                ASSET_BODY_PART -> "Body part"
-                ASSET_ANIMATION -> "Animation"
-                ASSET_GESTURE -> "Gesture"
-                ASSET_LINK -> "Link"
-                ASSET_LINK_FOLDER -> "Folder link"
-                ASSET_MESH -> "Mesh"
-                ASSET_SETTINGS -> "Settings"
-                ASSET_MATERIAL -> "Material"
-                else -> "Item ($type)"
-            }
-        }
-        return when (type) {
-            ASSET_TEXTURE -> context.getString(R.string.notecard_asset_type_texture)
-            ASSET_SOUND -> context.getString(R.string.notecard_asset_type_sound)
-            2 -> context.getString(R.string.notecard_asset_type_calling_card)
-            ASSET_LANDMARK -> context.getString(R.string.notecard_asset_type_landmark)
-            ASSET_CLOTHING -> context.getString(R.string.notecard_asset_type_clothing)
-            ASSET_OBJECT -> context.getString(R.string.notecard_asset_type_object)
-            ASSET_NOTECARD -> context.getString(R.string.notecard_asset_type_notecard)
-            8 -> context.getString(R.string.notecard_asset_type_folder)
-            ASSET_SCRIPT, 11 -> context.getString(R.string.notecard_asset_type_script)
-            ASSET_BODY_PART -> context.getString(R.string.notecard_asset_type_body_part)
-            ASSET_ANIMATION -> context.getString(R.string.notecard_asset_type_animation)
-            ASSET_GESTURE -> context.getString(R.string.notecard_asset_type_gesture)
-            ASSET_LINK -> context.getString(R.string.inventory_asset_type_link)
-            ASSET_LINK_FOLDER -> context.getString(R.string.inventory_asset_type_folder_link)
-            ASSET_MESH -> context.getString(R.string.notecard_asset_type_mesh)
-            ASSET_SETTINGS -> context.getString(R.string.notecard_asset_type_settings)
-            ASSET_MATERIAL -> context.getString(R.string.notecard_asset_type_material)
-            else -> context.getString(R.string.inventory_asset_type_item_with_code, type)
-        }
+        context: Context,
+    ): String = when (type) {
+        ASSET_TEXTURE -> context.getString(R.string.notecard_asset_type_texture)
+        ASSET_SOUND -> context.getString(R.string.notecard_asset_type_sound)
+        2 -> context.getString(R.string.notecard_asset_type_calling_card)
+        ASSET_LANDMARK -> context.getString(R.string.notecard_asset_type_landmark)
+        ASSET_CLOTHING -> context.getString(R.string.notecard_asset_type_clothing)
+        ASSET_OBJECT -> context.getString(R.string.notecard_asset_type_object)
+        ASSET_NOTECARD -> context.getString(R.string.notecard_asset_type_notecard)
+        8 -> context.getString(R.string.notecard_asset_type_folder)
+        ASSET_SCRIPT, 11 -> context.getString(R.string.notecard_asset_type_script)
+        ASSET_BODY_PART -> context.getString(R.string.notecard_asset_type_body_part)
+        ASSET_ANIMATION -> context.getString(R.string.notecard_asset_type_animation)
+        ASSET_GESTURE -> context.getString(R.string.notecard_asset_type_gesture)
+        ASSET_LINK -> context.getString(R.string.inventory_asset_type_link)
+        ASSET_LINK_FOLDER -> context.getString(R.string.inventory_asset_type_folder_link)
+        ASSET_MESH -> context.getString(R.string.notecard_asset_type_mesh)
+        ASSET_SETTINGS -> context.getString(R.string.notecard_asset_type_settings)
+        ASSET_MATERIAL -> context.getString(R.string.notecard_asset_type_material)
+        else -> context.getString(R.string.inventory_asset_type_item_with_code, type)
     }
 
-    /** Human-readable asset type label that unwraps `AT_LINK` items when possible. */
+    /** Localized human-readable asset type label that unwraps `AT_LINK` items when possible. */
     fun assetTypeLabel(
         state: InventoryState,
         item: InventoryItem,
-        context: Context? = null,
+        context: Context,
     ): String {
         val resolved = state.resolveItem(item)
         return if (item.assetType == ASSET_LINK) {
             val eff = state.effectiveAssetType(item)
-            when {
-                eff == ASSET_LINK -> assetTypeLabel(eff, context)
-
-                context == null -> "${assetTypeLabel(eff)} link"
-
-                else -> context.getString(
+            if (eff == ASSET_LINK) {
+                assetTypeLabel(eff, context)
+            } else {
+                context.getString(
                     R.string.inventory_asset_type_link_suffix,
                     assetTypeLabel(eff, context),
                 )
             }
         } else {
             assetTypeLabel(resolved.assetType, context)
+        }
+    }
+
+    /**
+     * Non-localized English asset type label for pure-JVM search matching and unit tests.
+     * UI surfaces must call [assetTypeLabel] with a non-null [Context] instead.
+     */
+    internal fun assetTypeLabelEnglish(type: Int): String = when (type) {
+        ASSET_TEXTURE -> "Texture"
+        ASSET_SOUND -> "Sound"
+        2 -> "Calling card"
+        ASSET_LANDMARK -> "Landmark"
+        ASSET_CLOTHING -> "Clothing"
+        ASSET_OBJECT -> "Object"
+        ASSET_NOTECARD -> "Notecard"
+        ASSET_SCRIPT -> "Script"
+        ASSET_BODY_PART -> "Body part"
+        ASSET_ANIMATION -> "Animation"
+        ASSET_GESTURE -> "Gesture"
+        ASSET_LINK -> "Link"
+        ASSET_LINK_FOLDER -> "Folder link"
+        ASSET_MESH -> "Mesh"
+        ASSET_SETTINGS -> "Settings"
+        ASSET_MATERIAL -> "Material"
+        else -> "Item ($type)"
+    }
+
+    /**
+     * Non-localized English asset type label unwrapping `AT_LINK` items for pure-JVM tests.
+     * UI surfaces must call [assetTypeLabel] with a non-null [Context] instead.
+     */
+    internal fun assetTypeLabelEnglish(
+        state: InventoryState,
+        item: InventoryItem,
+    ): String {
+        val resolved = state.resolveItem(item)
+        return if (item.assetType == ASSET_LINK) {
+            val eff = state.effectiveAssetType(item)
+            if (eff == ASSET_LINK) {
+                assetTypeLabelEnglish(eff)
+            } else {
+                "${assetTypeLabelEnglish(eff)} link"
+            }
+        } else {
+            assetTypeLabelEnglish(resolved.assetType)
         }
     }
 
@@ -801,19 +821,42 @@ object InventoryActionLogic {
     fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = formatSaveOutfitResultMessage(result)
 
     /**
-     * Compact relative age label for a positive Unix-epoch [creationDateSec] (e.g. `"2h ago"`),
-     * or `null` when unknown (`<= 0`).
+     * Format a non-negative elapsed duration in seconds using localized `relative_age_*`
+     * string templates and [LocaleFormatters.formatRelativeAgeSeconds].
      */
-    fun formatRelativeAge(creationDateSec: Int, nowEpochSec: Long): String? {
+    internal fun formatRelativeAgeSecondsLocalized(
+        elapsedSeconds: Long,
+        context: Context,
+        includeMonths: Boolean = true,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String = LocaleFormatters.formatRelativeAgeSeconds(
+        elapsedSeconds = elapsedSeconds,
+        justNowLabel = context.getString(R.string.relative_age_just_now),
+        minutesTemplate = context.getString(R.string.relative_age_minutes_ago),
+        hoursTemplate = context.getString(R.string.relative_age_hours_ago),
+        daysTemplate = context.getString(R.string.relative_age_days_ago),
+        monthsTemplate = if (includeMonths) context.getString(R.string.relative_age_months_ago) else null,
+        locale = locale,
+    )
+
+    /**
+     * Compact localized relative age label for a positive Unix-epoch [creationDateSec]
+     * (e.g. `"2h ago"`), or `null` when unknown (`<= 0`).
+     */
+    fun formatRelativeAge(
+        creationDateSec: Int,
+        nowEpochSec: Long,
+        context: Context,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String? {
         if (creationDateSec <= 0) return null
         val diff = (nowEpochSec - creationDateSec.toLong()).coerceAtLeast(0L)
-        return when {
-            diff < 60L -> "Just now"
-            diff < 3_600L -> "${diff / 60L}m ago"
-            diff < 86_400L -> "${diff / 3_600L}h ago"
-            diff < 30L * 86_400L -> "${diff / 86_400L}d ago"
-            else -> "${diff / (30L * 86_400L)}mo ago"
-        }
+        return formatRelativeAgeSecondsLocalized(
+            elapsedSeconds = diff,
+            context = context,
+            includeMonths = true,
+            locale = locale,
+        )
     }
 
     /**
@@ -2877,7 +2920,11 @@ object InventoryActionLogic {
         if (wearableType != null) {
             return context?.getString(wearableType.labelRes()) ?: wearableType.label
         }
-        return assetTypeLabel(state, item, context)
+        return if (context != null) {
+            assetTypeLabel(state, item, context)
+        } else {
+            assetTypeLabelEnglish(state, item)
+        }
     }
 
     /** Compute the minimal link diff to reconcile an existing outfit folder with [desiredTargetIds]. */
