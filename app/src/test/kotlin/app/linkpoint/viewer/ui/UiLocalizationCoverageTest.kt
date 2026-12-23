@@ -3773,6 +3773,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_frutiger_aero_glass_label,
             aeroCombo!!.localizedLabelResOrNull(),
         )
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "art_deco_gold" }
+        assertNotNull("Expected art_deco_gold in LayoutPacks.FEATURED_COMBOS", artDecoCombo)
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo!!.localizedLabelResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
+        )
         for (combo in LayoutPacks.FEATURED_COMBOS) {
             assertNotNull("Missing labelRes on featured combo ${combo.id}", combo.labelRes)
             assertNotNull(
