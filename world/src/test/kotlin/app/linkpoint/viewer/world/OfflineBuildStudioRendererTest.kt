@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -890,6 +891,31 @@ class OfflineBuildStudioRendererTest {
             eye = cameraState.eyePosition(),
             target = cameraState.targetPosition(),
         )
+    }
+
+    @Test
+    fun resolveStudioCameraExposureReturnsUnitExposurePlanAndNullCameraIsSafeNoOp() {
+        val plan = resolveStudioCameraExposure()
+        assertEquals(FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP, plan.aperture, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS, plan.shutterSpeed, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO, plan.sensitivity, 0f)
+        assertEquals(1.0f, plan.exposureMultiplier, 0f)
+        assertEquals(0.0f, plan.adaptiveExposureEv, 0f)
+        assertEquals(
+            FilamentRenderPolicy.resolveCameraExposure(
+                adaptiveExposureEnabled = false,
+                adaptiveExposureEv = 0f,
+            ),
+            plan,
+        )
+        assertEquals(PlanetRendererConfig.resolveCameraExposure(), plan)
+
+        // Verify Filament photometric exposure formula evaluates to unit exposure (1.0).
+        val photometricExposure = (plan.shutterSpeed * plan.sensitivity) / (120.0f * plan.aperture * plan.aperture)
+        assertEquals(1.0f, photometricExposure, 1e-6f)
+
+        // Null camera must remain a safe no-op.
+        applyStudioCameraExposure(camera = null)
     }
 
     @Test

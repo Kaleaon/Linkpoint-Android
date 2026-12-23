@@ -1148,6 +1148,7 @@ class OfflineBuildStudioRenderer(
         view = engine.createView()
         cameraEntity = EntityManager.get().create()
         camera = engine.createCamera(cameraEntity)
+        applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
             context = context,
