@@ -2233,10 +2233,10 @@ fun WorldChatBar(
                             )
                         }
                     }
-                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                    if (look.isCommandPromptChrome) {
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
-                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
+                    val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
                     Box(
                         modifier = Modifier
                             .weight(1f)
