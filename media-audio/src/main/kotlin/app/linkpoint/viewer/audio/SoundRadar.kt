@@ -15,6 +15,14 @@ enum class SoundRadarBlipKind {
     OBJECT_SOUND,
 }
 
+/** Active live or recent finalized voice caption attached to a remote [SoundRadarBlip]. */
+data class SoundRadarVoiceCaption(
+    val text: String,
+    val timestampMs: Long,
+    val isFinal: Boolean,
+    val speakerName: String? = null,
+)
+
 /**
  * Listener-relative directional indicator rendered on the peripheral 3D HUD sound & voice radar.
  *
@@ -31,6 +39,9 @@ data class SoundRadarBlip(
     val intensity: Float,
     val label: String,
     val sourceId: UUID? = null,
+    val captionText: String? = null,
+    val captionTimestampMs: Long = 0L,
+    val captionIsLive: Boolean = false,
 )
 
 /**
@@ -65,6 +76,10 @@ internal class SoundRadarTracker(
         selfId: UUID?,
         mutedIds: Set<UUID>,
         enabled: Boolean,
+        resolveSpeakerName: (UUID) -> String? = { null },
+        speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
+        allowSpeakerNames: Boolean = true,
+        allowVoiceCaptions: Boolean = true,
     ): List<SoundRadarBlip> {
         if (!enabled) {
             tracked.clear()
@@ -110,6 +125,10 @@ internal class SoundRadarTracker(
             scene = scene,
             selfId = selfId,
             mutedIds = mutedIds,
+            resolveSpeakerName = resolveSpeakerName,
+            speakerCaptions = speakerCaptions,
+            allowSpeakerNames = allowSpeakerNames,
+            allowVoiceCaptions = allowVoiceCaptions,
         )
         for (blip in voiceBlips) {
             tracked[blip.id] = TrackedEntry(
@@ -166,8 +185,8 @@ internal class SoundRadarTracker(
 
         /**
          * Projects active remote voice speakers (`speaking == true`, `agentId != selfId`, not in
-         * [mutedIds]) into listener-relative [SoundRadarBlip] entries using their world position
-         * in [scene].
+         * [mutedIds]) and recently captioned remote speakers in [speakerCaptions] into
+         * listener-relative [SoundRadarBlip] entries using their world position in [scene].
          */
         fun projectVoiceParticipants(
             listener: Listener,
@@ -175,33 +194,60 @@ internal class SoundRadarTracker(
             scene: SceneStore,
             selfId: UUID?,
             mutedIds: Set<UUID>,
+            resolveSpeakerName: (UUID) -> String? = { null },
+            speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
+            allowSpeakerNames: Boolean = true,
+            allowVoiceCaptions: Boolean = true,
         ): List<SoundRadarBlip> {
-            if (participants.isEmpty()) return emptyList()
-            val out = ArrayList<SoundRadarBlip>()
+            val effectiveCaptions = if (allowVoiceCaptions) speakerCaptions else emptyMap()
+            if (participants.isEmpty() && effectiveCaptions.isEmpty()) return emptyList()
+            val candidateIds = LinkedHashSet<UUID>()
             for (participant in participants.values) {
                 if (!participant.speaking) continue
                 if (participant.agentId == selfId) continue
                 if (participant.agentId in mutedIds) continue
-                val avatarObj = scene.findByFullId(participant.agentId) ?: continue
+                val _ = candidateIds.add(participant.agentId)
+            }
+            for (speakerId in effectiveCaptions.keys) {
+                if (speakerId == selfId) continue
+                if (speakerId in mutedIds) continue
+                val _ = candidateIds.add(speakerId)
+            }
+            if (candidateIds.isEmpty()) return emptyList()
+            val out = ArrayList<SoundRadarBlip>(candidateIds.size)
+            for (agentId in candidateIds) {
+                val participant = participants[agentId]
+                val caption = effectiveCaptions[agentId]?.takeIf { it.text.isNotBlank() }
+                if (participant?.speaking != true && caption == null) continue
+                val avatarObj = scene.findByFullId(agentId) ?: continue
                 val worldPos = scene.worldTransform(avatarObj)?.first ?: continue
-                val voiceGain = participant.level.coerceIn(MIN_VOICE_LEVEL, 1f)
+                val voiceGain = (participant?.level ?: MIN_VOICE_LEVEL).coerceIn(MIN_VOICE_LEVEL, 1f)
                 val pose = SpatialAudio.computeSourcePose(
                     listener = listener,
                     source = worldPos,
                     gain = voiceGain,
                     masterVolume = 1f,
                 ) ?: continue
-                val label = avatarObj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: "Avatar ${participant.agentId.toString().take(8)}"
+                val label = if (allowSpeakerNames) {
+                    resolveSpeakerName(agentId)?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                        ?: caption?.speakerName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                        ?: avatarObj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: "Avatar ${agentId.toString().take(8)}"
+                } else {
+                    ""
+                }
                 out += SoundRadarBlip(
-                    id = "voice:${participant.agentId}",
+                    id = "voice:$agentId",
                     kind = SoundRadarBlipKind.VOICE,
                     azimuthRad = pose.azimuthRad,
                     elevationRad = pose.elevationRad,
                     distanceMeters = pose.distance,
                     intensity = pose.gain.coerceIn(0f, 1f),
                     label = label,
-                    sourceId = participant.agentId,
+                    sourceId = agentId,
+                    captionText = caption?.text,
+                    captionTimestampMs = caption?.timestampMs ?: 0L,
+                    captionIsLive = caption != null && !caption.isFinal,
                 )
             }
             return out
