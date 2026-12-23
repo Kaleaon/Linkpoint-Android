@@ -734,6 +734,54 @@ class GlesLightingAndProjectorTest {
                 gpuOverloaded = true,
             ),
         )
+        assertFalse(
+            "Budget allowSpotShadows = false must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+                allowSpotShadows = false,
+            ),
+        )
+        assertFalse(
+            "DeviceTier.CONSTRAINED must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+                allowSpotShadows = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            "sunCascadeReduction >= 2 must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+                allowSpotShadows = true,
+                sunCascadeReduction = 2,
+            ),
+        )
+        assertTrue(
+            "HIGH_END in FULL budget with sunCascadeReduction < 2 must keep projector shadow pass enabled",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+                allowSpotShadows = true,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
     }
 
     @Test
@@ -1122,6 +1170,59 @@ class GlesLightingAndProjectorTest {
             )
             assertReleased()
 
+            // Budget step-down to BALANCED (sunCascadeReduction = 1, allowSpotShadows = false)
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                allowSpotShadows = false,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertReleased()
+
+            // Constrained device tier
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                allowSpotShadows = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertReleased()
+
+            // CONSERVE sunCascadeReduction >= 2
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                allowSpotShadows = true,
+                sunCascadeReduction = 2,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertReleased()
+
             // Explicit releaseShadowTargets
             seedProjectorTarget()
             env.releaseShadowTargets()
@@ -1304,15 +1405,18 @@ class GlesLightingAndProjectorTest {
     @Test
     fun resolveGlesProjectorShadowProgramsReturnsInstancedDepthProgramsAndBuffersPackDualSlots() {
         var nextHandle = 900
+        var compileCount = 0
         val lib = GlesShaderLibrary(
             preferEs3 = true,
             deviceTier = DeviceTier.STANDARD,
             shadowDetail = 3,
             compilerDelegate = { id ->
+                compileCount++
                 GlesProgram(id, nextHandle++, "gles30", GlesShaderCatalog.MAX_GPU_BONES_ES3) to
                     MaterialCompileRecord(id.programName, "gles30", 256, 1L, null)
             },
             instancedCompilerDelegate = { id ->
+                compileCount++
                 GlesProgram(id, nextHandle++, "gles30", 0, usesFrameUbo = true, usesInstanceUbo = true) to
                     MaterialCompileRecord("${id.programName}_instanced", "gles30", 256, 1L, null)
             },
@@ -1329,6 +1433,48 @@ class GlesLightingAndProjectorTest {
         assertNull(disabled.depth)
         assertNull(disabled.depthInstanced)
         assertNull(disabled.maskedDepthInstanced)
+
+        val budgetDisabled = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = true,
+            hasActiveProjector = true,
+            shadowDetail = 3,
+            batterySaverEnabled = false,
+            allowSpotShadows = false,
+        )
+        assertNull(budgetDisabled.depth)
+        assertNull(budgetDisabled.riggedDepth)
+        assertNull(budgetDisabled.maskedDepth)
+        assertNull(budgetDisabled.maskedRiggedDepth)
+        assertNull(budgetDisabled.depthInstanced)
+        assertNull(budgetDisabled.maskedDepthInstanced)
+
+        val constrainedDisabled = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = true,
+            hasActiveProjector = true,
+            shadowDetail = 3,
+            batterySaverEnabled = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertNull(constrainedDisabled.depth)
+        assertNull(constrainedDisabled.depthInstanced)
+
+        val cascadeReducedDisabled = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = true,
+            hasActiveProjector = true,
+            shadowDetail = 3,
+            batterySaverEnabled = false,
+            sunCascadeReduction = 2,
+        )
+        assertNull(cascadeReducedDisabled.depth)
+        assertNull(cascadeReducedDisabled.depthInstanced)
+        assertEquals(
+            "Gated projector shadow program resolution must never trigger on-demand shader compiles",
+            0,
+            compileCount,
+        )
 
         val enabled = resolveGlesProjectorShadowPrograms(
             lib = lib,
