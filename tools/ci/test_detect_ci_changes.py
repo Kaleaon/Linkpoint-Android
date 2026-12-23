@@ -317,7 +317,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         non_runtime_core_paths = (
             "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
-            "core/src/main/kotlin/app/linkpoint/core/diagnostics/CrashReport.kt",
             "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
@@ -512,7 +511,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_app_main_ui_runs_spotless_app_tests_and_release_build_but_skips_core_mockgrid_matc_and_instrumentation(self) -> None:
+    def test_app_main_ui_runs_spotless_app_tests_release_build_and_instrumentation_but_skips_core_mockgrid_and_matc(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
         self.assertEqual(
             flags,
@@ -529,7 +528,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "wear": False,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
@@ -648,13 +647,39 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
             "wear/src/main/res/values/strings.xml",
             "app/src/main/res/values/strings.xml",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/ChatLogStore.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
         )
         for path in non_instrumentation_paths:
             with self.subTest(non_instrumentation_path=path):
                 flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["app_instrumentation"], flags)
+
+    def test_strict_json_and_package_level_perf_routing(self) -> None:
+        strict_flags = detector.classify_changed_files(["tools/ci/strict_json.py"])
+        self.assertTrue(strict_flags["ci_helpers"], strict_flags)
+        self.assertTrue(strict_flags["app_instrumentation"], strict_flags)
+        self.assertTrue(strict_flags["benchmarks"], strict_flags)
+        self.assertTrue(strict_flags["opensim"], strict_flags)
+
+        previously_omitted_and_future_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/LagMeterEvaluator.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/MeshAssetDiagnostics.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/FutureDiagnosticsProbe.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/StreamingCacheController.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/FutureAssetCacheController.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/FutureDiagnosticsExporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/DiagnosticsBreakdownPanels.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FutureViewportPanel.kt",
+        )
+        for path in previously_omitted_and_future_paths:
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app_instrumentation"], flags)
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
@@ -1084,7 +1109,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["opensim"], flags)
 
     def test_format_job_summary_for_app_instrumentation_and_macrobenchmark(self) -> None:
-        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/data/ChatLogStore.kt"])
         instr_skipped = detector.format_job_summary("app-instrumentation", skipped_flags, "Detected 1 changed file(s).")
         self.assertIn("shader/material", instr_skipped)
         self.assertIn("core runtime", instr_skipped)
@@ -1166,6 +1191,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertNotIn("budget", skipped_msg.lower())
         self.assertIn("native C++, debug source, Android manifest/resource", skipped_msg)
         self.assertIn("shader source, material tooling", skipped_msg)
         self.assertIn("skipping slim import-build debug APK check", skipped_msg)
@@ -2775,11 +2801,23 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--report-dir build/opensim-workload-reports", run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
+        gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
+        junit_step = next(
+            (s for s in gate_steps if isinstance(s, dict) and "tools/opensim/report_junit.py" in str(s.get("run") or "")),
+            None,
+        )
+        self.assertIsNotNone(junit_step)
+        assert junit_step is not None
+        junit_cmd = str(junit_step.get("run") or "")
+        self.assertIn("--latency-baseline tools/ci/opensim_live_latency_baseline.json", junit_cmd)
+        self.assertIn("--fail-on-latency-regression", junit_cmd)
+
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
         self.assertIn("--min-samples 1", cmp_cmd)
+        self.assertIn("--fail-on-new", cmp_cmd)
         self.assertNotIn("REFRESH_BASELINE", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
@@ -3034,8 +3072,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
         self.assertIn("- CI", audit_text)
-        self.assertNotIn("- Sensitive Path Gate", audit_text)
-        self.assertNotIn("- OpenSim Live Tests", audit_text)
+        self.assertIn("- Sensitive Path Gate", audit_text)
+        self.assertIn("- OpenSim Live Tests", audit_text)
 
     def test_reusable_verify_guards_gradle_and_junit_steps_against_cancelled_runs(self) -> None:
         wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
@@ -3088,8 +3126,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-macrobenchmark has a blocking AAR metadata/assembly check plus managed-device tests;
-        # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
+        # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
+        # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
+        # p95-only confirmation rerun.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3111,6 +3151,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("app-macrobenchmark-tests", macrobenchmark_steps_by_id)
 
         macrobenchmark_check_step = macrobenchmark_steps_by_id["app-macrobenchmark-check"]
+        self.assertEqual(
+            macrobenchmark_check_step.get("if"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_check_run = str(macrobenchmark_check_step.get("run") or "")
         self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_check_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_check_run)
@@ -3118,7 +3162,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("always()", str(macrobenchmark_check_step.get("if") or ""))
 
         macrobenchmark_tests_step = macrobenchmark_steps_by_id["app-macrobenchmark-tests"]
+        self.assertEqual(
+            macrobenchmark_tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_tests_run = str(macrobenchmark_tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_tests_run)
+        self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macrobenchmark_tests_run)
         self.assertIn("--no-daemon", macrobenchmark_tests_run)
         self.assertNotIn("always()", str(macrobenchmark_tests_step.get("if") or ""))

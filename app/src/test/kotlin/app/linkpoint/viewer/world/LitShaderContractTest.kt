@@ -64,10 +64,9 @@ class LitShaderContractTest {
     private val ssrLitMaterials = setOf(
         "prim_lit",
         "prim_lit_mask",
-        "prim_lit_blend",
-        "prim_lit_blend_2pass",
         "terrain",
         "prim_mirror",
+        "water_lit",
     )
 
     private fun materialsDir(): File {
@@ -591,16 +590,64 @@ class LitShaderContractTest {
     }
 
     @Test
+    fun allLitMirrorAndUnlitPrimShadersGuardBaseTextureFetchWithUseTextureFlag() {
+        val guardedBaseTextureBlock = Regex(
+            """if\s*\(\s*materialParams\.uUseTexture\s*>\s*0\.5\s*\)\s*\{\s*vec2\s+baseUv\s*=\s*khrUv\([^)]*\);\s*(?:vec4\s+)?tex\s*=\s*texture\(materialParams_uTexture,\s*baseUv\);""",
+        )
+        val targets = litShaders.map { it.fileName } + listOf(
+            "prim_mirror.mat",
+            "prim.mat",
+            "prim_mask.mat",
+            "prim_blend.mat",
+            "prim_blend_2pass.mat",
+        )
+        for (fileName in targets) {
+            val src = mat(fileName)
+            assertEquals(
+                "$fileName: must sample materialParams_uTexture exactly once",
+                1,
+                src.split("texture(materialParams_uTexture,").size - 1,
+            )
+            assertTrue(
+                "$fileName: must guard baseUv khrUv and materialParams_uTexture fetch inside uUseTexture > 0.5",
+                guardedBaseTextureBlock.containsMatchIn(src),
+            )
+        }
+        for (spec in litShaders) {
+            val src = mat(spec.fileName)
+            assertTrue(
+                "${spec.fileName}: must initialize tex = vec4(1.0) before uUseTexture > 0.5 so uEmissiveMask reads tex.a == 1.0 when untextured",
+                src.contains("vec4 tex = vec4(1.0);\n        if (materialParams.uUseTexture > 0.5)"),
+            )
+        }
+    }
+
+    @Test
     fun allLitShadersDecodeSpotProjectorSamplesOnlyWhenFlagExceedsOnePointFive() {
         for (spec in litShaders) {
             val src = mat(spec.fileName)
             assertTrue(
-                "${spec.fileName}: must guard projPlcol.rgb srgbToLinear decode with uUseProjector > 1.5",
-                src.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n                    }"),
+                "${spec.fileName}: must guard projPlcol.rgb srgbToLinear decode with useProjector > 1.5 inside evalProjectorSlot",
+                src.contains(
+                    "projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n" +
+                        "            if (useProjector > 1.5) {\n" +
+                        "                projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n" +
+                        "            }",
+                ),
             )
             assertTrue(
-                "${spec.fileName}: must guard projAmbTex.rgb srgbToLinear decode with uUseProjector > 1.5",
-                src.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n                    }"),
+                "${spec.fileName}: must guard projAmbTex.rgb srgbToLinear decode with useProjector > 1.5 inside evalProjectorSlot",
+                src.contains(
+                    "projAmbTex = textureLod(materialParams_uProjMap, projTc, projMaxLod);\n" +
+                        "            if (useProjector > 1.5) {\n" +
+                        "                projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n" +
+                        "            }",
+                ),
+            )
+            assertTrue(
+                "${spec.fileName}: must invoke evalProjectorSlot inside uUseProjector and uUseProjector1 guards",
+                src.contains("if (materialParams.uUseProjector > 0.5) {\n                postAdd += evalProjectorSlot(") &&
+                    src.contains("if (materialParams.uUseProjector1 > 0.5) {\n                postAdd += evalProjectorSlot("),
             )
         }
     }
@@ -627,12 +674,22 @@ class LitShaderContractTest {
                 src.contains("if (useEmissive > 1.5) {\n                eYZ = srgbToLinear(eYZ);\n            }"),
         )
         assertTrue(
-            "terrain.mat must decode projector diffuse sample via srgbToLinear when uUseProjector > 1.5",
-            src.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n                    }"),
+            "terrain.mat must decode projector diffuse sample via srgbToLinear when useProjector > 1.5 inside evalProjectorSlot",
+            src.contains(
+                "projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n" +
+                    "            if (useProjector > 1.5) {\n" +
+                    "                projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n" +
+                    "            }",
+            ),
         )
         assertTrue(
-            "terrain.mat must decode projector ambient sample via srgbToLinear when uUseProjector > 1.5",
-            src.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n                    }"),
+            "terrain.mat must decode projector ambient sample via srgbToLinear when useProjector > 1.5 inside evalProjectorSlot",
+            src.contains(
+                "projAmbTex = textureLod(materialParams_uProjMap, projTc, projMaxLod);\n" +
+                    "            if (useProjector > 1.5) {\n" +
+                    "                projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n" +
+                    "            }",
+            ),
         )
     }
 
@@ -732,10 +789,18 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
-            assertTrue(
-                "${spec.fileName}: must keep reflections : screenspace intact",
-                Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
-            )
+            val matName = spec.fileName.removeSuffix(".mat")
+            if (matName in ssrLitMaterials) {
+                assertTrue(
+                    "${spec.fileName}: must keep reflections : screenspace intact",
+                    Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
+                )
+            } else {
+                assertFalse(
+                    "${spec.fileName}: transparent prim shader must omit reflections : screenspace",
+                    Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
+                )
+            }
             assertTrue(
                 "${spec.fileName}: must declare IOR and specular uniforms plus packed uSpecularMap",
                 src.contains("name : uIor") &&
@@ -762,6 +827,52 @@ class LitShaderContractTest {
                 src.contains("vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;") &&
                     src.contains("vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;"),
             )
+        }
+    }
+
+    @Test
+    fun planarMirrorAndLitProjectorShadowPathsUseTargetedHighpWithoutRaisingMaterialQuality() {
+        val mirrorSrc = mat("prim_mirror.mat")
+        val mirrorParsed = MatFileParser.parse(mirrorSrc)
+        val mirrorMatrixParam = mirrorParsed.parameters.firstOrNull { it.name == "uMirrorMatrix" }
+        assertNotNull("prim_mirror.mat must declare uMirrorMatrix", mirrorMatrixParam)
+        assertEquals(
+            "prim_mirror.mat must declare precision : high on uMirrorMatrix for 256m region UV stability",
+            "high",
+            mirrorMatrixParam!!.precision,
+        )
+        assertTrue(
+            "prim_mirror.mat must project mirror UVs in highp",
+            mirrorParsed.fragmentCode.contains("highp vec3 fragPos = getWorldPosition();") &&
+                mirrorParsed.fragmentCode.contains("highp vec4 mirrorClip = materialParams.uMirrorMatrix * vec4(fragPos, 1.0);") &&
+                mirrorParsed.fragmentCode.contains("highp vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));") &&
+                mirrorParsed.fragmentCode.contains("highp vec2 mirrorUv = uvToRenderTargetUV(mirrorNdc * 0.5 + vec2(0.5));") &&
+                mirrorParsed.fragmentCode.contains("highp vec2 perturbedUv = clamp(mirrorUv + normalOffset, vec2(0.0), vec2(1.0));"),
+        )
+
+        val qualityHighPattern = Regex("""\bquality\s*:\s*high\b""")
+        val highpProjectorParams = listOf(
+            "uProjShadowTexelSize",
+            "uProjLightSpaceMatrix",
+            "uProjLightSpaceMatrix1",
+            "uProjShadowMap",
+        )
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "terrain")) {
+            val raw = File(materialsDir(), "$name.mat").readText()
+            val header = extractMaterialHeaderBlock(raw)
+            assertFalse(
+                "$name.mat must not raise global material quality to high (keep PBR BRDF in mediump)",
+                qualityHighPattern.containsMatchIn(header),
+            )
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must parse precision : high on $paramName",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
         }
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -191,8 +192,9 @@ internal fun OfflineBuildStudioScreen(
                 }
 
                 Text(
-                    text = stringResource(
-                        R.string.offline_build_studio_prim_count,
+                    text = pluralStringResource(
+                        R.plurals.offline_build_studio_prim_count,
+                        prims.size,
                         prims.size,
                         state.selectedLocalIds.size,
                     ),
