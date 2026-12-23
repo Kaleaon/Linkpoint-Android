@@ -1353,12 +1353,17 @@
     <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
     <string name="world_build_remove_item_cd">Eliminar elemento</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Impacto en terreno est. (orientativo): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Solo estimación orientativa; GetObjectCost del simulador es oficial al conectarse.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Descarga: %1$s · Física: %2$s · Servidor: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Capacidad de prims insuficiente: el plan necesita %1$d, la parcela tiene %2$d disponibles.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Esta parcela no te permite crear objetos aquí.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creación de objetos está restringida actualmente por RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">La estimación orientativa (~%1$d LI) supera el presupuesto objetivo (%2$d LI) por %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Creación cancelada. Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
@@ -1384,6 +1389,7 @@
         <item quantity="many">Se crearon %1$d prims.</item>
         <item quantity="other">Se crearon %1$d prims.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">La estimación orientativa (~%1$d LI) supera la capacidad restante de la parcela (%2$d). Verifica GetObjectCost tras rezzear.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
     <string name="world_build_rez_studio_plan_error_open_file">No se pudo abrir el archivo seleccionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">El archivo de plan de estudio supera el límite de %1$d MB.</string>

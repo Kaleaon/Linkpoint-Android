@@ -542,7 +542,59 @@ object LayoutPacks {
         desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
     )
     val METRO: LayoutPack = CanonicalLayoutPacks.METRO
-    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
+    private val FRUTIGER_AERO_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.GLASS,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 18.dp,
+            controlRadius = 12.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 32.dp,
+                color = Color(0x3800508C),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 12.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 10.dp,
+                blurRadius = 28.dp,
+                color = Color(0x40003C78),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 12.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 12.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 12.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x33003C78),
+            ),
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep,
+    )
+
+    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
+        desktopAdaptation = FRUTIGER_AERO_DESKTOP_ADAPTATION,
+    )
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
     val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
@@ -553,7 +605,11 @@ object LayoutPacks {
 
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
-        if (pack.key == LCARS.key) LCARS else pack
+        when (pack.key) {
+            LCARS.key -> LCARS
+            FRUTIGER_AERO.key -> FRUTIGER_AERO
+            else -> pack
+        }
     }
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
@@ -579,6 +635,13 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo(
+            id = "m3_expressive_dark",
+            label = "M3 Expressive",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = "material_design_dark",
+            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+        ),
         FeaturedDesignCombo(
             id = "terminal_ink",
             label = "Ink Terminal",
@@ -669,13 +732,6 @@ object LayoutPacks {
             layoutKey = M3_EXPRESSIVE.key,
             paletteKey = Palettes.MATERIAL_YOU_KEY,
             labelRes = R.string.settings_theme_combo_material_you_label,
-        ),
-        FeaturedDesignCombo(
-            id = "m3_expressive_dark",
-            label = "M3 Expressive",
-            layoutKey = M3_EXPRESSIVE.key,
-            paletteKey = "material_design_dark",
-            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
         ),
         FeaturedDesignCombo(
             id = "lcars_tng",

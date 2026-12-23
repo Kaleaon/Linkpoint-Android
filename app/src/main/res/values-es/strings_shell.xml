@@ -367,6 +367,18 @@
     <string name="notif_channel_event_reminders_name">Recordatorios de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
+    <string name="offline_build_advisory_li_note">Estimación orientativa: GetObjectCost del simulador es la fuente oficial al conectarse.</string>
+    <string name="offline_build_advisory_li_summary">Impacto en terreno est. (orientativo): ~%1$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">Impacto en terreno est. (orientativo): ~%1$d / %2$d LI</string>
+    <string name="offline_build_budget_apply">Aplicar</string>
+    <string name="offline_build_budget_button">Presupuesto de parcela</string>
+    <string name="offline_build_budget_button_active">Presupuesto: %1$d LI</string>
+    <string name="offline_build_budget_clear">Limpiar</string>
+    <string name="offline_build_budget_custom_label">Presupuesto LI personalizado</string>
+    <string name="offline_build_budget_over_warning">La estimación orientativa (~%1$d LI) supera el presupuesto objetivo (%2$d LI) por %3$d LI.</string>
+    <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
+    <string name="offline_build_budget_remaining">Presupuesto orientativo restante: %1$d LI</string>
+    <string name="offline_build_budget_title">Presupuesto objetivo de parcela (orientativo)</string>
     <string name="offline_build_collada_confirm_export">Exportar</string>
     <string name="offline_build_collada_dialog_subtitle">Guarda prims locales como archivo .dae o paquete .zip de 4 LOD + física</string>
     <string name="offline_build_collada_dialog_title">Exportar COLLADA</string>
@@ -420,6 +432,11 @@
         <item quantity="many">Se deshizo %1$s (%2$d prims)</item>
         <item quantity="other">Se deshizo %1$s (%2$d prims)</item>
     </plurals>
+    <string name="offline_build_li_breakdown_hide">Ocultar pesos</string>
+    <string name="offline_build_li_breakdown_show">Pesos</string>
+    <string name="offline_build_li_download">Descarga: %1$s</string>
+    <string name="offline_build_li_physics">Física: %1$s</string>
+    <string name="offline_build_li_server">Servidor: %1$s</string>
     <string name="offline_build_shape_box">Cubo</string>
     <string name="offline_build_shape_cylinder">Cilindro</string>
     <string name="offline_build_shape_prism">Prisma</string>

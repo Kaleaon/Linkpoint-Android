@@ -331,7 +331,7 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h480dp-land")
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun expandedWidthRendersSideBySideSplitPaneLayout() {
         val state = OfflineBuildStudioState()
         composeRule.setContent {
