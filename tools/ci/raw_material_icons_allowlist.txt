@@ -33,7 +33,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioMediaSection.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioScriptRecompileSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt 7
@@ -46,7 +45,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationSettingsSection.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/CockpitDragAndDrop.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectedSessionActions.kt 1
@@ -73,7 +71,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/GriefGuardOverlays.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/GroupActiveRoleCard.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt 13
@@ -85,7 +82,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsRolesSubView.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/HelpAndGridStatusScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryHudPill.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 20
 app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 4
@@ -97,7 +93,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryClipboard.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 12
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt 6
@@ -180,7 +175,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsList.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsFilterBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsLocalRegionPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt 2
@@ -219,7 +213,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatusBanners.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt 31
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpit.kt 30
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt 9

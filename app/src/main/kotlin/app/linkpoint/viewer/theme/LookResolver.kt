@@ -1786,7 +1786,11 @@ object LookResolver {
             isTitlebarChrome -> PaddingValues(start = 8.dp, top = 0.dp, end = 3.dp, bottom = 0.dp)
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
-        val titleLetterSpacingEm = if (isTitlebarChrome) 0.04f else 0.14f
+        val titleLetterSpacingEm = when {
+            isTitlebarChrome -> 0.04f
+            layout.headerLetterSpacing <= 0f -> 0.0f
+            else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+        }
 
         val elbowBadgeBackground = if (isActive) colorScheme.secondary else colorScheme.tertiary
         val elbowBadgeForeground = if (isActive) {
@@ -2015,7 +2019,7 @@ object LookResolver {
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
-            CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
+            CardStyle.CAP -> colorScheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BOX -> when {
                 layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
@@ -2029,13 +2033,13 @@ object LookResolver {
 
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
 
-            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
 
-            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
-            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
 
