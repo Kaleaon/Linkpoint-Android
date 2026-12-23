@@ -1891,7 +1891,7 @@ else
       step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
     end
     lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
-    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+    %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
       unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
         errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
       end
@@ -1906,7 +1906,8 @@ else
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       upload_path = with_cfg["path"].to_s
       upload_if = step["if"].to_s
-      upload_path.include?("world/build/reports/lint-results-*.*") &&
+      upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
+        upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
