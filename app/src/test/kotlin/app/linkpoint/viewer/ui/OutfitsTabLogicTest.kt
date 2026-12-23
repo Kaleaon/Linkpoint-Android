@@ -208,14 +208,15 @@ class OutfitsTabLogicTest {
     @Test
     fun outfitsScreenWiresSearchActiveSaveExpandableContentsAndConfirmedQuickStrip() {
         val src = listOf(
-            "OutfitsAppearanceScreen.kt",
-            "SavedOutfitLookbookCard.kt",
-        ).joinToString("\n") { fileName ->
             listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            ).first { it.exists() }.readText()
-        }
+                File("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
+            ),
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
+            ),
+        ).joinToString("\n") { candidates -> candidates.first { it.exists() }.readText() }
         assertTrue(src.contains("outfits_search_field"))
         assertTrue(src.contains("outfits_save_in_place_button"))
         assertTrue(src.contains("outfits_save_as_button"))
