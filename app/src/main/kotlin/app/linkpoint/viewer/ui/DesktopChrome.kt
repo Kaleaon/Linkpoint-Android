@@ -632,6 +632,7 @@ internal fun DesktopTaskbar(
     val isRoundedBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
+    val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val aeroColors = if (isGloss) {
         resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     } else {
@@ -653,7 +654,7 @@ internal fun DesktopTaskbar(
         ThemedSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isSharpBevel) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
+                .heightIn(min = if (isWin95Classic) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
                 .then(
                     when {
                         isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -701,7 +702,7 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when sharp retro bevel chrome is active
+                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
                 if (leadingContent != null) {
                     leadingContent()
                 } else if (isFrutigerAero) {
@@ -711,7 +712,7 @@ internal fun DesktopTaskbar(
                         rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                     )
-                } else if (isSharpBevel) {
+                } else if (isWin95Classic) {
                     val startSelected = if (state.isWide) {
                         state.isDestinationActive(NavDestination.MORE)
                     } else {
