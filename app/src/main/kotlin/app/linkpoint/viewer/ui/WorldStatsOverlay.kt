@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -174,10 +175,10 @@ internal fun WorldStatsAndPerformanceOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.hudOverlaySurface(),
+                containerColor = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
                 border = if (layout.borderWidth > 0.dp) {
-                    look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                    look.borderStroke(cs.hudOverlayBorderColor(look), width = layout.borderWidth)
                 } else {
                     look.viewportOverlayBorder
                 },
