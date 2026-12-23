@@ -119,6 +119,10 @@ class LcarsPrimitivesComposeRobolectricTest {
                         secondaryColor = cs.secondary,
                         modifier = Modifier.testTag("lcars_dual_capsule"),
                     )
+                    LcarsCodeBadge(
+                        label = "47",
+                        modifier = Modifier.testTag("lcars_code_badge"),
+                    )
                     Row(modifier = Modifier.fillMaxWidth().height(120.dp)) {
                         LcarsPanelSpine(
                             accentColor = cs.primary,
@@ -133,6 +137,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         val sweepBounds = composeRule.onNodeWithTag("lcars_sweep_bar").getBoundsInRoot()
         val capBounds = composeRule.onNodeWithTag("lcars_pill_cap").getBoundsInRoot()
         val handleBounds = composeRule.onNodeWithTag("lcars_dual_capsule").getBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("lcars_code_badge").getBoundsInRoot()
         val spineBounds = composeRule.onNodeWithTag("lcars_panel_spine").getBoundsInRoot()
 
         assertTrue("LcarsElbowHeader width must be > 0", headerBounds.width > 0.dp)
@@ -140,7 +145,44 @@ class LcarsPrimitivesComposeRobolectricTest {
         assertTrue("LcarsSweepBar width must be > 0", sweepBounds.width > 0.dp)
         assertTrue("LcarsPillCap width must be > 0", capBounds.width > 0.dp)
         assertTrue("LcarsDualCapsuleHandle width must be > 0", handleBounds.width > 0.dp)
+        assertTrue("LcarsCodeBadge width must be > 0", badgeBounds.width > 0.dp)
+        assertTrue("LcarsCodeBadge height must be > 0", badgeBounds.height > 0.dp)
         assertTrue("LcarsPanelSpine height must be > 0", spineBounds.height > 0.dp)
+    }
+
+    @Test
+    fun lcarsElbowHeaderOmitsOverhangWhenSweepBarHidden() {
+        assertEquals(0.dp, resolveLcarsElbowOverhang(showSweepBar = false, elbowOverhang = 20.dp))
+        assertEquals(20.dp, resolveLcarsElbowOverhang(showSweepBar = true, elbowOverhang = 20.dp))
+        assertEquals(0.dp, resolveLcarsElbowOverhang(showSweepBar = true, elbowOverhang = (-4).dp))
+
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsElbowHeader(
+                    spineWidth = lcars.compactSpineWidth,
+                    barHeight = lcars.worldSweepBarHeight,
+                    outerRadius = lcars.worldElbowOuterRadius,
+                    innerRadius = lcars.worldElbowInnerRadius,
+                    gap = lcars.dragHandleGap,
+                    elbowOverhang = lcars.elbowOverhang,
+                    showSweepBar = false,
+                    elbowLabel = "47",
+                    modifier = Modifier
+                        .width(360.dp)
+                        .testTag("lcars_world_header"),
+                ) {
+                    Text("WORLD VIEW")
+                }
+            }
+        }
+
+        val bounds = composeRule.onNodeWithTag("lcars_world_header").getBoundsInRoot()
+        assertTrue("World-mode LcarsElbowHeader width must be > 0", bounds.width > 0.dp)
+        assertTrue("World-mode LcarsElbowHeader height must be > 0", bounds.height > 0.dp)
     }
 
     @Test
