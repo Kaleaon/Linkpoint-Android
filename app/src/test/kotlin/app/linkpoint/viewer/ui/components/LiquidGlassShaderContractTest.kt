@@ -62,6 +62,14 @@ class LiquidGlassShaderContractTest {
             agsl.contains("smoothstep(-14.0, 14.0, p.x)") &&
                 agsl.contains("smoothstep(-14.0, 14.0, p.y)"),
         )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must return premultiplied RGBA matching Skia SRC_OVER rules",
+            agsl.contains("return half4(clamp(rgb, 0.0, 1.0) * alpha, alpha);"),
+        )
+        assertFalse(
+            "REFRACTIVE_GLASS_AGSL must not return unpremultiplied RGBA",
+            agsl.contains("return half4(clamp(rgb, 0.0, 1.0), alpha);"),
+        )
     }
 
     @Test
@@ -379,5 +387,187 @@ class LiquidGlassShaderContractTest {
         )
         assertEquals(3, contrastCalls)
         assertTrue(afterRefractionChange != Color.Unspecified)
+    }
+
+    @Test
+    fun liquidGlassDrawCacheCachesResolvedTintAndInvalidatesOnAnyInputChange() {
+        val cache = LiquidGlassDrawCache()
+        val baseTintA = Color(0.20f, 0.25f, 0.35f, 1f)
+        val baseTintB = Color(0.14f, 0.18f, 0.26f, 1f)
+        val overlayColorA = Color(0.30f, 0.50f, 0.80f, 1f)
+        val overlayColorB = Color(0.75f, 0.35f, 0.45f, 1f)
+        val highlightA = Color(0.95f, 0.97f, 1f, 1f)
+        val highlightB = Color(0.85f, 0.90f, 0.98f, 1f)
+        var computeCalls = 0
+
+        fun resolve(
+            baseTint: Color = baseTintA,
+            paletteOverlayEnabled: Boolean = false,
+            overlayColor: Color = overlayColorA,
+            overlayOpacity: Float = 0.20f,
+            overlayBlendMode: String? = "screen",
+            alpha: Float = 0.78f,
+            highlight: Color = highlightA,
+            isLight: Boolean = false,
+            refractionStrength: Float = 1.0f,
+        ): Color = cache.resolvedLiquidGlassTint(
+            baseTint = baseTint,
+            paletteOverlayEnabled = paletteOverlayEnabled,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+            alpha = alpha,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+            computeTint = {
+                computeCalls += 1
+                val raw = if (paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = baseTint,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                    )
+                } else {
+                    baseTint
+                }
+                ColorContrast.resolveLiquidGlassTint(
+                    baseTint = raw,
+                    alpha = alpha,
+                    highlight = highlight,
+                    isLight = isLight,
+                    refractionStrength = refractionStrength,
+                )
+            },
+        )
+
+        val first = resolve()
+        val second = resolve()
+        assertEquals(first, second)
+        assertEquals("Resolved tint must be cached across repeated steady-state draws", 1, computeCalls)
+
+        // 1. baseTint change
+        val afterBaseTint = resolve(baseTint = baseTintB)
+        assertEquals(2, computeCalls)
+        assertEquals(afterBaseTint, resolve(baseTint = baseTintB))
+        assertEquals(2, computeCalls)
+
+        // 2. paletteOverlayEnabled change
+        val afterOverlayEnabled = resolve(baseTint = baseTintB, paletteOverlayEnabled = true)
+        assertEquals(3, computeCalls)
+        assertEquals(afterOverlayEnabled, resolve(baseTint = baseTintB, paletteOverlayEnabled = true))
+        assertEquals(3, computeCalls)
+
+        // 3. overlayColor change
+        val afterOverlayColor = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+        )
+        assertEquals(4, computeCalls)
+        assertTrue(afterOverlayColor != Color.Unspecified)
+
+        // 4. overlayOpacity change
+        val afterOverlayOpacity = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+        )
+        assertEquals(5, computeCalls)
+        assertTrue(afterOverlayOpacity != Color.Unspecified)
+
+        // 5. overlayBlendMode change
+        val afterBlendMode = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+            overlayBlendMode = "multiply",
+        )
+        assertEquals(6, computeCalls)
+        assertTrue(afterBlendMode != Color.Unspecified)
+
+        // 6. alpha change
+        val afterAlpha = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+            overlayBlendMode = "multiply",
+            alpha = 0.86f,
+        )
+        assertEquals(7, computeCalls)
+        assertTrue(afterAlpha != Color.Unspecified)
+
+        // 7. highlight change
+        val afterHighlight = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+            overlayBlendMode = "multiply",
+            alpha = 0.86f,
+            highlight = highlightB,
+        )
+        assertEquals(8, computeCalls)
+        assertTrue(afterHighlight != Color.Unspecified)
+
+        // 8. isLight change
+        val afterIsLight = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+            overlayBlendMode = "multiply",
+            alpha = 0.86f,
+            highlight = highlightB,
+            isLight = true,
+        )
+        assertEquals(9, computeCalls)
+        assertTrue(afterIsLight != Color.Unspecified)
+
+        // 9. refractionStrength change
+        val afterRefraction = resolve(
+            baseTint = baseTintB,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorB,
+            overlayOpacity = 0.35f,
+            overlayBlendMode = "multiply",
+            alpha = 0.86f,
+            highlight = highlightB,
+            isLight = true,
+            refractionStrength = 0.5f,
+        )
+        assertEquals(10, computeCalls)
+        assertTrue(afterRefraction != Color.Unspecified)
+
+        // Default computeTint matches uncached applyLiquidGlassOverlayTint + ColorContrast.resolveLiquidGlassTint
+        val defaultCache = LiquidGlassDrawCache()
+        val expectedDirect = ColorContrast.resolveLiquidGlassTint(
+            baseTint = applyLiquidGlassOverlayTint(
+                tint = baseTintA,
+                overlayColor = overlayColorA,
+                overlayOpacity = 0.25f,
+                overlayBlendMode = "screen",
+            ),
+            alpha = 0.78f,
+            highlight = highlightA,
+            isLight = false,
+            refractionStrength = 1.0f,
+        )
+        val cachedDefault = defaultCache.resolvedLiquidGlassTint(
+            baseTint = baseTintA,
+            paletteOverlayEnabled = true,
+            overlayColor = overlayColorA,
+            overlayOpacity = 0.25f,
+            overlayBlendMode = "screen",
+            alpha = 0.78f,
+            highlight = highlightA,
+            isLight = false,
+            refractionStrength = 1.0f,
+        )
+        assertEquals(expectedDirect, cachedDefault)
     }
 }

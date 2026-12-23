@@ -77,12 +77,11 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore Gradle configuration cache (app-instrumentation)
+      - name: Restore Gradle configuration cache (thermal-stability)
         id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-gradle-config-cache
         with:
-          path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          scope: thermal-stability
 
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
@@ -169,12 +168,12 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
           if-no-files-found: ignore
 
-      - name: Save Gradle configuration cache (app-instrumentation)
+      - name: Save Gradle configuration cache (thermal-stability)
         if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Save ccache (app-instrumentation)
         if: success() && steps.thermal-stability-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
