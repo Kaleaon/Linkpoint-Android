@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1193,
+  "import_build_file_count": 1200,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
@@ -8,6 +8,7 @@
     "tools/ci/opensim_live_latency_baseline.json",
     "tools/ci/opensim_workload_baseline.json",
     "tools/ci/pss_soak_baseline.json",
+    "tools/ci/raw_material_icons_allowlist.txt",
     "tools/ci/real_dispatcher_test_baseline.txt",
     "tools/ci/source_scraping_test_allowlist.txt",
     "tools/ci/thermal_stability_baseline.json",
@@ -38,7 +39,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "be01f38c8e726897b969b2b351a1841326aecad1",
-  "tests_only_file_count": 1985,
-  "tests_only_total_files": 1986
+  "source_sha": "1bfd2b6396e974a4004b4f20bc87ab9df67ef31a",
+  "tests_only_file_count": 1997,
+  "tests_only_total_files": 1998
 }
