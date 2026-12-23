@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -380,21 +381,29 @@ fun ThemedButton(
                     isLight = lp.isLight,
                     refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
                 )
+                val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+                val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+                    ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
+                    ?: layout.cornerSmall.coerceAtLeast(10.dp)
+                val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+                    ?: buttonCornerRadius
                 Modifier
                     .clip(resolvedShape)
                     .liquidGlassSurface(
                         tint = frostedButtonTint,
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
-                        cornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
+                        cornerRadius = buttonCornerRadius,
                         isLight = lp.isLight,
                         refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
                         glassEnabled = true,
                         borderColor = outlinedBorderPolicy?.frostedRimBorderColor ?: look.outlinedButtonBorder,
+                        bottomCornerRadius = buttonBottomCornerRadius,
                         rimWidth = outlinedBorderPolicy?.frostedRimBorderWidth ?: look.controlBorderWidth,
                         overlayColor = look.paletteOverlayColor,
                         overlayOpacity = look.paletteOverlayOpacity,
                         overlayBlendMode = look.paletteOverlayBlendMode,
+                        cornerRadii = buttonCornerRadii,
                     )
             } else if (glassEnabled) {
                 Modifier
@@ -1172,11 +1181,12 @@ fun ThemedChip(
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
         }
-        val frostedCornerRadius = if (resolvedShape == RectangleShape) {
-            0.dp
-        } else {
-            layout.cornerSmall.coerceAtLeast(10.dp)
-        }
+        val chipCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+        val frostedCornerRadius = chipCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+            ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
+            ?: layout.cornerSmall.coerceAtLeast(10.dp)
+        val frostedBottomCornerRadius = chipCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+            ?: frostedCornerRadius
         val frostedAlpha = if (selected == true) 0.88f else 0.76f
         Modifier
             .clip(resolvedShape)
@@ -1189,10 +1199,12 @@ fun ThemedChip(
                 refractionStrength = 0.85f,
                 glassEnabled = true,
                 borderColor = chipRimColor,
+                bottomCornerRadius = frostedBottomCornerRadius,
                 rimWidth = look.controlBorderWidth,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
+                cornerRadii = chipCornerRadii,
             )
     } else {
         Modifier
@@ -2228,15 +2240,16 @@ fun ThemedSurface(
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
+    val resolvedUniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape)
     val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
     } else {
-        cornerRadius
+        resolvedUniformCornerRadius ?: cornerRadius
     }
     val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
     } else {
-        cornerRadius
+        resolvedUniformCornerRadius ?: cornerRadius
     }
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -2334,6 +2347,26 @@ internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? 
         bottomEnd = bottomEnd,
         bottomStart = bottomStart,
     )
+}
+
+/**
+ * Extracts a uniform corner radius when [shape] is [RectangleShape], [CircleShape], or a
+ * symmetric [RoundedCornerShape]. Returns `null` for asymmetric [RoundedCornerShape] instances
+ * (handled by [resolveThemedSurfaceCornerRadii]) or arbitrary custom shapes so callers can fall
+ * back to their layout role default.
+ */
+internal fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
+    if (shape == RectangleShape) return 0.dp
+    if (shape == CircleShape) return 999.dp
+    if (shape !is RoundedCornerShape) return null
+    val probeDensity = Density(1f)
+    val probeSize = Size(1000f, 1000f)
+    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    if (topStart != topEnd || topEnd != bottomEnd || bottomEnd != bottomStart) return null
+    return topStart
 }
 
 /**
@@ -2868,18 +2901,12 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
-    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
-    } else {
-        cornerRadius
-    }
-    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
-    } else {
-        cornerRadius
-    }
+    val effectiveCornerRadius = asymmetricCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+        ?: resolveThemedSurfaceUniformCornerRadius(shape)
+        ?: layout.cornerLarge
+    val effectiveBottomCornerRadius = asymmetricCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+        ?: effectiveCornerRadius
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
