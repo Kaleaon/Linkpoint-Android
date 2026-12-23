@@ -167,6 +167,28 @@ class SegmentedMeterTest {
     }
 
     @Test
+    fun geometryResolverPreservesSharpMicroRadiiForPressTerminalAndPipBoy() {
+        assertEquals(2.dp, resolveSegmentedMeterCornerRadiusDp(CornerProfile.SHARP, 8.dp, sharpCornerRadius = 2.dp))
+        assertEquals(1.dp, resolveSegmentedMeterCornerRadiusDp(CornerProfile.SHARP, 2.dp, sharpCornerRadius = 2.dp))
+
+        for (pack in listOf(LayoutPacks.PRESS, LayoutPacks.PIP_BOY, LayoutPacks.TERMINAL)) {
+            val geometry = resolveSegmentedMeterGeometry(pack, pack.cornerProfile, 8.dp)
+            assertEquals("${pack.key} should render micro-rounded ticks", SegmentedMeterCornerStyle.ROUNDED, geometry.cornerStyle)
+            assertEquals("${pack.key} should cap micro-radius at 2.dp", 2.dp, geometry.cornerSizeDp)
+        }
+
+        for (pack in listOf(LayoutPacks.METRO, LayoutPacks.WINAMP)) {
+            val geometry = resolveSegmentedMeterGeometry(pack, pack.cornerProfile, 8.dp)
+            assertEquals("${pack.key} should render strict 0.dp sharp ticks", SegmentedMeterCornerStyle.SHARP, geometry.cornerStyle)
+            assertEquals(0.dp, geometry.cornerSizeDp)
+        }
+
+        val cyberpunk = resolveSegmentedMeterGeometry(LayoutPacks.CYBERPUNK, LayoutPacks.CYBERPUNK.cornerProfile, 8.dp)
+        assertEquals(SegmentedMeterCornerStyle.CHAMFER, cyberpunk.cornerStyle)
+        assertTrue(cyberpunk.cornerSizeDp >= 2.dp)
+    }
+
+    @Test
     fun composableRendersUnderCyberpunkAndStargatePreservingSemantics() {
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
 
