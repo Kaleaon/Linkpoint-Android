@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
@@ -482,6 +483,212 @@ class PspXmbShellAccessibilityRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_psp_xmb_root").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_psp_xmb_crossbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactPivotStripRendersUnreadBadgesWithUniqueTagsAndTalkBackSemanticsWithoutDuplicateLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var badges by mutableStateOf(
+            mapOf(
+                NavDestination.CHAT to 5,
+                NavDestination.FRIENDS to 120,
+                NavDestination.RADAR to 2,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            destinationBadges = badges,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        // Pivot badges use unique xmb_pivot_badge_* tags that do not collide with crossbar nav_tab_badge_* tags.
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.RADAR.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.INVENTORY.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+
+        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
+            val expectedLabel = app.getString(dest.labelRes)
+            assertEquals(Role.Tab, node.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                "Pivot tab ${dest.name} must expose only its localized label in SemanticsProperties.Text",
+                listOf(expectedLabel),
+                node.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            val count = badges[dest] ?: 0
+            val contentDescriptions = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            if (count > 0) {
+                val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, count, count)
+                assertEquals(
+                    "Badged pivot tab ${dest.name} must expose localized unread plural without duplicating tab label",
+                    listOf(expectedUnread),
+                    contentDescriptions,
+                )
+                assertFalse(contentDescriptions.orEmpty().contains(expectedLabel))
+            } else {
+                assertNull(
+                    "Unbadged pivot tab ${dest.name} must not set duplicate contentDescription",
+                    contentDescriptions,
+                )
+            }
+        }
+
+        // Clearing badge counts hides all pivot badges and clears unread ContentDescription.
+        badges = emptyMap()
+        composeRule.waitForIdle()
+
+        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            composeRule.onNodeWithTag("xmb_pivot_badge_${dest.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+            val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
+            assertNull(node.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    @Test
+    fun compactPivotStripShowsInlineActiveBarCueSynchronizedWithTabSwitchesAndDotAxis() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = selected,
+                            onSelectDestination = { selected = it },
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        fun assertActiveBarOnlyFor(expectedActive: NavDestination) {
+            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                val barTag = "xmb_pivot_active_bar_${dest.testTagKey}"
+                if (dest == expectedActive) {
+                    val barNode = composeRule.onNodeWithTag(barTag, useUnmergedTree = true)
+                    val _ = barNode.assertIsDisplayed()
+                    val bounds = barNode.getUnclippedBoundsInRoot()
+                    assertTrue("Active bar width (${bounds.width}) must be > 0.dp", bounds.width > 0.dp)
+                    assertTrue("Active bar height (${bounds.height}) must be >= 1.5.dp", bounds.height >= 1.5.dp)
+                } else {
+                    composeRule.onNodeWithTag(barTag, useUnmergedTree = true).assertDoesNotExist()
+                }
+            }
+        }
+
+        assertActiveBarOnlyFor(NavDestination.WORLD)
+
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${NavDestination.CHAT.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+        assertActiveBarOnlyFor(NavDestination.CHAT)
+        val chatDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot().width
+        val worldDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot().width
+        assertTrue("Active CHAT dot ($chatDotWidth) should be wider than WORLD dot ($worldDotWidth)", chatDotWidth > worldDotWidth)
+
+        // Switching to RADAR moves the active bar and dot to RADAR while projecting crossbar selection to FRIENDS.
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${NavDestination.RADAR.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.RADAR, selected)
+        assertActiveBarOnlyFor(NavDestination.RADAR)
+        val radarDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.RADAR.testTagKey}").getUnclippedBoundsInRoot().width
+        val inactiveChatDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot().width
+        assertTrue("Active RADAR dot ($radarDotWidth) should be wider than inactive CHAT dot ($inactiveChatDotWidth)", radarDotWidth > inactiveChatDotWidth)
+        assertEquals(
+            true,
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+    }
+
+    @Test
+    fun compactPivotStripWithBadgesMeets48dpTouchTargetsAt360dpAnd411dpWidths() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var viewportWidth by mutableStateOf(360.dp)
+        val badges = mapOf(
+            NavDestination.CHAT to 7,
+            NavDestination.FRIENDS to 120,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(viewportWidth).height(800.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            destinationBadges = badges,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        for (width in listOf(360.dp, 411.dp)) {
+            viewportWidth = width
+            composeRule.waitForIdle()
+
+            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                val pivotTab = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}")
+                val _ = pivotTab.assertExists()
+                val _ = pivotTab.assertWidthIsAtLeast(48.dp)
+                val _ = pivotTab.assertHeightIsAtLeast(48.dp)
+            }
+            val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("xmb_pivot_active_bar_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        }
     }
 
     @Test
