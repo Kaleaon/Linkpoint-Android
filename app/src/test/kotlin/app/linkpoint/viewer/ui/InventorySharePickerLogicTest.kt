@@ -505,6 +505,21 @@ class InventorySharePickerLogicTest {
         val libEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, libraryItem)
         assertFalse(libEval.canAttach)
         assertTrue(libEval.blockedReason.orEmpty().contains("Library", ignoreCase = true))
+
+        val rlvaValidationErr = InventoryActionLogic.groupNoticeAttachmentValidationError(
+            state = state,
+            item = copyTransferItem,
+            rlvaAllowsShare = false,
+        )
+        assertTrue(rlvaValidationErr.orEmpty().contains("RLVa", ignoreCase = true))
+
+        val rlvaEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
+            state = state,
+            item = copyTransferItem,
+            rlvaAllowsShare = false,
+        )
+        assertFalse(rlvaEval.canAttach)
+        assertTrue(rlvaEval.blockedReason.orEmpty().contains("RLVa", ignoreCase = true))
     }
 
     @Test

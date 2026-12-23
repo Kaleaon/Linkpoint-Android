@@ -20,6 +20,16 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="calendar_duration_custom_label">カスタム（分）</string>
+    <string name="calendar_duration_label">時間</string>
+    <string name="calendar_duration_minutes_chip">%1$d分</string>
+    <string name="calendar_picker_confirm">決定</string>
+    <string name="calendar_share_ics_short">.icsを共有</string>
+    <string name="calendar_start_date_label">開始日</string>
+    <string name="calendar_start_time_label">開始時刻</string>
+    <string name="calendar_tab_events">イベント</string>
+    <string name="calendar_tab_land_watchdog">土地監視</string>
+    <string name="calendar_tab_land_watchdog_short">監視</string>
     <string name="custom_grid_nearby_heading">近くのグリッド</string>
     <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">リマインド設定済み</string>
     <string name="event_action_save_to_calendar">カレンダーに保存</string>
     <string name="event_error_share_failed">このデバイスではカレンダーイベントを共有できません。</string>
-    <string name="event_planner_manual_form_title">手動イベントを作成</string>
+    <string name="event_planner_new_event_action">新しいイベント</string>
+    <string name="event_planner_new_event_title">新しいイベント</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
     <string name="event_planner_upcoming_title">予定のイベント</string>
@@ -323,6 +334,22 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">%1$d個のプリムを削除しました</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">プリム作成</string>
+    <string name="offline_build_edit_kind_delete">プリム削除</string>
+    <string name="offline_build_edit_kind_nudge">微調整</string>
+    <string name="offline_build_edit_kind_position">位置</string>
+    <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
+    <string name="offline_build_edit_kind_rotation">回転</string>
+    <string name="offline_build_edit_kind_scale">サイズ</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$sをやり直しました（%2$d個のプリム）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$sを元に戻しました（%2$d個のプリム）</item>
+    </plurals>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>
@@ -333,7 +360,9 @@
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
     <string name="offline_build_studio_position_section">位置 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d プリム · %2$d 選択中</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d プリム · %2$d 選択中</item>
+    </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
@@ -822,7 +851,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">反転したTextureEntryリピート面: %1$s</string>
     <string name="shell_bug_report_last_upload_error">最終アップロードエラー: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpointは、以前のセッション中にクラッシュしました。 パスワード、authトークン、セッションID、機能URL、およびパブリックIPが自動的に赤字化されました。</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s・LOD %2$s・%3$s面(s)・%4$sv/%5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d 面 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">GitHub URL の制限に合わせて、長いスタックトレースをトリミングします。 完全にサニタイズされたレポートは、クリップボードに自動的にコピーされます。</string>
     <string name="shell_bug_report_manual_general">一般</string>
     <string name="shell_bug_report_manual_notes_title">手動バグレポート（%1$s）</string>
@@ -1008,6 +1039,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">カメラHUD</string>
     <string name="shell_desktop_floater_open">開く</string>
+    <string name="shell_desktop_menu_build">構築</string>
+    <string name="shell_desktop_menu_edit">編集</string>
+    <string name="shell_desktop_menu_file">ファイル</string>
+    <string name="shell_desktop_menu_help">ヘルプ</string>
+    <string name="shell_desktop_menu_view">表示</string>
+    <string name="shell_desktop_menu_world">ワールド</string>
     <string name="shell_desktop_nearby_chat_placeholder">近くのチャット…</string>
     <string name="shell_desktop_say_button">発言</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
@@ -1325,11 +1362,9 @@
     <string name="shell_more_contact_deleted_undo">削除された連絡先 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">コントローラー:L-Stickの移動・R-Stickのカメラ・ジャンプ%1$s・Fly %2$s</string>
     <string name="shell_more_copy">コピー</string>
-    <string name="shell_more_create_and_share_ics">.icsの作成と共有</string>
     <string name="shell_more_developer_settings_3d_hud_log">開発者設定 (3D HUD: %1$s・ログエクスポート: %2$s・Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">ブロック済みの住人・オブジェクト・サウンドを絞り込み</string>
     <string name="shell_more_invite_code">招待コード: %1$s</string>
-    <string name="shell_more_length_in_minutes">長さ 分</string>
     <string name="shell_more_links">リンク集</string>
     <string name="shell_more_mute_all_channels_off">すべてのミュートチャンネルがオフです。チャンネルを再度有効にするかブロック解除するまで、実質的にミュート解除状態です。</string>
     <string name="shell_more_mute_flag_particles">パーティクル</string>
@@ -1340,10 +1375,8 @@
     <string name="shell_more_note">注意:</string>
     <string name="shell_more_remove">削除する</string>
     <string name="shell_more_return_to_tab">%1$sに戻る</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">開始(現地時間、例:2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">サーバが起動した後に共有アドレスが表示されます。 訪問者はカスタムグリッドログインURLとして入力します。</string>
     <string name="shell_more_title">タイトル</string>
-    <string name="shell_more_turn_an_event_you_read">カレンダーアプリのカレンダーファイルにグループ通知で読み込まれるイベントをオンにします。</string>
     <string name="shell_more_unblock">ブロック解除</string>
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
@@ -1560,10 +1593,16 @@
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
     <string name="shell_update_download_detail_checksum">ダウンロードは SHA-256 チェックサム確認に失敗しました</string>
-    <string name="shell_update_download_detail_exceeded">ダウンロードが最大許容サイズ %1$d バイトを超えました</string>
-    <string name="shell_update_download_detail_exceeds">ダウンロードが最大許容サイズ %1$d バイトを超えています</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">ダウンロードが最大許容サイズ %1$d バイトを超えました</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">ダウンロードが最大許容サイズ %1$d バイトを超えています</item>
+    </plurals>
     <string name="shell_update_download_detail_http">ダウンロードに失敗しました (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
@@ -1605,6 +1644,16 @@
     <string name="split_detail_empty_outfits">保存済みアウトフィットを選択して内容と着用操作を確認します。</string>
     <string name="split_detail_empty_parcel">土地の詳細はまだ読み込まれていません。</string>
     <string name="split_detail_empty_transactions">取引を選択して領収書と操作を確認します。</string>
+    <string name="split_detail_inventory_rename_failed">「%1$s」の名前を変更できませんでした</string>
+    <string name="split_detail_inventory_renamed_notice">「%1$s」に名前を変更しました</string>
+    <string name="split_detail_inventory_restore_failed">「%1$s」を復元できませんでした</string>
+    <string name="split_detail_inventory_restored_notice">「%1$s」を復元しました</string>
+    <string name="split_detail_inventory_rez_failed">「%1$s」をレズできませんでした</string>
+    <string name="split_detail_inventory_rezzed_notice">「%1$s」をレズしました</string>
+    <string name="split_detail_inventory_trash_confirm_body">「%1$s」をゴミ箱に移動しますか？</string>
+    <string name="split_detail_inventory_trash_failed">「%1$s」をゴミ箱に移動できませんでした</string>
+    <string name="split_detail_inventory_trashed_notice">「%1$s」をゴミ箱に移動しました</string>
+    <string name="split_detail_inventory_wear_failed">「%1$s」を装着できませんでした</string>
     <string name="split_detail_label_area">面積</string>
     <string name="split_detail_label_balance">残高</string>
     <string name="split_detail_label_blocked_objects">オブジェクト</string>
@@ -1621,6 +1670,23 @@
     <string name="split_detail_label_transactions">取引</string>
     <string name="split_detail_label_type">種類</string>
     <string name="split_detail_label_worn">装着中</string>
+    <string name="split_detail_mute_restore_failed">「%1$s」のブロックを復元できませんでした</string>
+    <string name="split_detail_mute_restored_notice">「%1$s」のブロックを復元しました</string>
+    <string name="split_detail_mute_unblock_failed">「%1$s」のブロックを解除できませんでした</string>
+    <string name="split_detail_mute_unblocked_notice">「%1$s」のブロックを解除しました</string>
+    <string name="split_detail_object_mute_failed">「%1$s」をミュートできませんでした</string>
+    <string name="split_detail_object_muted_notice">「%1$s」をミュートしました</string>
+    <string name="split_detail_object_sat_notice">「%1$s」に座りました</string>
+    <string name="split_detail_object_sit_failed">「%1$s」に座れませんでした</string>
+    <string name="split_detail_object_take_failed">「%1$s」を取得できませんでした</string>
+    <string name="split_detail_object_taken_notice">「%1$s」をインベントリに取得しました</string>
+    <string name="split_detail_object_touch_failed">「%1$s」に触れませんでした</string>
+    <string name="split_detail_object_touched_notice">「%1$s」に触りました</string>
+    <string name="split_detail_object_unmute_failed">「%1$s」のミュートを解除できませんでした</string>
+    <string name="split_detail_object_unmuted_notice">「%1$s」のミュートを解除しました</string>
+    <string name="split_detail_outfit_action_add">アウトフィットに追加</string>
+    <string name="split_detail_outfit_action_remove">アウトフィットを外す</string>
+    <string name="split_detail_outfit_action_wear">アウトフィットを装着</string>
     <string name="split_detail_rename_label">新しい名前</string>
     <string name="state_block_loading_progress_cd">読み込みの進行状況</string>
     <string name="system_dialog_experience_allow">許可</string>
