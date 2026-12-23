@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 class AssetUploadBulkQueueTest {
@@ -334,5 +339,189 @@ class AssetUploadBulkQueueTest {
 
         assertEquals(listOf(2), retryPass.succeededItemIds)
         assertEquals(listOf("second_fail"), retriedNames)
+    }
+
+    @Test
+    fun spoolerEnforcesTierBudgetFreeSpaceReserveAndProtectsActiveDirs() {
+        val cacheDir = Files.createTempDirectory("bulk_spool_test").toFile()
+        try {
+            val staleDir = File(File(cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME), "spool_stale_1")
+            val _ = staleDir.mkdirs()
+            val staleFile = File(staleDir, "item_99.bin").apply { writeBytes(byteArrayOf(9, 9, 9)) }
+
+            val sessionDir = BulkUploadSpooler.createSessionDir(cacheDir)
+            val firstPayload = ByteArray(16) { it.toByte() }
+            val firstWrite = BulkUploadSpooler.writePayload(
+                spoolDir = sessionDir,
+                itemId = 1,
+                payloadBytes = firstPayload,
+                currentSpooledBytes = 0L,
+                maxSpoolBytes = 24L,
+                minFreeSpaceBytes = 1024L,
+                usableSpaceProvider = { 4096L },
+            )
+            assertTrue(firstWrite is BulkSpoolWriteResult.Written)
+            val written = firstWrite as BulkSpoolWriteResult.Written
+            assertEquals(16L, written.byteSize)
+            assertArrayEquals(firstPayload, BulkUploadSpooler.readPayload(written.file.absolutePath))
+
+            // Exceeding cumulative budget returns BudgetExceeded without writing another file
+            val budgetResult = BulkUploadSpooler.writePayload(
+                spoolDir = sessionDir,
+                itemId = 2,
+                payloadBytes = ByteArray(16) { 1 },
+                currentSpooledBytes = written.byteSize,
+                maxSpoolBytes = 24L,
+                minFreeSpaceBytes = 1024L,
+                usableSpaceProvider = { 4096L },
+            )
+            assertTrue(budgetResult is BulkSpoolWriteResult.BudgetExceeded)
+            assertFalse(File(sessionDir, "item_2.bin").exists())
+
+            // Dropping below minimum free-space reserve returns LowFreeSpace
+            val lowSpaceResult = BulkUploadSpooler.writePayload(
+                spoolDir = sessionDir,
+                itemId = 3,
+                payloadBytes = ByteArray(4) { 2 },
+                currentSpooledBytes = written.byteSize,
+                maxSpoolBytes = DeviceTierDefaults.CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES,
+                minFreeSpaceBytes = 1024L,
+                usableSpaceProvider = { 512L },
+            )
+            assertTrue(lowSpaceResult is BulkSpoolWriteResult.LowFreeSpace)
+
+            // Stale sweep removes staleDir but preserves active sessionDir
+            val deletedStale = BulkUploadSpooler.cleanupStaleDirs(cacheDir, keepDirPath = sessionDir.absolutePath)
+            assertEquals(1, deletedStale)
+            assertFalse(staleFile.exists())
+            assertFalse(staleDir.exists())
+            assertTrue(written.file.exists())
+
+            // Deleting single payload file and session dir cleans everything up
+            assertTrue(BulkUploadSpooler.deletePayloadFile(written.file.absolutePath))
+            assertNull(BulkUploadSpooler.readPayload(written.file.absolutePath))
+            assertTrue(BulkUploadSpooler.deleteSessionDir(sessionDir.absolutePath))
+            assertFalse(sessionDir.exists())
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sequentialRunnerStreamsSpooledPayloadsOneAtATimeRetriesExpiredQuotesAndHandlesMissingSpool() = runTest {
+        val cacheDir = Files.createTempDirectory("bulk_runner_spool_test").toFile()
+        try {
+            val sessionDir = BulkUploadSpooler.createSessionDir(cacheDir)
+            val payload1 = byteArrayOf(10, 20, 30, 40)
+            val payload3 = byteArrayOf(50, 60, 70)
+            val file1 = (
+                BulkUploadSpooler.writePayload(
+                    spoolDir = sessionDir,
+                    itemId = 1,
+                    payloadBytes = payload1,
+                    currentSpooledBytes = 0L,
+                    minFreeSpaceBytes = 0L,
+                ) as BulkSpoolWriteResult.Written
+                ).file
+            val file3 = (
+                BulkUploadSpooler.writePayload(
+                    spoolDir = sessionDir,
+                    itemId = 3,
+                    payloadBytes = payload3,
+                    currentSpooledBytes = payload1.size.toLong(),
+                    minFreeSpaceBytes = 0L,
+                ) as BulkSpoolWriteResult.Written
+                ).file
+            val missingPath = File(sessionDir, "item_2_missing.bin").absolutePath
+
+            val items = listOf(
+                BulkUploadItem(
+                    id = 1,
+                    sourceUri = "content://test/one.png",
+                    spooledPayloadPath = file1.absolutePath,
+                    encodedByteSize = payload1.size.toLong(),
+                    fileName = "one.png",
+                    assetName = "one",
+                    kind = UploadAssetKind.IMAGE,
+                    status = BulkUploadItemStatus.QUOTED,
+                    payloadBytes = null,
+                ),
+                BulkUploadItem(
+                    id = 2,
+                    sourceUri = "content://test/two.png",
+                    spooledPayloadPath = missingPath,
+                    encodedByteSize = 128L,
+                    fileName = "two.png",
+                    assetName = "two",
+                    kind = UploadAssetKind.IMAGE,
+                    status = BulkUploadItemStatus.QUOTED,
+                    payloadBytes = null,
+                ),
+                BulkUploadItem(
+                    id = 3,
+                    sourceUri = "content://test/three.ogg",
+                    spooledPayloadPath = file3.absolutePath,
+                    encodedByteSize = payload3.size.toLong(),
+                    fileName = "three.ogg",
+                    assetName = "three",
+                    kind = UploadAssetKind.SOUND,
+                    status = BulkUploadItemStatus.QUOTED,
+                    payloadBytes = null,
+                ),
+            )
+            assertTrue(items.all { it.payloadBytes == null && it.isUploadableNow })
+
+            val folderId = UUID.randomUUID()
+            val staleQuote3 = sampleQuote("three", assetType = "sound", uploaderUrl = "https://sim.example.test/stale3", folderId = folderId)
+            val freshQuote3 = sampleQuote("three", assetType = "sound", uploaderUrl = "https://sim.example.test/fresh3", folderId = folderId)
+            val loadedIds = mutableListOf<Int>()
+            val uploadedPayloads = linkedMapOf<String, ByteArray>()
+
+            val result = BulkUploadRunner.runSequentialBulkUpload(
+                items = items,
+                initialQuotes = mapOf(
+                    1 to sampleQuote("one", folderId = folderId),
+                    2 to sampleQuote("two", folderId = folderId),
+                    3 to staleQuote3,
+                ),
+                requestFreshQuote = { item ->
+                    assertEquals(3, item.id)
+                    freshQuote3
+                },
+                loadPayload = { item ->
+                    loadedIds.add(item.id)
+                    item.spooledPayloadPath?.let(BulkUploadSpooler::readPayload)
+                },
+                confirmUpload = { quote, bytes ->
+                    if (quote.uploaderUrl == staleQuote3.uploaderUrl) {
+                        throw UploadQuoteExpiredException("Expired one-time URL")
+                    }
+                    uploadedPayloads[quote.name] = bytes
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                },
+                onItemUploaded = { uploadedItem, _ ->
+                    val _ = BulkUploadSpooler.deletePayloadFile(uploadedItem.spooledPayloadPath)
+                },
+                missingPayloadMessage = "Spool file missing",
+            )
+
+            assertEquals(listOf(1, 2, 3), loadedIds)
+            assertEquals(listOf(1, 3), result.succeededItemIds)
+            assertEquals(mapOf(2 to "Spool file missing"), result.failedItemErrors)
+            assertEquals(1, result.requotedCount)
+            assertNotNull(uploadedPayloads["one"])
+            assertArrayEquals(payload1, uploadedPayloads["one"])
+            assertArrayEquals(payload3, uploadedPayloads["three"])
+            assertFalse("Uploaded spool file 1 must be deleted", file1.exists())
+            assertFalse("Uploaded spool file 3 must be deleted", file3.exists())
+            val _ = BulkUploadSpooler.deleteSessionDir(sessionDir.absolutePath)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
     }
 }
