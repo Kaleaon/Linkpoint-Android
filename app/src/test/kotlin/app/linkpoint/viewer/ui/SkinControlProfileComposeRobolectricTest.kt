@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
@@ -1380,5 +1381,52 @@ class SkinControlProfileComposeRobolectricTest {
                 assertTrue("Expected positive height for $tag (enabled=$enabledState)", (bounds.bottom - bounds.top) > 0.dp)
             }
         }
+    }
+
+    @Test
+    fun pspXmbPanelHeaderUsesSingle8DpGapBetweenLeadingDotAndTitle() {
+        val palette = Palettes.ALL.first()
+        val panelTitle = "Cross Media Bar"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.PSP_XMB) {
+                ThemedToolPanel(
+                    title = panelTitle,
+                    modifier = Modifier.width(320.dp),
+                ) {}
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dotNode = composeRule.onNodeWithTag("panel_leading_psp_dot", useUnmergedTree = true)
+        val dotBounds = dotNode.assertExists().getBoundsInRoot()
+        assertTrue(
+            "PSP leading dot must clear semantics for screen readers",
+            dotNode.fetchSemanticsNode().config.isClearingSemantics,
+        )
+        assertEquals(
+            "PSP leading dot width must be 8.dp",
+            8f,
+            (dotBounds.right - dotBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "PSP leading dot height must be 8.dp",
+            8f,
+            (dotBounds.bottom - dotBounds.top).value,
+            0.5f,
+        )
+
+        val titleBounds = composeRule
+            .onNodeWithText(panelTitle, useUnmergedTree = true)
+            .assertExists()
+            .getBoundsInRoot()
+        val gapDp = (titleBounds.left - dotBounds.right).value
+        assertEquals(
+            "PSP_XMB panel header must have a single 8.dp gap between PSP_DOT and title (not 24.dp)",
+            8f,
+            gapDp,
+            0.5f,
+        )
     }
 }

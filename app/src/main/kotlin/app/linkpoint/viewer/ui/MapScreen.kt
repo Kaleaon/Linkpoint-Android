@@ -24,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -109,7 +108,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -117,19 +115,17 @@ import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
-import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -140,7 +136,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -1941,7 +1936,7 @@ private fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                    containerColor = cs.hudOverlaySurface(),
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
@@ -2452,64 +2447,14 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                         val isSelected = selectedTarget != null &&
                             selectedTarget.gridX == block.x &&
                             selectedTarget.gridY == block.y
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .background(
-                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
-                                )
-                                .audioSelectable(
-                                    selected = isSelected,
-                                    role = Role.RadioButton,
-                                    onClick = { onSelectResult(block) },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("map_search_result_${block.x}_${block.y}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = block.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) cs.primary else cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val nowMs = System.currentTimeMillis()
-                                RegionHealthBadge(
-                                    block = block,
-                                    fetchedAtMs = nowMs,
-                                    nowMs = nowMs,
-                                    testTag = "map_search_result_health_${block.x}_${block.y}",
-                                )
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = stringResource(R.string.world_map_selected_region_cd),
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (idx < searchResults.lastIndex) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
+                        MapSearchResultRow(
+                            block = block,
+                            isSelected = isSelected,
+                            minHeight = 48.dp,
+                            trailingSpacing = 8.dp,
+                            showDivider = idx < searchResults.lastIndex,
+                            onClick = { onSelectResult(block) },
+                        )
                     }
                 }
             }
@@ -2652,7 +2597,7 @@ internal fun WorldMapDirectionalPanBar(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
         shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+        containerColor = cs.hudOverlaySurface(),
         borderColor = cs.outlineVariant,
     ) {
         FlowRow(
@@ -3818,7 +3763,7 @@ internal fun MiniMapNearbyCountBadge(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
             shape = LocalLinkpointLook.current.chipShape,
-            containerColor = cs.surface.copy(alpha = 0.90f),
+            containerColor = cs.hudOverlaySurface(),
             borderColor = cs.outlineVariant,
         ) {
             Text(
