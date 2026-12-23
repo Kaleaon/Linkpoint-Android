@@ -208,6 +208,7 @@ internal fun FloaterWindowFrame(
             geometryTriggerFocusRequester.requestFocus()
         }
     }
+
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
