@@ -8,13 +8,19 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -182,5 +188,116 @@ class SettingsThemeStyleTest {
             allowSurfaceTreatment = true,
         )
         assertEquals("TOP_PIVOT accent badge must remain borderless", null, topPivotPolicy.surfaceBorder)
+    }
+
+    @Test
+    fun `all 21 NavChrome packs resolve exhaustive shared chrome tokens and pass WCAG AA contrast across all palettes`() {
+        assertEquals("Expected 21 canonical NavChrome packs", 21, NavChrome.entries.size)
+        assertEquals(
+            "LayoutPacks.ALL must cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            LayoutPacks.ALL.map { it.navChrome }.toSet(),
+        )
+
+        for (navChrome in NavChrome.entries) {
+            assertNotNull(LookResolver.presetGroupHeaderIndicatorFor(navChrome))
+            assertNotNull(LookResolver.toolPanelChromeFor(navChrome))
+            val hudChrome = LookResolver.hudChipChromeFor(navChrome)
+            assertNotNull(hudChrome)
+            assertEquals(hudChrome.activeCueThickness, hudChipActiveCueThickness(navChrome))
+            assertNotNull(LookResolver.sectionTitleChromeFor(navChrome))
+        }
+
+        for (palette in Palettes.ALL) {
+            val group = palette.family()
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, cs, extra)
+
+                assertEquals(
+                    LookResolver.presetGroupHeaderIndicatorFor(layout),
+                    resolved.presetGroupHeaderIndicator,
+                )
+                assertEquals(LookResolver.toolPanelChromeFor(layout), resolved.toolPanelChrome)
+                assertEquals(LookResolver.hudChipChromeFor(layout), resolved.hudChipChrome)
+                assertEquals(LookResolver.sectionTitleChromeFor(layout), resolved.sectionTitleChrome)
+
+                // Active & inactive HUD chip text contrast >= 4.5:1
+                val (activeFg, activeBg) = hudChipColors(
+                    active = true,
+                    accent = cs.primary,
+                    navChrome = layout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                val activeRatio = ColorContrast.contrastRatio(activeFg, activeBg)
+                assertTrue(
+                    "Active HUD chip text contrast failed for ${palette.key} × ${layout.key} ($activeRatio)",
+                    activeRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val (inactiveFg, inactiveBg) = hudChipColors(
+                    active = false,
+                    accent = cs.primary,
+                    navChrome = layout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                val inactiveRatio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+                assertTrue(
+                    "Inactive HUD chip text contrast failed for ${palette.key} × ${layout.key} ($inactiveRatio)",
+                    inactiveRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                // Active & inactive HUD chip border chrome contrast >= 3.0:1
+                val activeBorder = hudChipActiveBorderColor(
+                    accent = cs.primary,
+                    navChrome = layout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                val activeBorderRatio = ColorContrast.contrastRatio(activeBorder, cs.primary)
+                assertTrue(
+                    "Active HUD chip border contrast failed for ${palette.key} × ${layout.key} ($activeBorderRatio)",
+                    activeBorderRatio >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val inactiveBorder = hudChipBorderColor(
+                    active = false,
+                    accent = cs.primary,
+                    navChrome = layout.navChrome,
+                    colorScheme = cs,
+                )
+                for (surface in listOf(cs.background, cs.surface, cs.surfaceContainerHigh)) {
+                    val borderRatio = ColorContrast.contrastRatio(inactiveBorder, surface)
+                    assertTrue(
+                        "Inactive HUD chip border contrast failed for ${palette.key} × ${layout.key} ($borderRatio)",
+                        borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                // Section title text contrast >= 4.5:1 against panel/card contrast surface
+                val titleColor = when (resolved.sectionTitleChrome.titleColorRole) {
+                    SectionTitleColorRole.PRIMARY -> cs.primary
+                    SectionTitleColorRole.SECONDARY -> cs.secondary
+                }
+                val titleRatio = ColorContrast.contrastRatio(titleColor, resolved.cardContrastSurface)
+                assertTrue(
+                    "Section title text contrast failed for ${palette.key} × ${layout.key} ($titleRatio)",
+                    titleRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                // Preset group header badge contrast >= 4.5:1
+                val groupAccent = SettingsThemeStyle.presetGroupAccent(group, cs, extra)
+                val badgeBg = ColorContrast.blend(cs.surfaceContainerHigh, groupAccent, 0.24f)
+                val badgeFg = ColorContrast.ensureMinContrast(groupAccent, badgeBg, ColorContrast.WCAG_AA_TEXT)
+                val badgeRatio = ColorContrast.contrastRatio(badgeFg, badgeBg)
+                assertTrue(
+                    "Preset group badge contrast failed for ${palette.key} × ${layout.key} ($badgeRatio)",
+                    badgeRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
     }
 }
