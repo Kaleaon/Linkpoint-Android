@@ -2547,6 +2547,7 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
+    bevelRaised: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
@@ -2666,6 +2667,7 @@ fun ThemedSurface(
                 bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = resolvedSurfaceColors.border == null,
                 cornerRadii = asymmetricCornerRadii,
+                bevelRaised = bevelRaised,
             )
         } else {
             Modifier
