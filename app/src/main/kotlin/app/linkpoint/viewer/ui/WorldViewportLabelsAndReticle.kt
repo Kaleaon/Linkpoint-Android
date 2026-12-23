@@ -42,9 +42,16 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             labelsFlow = renderer.projectedWorldLabels,
             visible = !zenMode &&
                 !capturing360 &&
-                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles || complexityXRayEnabled),
+                (
+                    effectiveShowHoverText ||
+                        effectiveShowAvatarNameplates ||
+                        effectiveShowChatBubbles ||
+                        effectiveShowVoiceCaptionBubbles ||
+                        complexityXRayEnabled
+                    ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
+            allowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
             complexityXRayEnabled = complexityXRayEnabled,
             onSelectXRayAvatar = { label ->

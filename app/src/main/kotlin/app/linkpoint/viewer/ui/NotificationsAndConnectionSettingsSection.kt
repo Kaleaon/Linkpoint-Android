@@ -91,7 +91,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -913,7 +912,6 @@ internal fun FriendPresenceAlertsSubsection(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
             shape = MaterialTheme.shapes.medium,
-            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (localChatEnabled) 1f else 0.45f)
@@ -1160,10 +1158,8 @@ internal fun ConnectionSettingsPanel(
                     cs.errorContainer to cs.onErrorContainer
                 }
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
                     containerColor = alarmBadgeContainerColor,
                     shape = MaterialTheme.shapes.small,
-                    useDefaultBorder = false,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(

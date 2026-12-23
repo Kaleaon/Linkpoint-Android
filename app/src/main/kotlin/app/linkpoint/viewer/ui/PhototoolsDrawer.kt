@@ -3359,7 +3359,7 @@ internal fun CustomSnapshotDimensionsRow(
 
     AdaptiveContentActionRow(
         modifier = modifier.testTag("${testTagPrefix}_custom_dimensions_row"),
-        horizontalSpacing = 8.dp,
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         content = {
             ThemedTextField(
                 value = widthText,

@@ -276,8 +276,8 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 4.dp,
-                    verticalSpacing = 4.dp,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -346,8 +346,8 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 4.dp,
-                    verticalSpacing = 4.dp,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -1092,7 +1092,7 @@ internal fun OfflineBuildStudioScreen(
                                 }
                             }
                             AdaptiveContentActionRow(
-                                horizontalSpacing = 6.dp,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                                 content = {
                                     ThemedTextField(
                                         value = customBudgetInput,

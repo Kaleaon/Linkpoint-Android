@@ -2136,7 +2136,10 @@ private fun NotificationCard(
                                             },
                                             enabled = isConnected,
                                             destructive = true,
-                                            border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
+                                            border = LocalLinkpointLook.current.borderStroke(
+                                                color = cs.error.copy(alpha = 0.6f),
+                                                width = LocalLinkpointLook.current.controlBorderWidth,
+                                            ),
                                             colors = calibrateThemedButtonColors(
                                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                                 variant = ThemedButtonVariant.OUTLINED,

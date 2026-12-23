@@ -599,7 +599,7 @@ internal fun WornHudPanel(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         AdaptiveContentActionRow(
-                            horizontalSpacing = 4.dp,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             content = {
                                 ThemedChip(
                                     onClick = { onTriggerMacro(macro) },

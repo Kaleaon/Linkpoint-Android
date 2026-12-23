@@ -1817,7 +1817,7 @@ private fun RoutineBuilderSheet(
                             .testTag("routine_step_card_$idx"),
                     ) {
                         AdaptiveContentActionRow(
-                            horizontalSpacing = 4.dp,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             content = {
                                 Text(
                                     text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",

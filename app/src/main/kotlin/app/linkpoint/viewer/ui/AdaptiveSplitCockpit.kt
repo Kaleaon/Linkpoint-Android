@@ -248,12 +248,12 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     onExpandFullScreen: (() -> Unit)? = null,
+    isStackedVertical: Boolean = LocalWindowPosture.current.isTabletop,
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val windowPosture = LocalWindowPosture.current
     val performUiAudio = rememberUiAudioPerformer()
     val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
@@ -280,7 +280,7 @@ fun AdaptiveSplitCockpitPane(
         playCloseSound = false,
         closeTestTag = "split_cockpit_collapse",
         closeContentDescription = stringResource(
-            if (windowPosture.isTabletop) {
+            if (isStackedVertical) {
                 R.string.shell_root_collapse_bottom_cockpit
             } else {
                 R.string.shell_root_collapse_side_cockpit
@@ -298,7 +298,10 @@ fun AdaptiveSplitCockpitPane(
                     shape = look.chipShape,
                     containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = LocalLinkpointLook.current.borderStroke(color = headerContentTint.copy(alpha = 0.45f)),
+                    border = look.borderStroke(
+                        color = headerContentTint.copy(alpha = 0.45f),
+                        width = look.controlBorderWidth,
+                    ),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier

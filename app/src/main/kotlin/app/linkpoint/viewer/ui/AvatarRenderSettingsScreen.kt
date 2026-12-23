@@ -468,7 +468,7 @@ private fun AvatarRenderOverrideCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
@@ -541,7 +541,10 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor),
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
         useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)

@@ -543,6 +543,46 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         )
     }
     val containerColor = look.sectionSurface
+    val dividerStyle = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        surfaceColor = containerColor,
+    )
+    if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val envelope = ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = containerColor,
+            alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
+            highlight = look.specularHighlight,
+            isLight = look.isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
+            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+            overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
+        )
+        val contentColor = ColorContrast.ensureMinContrastAgainstAll(
+            look.textButtonContent,
+            envelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
+            look.segInactiveContent,
+            envelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
+            dividerStyle.color,
+            envelope,
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        return ThemedTabRowStyle(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            unselectedContentColor = unselectedContentColor,
+            dividerColor = dividerColor,
+            dividerThickness = dividerStyle.thickness,
+            indicatorShape = look.navIndicatorShape,
+        )
+    }
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,
         containerColor,
@@ -552,11 +592,6 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         look.segInactiveContent,
         containerColor,
         ColorContrast.WCAG_AA_TEXT,
-    )
-    val dividerStyle = resolveThemedDividerStyle(
-        look = look,
-        style = ThemedDividerStyle.SINGLE,
-        surfaceColor = containerColor,
     )
     return ThemedTabRowStyle(
         containerColor = containerColor,

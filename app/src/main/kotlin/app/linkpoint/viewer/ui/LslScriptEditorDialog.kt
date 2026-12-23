@@ -2857,8 +2857,8 @@ internal fun ScriptEditorToolbar(
             ThemedFlowActionRow(
                 modifier = Modifier.weight(1f),
                 fillMaxWidth = false,
-                horizontalSpacing = 2.dp,
-                verticalSpacing = 2.dp,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {

@@ -1714,6 +1714,10 @@
     <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>
     <string name="social_voice_captions_error_unavailable">Живые субтитры временно недоступны.</string>
     <string name="social_voice_captions_hide_cd">Скрыть живые субтитры</string>
+    <string name="social_voice_captions_layout_bar">Только панель</string>
+    <string name="social_voice_captions_layout_both">Оба</string>
+    <string name="social_voice_captions_layout_cd">Режим субтитров: %1$s. Нажмите дважды для переключения.</string>
+    <string name="social_voice_captions_layout_spatial">Пространственный</string>
     <string name="social_voice_captions_listening">Прослушивание входящего голоса…</string>
     <string name="social_voice_captions_model_download_confirm">Скачать</string>
     <string name="social_voice_captions_model_download_dismiss">Скрыть</string>
@@ -1731,6 +1735,7 @@
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>
     <string name="social_voice_captions_saved">Стенограмма сохранена</string>
+    <string name="social_voice_captions_speaker_redacted">Собеседник</string>
     <string name="social_voice_captions_spoken_language_auto">По умолчанию</string>
     <string name="social_voice_captions_spoken_language_chip">Речь: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Язык речи</string>
