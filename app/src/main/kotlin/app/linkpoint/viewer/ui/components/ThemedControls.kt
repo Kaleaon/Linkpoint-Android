@@ -262,7 +262,7 @@ fun ThemedButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
-    val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
+    val isRetroBevel = look.retroControlBevel.enabled
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
@@ -433,7 +433,11 @@ fun ThemedButton(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
-                Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
+                Modifier.bevel3DFrame(
+                    sunken = isPressed,
+                    doubleBevel = look.retroControlBevel.doubleBevel,
+                    strokeWidth = look.retroControlBevel.thickness,
+                )
             } else {
                 treatmentModifier
             },
@@ -2336,9 +2340,9 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
-private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
-    LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC -> 2.dp
+internal fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
     look.retroControlBevel.enabled -> look.retroControlBevel.thickness
+    LookResolver.isSharpBevel(layout) -> 2.dp
     else -> 1.5.dp
 }
 
@@ -2667,6 +2671,7 @@ fun ThemedSurface(
                 bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = resolvedSurfaceColors.border == null,
                 cornerRadii = asymmetricCornerRadii,
+                doubleBevel = look.retroControlBevel.doubleBevel,
                 bevelRaised = bevelRaised,
             )
         } else {
@@ -2990,6 +2995,7 @@ fun ThemedCard(
                     isSharpBevel = LookResolver.isSharpBevel(layout),
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
+                    doubleBevel = look.retroControlBevel.doubleBevel,
                     cornerRadii = asymmetricCornerRadii,
                 )
                 .then(decorationModifier)
@@ -3532,6 +3538,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
         cornerRadii = asymmetricCornerRadii,
+        doubleBevel = look.retroControlBevel.doubleBevel,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(
@@ -3888,6 +3895,7 @@ fun ThemedClickableSurface(
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
                             drawRim = resolvedSurfaceColors.border == null,
+                            doubleBevel = look.retroControlBevel.doubleBevel,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,

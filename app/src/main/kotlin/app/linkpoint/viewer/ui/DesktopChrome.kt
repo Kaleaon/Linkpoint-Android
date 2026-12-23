@@ -502,7 +502,7 @@ internal fun DesktopMenuButtonsRow(
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
                             if (isSharpBevel) {
-                                Modifier.bevel3DFrame(sunken = false)
+                                Modifier
                             } else {
                                 Modifier.desktopShadow(
                                     spec = menuBarChrome.dropdownShadow,
