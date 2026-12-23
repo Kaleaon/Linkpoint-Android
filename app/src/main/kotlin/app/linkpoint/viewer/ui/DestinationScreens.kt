@@ -568,11 +568,19 @@ fun TransactionsScreen(
         }
     }
 
+    val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
+    val hasShellOverlayBottom = overlayBottom > 0.dp
+    val screenPadding = look.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
         ThemedToolPanel(
@@ -594,6 +602,11 @@ fun TransactionsScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("transactions_notices_list"),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (!isConnected) {
@@ -1347,10 +1360,17 @@ fun OfflineGridScreen(
         }
     }
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
+            .then(
+                if (hasShellOverlayBottom) {
+                    Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                } else {
+                    Modifier.padding(12.dp)
+                },
+            )
             .testTag("offline_grid_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -1360,6 +1380,7 @@ fun OfflineGridScreen(
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
+            applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
                 "account" -> {
@@ -2248,11 +2269,18 @@ fun GridConsoleScreen(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+    val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
@@ -2282,6 +2310,11 @@ fun GridConsoleScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("grid_console_log_list"),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "grid_console_severity_chips") {

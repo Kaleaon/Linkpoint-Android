@@ -470,6 +470,7 @@ object MemorySoakEvaluator {
         requireNativeOrGraphicsPssDrop: Boolean = true,
         minCacheDropBytes: Long = 1L,
         minCacheDropFraction: Double = defaultMinCacheDropFraction(stageName),
+        allowSoftwareGlFallback: Boolean = true,
     ): MemoryTrimEvaluation {
         val violations = ArrayList<String>()
         val preCacheBytes = preTrimSample.totalTrackedCacheBytes
@@ -532,11 +533,17 @@ object MemorySoakEvaluator {
                 sharedPoolReclaimed
             val nativeJitterWithinTolerance = (postTrimSample.nativePssKb - preTrimSample.nativePssKb) <=
                 SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
-            val softwareGlReclaimed = isSoftwareGl &&
+            val softwareGlFallbackMatched = isSoftwareGl &&
                 proportionalCacheEvicted &&
                 totalDelta > 0 &&
                 nativeJitterWithinTolerance
-            usedSoftwareGlFallback = !nativeDropped && !graphicsDropped && !combinedDropped && softwareGlReclaimed
+            val softwareGlReclaimed = allowSoftwareGlFallback && softwareGlFallbackMatched
+            usedSoftwareGlFallback = !nativeDropped && !graphicsDropped && !combinedDropped && softwareGlFallbackMatched
+            if (!allowSoftwareGlFallback && isSoftwareGl) {
+                violations += "$stageName: real graphics PSS measurement required on physical hardware " +
+                    "(pre graphics=${preTrimSample.graphicsPssKb}KB, post graphics=${postTrimSample.graphicsPssKb}KB; " +
+                    "software GL fallback disallowed)"
+            }
             if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {
                 violations += "$stageName: graphics/native PSS did not decrease " +
                     "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB total=${preTrimSample.totalPssKb}KB, " +
