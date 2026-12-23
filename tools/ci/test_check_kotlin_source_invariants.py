@@ -18,6 +18,7 @@ from check_kotlin_source_invariants import (
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     UI_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
@@ -1289,6 +1290,125 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
             violations, _, _ = check_repo(root)
             self.assertEqual(violations, [])
+
+    def test_compose_stability_enforces_viewer_contracts_models_and_excludes_byte_arrays(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vc_world_dir = (
+                root / VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/world"
+            )
+            vc_world_dir.mkdir(parents=True)
+            (vc_world_dir / "GraphicsQualityContracts.kt").write_text(
+                "package app.linkpoint.viewer.world\n"
+                "data class GraphicsQualitySnapshot(val drawDistanceMeters: Float)\n"
+                "data class SavedGraphicsPreset(val name: String, val snapshot: GraphicsQualitySnapshot)\n",
+                encoding="utf-8",
+            )
+            (vc_world_dir / "MultiHudState.kt").write_text(
+                "package app.linkpoint.viewer.world\n"
+                "sealed interface HudStableKey {\n"
+                "    data class Local(val localId: Long) : HudStableKey\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            vc_data_dir = (
+                root / VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/data"
+            )
+            vc_data_dir.mkdir(parents=True)
+            (vc_data_dir / "OutfitAppearanceSnapshot.kt").write_text(
+                "package app.linkpoint.viewer.data\n"
+                "data class SnapshotVec3(val x: Float, val y: Float, val z: Float)\n"
+                "data class SnapshotAttachment(val localId: Long, val textureEntryBytes: ByteArray = ByteArray(0))\n"
+                "data class OutfitAppearanceSnapshot(val gridKey: String, val visualParams: ByteArray = ByteArray(0))\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "ContractsPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.data.OutfitAppearanceSnapshot\n"
+                "import app.linkpoint.viewer.data.SnapshotAttachment\n"
+                "import app.linkpoint.viewer.data.SnapshotVec3\n"
+                "import app.linkpoint.viewer.world.GraphicsQualitySnapshot\n"
+                "import app.linkpoint.viewer.world.HudStableKey\n"
+                "import app.linkpoint.viewer.world.SavedGraphicsPreset\n"
+                "@Composable\n"
+                "fun ContractsPanel(\n"
+                "    snapshot: GraphicsQualitySnapshot,\n"
+                "    presets: List<SavedGraphicsPreset>,\n"
+                "    hudKey: HudStableKey,\n"
+                "    vec: SnapshotVec3,\n"
+                "    outfit: OutfitAppearanceSnapshot?,\n"
+                "    attachment: SnapshotAttachment?,\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.world.HudStableKey\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 4)
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-contracts model 'app.linkpoint.viewer.world.GraphicsQualitySnapshot'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-contracts model 'app.linkpoint.viewer.world.SavedGraphicsPreset'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-contracts model 'app.linkpoint.viewer.data.SnapshotVec3'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing sealed subtype wildcard 'app.linkpoint.viewer.world.HudStableKey.*'"
+                    in v
+                    for v in violations
+                )
+            )
+
+            # Listing all immutable models + sealed wildcard clears every violation
+            # while leaving ByteArray-backed OutfitAppearanceSnapshot & SnapshotAttachment excluded.
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.data.SnapshotVec3\n"
+                "app.linkpoint.viewer.world.GraphicsQualitySnapshot\n"
+                "app.linkpoint.viewer.world.HudStableKey\n"
+                "app.linkpoint.viewer.world.HudStableKey.*\n"
+                "app.linkpoint.viewer.world.SavedGraphicsPreset\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            # Adding ByteArray-backed OutfitAppearanceSnapshot or SnapshotAttachment must be rejected.
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.data.OutfitAppearanceSnapshot\n"
+                "app.linkpoint.viewer.data.SnapshotAttachment\n"
+                "app.linkpoint.viewer.data.SnapshotVec3\n"
+                "app.linkpoint.viewer.world.GraphicsQualitySnapshot\n"
+                "app.linkpoint.viewer.world.HudStableKey\n"
+                "app.linkpoint.viewer.world.HudStableKey.*\n"
+                "app.linkpoint.viewer.world.SavedGraphicsPreset\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(any("OutfitAppearanceSnapshot'" in v for v in violations))
+            self.assertTrue(any("SnapshotAttachment'" in v for v in violations))
 
 
 if __name__ == "__main__":

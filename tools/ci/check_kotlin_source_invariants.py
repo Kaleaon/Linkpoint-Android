@@ -2,8 +2,9 @@
 """CI guardrail enforcing static Kotlin production source invariants.
 
 Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-data/src/main/kotlin/, and media-audio/src/main/kotlin/ that previously
-lived as source-scraping unit tests under app/src/test/kotlin/:
+viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
+media-audio/src/main/kotlin/ that previously lived as source-scraping unit tests
+under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -18,8 +19,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      in Compose modifier chains under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
-     app/src/main/kotlin/, world/src/main/kotlin/, viewer-data/src/main/kotlin/,
-     and media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
+     app/src/main/kotlin/, world/src/main/kotlin/,
+     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
+     media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
      baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
@@ -49,11 +51,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
-     :viewer-data, and :media-audio): forbids package-level wildcards, forbids
-     excluded mutable, Bitmap-backed, or array-backed classes, and requires
-     every immutable :world, :viewer-data, and :media-audio data/sealed model
-     referenced as a direct parameter in :app @Composable functions to be
-     allowlisted (including `Type.*` for sealed types).
+     :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
+     wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
+     classes, and requires every immutable :world, :viewer-contracts,
+     :viewer-data, and :media-audio data/sealed model referenced as a direct
+     parameter in :app @Composable functions to be allowlisted (including
+     `Type.*` for sealed types).
 """
 
 from __future__ import annotations
@@ -66,10 +69,12 @@ from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
 )
@@ -79,6 +84,7 @@ MAIN_KOTLIN_REL_PATHS = (
 )
 STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":world", WORLD_MAIN_KOTLIN_REL_PATH),
+    (":viewer-contracts", VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH),
     (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
     (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
 )
@@ -95,7 +101,9 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
         "app.linkpoint.core.model.RegionInfo",
         "app.linkpoint.core.model.TerrainInfo",
         "app.linkpoint.viewer.data.DecodedMapTile",
+        "app.linkpoint.viewer.data.OutfitAppearanceSnapshot",
         "app.linkpoint.viewer.data.SafDocumentReadResult",
+        "app.linkpoint.viewer.data.SnapshotAttachment",
         "app.linkpoint.viewer.world.ReplayMicroVideoClip",
     }
 )
