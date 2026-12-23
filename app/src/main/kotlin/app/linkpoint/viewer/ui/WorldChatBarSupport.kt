@@ -154,9 +154,31 @@ internal fun resolveWorldChatBarTonalElevation(
     pack.navChrome == NavChrome.M3_EXPRESSIVE ||
     pack.navChrome == NavChrome.SKEUOMORPH
 ) {
-    look.cardElevation
+    look.cardTonalElevation
 } else {
     0.dp
+}
+
+internal fun resolveNearbyChatToastBorder(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    borderAlpha: Float,
+): BorderStroke? = when (pack.navChrome) {
+    NavChrome.M3_EXPRESSIVE -> null
+
+    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    NavChrome.SKEUOMORPH ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+            width = look.controlBorderWidth.coerceAtLeast(1.dp),
+        )
+
+    else ->
+        look.borderStroke(
+            color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+        )
 }
 
 /**
