@@ -352,6 +352,37 @@
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
+    <string name="offline_build_collada_confirm_export">Exporter</string>
+    <string name="offline_build_collada_dialog_subtitle">Enregistrer les prims locaux en fichier .dae ou en archive .zip 4-LOD + physique</string>
+    <string name="offline_build_collada_dialog_title">Exporter COLLADA</string>
+    <string name="offline_build_collada_export_button">Exporter DAE</string>
+    <string name="offline_build_collada_export_failed">Échec de l\'export COLLADA : %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="one">%1$d prim exporté vers COLLADA (.dae) · triangles : %2$d</item>
+        <item quantity="many">%1$d prims exportés vers COLLADA (.dae) · triangles : %2$d</item>
+        <item quantity="other">%1$d prims exportés vers COLLADA (.dae) · triangles : %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="one">%1$d prim exporté vers .zip LOD + physique · fichiers : %2$d</item>
+        <item quantity="many">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
+        <item quantity="other">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s dépasse la limite de %3$d faces (nombre de faces : %2$d). Choisissez Diviser les maillages ou Réaffecter le surplus pour exporter.</string>
+    <string name="offline_build_collada_face_policy_title">Politique de limite de 8 faces</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + Physique .zip</string>
+    <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
+    <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
+    <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
+    <string name="offline_build_collada_policy_split">Diviser les maillages</string>
+    <string name="offline_build_collada_scope_all">Scène entière (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">Sélection (%1$d)</string>
+    <string name="offline_build_collada_scope_title">Portée de l\'export</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="one"> · %1$d avertissement</item>
+        <item quantity="many"> · %1$d avertissements</item>
+        <item quantity="other"> · %1$d avertissements</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim supprimée</item>
         <item quantity="many">%1$d prims supprimées</item>

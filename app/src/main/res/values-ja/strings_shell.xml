@@ -336,6 +336,31 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <string name="offline_build_collada_confirm_export">エクスポート</string>
+    <string name="offline_build_collada_dialog_subtitle">ローカルプリムを .dae ファイルまたは 4-LOD + 物理 .zip バンドルとして保存</string>
+    <string name="offline_build_collada_dialog_title">COLLADA エクスポート</string>
+    <string name="offline_build_collada_export_button">DAE エクスポート</string>
+    <string name="offline_build_collada_export_failed">COLLADA エクスポートに失敗しました: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">%1$d 個のプリムを COLLADA (.dae) にエクスポートしました · 三角形: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
+    <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
+    <string name="offline_build_collada_format_single_dae">単一 .dae</string>
+    <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
+    <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
+    <string name="offline_build_collada_policy_split">メッシュを分割</string>
+    <string name="offline_build_collada_scope_all">シーン全体 (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">選択中 (%1$d)</string>
+    <string name="offline_build_collada_scope_title">エクスポート対象</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · 警告 %1$d 件</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
