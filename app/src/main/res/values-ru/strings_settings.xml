@@ -2286,6 +2286,7 @@
     <string name="settings_tactile_haptic_feedback">Тактильный отклик</string>
     <string name="settings_tactile_haptics_disabled_summary">Отключён — без виброотклика для 3D-вида и настроек</string>
     <string name="settings_tactile_haptics_enabled_summary">Включён — чёткий отклик при касании 3D-объектов, HUD, движении и переключении настроек (следует системным параметрам)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">Ар-деко</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Глянцевый блеск влажного стекла, сияние авроры и светящийся док Vista/7</string>
