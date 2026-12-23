@@ -20,6 +20,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -28,12 +32,18 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -61,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -786,6 +797,201 @@ class SkinControlProfileComposeRobolectricTest {
                     assertTrue("$ctx slider at $width height > 0", (sliderBounds.bottom - sliderBounds.top) > 0.dp)
                 }
             }
+        }
+    }
+
+    @Test
+    fun metroSectionTitleRendersLowercaseLightPivotWithLeadingBarAcrossPalettesAndFontScales() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val palettes = listOf(lightPalette, darkPalette)
+        val sampleTitle = "Graphics & Post-Processing Pipeline"
+
+        var activePalette by mutableStateOf(lightPalette)
+        var currentFontScale by mutableFloatStateOf(1.0f)
+        var capturedTitleMediumSize = TextUnit.Unspecified
+        var capturedPrimary = Color.Unspecified
+        var capturedSurfaces: List<Pair<String, Color>> = emptyList()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(palette = activePalette, layout = LayoutPacks.METRO) {
+                    val cs = MaterialTheme.colorScheme
+                    capturedTitleMediumSize = MaterialTheme.typography.titleMedium.fontSize
+                    capturedPrimary = cs.primary
+                    capturedSurfaces = listOf(
+                        "background" to cs.background,
+                        "surface" to cs.surface,
+                        "surfaceContainer" to cs.surfaceContainer,
+                        "surfaceContainerLow" to cs.surfaceContainerLow,
+                    )
+                    Column(modifier = Modifier.width(360.dp)) {
+                        ThemedSectionTitle(
+                            title = sampleTitle,
+                            fillMaxWidth = true,
+                            modifier = Modifier.testTag("metro_section_title"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (palette in palettes) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+            }
+            for (scale in listOf(1.0f, 1.3f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    currentFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val ctx = "${palette.key}(light=${palette.light})@${scale}x"
+
+                // WCAG AA foreground contrast for Metro section title color across light and dark palettes
+                for ((surfaceName, surfaceColor) in capturedSurfaces) {
+                    val ratio = ColorContrast.contrastRatio(capturedPrimary, surfaceColor)
+                    assertTrue(
+                        "$ctx primary vs $surfaceName contrast $ratio must meet WCAG AA (${ColorContrast.WCAG_AA_TEXT})",
+                        ratio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Outer Column retains heading() semantics and merges only the lowercase label
+                val sectionNode = composeRule.onNodeWithTag("metro_section_title")
+                val _ = sectionNode.assertExists()
+                val _ = sectionNode.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+                val mergedTexts = sectionNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+                assertEquals(
+                    "$ctx merged heading text must be lowercase",
+                    listOf(sampleTitle.lowercase()),
+                    mergedTexts?.map { it.text },
+                )
+
+                val sectionBounds = sectionNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx section height must be positive",
+                    (sectionBounds.bottom - sectionBounds.top) > 0.dp,
+                )
+                assertTrue(
+                    "$ctx section right (${sectionBounds.right}) must fit within 360.dp",
+                    sectionBounds.right <= 360.dp,
+                )
+
+                // Leading 3.dp sharp accent bar exists, clears semantics, and does not overlap text
+                val barNode = composeRule.onNodeWithTag("section_title_metro_bar", useUnmergedTree = true)
+                val _ = barNode.assertExists()
+                val barSemantics = barNode.fetchSemanticsNode().config
+                assertTrue(
+                    "$ctx Metro bar must clear semantics for screen readers",
+                    barSemantics.isClearingSemantics,
+                )
+                assertNull(
+                    "$ctx Metro bar must not expose text semantics",
+                    barSemantics.getOrNull(SemanticsProperties.Text),
+                )
+                assertNull(
+                    "$ctx Metro bar must not expose contentDescription semantics",
+                    barSemantics.getOrNull(SemanticsProperties.ContentDescription),
+                )
+                val barBounds = barNode.getBoundsInRoot()
+                assertEquals(
+                    "$ctx Metro bar width must be 3.dp",
+                    3f,
+                    (barBounds.right - barBounds.left).value,
+                    0.5f,
+                )
+                assertTrue(
+                    "$ctx Metro bar height must be positive",
+                    (barBounds.bottom - barBounds.top) > 0.dp,
+                )
+
+                // Text renders lowercase titleMedium FontWeight.Light with -0.25.sp letter spacing without overlapping bar
+                val textNode = composeRule.onNodeWithText(sampleTitle.lowercase(), useUnmergedTree = true)
+                val _ = textNode.assertExists()
+                val textBounds = textNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx text left (${textBounds.left}) must not overlap bar right (${barBounds.right})",
+                    textBounds.left >= barBounds.right,
+                )
+                assertTrue(
+                    "$ctx text right (${textBounds.right}) must fit within 360.dp",
+                    textBounds.right <= 360.dp,
+                )
+
+                val layoutResults = mutableListOf<TextLayoutResult>()
+                val _ = textNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(layoutResults)
+                assertEquals("$ctx expected a single TextLayoutResult", 1, layoutResults.size)
+                val resolvedStyle = layoutResults.single().layoutInput.style
+                assertEquals("$ctx font weight must be Light", FontWeight.Light, resolvedStyle.fontWeight)
+                assertEquals("$ctx letter spacing must be -0.25.sp", (-0.25).sp, resolvedStyle.letterSpacing)
+                assertEquals("$ctx font size must match titleMedium", capturedTitleMediumSize, resolvedStyle.fontSize)
+            }
+        }
+    }
+
+    @Test
+    fun nonMetroPacksDoNotRenderMetroSectionBarAndPreserveTypographyAndCasing() {
+        val palette = Palettes.ALL.first()
+        val sampleTitle = "Display Settings"
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var capturedLabelLargeSize = TextUnit.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                capturedLabelLargeSize = MaterialTheme.typography.labelLarge.fontSize
+                ThemedSectionTitle(
+                    title = sampleTitle,
+                    modifier = Modifier.testTag("non_metro_section_title"),
+                )
+            }
+        }
+
+        val nonMetroPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.SWISS,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.M3_EXPRESSIVE,
+        )
+        for (pack in nonMetroPacks) {
+            composeRule.runOnUiThread {
+                activePack = pack
+            }
+            composeRule.waitForIdle()
+
+            composeRule
+                .onNodeWithTag("section_title_metro_bar", useUnmergedTree = true)
+                .assertDoesNotExist()
+
+            val expectedText = if (pack.uppercaseHeaders) sampleTitle.uppercase() else sampleTitle
+            val textNode = composeRule.onNodeWithText(expectedText, useUnmergedTree = true)
+            val _ = textNode.assertExists()
+
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val _ = textNode
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(layoutResults)
+            assertEquals("${pack.key} expected a single TextLayoutResult", 1, layoutResults.size)
+            val resolvedStyle = layoutResults.single().layoutInput.style
+            assertEquals(
+                "${pack.key} must preserve labelLarge font size",
+                capturedLabelLargeSize,
+                resolvedStyle.fontSize,
+            )
+            assertEquals(
+                "${pack.key} must preserve pack headerLetterSpacing",
+                pack.headerLetterSpacing.sp,
+                resolvedStyle.letterSpacing,
+            )
         }
     }
 }
