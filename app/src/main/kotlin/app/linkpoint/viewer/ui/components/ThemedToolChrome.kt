@@ -1391,6 +1391,7 @@ fun ThemedHudSurface(
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
+        allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
             Column {
@@ -1665,6 +1666,7 @@ fun ThemedToolPanel(
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
+            allowSurfaceTreatment = false,
         ) {
             PanelSpineContainer(
                 spine = style.spine,
