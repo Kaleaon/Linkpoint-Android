@@ -520,7 +520,7 @@ internal fun PeopleSubScreenFilterStrip(
             width = look.controlBorderWidth,
         )
     }
-    val selectedBg = cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+    val selectedBg = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f).compositeOver(trackColor)
     val selectedFg = if (isPivot) {
         look.segActiveContent
     } else {

@@ -495,7 +495,7 @@ class UiSemanticTokenGuardrailTest {
         "LoginScreen.kt" to 5,
         "LoginTopBar.kt" to 2,
         "LslScriptEditorDialog.kt" to 14,
-        "MapScreen.kt" to 13,
+        "MapScreen.kt" to 12,
         "McpControlCenterScreen.kt" to 15,
         "McpHudOverlays.kt" to 4,
         "MeshAssetIntegrityScannerPanel.kt" to 7,

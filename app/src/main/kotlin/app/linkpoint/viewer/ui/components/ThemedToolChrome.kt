@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -3680,7 +3681,14 @@ fun ThemedLinearTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .drawWithContent {
+                drawContent()
+                drawOutline(
+                    outline = resolvedShape.createOutline(size, layoutDirection, this),
+                    color = borderColor,
+                    style = Stroke(width = borderWidth.toPx()),
+                )
+            },
     ) {
         if (clamped > 0f) {
             Box(
