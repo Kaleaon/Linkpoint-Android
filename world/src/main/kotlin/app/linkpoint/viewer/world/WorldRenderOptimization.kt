@@ -1969,6 +1969,21 @@ object WorldRenderOptimization {
             if (blendEntity != 0) destroyEntity(blendEntity)
             if (primaryEntity != 0) destroyEntity(primaryEntity)
         }
+
+        /**
+         * Destroys [blendEntity] and [primaryEntity] (removing from scene and destroying their
+         * renderable components) strictly BEFORE invoking [destroySkinningBuffer] so Filament
+         * never observes a live renderable referencing a freed `SkinningBuffer`.
+         */
+        fun destroyEntitiesAndSkinningBuffer(
+            primaryEntity: Int,
+            blendEntity: Int,
+            destroyEntity: (Int) -> Unit,
+            destroySkinningBuffer: () -> Unit,
+        ) {
+            destroyEntities(primaryEntity, blendEntity, destroyEntity)
+            destroySkinningBuffer()
+        }
     }
 
     /**
