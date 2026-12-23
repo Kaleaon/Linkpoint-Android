@@ -3,6 +3,8 @@ package app.linkpoint.viewer.data
 import android.content.SharedPreferences
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.audio.MediaFilterRulesCodec
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -1274,5 +1276,136 @@ class PrefsCustomGridTest {
         val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
         assertEquals(vip1, prefs.loadVipFriendIds(localAliceScope))
         assertEquals(folder1, prefs.loadProtectedFolderIds(localAliceScope))
+    }
+
+    @Test
+    fun removeCustomGridPurgesCanonicalAndLegacyMediaFilterKeysForTargetGridOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val grid2 = Grid(
+            key = LoginClient.customGridKey("http://metro.example.org:8002/", "metro"),
+            label = "Metropolis",
+            loginUrl = "http://metro.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val grid1AliceScope = prefs.canonicalAccountScope(grid1.key, "Alice Resident")
+        val grid1AliceLegacy = "${grid1.key}_Alice Resident"
+        val grid1BobScope = prefs.canonicalAccountScope(grid1.key, "Bob Resident")
+        val grid2AliceScope = prefs.canonicalAccountScope(grid2.key, "Alice Resident")
+        val grid2AliceLegacy = "${grid2.key}_Alice Resident"
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+
+        val grid1AliceRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.craft.example.org"),
+        )
+        val grid1BobRules = MediaFilterRules(allowedDomains = listOf("bob.example.org"))
+        val grid2AliceRules = MediaFilterRules(allowedDomains = listOf("metro.example.org"))
+        val agniAliceRules = MediaFilterRules(blockedDomains = listOf("blocked.agni.example.org"))
+
+        prefs.saveMediaFilterRules(grid1AliceScope, grid1AliceRules)
+        prefs.saveMediaFilterRules(grid1BobScope, grid1BobRules)
+        prefs.saveMediaFilterRules(grid2AliceScope, grid2AliceRules)
+        prefs.saveMediaFilterRules(agniAliceScope, agniAliceRules)
+
+        val grid1AliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceScope)}"
+        val grid1AliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceLegacy)}"
+        val grid1BobCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1BobScope)}"
+        val grid2AliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid2AliceScope)}"
+        val grid2AliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid2AliceLegacy)}"
+        val agniAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+
+        sp.edit()
+            .putString(grid1AliceLegacyKey, MediaFilterRulesCodec.encode(grid1AliceRules))
+            .putString(grid2AliceLegacyKey, MediaFilterRulesCodec.encode(grid2AliceRules))
+            .apply()
+
+        val _ = prefs.removeCustomGrid(grid1.key)
+
+        // Deleted custom grid canonical and legacy keys are purged.
+        assertFalse(sp.contains(grid1AliceCanonicalKey))
+        assertFalse(sp.contains(grid1AliceLegacyKey))
+        assertFalse(sp.contains(grid1BobCanonicalKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(grid1AliceScope, grid1AliceLegacy))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(grid1BobScope))
+
+        // Other custom grid and built-in grid keys remain intact.
+        assertTrue(sp.contains(grid2AliceCanonicalKey))
+        assertTrue(sp.contains(grid2AliceLegacyKey))
+        assertTrue(sp.contains(agniAliceCanonicalKey))
+        assertEquals(grid2AliceRules, prefs.loadMediaFilterRules(grid2AliceScope))
+        assertEquals(agniAliceRules, prefs.loadMediaFilterRules(agniAliceScope))
+    }
+
+    @Test
+    fun removeSavedAccountPurgesCanonicalAndLegacyMediaFilterKeysForTargetAccountOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniAliceLegacy = "${Grid.AGNI.key}_Alice Resident"
+        val agniBobScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val agniBobLegacy = "${Grid.AGNI.key}_Bob Resident"
+        val customAliceScope = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+        val customAliceLegacy = "${customGrid.key}_Alice Resident"
+
+        val aliceAgniRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.example.net"),
+        )
+        val bobAgniRules = MediaFilterRules(allowedDomains = listOf("bob.example.org"))
+        val aliceCustomRules = MediaFilterRules(blockedDomains = listOf("custom.example.net"))
+
+        prefs.saveMediaFilterRules(agniAliceScope, aliceAgniRules)
+        prefs.saveMediaFilterRules(agniBobScope, bobAgniRules)
+        prefs.saveMediaFilterRules(customAliceScope, aliceCustomRules)
+
+        val agniAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val agniAliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceLegacy)}"
+        val agniBobLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniBobLegacy)}"
+        val customAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(customAliceScope)}"
+        val customAliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(customAliceLegacy)}"
+
+        sp.edit()
+            .putString(agniAliceLegacyKey, MediaFilterRulesCodec.encode(aliceAgniRules))
+            .putString(agniBobLegacyKey, MediaFilterRulesCodec.encode(bobAgniRules))
+            .putString(customAliceLegacyKey, MediaFilterRulesCodec.encode(aliceCustomRules))
+            .apply()
+
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Alice Resident")
+
+        // Removed account canonical and legacy keys are purged.
+        assertFalse(sp.contains(agniAliceCanonicalKey))
+        assertFalse(sp.contains(agniAliceLegacyKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(agniAliceScope, agniAliceLegacy))
+
+        // Other resident on same grid and same resident on custom grid remain intact.
+        assertTrue(sp.contains(agniBobLegacyKey))
+        assertTrue(sp.contains(customAliceCanonicalKey))
+        assertTrue(sp.contains(customAliceLegacyKey))
+        assertEquals(bobAgniRules, prefs.loadMediaFilterRules(agniBobScope))
+        assertEquals(aliceCustomRules, prefs.loadMediaFilterRules(customAliceScope))
+
+        // Removing the custom grid account purges its canonical and legacy keys without affecting Bob on Agni.
+        val _ = prefs.removeSavedAccount(customGrid.key, "Alice Resident")
+        assertFalse(sp.contains(customAliceCanonicalKey))
+        assertFalse(sp.contains(customAliceLegacyKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(customAliceScope, customAliceLegacy))
+        assertEquals(bobAgniRules, prefs.loadMediaFilterRules(agniBobScope))
     }
 }

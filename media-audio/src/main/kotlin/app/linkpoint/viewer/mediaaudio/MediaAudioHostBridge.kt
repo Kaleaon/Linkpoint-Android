@@ -253,6 +253,9 @@ object MediaAudioHostBridge {
     private var performPttHapticImpl: (View?, Boolean, Boolean) -> Unit = { _, _, _ -> }
 
     @Volatile
+    private var performBackgroundPttHapticImpl: (Context, Boolean, Boolean) -> Unit = { _, _, _ -> }
+
+    @Volatile
     private var configureSharedMediaWebViewImpl: (WebView) -> Unit = { _ -> }
 
     @Volatile
@@ -361,6 +364,7 @@ object MediaAudioHostBridge {
         getVoiceNotificationChannelState: (Context) -> VoiceNotificationHostChannelState? = { null },
         getVoiceCallActionCallbacks: (Context) -> VoiceCallActionHostCallbacks? = { null },
         performPttHaptic: (View?, Boolean, Boolean) -> Unit = { _, _, _ -> },
+        performBackgroundPttHaptic: (Context, Boolean, Boolean) -> Unit = { _, _, _ -> },
         configureSharedMediaWebView: (WebView) -> Unit = { _ -> },
         applySharedMediaWebViewMute: (WebView, Boolean) -> Unit = { _, _ -> },
         createSharedMediaWebViewClient: (
@@ -401,6 +405,7 @@ object MediaAudioHostBridge {
         getVoiceNotificationChannelStateImpl = getVoiceNotificationChannelState
         getVoiceCallActionCallbacksImpl = getVoiceCallActionCallbacks
         performPttHapticImpl = performPttHaptic
+        performBackgroundPttHapticImpl = performBackgroundPttHaptic
         configureSharedMediaWebViewImpl = configureSharedMediaWebView
         applySharedMediaWebViewMuteImpl = applySharedMediaWebViewMute
         createSharedMediaWebViewClientImpl = createSharedMediaWebViewClient
@@ -594,6 +599,15 @@ object MediaAudioHostBridge {
     ) {
         ensureInitialized()
         performPttHapticImpl(view, isMicOpen, enabled)
+    }
+
+    fun performBackgroundPttHaptic(
+        context: Context,
+        isMicOpen: Boolean,
+        enabled: Boolean,
+    ) {
+        ensureInitialized()
+        performBackgroundPttHapticImpl(context, isMicOpen, enabled)
     }
 
     fun configureSharedMediaWebView(webView: WebView) {
