@@ -2272,9 +2272,10 @@ private fun AutomationRuleEditorSheet(
                     .fillMaxWidth()
                     .testTag("rule_guards_card"),
             ) {
+                val guardListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(guardListSpacing),
                 ) {
                     conditions.forEachIndexed { idx, condition ->
                         Row(
@@ -2313,7 +2314,7 @@ private fun AutomationRuleEditorSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("rule_guard_composer"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(guardListSpacing),
                         ) {
                             ThemedFlowActionRow(horizontalSpacing = 6.dp) {
                                 for (condType in GUARD_COMPOSER_TYPES) {
@@ -2343,7 +2344,7 @@ private fun AutomationRuleEditorSheet(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(guardListSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = { showGuardComposer = false },
@@ -2848,9 +2849,10 @@ private fun CrowdThresholdEditor(
     tagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2865,7 +2867,7 @@ private fun CrowdThresholdEditor(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
             ) {
                 ThemedIconButton(
                     onClick = {
@@ -2940,7 +2942,7 @@ private fun FriendOrContactSetEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(horizontalSpacing = 6.dp) {
             ThemedChip(
@@ -3030,7 +3032,7 @@ private fun MaturityTierPicker(
     val selectedTiers = AutomationMaturityMatcher.parseTiers(matchValue)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.automation_maturity_tiers_label),
@@ -3093,13 +3095,14 @@ private fun ScheduleWindowEditor(
     val startInvalid = AutomationScheduleWindow.parseTimeToMinute(startText) == null
     val endInvalid = AutomationScheduleWindow.parseTimeToMinute(endText) == null
 
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = startText,

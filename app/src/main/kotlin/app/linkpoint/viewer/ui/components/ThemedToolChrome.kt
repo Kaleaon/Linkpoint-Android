@@ -653,7 +653,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = if (isLight) Color.Black else Color.White // guardrail-allow-hardcoded-color: WCAG contrast anchor
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2049,7 +2049,9 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
+                val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
+                ColorContrast.contrastRatio(blackAnchor, baseBg) > ColorContrast.contrastRatio(whiteAnchor, baseBg)
             }
             val backgrounds = listOf(baseBg) + frostedPanelCompositeEnvelope(
                 baseSurface = baseBg,
@@ -2957,29 +2959,33 @@ fun ThemedHudIconButton(
         colorScheme = cs,
         glassEnabled = glassEnabled,
     )
-    val borderModifier = if (tokens.drawExplicitBorder) {
-        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
-    } else {
-        Modifier
-    }
-    ThemedFilledTonalIconButton(
-        onClick = onClick,
-        modifier = modifier
-            .defaultMinSize(
-                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-            )
-            .then(borderModifier),
-        enabled = enabled,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = tokens.shape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = tokens.containerColor,
-            contentColor = tokens.contentColor,
-        ),
-        interactionSource = interactionSource,
-        playInteractionSound = playInteractionSound,
-        content = content,
-    )
+        containerColor = Color.Transparent,
+        contentColor = tokens.contentColor,
+        border = if (tokens.drawExplicitBorder) look.borderStroke(tokens.borderColor, tokens.borderWidth) else null,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+    ) {
+        ThemedFilledTonalIconButton(
+            onClick = onClick,
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                ),
+            enabled = enabled,
+            shape = tokens.shape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = tokens.containerColor,
+                contentColor = tokens.contentColor,
+            ),
+            interactionSource = interactionSource,
+            playInteractionSound = playInteractionSound,
+            content = content,
+        )
+    }
 }
 
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */

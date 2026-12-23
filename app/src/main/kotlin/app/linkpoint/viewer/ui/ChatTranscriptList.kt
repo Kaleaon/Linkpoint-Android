@@ -167,7 +167,7 @@ internal fun TranscriptList(
             listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
                 val locale = Locale.getDefault()

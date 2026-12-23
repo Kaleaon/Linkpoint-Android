@@ -3031,7 +3031,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("\n    paths:\n", ci_text)
 
         reusable_workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
-        preflight_steps = reusable_workflow["jobs"]["preflight"]["steps"]
+        preflight_steps = reusable_workflow["jobs"]["detect-changes"]["steps"]
         changes_step = next(step for step in preflight_steps if step.get("id") == "changes")
         changes_env = changes_step.get("env") or {}
         self.assertEqual(changes_env.get("PR_NUMBER"), "${{ github.event.pull_request.number }}")
@@ -3267,23 +3267,26 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             jobs,
             "sensitive-path-gate must live in dedicated .github/workflows/sensitive-path-gate.yml so unapproved sensitive PRs still run downstream verification and review events re-evaluate in seconds",
         )
-        preflight_job = jobs.get("preflight", {})
-        self.assertEqual(preflight_job.get("name"), "Preflight & Repo Guardrails")
-        self.assertNotIn("if", preflight_job)
-        preflight_steps = preflight_job.get("steps", [])
-        preflight_helper_steps = [
+        detect_job = jobs.get("detect-changes", {})
+        self.assertEqual(detect_job.get("name"), "Detect Changes")
+        self.assertNotIn("if", detect_job)
+        guardrails_job = jobs.get("repo-guardrails", {})
+        self.assertEqual(guardrails_job.get("name"), "Repo Guardrails")
+        self.assertNotIn("if", guardrails_job)
+        root_steps = detect_job.get("steps", []) + guardrails_job.get("steps", [])
+        root_helper_steps = [
             step
-            for step in preflight_steps
+            for step in root_steps
             if "unittest discover" in str(step.get("run") or "")
             or "run_helper_tests.py" in str(step.get("run") or "")
         ]
-        self.assertEqual(preflight_helper_steps, [])
+        self.assertEqual(root_helper_steps, [])
 
         helper_job = jobs.get("ci-helper-tests", {})
-        self.assertEqual(helper_job.get("needs"), ["preflight"])
+        self.assertEqual(helper_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             helper_job.get("if"),
-            "needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
+            "needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
         helper_steps = [
             step
@@ -3309,17 +3312,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
 
         self.assertIn("lib-lint-debug", jobs, "Expected dedicated parallel 'lib-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["preflight"])
+        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["lib-lint-debug"].get("if"),
-            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
         )
 
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["preflight"])
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
-            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
         )
         debug_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-debug"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", debug_lint_uses)
@@ -3329,34 +3332,34 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":app:lintDebug", str(debug_lint_step.get("run") or ""))
 
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-release"].get("needs"), ["preflight", "app-checks"])
+        self.assertEqual(jobs["app-lint-release"].get("needs"), ["detect-changes", "app-checks"])
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
-        self.assertEqual(jobs["app-build"].get("needs"), ["preflight", "app-checks"])
+        self.assertEqual(jobs["app-build"].get("needs"), ["detect-changes", "app-checks"])
         self.assertEqual(
             jobs["app-build"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
-        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["preflight", "app-checks"])
+        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["detect-changes", "app-checks"])
         self.assertEqual(
             jobs["app-instrumentation"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight", "app-checks"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "app-checks"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
-        self.assertEqual(jobs["benchmarks"].get("needs"), ["preflight", "core-and-mockgrid", "app-checks"])
+        self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "core-and-mockgrid", "app-checks"])
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -3375,11 +3378,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertEqual(
             verify_gate_env.get("RUN_LIB_LINT_DEBUG"),
-            "${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+            "${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             verify_gate_env.get("RUN_APP_LINT_DEBUG"),
-            "${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+            "${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
@@ -3397,12 +3400,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 (
                     "core-and-mockgrid",
                     "Publish core & mockgrid JUnit test report",
-                    "${{ !cancelled() && needs.preflight.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}",
+                    "${{ !cancelled() && needs.detect-changes.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}",
                 ),
                 (
                     "app-checks",
                     "Publish library JUnit test report",
-                    "${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}",
+                    "${{ !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}",
                 ),
                 (
                     "app-unit-tests",
@@ -3446,7 +3449,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(len(app_checks_upload_steps), 1)
         self.assertEqual(
             str(app_checks_upload_steps[0].get("if") or ""),
-            "(failure() || cancelled()) && needs.preflight.outputs.app == 'true'",
+            "(failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'",
         )
 
         app_unit_upload_steps = [
@@ -3505,7 +3508,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "verify-gate job must not use always()",
         )
 
-        preflight_outputs = jobs.get("preflight", {}).get("outputs", {})
+        preflight_outputs = jobs.get("detect-changes", {}).get("outputs", {})
         self.assertEqual(
             preflight_outputs.get("wear"),
             "${{ steps.changes.outputs.wear }}",
@@ -3513,10 +3516,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         wear_job = jobs.get("wear-test-and-lint")
         self.assertIsInstance(wear_job, dict)
         assert isinstance(wear_job, dict)
-        self.assertEqual(wear_job.get("needs"), ["preflight"])
+        self.assertEqual(wear_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             wear_job.get("if"),
-            "needs.preflight.outputs.wear == 'true'",
+            "needs.detect-changes.outputs.wear == 'true'",
         )
         wear_steps = wear_job.get("steps", [])
         wear_uses = [str(step.get("uses") or "") for step in wear_steps]
@@ -3549,10 +3552,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
         assert isinstance(import_build_job, dict)
-        self.assertEqual(import_build_job.get("needs"), ["preflight", "app-checks"])
+        self.assertEqual(import_build_job.get("needs"), ["detect-changes", "app-checks"])
         self.assertEqual(
             import_build_job.get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}",
         )
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
@@ -3592,7 +3595,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             check=True,
         )
         workflow = json.loads(ruby_extract.stdout)
-        preflight_outputs = workflow["jobs"]["preflight"]["outputs"]
+        preflight_outputs = workflow["jobs"]["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("spotless_full"),
             "${{ steps.changes.outputs.spotless_full }}",
@@ -3603,7 +3606,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             spotless_step.get("env", {}).get("SPOTLESS_FULL"),
-            "${{ needs.preflight.outputs.spotless_full }}",
+            "${{ needs.detect-changes.outputs.spotless_full }}",
         )
         script = str(spotless_step["run"])
         marker = 'if [ "${RUN_CORE}" = "true" ]; then'

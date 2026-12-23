@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,14 +54,16 @@ internal fun SharedCachePurgeActionRow(
     clearAllGridsTestTag: String = "settings_cache_clear_all",
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val destructiveColors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error)
-    val destructiveBorder = BorderStroke(
-        1.dp,
-        if (enabled) cs.error else cs.error.copy(alpha = 0.38f),
+    val destructiveBorder = look.borderStroke(
+        color = if (enabled) cs.error else cs.error.copy(alpha = 0.38f),
+        width = 1.dp,
     )
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onClearCurrentGrid,

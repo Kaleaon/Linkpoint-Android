@@ -148,11 +148,12 @@ internal fun FriendDetailSheetContent(
                 onDismiss = { friendShareFeedback = AsyncActionFeedback.Idle },
                 testTag = "friend_share_feedback_banner",
             )
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_social"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_social))
                 FlowRow(

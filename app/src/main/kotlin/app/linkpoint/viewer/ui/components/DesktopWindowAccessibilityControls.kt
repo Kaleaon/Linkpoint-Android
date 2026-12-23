@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -221,9 +220,9 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = BorderStroke(
-                width = look.controlBorderWidth.coerceAtLeast(1.dp),
+            border = look.borderStroke(
                 color = look.controlBorder,
+                width = look.controlBorderWidth.coerceAtLeast(1.dp),
             ),
             shadowElevation = look.cardElevation,
             modifier = Modifier
@@ -239,9 +238,11 @@ internal fun DesktopWindowGeometryPopover(
                 }
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Text(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
@@ -265,7 +266,7 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -333,7 +334,7 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -398,7 +399,7 @@ internal fun DesktopWindowGeometryPopover(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(

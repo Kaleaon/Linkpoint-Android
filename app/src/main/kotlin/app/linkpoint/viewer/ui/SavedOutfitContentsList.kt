@@ -266,7 +266,7 @@ internal fun SavedOutfitContentsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_contents_$folderId"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     folderContents.forEachIndexed { index, contentItem ->
                         if (index > 0) {

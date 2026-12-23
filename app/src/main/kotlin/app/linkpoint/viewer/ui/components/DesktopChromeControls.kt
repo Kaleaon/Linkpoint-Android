@@ -396,6 +396,7 @@ internal fun DesktopInlineChatInput(
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
 
     ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = height)
@@ -413,6 +414,7 @@ internal fun DesktopInlineChatInput(
         applySurfaceTreatment = false,
     ) {
         Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -583,6 +585,7 @@ internal fun DesktopTaskbarWindowPill(
     }
 
     ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
@@ -682,6 +685,7 @@ internal fun DesktopTaskbarToggleButton(
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
     ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)

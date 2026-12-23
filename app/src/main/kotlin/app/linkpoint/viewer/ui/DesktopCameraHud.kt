@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -159,9 +160,9 @@ internal fun resolveDesktopCameraHudBorder(
 ): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
     null
 } else {
-    BorderStroke(
-        width = layout.borderWidth.coerceAtLeast(1.dp),
+    layout.borderStroke(
         color = outlineColor,
+        width = layout.borderWidth.coerceAtLeast(1.dp),
     )
 }
 
@@ -192,6 +193,7 @@ internal fun DesktopCameraHud(
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val performHaptic = rememberHapticPerformer()
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
@@ -257,7 +259,7 @@ internal fun DesktopCameraHud(
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (isMacAqua) {
                     MacAquaTrafficLights()

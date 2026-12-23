@@ -6,7 +6,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -687,7 +686,7 @@ internal fun OfflineBuildStudioScreen(
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         Column(
             modifier = paneModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val viewportModifier = if (fillViewportHeight) {
                 Modifier
@@ -775,7 +774,7 @@ internal fun OfflineBuildStudioScreen(
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1336,7 +1335,10 @@ internal fun OfflineBuildStudioScreen(
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                            border = BorderStroke(1.dp, if (canDelete) cs.error else cs.outlineVariant),
+                            border = LocalLinkpointLook.current.borderStroke(
+                                color = if (canDelete) cs.error else cs.outlineVariant,
+                                width = 1.dp,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_build_delete_prim_button"),
@@ -1937,7 +1939,7 @@ private fun OfflineColladaExportDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("offline_build_collada_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.offline_build_collada_scope_title))
             ThemedFlowActionRow(
@@ -2602,7 +2604,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2694,7 +2696,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
                 val activeMapping = LegacyMappingOption.fromWireValue(face.texGen) ?: LegacyMappingOption.DEFAULT
@@ -2702,7 +2704,7 @@ private fun OfflineBuildTexturePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     LegacyMappingOption.entries.forEach { option ->
                         ThemedChip(

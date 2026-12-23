@@ -18,13 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -61,8 +59,10 @@ import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -433,8 +434,9 @@ private fun MarketplaceErrorBanner(
     enabled: Boolean,
     onRetry: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
         modifier = Modifier
             .fillMaxWidth()
@@ -446,7 +448,7 @@ private fun MarketplaceErrorBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
@@ -501,7 +503,7 @@ private fun MarketplaceListingsBody(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
-                    CircularProgressIndicator()
+                    CrystalLoader()
                     Text(
                         text = stringResource(R.string.inventory_marketplace_loading),
                         style = MaterialTheme.typography.bodyMedium,
@@ -780,7 +782,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         )
 
         MarketplaceListingStatus.INACTIVE -> Triple(
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.22f),
+            MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.TERTIARY),
             MaterialTheme.colorScheme.tertiary,
             R.string.inventory_marketplace_status_inactive,
         )
@@ -804,7 +806,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(CircleShape)
+                    .clip(LocalLinkpointLook.current.badgeShape)
                     .background(fgColor),
             )
             Text(
