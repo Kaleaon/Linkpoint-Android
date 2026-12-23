@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -34,7 +37,10 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
@@ -483,6 +489,183 @@ class LookCompareComposeTest {
         }
         composeRule.waitForIdle()
         assertTrue("Expected dragging right in RTL to increase splitRatio (got $ratio)", ratio > 0.25f)
+    }
+
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTop: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    private fun assertViewportLookCompareBadgesClearSafeDrawingInsets(layoutDirection: LayoutDirection) {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = 0.25f,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 32f
+        val cutoutTopDp = 40f
+        val cutoutLeftDp = 28f
+        val cutoutRightDp = 16f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutTop = (cutoutTopDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+        val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "[$layoutDirection] Expected Before badge on physical left of After badge (before=$beforeBounds, after=$afterBounds)",
+            beforeBounds.left < afterBounds.left,
+        )
+        assertTrue(
+            "[$layoutDirection] Expected Before badge top (${beforeBounds.top}) to clear cutout+8dp (${cutoutTopDp + 8f}.dp)",
+            beforeBounds.top >= (overlayBounds.top + (cutoutTopDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected After badge top (${afterBounds.top}) to clear cutout+8dp (${cutoutTopDp + 8f}.dp)",
+            afterBounds.top >= (overlayBounds.top + (cutoutTopDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected Before badge left (${beforeBounds.left}) to clear left cutout+8dp (${cutoutLeftDp + 8f}.dp)",
+            beforeBounds.left >= (overlayBounds.left + (cutoutLeftDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected After badge right (${afterBounds.right}) to clear right cutout+8dp (${cutoutRightDp + 8f}.dp)",
+            afterBounds.right <= (overlayBounds.right - (cutoutRightDp + 7f).dp),
+        )
+
+        // Divider handle remains full-bleed in height and aligned to the raw unpadded viewport width.
+        assertEquals(
+            "[$layoutDirection] Expected divider handle top to stay full-bleed",
+            overlayBounds.top.value,
+            handleBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "[$layoutDirection] Expected divider handle bottom to stay full-bleed",
+            overlayBounds.bottom.value,
+            handleBounds.bottom.value,
+            1f,
+        )
+        val expectedHandleCenterX = overlayBounds.left.value + (overlayBounds.right.value - overlayBounds.left.value) * 0.25f
+        val actualHandleCenterX = (handleBounds.left.value + handleBounds.right.value) / 2f
+        assertEquals(
+            "[$layoutDirection] Expected divider handle center to align with raw viewport width",
+            expectedHandleCenterX,
+            actualHandleCenterX,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun viewportLookCompareBadgesClearSafeDrawingInsetsWhileDividerStaysFullBleedInLtr() {
+        assertViewportLookCompareBadgesClearSafeDrawingInsets(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun viewportLookCompareBadgesClearSafeDrawingInsetsWhileDividerStaysFullBleedInRtl() {
+        assertViewportLookCompareBadgesClearSafeDrawingInsets(LayoutDirection.Rtl)
+    }
+
+    @Test
+    fun viewportLookCompareBadgesUseShellOverlayInsetsWithoutDoubleCountingTopSafeArea() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides PaddingValues(top = 64.dp),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = 0.25f,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 12f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+        val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+
+        // Top inset uses LocalShellOverlayInsets (64.dp) + 8.dp = 72.dp without adding statusTop (28.dp).
+        assertEquals(overlayBounds.top.value + 72f, beforeBounds.top.value, 1.5f)
+        assertEquals(overlayBounds.top.value + 72f, afterBounds.top.value, 1.5f)
+
+        // Horizontal sides still respect display cutouts because shell overlay horizontal insets are 0.dp.
+        assertTrue(
+            "Expected Before badge left (${beforeBounds.left}) to clear left cutout+8dp",
+            beforeBounds.left >= (overlayBounds.left + (cutoutLeftDp + 7f).dp),
+        )
+        assertTrue(
+            "Expected After badge right (${afterBounds.right}) to clear right cutout+8dp",
+            afterBounds.right <= (overlayBounds.right - (cutoutRightDp + 7f).dp),
+        )
+
+        // Divider handle remains full-bleed.
+        assertEquals(overlayBounds.top.value, handleBounds.top.value, 1f)
+        assertEquals(overlayBounds.bottom.value, handleBounds.bottom.value, 1f)
+        val expectedHandleCenterX = overlayBounds.left.value + (overlayBounds.right.value - overlayBounds.left.value) * 0.25f
+        val actualHandleCenterX = (handleBounds.left.value + handleBounds.right.value) / 2f
+        assertEquals(expectedHandleCenterX, actualHandleCenterX, 1.5f)
     }
 
     @Test

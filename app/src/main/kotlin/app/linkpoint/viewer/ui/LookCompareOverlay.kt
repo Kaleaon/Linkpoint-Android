@@ -352,6 +352,7 @@ internal fun ViewportLookCompareOverlay(
     beforeLabel: String?,
     onSplitRatioChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     if (!visible) return
     SplitWipeDividerChrome(
@@ -364,6 +365,9 @@ internal fun ViewportLookCompareOverlay(
         beforeBadgeTestTag = "viewport_look_compare_before_badge",
         afterBadgeTestTag = "viewport_look_compare_after_badge",
         modifier = modifier.fillMaxSize(),
+        badgeInsetModifier = Modifier
+            .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+            .then(badgeInsetModifier),
     )
 }
 
@@ -431,6 +435,7 @@ private fun SplitWipeDividerChrome(
     beforeBadgeTestTag: String,
     afterBadgeTestTag: String,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -454,20 +459,27 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
-        SplitBadgePill(
-            text = beforeLabel,
+        Box(
             modifier = Modifier
-                .align(AbsoluteAlignment.TopLeft)
-                .padding(8.dp)
-                .testTag(beforeBadgeTestTag),
-        )
-        SplitBadgePill(
-            text = afterLabel,
-            modifier = Modifier
-                .align(AbsoluteAlignment.TopRight)
-                .padding(8.dp)
-                .testTag(afterBadgeTestTag),
-        )
+                .fillMaxSize()
+                .then(badgeInsetModifier),
+            contentAlignment = AbsoluteAlignment.TopLeft,
+        ) {
+            SplitBadgePill(
+                text = beforeLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopLeft)
+                    .padding(8.dp)
+                    .testTag(beforeBadgeTestTag),
+            )
+            SplitBadgePill(
+                text = afterLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopRight)
+                    .padding(8.dp)
+                    .testTag(afterBadgeTestTag),
+            )
+        }
 
         // Vertical divider line with subtle scrim halo for legibility over bright skies.
         Box(

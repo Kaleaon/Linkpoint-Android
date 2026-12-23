@@ -3046,6 +3046,7 @@ fun ThemedLinearTrack(
             resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             ),
         )
@@ -3143,6 +3144,7 @@ fun ThemedStackedTrack(
             resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             ),
         )
