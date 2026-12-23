@@ -438,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">圆环</string>
     <string name="offline_build_studio_alpha">透明度</string>
+    <string name="offline_build_studio_blank_texture">空白</string>
+    <string name="offline_build_studio_clear_texture">清除</string>
     <string name="offline_build_studio_create_prim">创建图元</string>
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
@@ -447,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
+    <string name="offline_build_studio_texture_label">贴图：%1$s</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_build_studio_viewport_cd">离线建造工作室 3D 视口</string>
     <string name="offline_build_studio_viewport_fallback_body">此设备上的 3D 预览已暂停或不可用。对象、纹理和对齐数值控件仍完全可用。</string>
@@ -1866,6 +1869,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">可用存储空间不足（需要 %1$s，可用 %2$s）</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
