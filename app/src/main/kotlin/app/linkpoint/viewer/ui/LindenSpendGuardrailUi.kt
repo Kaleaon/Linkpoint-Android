@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -329,8 +330,9 @@ internal fun SpendGuardrailsConfigDialog(
         R.string.transactions_guardrails_limit_range_error,
         LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
     )
-    val duplicateRangeError = stringResource(
-        R.string.transactions_guardrails_duplicate_window_range_error,
+    val duplicateRangeError = pluralStringResource(
+        R.plurals.transactions_guardrails_duplicate_window_range_error,
+        LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
         LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
     )
 

@@ -36,6 +36,7 @@ internal class GlesDrawShadowState {
 
     private var lastPbrMapFlagsMask = -1
     private var lastPbrMapFlipYMask = -1
+    private var lastSpecularMapParamsMask = -1
 
     private var normalScaleValid = false
     private var lastNormalScale = 1f
@@ -130,6 +131,7 @@ internal class GlesDrawShadowState {
         pbrParamsValid = false
         lastPbrMapFlagsMask = -1
         lastPbrMapFlipYMask = -1
+        lastSpecularMapParamsMask = -1
         normalScaleValid = false
         occlusionStrengthValid = false
         iorValid = false
@@ -262,6 +264,22 @@ internal class GlesDrawShadowState {
                 (if (occlusionFlip) 8 else 0)
         if (mask == lastPbrMapFlipYMask) return false
         lastPbrMapFlipYMask = mask
+        return true
+    }
+
+    fun shouldUploadSpecularMapParams(
+        loc: Int,
+        hasSpecularMap: Boolean,
+        specularFlipY: Boolean,
+        specularTexLinear: Boolean,
+    ): Boolean {
+        if (loc < 0) return false
+        val mask =
+            (if (hasSpecularMap) 1 else 0) or
+                (if (specularFlipY) 2 else 0) or
+                (if (specularTexLinear) 4 else 0)
+        if (mask == lastSpecularMapParamsMask) return false
+        lastSpecularMapParamsMask = mask
         return true
     }
 
@@ -513,7 +531,8 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_MR = 2
         const val KHR_SLOT_EMISSIVE = 3
         const val KHR_SLOT_OCCLUSION = 4
-        const val KHR_SLOT_COUNT = 5
+        const val KHR_SLOT_SPECULAR = 5
+        const val KHR_SLOT_COUNT = 6
     }
 }
 

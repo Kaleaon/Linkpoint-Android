@@ -339,7 +339,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val isDisplayP3OutputActive: Boolean
         get() = false
 
-    fun isHdrSnapshotEligible(batterySaverActive: Boolean = batterySaverEnabled): Boolean = false
+    fun isHdrSnapshotEligible(
+        batterySaverActive: Boolean = batterySaverEnabled,
+        thermalProtectionActive: Boolean = false,
+    ): Boolean = false
 
     suspend fun captureHdrLinearFrame(
         maxEdgePx: Int = 2048,
@@ -377,6 +380,22 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
     var hudEditLayoutMode: Boolean
+    var hudLoupeModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)?
+        get() = null
+        set(_) {}
+    var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)?
+        get() = null
+        set(_) {}
+    var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)?
+        get() = null
+        set(_) {}
+    var onHudLoupeCancel: (() -> Unit)?
+        get() = null
+        set(_) {}
+    fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = null
     var showHudsInMouselook: Boolean
     val hudScaleFactor: Float
     val hudOffsetX: Float
@@ -385,7 +404,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setVramBudgetMb(mb: Int)
     fun updateDeviceTier(tier: app.linkpoint.core.DeviceTier) = Unit
     override fun applyDeviceTier(tier: app.linkpoint.core.DeviceTier) = updateDeviceTier(tier)
-    fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
+    fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean = false,
+        friendIds: Set<UUID> = emptySet(),
+    )
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
     fun setGriefPanicShieldActive(active: Boolean) = Unit
