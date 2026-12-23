@@ -74,6 +74,12 @@ enum class PersistentSidePaneMode {
         RADAR -> MAP
         MAP -> BOTH
     }
+
+    fun previous(): PersistentSidePaneMode = when (this) {
+        BOTH -> MAP
+        RADAR -> BOTH
+        MAP -> RADAR
+    }
 }
 
 /** Destinations that host a contextual two-pane detail split on wide/foldable layouts. */
