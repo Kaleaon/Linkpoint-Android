@@ -19,8 +19,8 @@
     <string name="automation_routine_copy_name">%1$s Copy</string>
     <string name="avatar_render_settings_add_resident">+ Add Resident</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Add avatar render exception</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Render friends in full detail even above the %1$s ARC limit</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Render friends in full detail even when the global ARC limit is active</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Prioritize friends in full detail above the %1$s ARC limit, within active device crowd and safety limits</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Prioritize friends in full detail when the global ARC limit is active, within active device crowd and safety limits</string>
     <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
     <string name="avatar_render_settings_clear_all">Clear All</string>
     <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
