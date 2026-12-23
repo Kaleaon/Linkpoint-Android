@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Add
@@ -129,7 +128,6 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -299,6 +297,31 @@ fun LoginScreen(host: ViewerHost) {
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
+    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = if (startupOverlay == StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginOptionsSoftKeyLabel,
+                onInvoke = { showAppearance = true },
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (startupOverlay != StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginBackSoftKeyLabel,
+                onInvoke = { startupOverlay = StartupOverlay.NONE },
+            )
+        } else {
+            null
+        },
+    )
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
     LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
@@ -888,101 +911,6 @@ private fun LoginAutoPromptAndDeepLinkEffects(
             passwordEditedManually = passwordEditedManually,
             unlockedAccountKey = unlockedAccountKey,
         )
-    }
-}
-
-@Composable
-private fun LoginStartupOverlay(
-    host: ViewerHost,
-    startupOverlay: StartupOverlay,
-    gridKey: String,
-    name: String,
-    onBack: () -> Unit,
-    onNavigateOverlay: (StartupOverlay) -> Unit,
-    onOpenDiagnosticsFromDev: () -> Unit,
-    onOpenMcpFromDev: () -> Unit,
-    onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val navigateStartupOverlayBack = onBack
-    val overlayTitle = when (startupOverlay) {
-        StartupOverlay.SOUND -> stringResource(R.string.shell_login_overlay_sound)
-        StartupOverlay.SETTINGS -> stringResource(R.string.shell_login_overlay_settings)
-        StartupOverlay.CONTROLS -> stringResource(R.string.shell_login_overlay_controls)
-        StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
-        StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
-        StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
-        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
-        StartupOverlay.NONE -> ""
-    }
-    PredictiveBackContentHost(
-        enabled = true,
-        onBack = navigateStartupOverlayBack,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .safeAreaChromePadding(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedIconButton(
-                    onClick = navigateStartupOverlayBack,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_login_back_cd))
-                }
-                Text(
-                    text = overlayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.linkpointHeading(),
-                )
-            }
-            ThemedHorizontalDivider()
-            when (startupOverlay) {
-                StartupOverlay.SOUND -> SoundScreen(host)
-
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
-                    onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
-                    onEdit2dHudLayout = null,
-                )
-
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
-
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = onOpenDiagnosticsFromDev,
-                    onOpenMcpAgent = onOpenMcpFromDev,
-                )
-
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
-
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
-
-                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
-                    host = host,
-                    currentGridKey = gridKey,
-                    currentResidentName = name,
-                    onConnectAndTeleport = onConnectAndTeleport,
-                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
-                        OfflineHubTab.BUILD_STUDIO
-                    } else {
-                        OfflineHubTab.CHAT_LOGS
-                    },
-                )
-
-                StartupOverlay.NONE -> Unit
-            }
-        }
     }
 }
 

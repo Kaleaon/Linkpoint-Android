@@ -1458,10 +1458,15 @@ class WorkloadSamplesTests(unittest.TestCase):
         multi_args = live.build_arg_parser().parse_args(["--profile", "sparse-baseline", "--samples", "3"])
         self.assertEqual(multi_args.samples, 3)
 
-        for bad in ("0", "-1", "abc"):
+        with self.assertRaises(SystemExit):
+            live.build_arg_parser().parse_args(["--profile", "sparse-baseline", "--samples", "abc"])
+
+        for bad in (0, -1, True):
             with self.subTest(bad=bad):
+                bad_args = live.build_arg_parser().parse_args(["--profile", "sparse-baseline"])
+                bad_args.samples = bad
                 with self.assertRaises(SystemExit):
-                    live.build_arg_parser().parse_args(["--profile", "sparse-baseline", "--samples", bad])
+                    live.run_workload_profile("sparse-baseline", bad_args)
 
     def test_run_workload_profile_boots_opensim_once_and_writes_per_sample_reports(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1493,7 +1498,7 @@ class WorkloadSamplesTests(unittest.TestCase):
 
             with mock.patch.object(live, "OpenSim", return_value=fake_sim) as mock_opensim, \
                  mock.patch.object(live, "gradle", side_effect=fake_gradle):
-                rc, report_paths, reports_data = live.run_workload_profile(
+                rc, report_path, reports_data = live.run_workload_profile(
                     "sparse-baseline",
                     args,
                     work_dir=work_dir,
@@ -1503,12 +1508,13 @@ class WorkloadSamplesTests(unittest.TestCase):
             mock_opensim.assert_called_once()
             fake_sim.boot.assert_called_once()
             fake_sim.stop.assert_called_once()
+            expected_dir = os.path.join(report_dir, "sparse-baseline")
             expected_paths = [
-                os.path.join(report_dir, f"sparse-baseline-sample-{idx}.json")
+                os.path.join(expected_dir, f"sample-{idx}.json")
                 for idx in range(1, 4)
             ]
             self.assertEqual(live_test_reports, expected_paths)
-            self.assertEqual(report_paths, expected_paths)
+            self.assertEqual(report_path, expected_dir)
             self.assertEqual([d["heapDeltaMb"] for d in reports_data], [2.0, 3.0, 4.0])
             for path in expected_paths:
                 self.assertTrue(os.path.isfile(path))

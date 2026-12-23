@@ -891,23 +891,13 @@ def prefetch_big_oar(cache=None):
     """Alias for prepare_big_oar() retained for --prefetch-big-oar callers."""
     return prepare_big_oar(cache=cache)
 
-def _positive_int(value):
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError) as exc:
-        raise argparse.ArgumentTypeError(f"invalid positive integer: {value!r}") from exc
-    if parsed < 1:
-        raise argparse.ArgumentTypeError(f"value must be >= 1 (got {parsed})")
-    return parsed
-
-
 def build_arg_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tests", action="append", help="Gradle --tests pattern to run; may be repeated (default: stable OpenSim live suites)")
     ap.add_argument("--profile", choices=CANONICAL_WORKLOAD_PROFILES, help="run a deterministic self-contained OAR reference workload profile benchmark")
     ap.add_argument("--all-profiles", action="store_true", help="run all four canonical OAR reference workload profiles sequentially")
-    ap.add_argument("--samples", type=_positive_int, default=1, help="number of benchmark samples to run per workload profile against one OpenSim boot (default: 1)")
     ap.add_argument("--seed", type=int, default=DEFAULT_WORKLOAD_SEED, help=f"deterministic seed for workload OAR generation (default: {DEFAULT_WORKLOAD_SEED})")
+    ap.add_argument("--samples", type=int, default=1, help="number of workload benchmark samples to run against one booted OpenSim instance (default: 1)")
     ap.add_argument("--report-dir", default=None, help="directory for JSON workload benchmark reports (default: <work>/reports)")
     ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
@@ -964,13 +954,22 @@ def run_workload_profile(profile_name, args, work_dir=None):
     report_dir = os.path.abspath(args.report_dir) if args.report_dir else os.path.join(WORK, "reports")
     os.makedirs(report_dir, exist_ok=True)
     if samples > 1:
-        sample_paths = [
-            os.path.join(report_dir, f"{profile_name}-sample-{idx}.json")
+        if os.path.basename(os.path.normpath(report_dir)) == profile_name:
+            profile_report_dir = report_dir
+        else:
+            profile_report_dir = os.path.join(report_dir, profile_name)
+        os.makedirs(profile_report_dir, exist_ok=True)
+        for existing in os.listdir(profile_report_dir):
+            if existing.endswith(".json"):
+                os.remove(os.path.join(profile_report_dir, existing))
+        sample_report_paths = [
+            os.path.join(profile_report_dir, f"sample-{idx}.json")
             for idx in range(1, samples + 1)
         ]
+        report_path = profile_report_dir
     else:
-        sample_paths = [os.path.join(report_dir, f"{profile_name}.json")]
-    report_path = sample_paths[0]
+        report_path = os.path.join(report_dir, f"{profile_name}.json")
+        sample_report_paths = [report_path]
 
     region_oars = []
     for r in spec["regions"]:
@@ -1001,7 +1000,7 @@ def run_workload_profile(profile_name, args, work_dir=None):
         "OPENSIM_HOME": "1",
         "OPENSIM_WORKLOAD_PROFILE": profile_name,
         "OPENSIM_WORKLOAD_SEED": str(args.seed),
-        "OPENSIM_WORKLOAD_REPORT": report_path,
+        "OPENSIM_WORKLOAD_REPORT": sample_report_paths[0],
         "OPENSIM_REGIONS": ",".join(r["name"] for r in spec["regions"]),
         "OPENSIM_ACCOUNTS": ";".join(f"{u}:{p}" for u, p, _ in spec["accounts"]),
     }
@@ -1020,10 +1019,10 @@ def run_workload_profile(profile_name, args, work_dir=None):
             rc = 0
         else:
             rc = 0
-            for idx, sample_report_path in enumerate(sample_paths, start=1):
-                sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_report_path)
+            for idx, sample_path in enumerate(sample_report_paths, start=1):
                 if samples > 1:
-                    log(f"running workload profile {profile_name} sample {idx}/{samples} -> {sample_report_path}")
+                    log(f"running workload sample {idx}/{samples} ({profile_name}) -> {sample_path}")
+                sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_path)
                 sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
                 if sample_rc != 0:
                     rc = sample_rc
@@ -1034,20 +1033,18 @@ def run_workload_profile(profile_name, args, work_dir=None):
         else:
             sim.stop()
 
-    if samples > 1:
-        reports_data = []
-        for sample_report_path in sample_paths:
-            if os.path.isfile(sample_report_path):
-                with open(sample_report_path, encoding="utf-8") as fh:
-                    sample_data = json.load(fh)
-                reports_data.append(sample_data)
-                log(f"workload report ({profile_name}) -> {sample_report_path}")
-                print(json.dumps(sample_data, indent=2), flush=True)
-        log(f"PROFILE {profile_name}:", "PASS" if rc == 0 else "FAIL")
-        return rc, sample_paths, reports_data
-
     report_data = None
-    if os.path.isfile(report_path):
+    if samples > 1:
+        loaded_samples = []
+        for sample_path in sample_report_paths:
+            if os.path.isfile(sample_path):
+                with open(sample_path, encoding="utf-8") as fh:
+                    loaded_samples.append(json.load(fh))
+        if loaded_samples:
+            report_data = loaded_samples
+            log(f"workload reports ({profile_name}, {len(loaded_samples)}/{samples} samples) -> {report_path}")
+            print(json.dumps(loaded_samples[-1], indent=2), flush=True)
+    elif os.path.isfile(report_path):
         with open(report_path, encoding="utf-8") as fh:
             report_data = json.load(fh)
         log(f"workload report ({profile_name}) -> {report_path}")
