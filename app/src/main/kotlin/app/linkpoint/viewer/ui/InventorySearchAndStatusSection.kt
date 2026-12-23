@@ -71,6 +71,7 @@ internal fun InventorySearchAndStatusSection(
     wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
     wornAttachmentIds: Set<UUID> = emptySet(),
     showSearchAndUtility: Boolean = true,
+    showDivider: Boolean = true,
 ) {
     with(uiState) {
         if (showSearchAndUtility) {
@@ -336,7 +337,7 @@ internal fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        if (showSearchAndUtility) {
+        if (showSearchAndUtility && showDivider) {
             ThemedHorizontalDivider(
                 modifier = Modifier.padding(top = 4.dp),
             )
