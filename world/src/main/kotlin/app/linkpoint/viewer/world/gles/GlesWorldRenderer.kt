@@ -2003,19 +2003,15 @@ class GlesWorldRenderer(
         }
 
         frames++
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs =
-                if (fpsClock > 0L &&
-                    frames > 0
-                ) {
-                    (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-                } else {
-                    0f
-                }
+        val fpsSample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        )
+        if (fpsSample != null) {
             publishFrameTelemetryStats(
-                frameCount = frames,
-                avgFrameMs = avgFrameMs,
+                frameCount = fpsSample.normalizedFps,
+                avgFrameMs = fpsSample.avgFrameMs,
                 nowNanos = frameTimeNanos,
                 effectiveBatterySaver = effectiveBatterySaver,
                 vsyncStatus = decision.statusBadge,
