@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt",
