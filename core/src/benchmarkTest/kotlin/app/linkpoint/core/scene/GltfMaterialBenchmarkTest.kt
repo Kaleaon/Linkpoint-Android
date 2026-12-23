@@ -86,8 +86,8 @@ class GltfMaterialBenchmarkTest {
         val initialResolved = ResolvedPbr.resolve(baseMaterials[0], parsedOverrides[0].faces[0].second)
         assertNotEquals(0, initialResolved.fingerprint())
 
-        val warmupRounds = 5
-        val sampleCount = 15
+        val warmupRounds = 12
+        val sampleCount = 30
 
         repeat(warmupRounds) {
             for (i in assets.indices) {

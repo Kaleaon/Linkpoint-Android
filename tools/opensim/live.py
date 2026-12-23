@@ -944,7 +944,7 @@ def run_workload_profile(profile_name, args, work_dir=None):
     if samples is None:
         samples = 1
     if isinstance(samples, bool) or not isinstance(samples, int) or samples < 1:
-        sys.exit(f"--samples must be an integer >= 1 (got {samples!r})")
+        sys.exit(f"--samples must be >= 1 (got {samples!r})")
     spec = resolve_profile_spec(profile_name, udp_port=args.udp_port, neighbour_udp=args.neighbour_udp_port)
     extra_ports = [r["udp_port"] for r in spec["regions"][2:]]
     validate_ports(args.login_port, args.udp_port, args.neighbour_udp_port, extra_udp_ports=extra_ports)

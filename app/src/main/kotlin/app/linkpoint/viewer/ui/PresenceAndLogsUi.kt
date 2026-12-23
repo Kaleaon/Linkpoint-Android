@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -392,7 +393,7 @@ fun PresenceSettingsDialog(
         mutableStateOf(presence.busyAutoDeclineInventory)
     }
     var autoAwayTimeoutSeconds by remember(presence.autoAwayTimeoutSeconds) {
-        mutableStateOf(presence.normalizedAutoAwayTimeoutSeconds())
+        mutableIntStateOf(presence.normalizedAutoAwayTimeoutSeconds())
     }
     var autoAwayOnBackground by remember(presence.autoAwayOnBackground) {
         mutableStateOf(presence.autoAwayOnBackground)
@@ -818,7 +819,7 @@ fun ChatLogHistorySheet(
     var filtered by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    var reloadRevision by remember { mutableStateOf(0) }
+    var reloadRevision by remember { mutableIntStateOf(0) }
 
     val channels = window.channels
     val allChannelsLabel = stringResource(R.string.social_logs_channel_all_channels)

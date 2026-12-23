@@ -1305,7 +1305,10 @@
     <string name="settings_graphics_max_objects_summary">Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Paused while Battery Saver is active to avoid dual-eye GPU load</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Disabled on constrained devices to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Off</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm draw · %3$d obj · %4$sx LOD%5$s</item>
         <item quantity="other">%1$s · %2$dm draw · %3$d objs · %4$sx LOD%5$s</item>

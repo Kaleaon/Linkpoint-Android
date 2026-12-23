@@ -64,6 +64,7 @@ class GlesDrawShadowStateTest {
                 "uAlphaCutoff",
                 "uGlow",
                 "uFullbright",
+                "uPremulAlpha",
                 "uOrthoProj",
                 "uTex",
                 "uSilhouetteColor",
@@ -144,10 +145,11 @@ class GlesDrawShadowStateTest {
         assertEquals(35, prog.uAlphaCutoffLoc)
         assertEquals(36, prog.uGlowLoc)
         assertEquals(37, prog.uFullbrightLoc)
-        assertEquals(38, prog.uOrthoProjLoc)
-        assertEquals(39, prog.uTexLoc)
-        assertEquals(44, prog.uMirrorParamsLoc)
-        assertEquals(45, prog.uMirrorViewProjLoc)
+        assertEquals(38, prog.uPremulAlphaLoc)
+        assertEquals(39, prog.uOrthoProjLoc)
+        assertEquals(40, prog.uTexLoc)
+        assertEquals(45, prog.uMirrorParamsLoc)
+        assertEquals(46, prog.uMirrorViewProjLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -172,6 +174,7 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uSpecColorLoc)
         assertEquals(-1, prog.uSpecExpLoc)
         assertEquals(-1, prog.uEnvIntensityLoc)
+        assertEquals(-1, prog.uPremulAlphaLoc)
         assertEquals(-1, prog.uOrthoProjLoc)
         assertEquals(-1, prog.uTexLoc)
         assertEquals(-1, prog.uMirrorParamsLoc)
@@ -1082,5 +1085,30 @@ class GlesDrawShadowStateTest {
         assertFalse(state.isCullFaceEnabled)
         assertFalse(state.shouldChangeCullFace(wantCull = false))
         assertFalse(state.shouldRestoreCullFace())
+    }
+
+    @Test
+    fun cullFaceModeTrackingDeduplicatesAndRestoresPassEntryMode() {
+        val state = GlesDrawShadowState()
+
+        // Default pass entry is GL_BACK.
+        state.beginPass(initialCullEnabled = true, initialCullFaceMode = android.opengl.GLES20.GL_BACK)
+        assertEquals(android.opengl.GLES20.GL_BACK, state.cullFaceMode)
+        assertFalse(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_BACK))
+        assertFalse(state.shouldRestoreCullFaceMode())
+
+        // Switching to GL_FRONT triggers a change and requires exit restoration to GL_BACK.
+        assertTrue(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_FRONT))
+        assertEquals(android.opengl.GLES20.GL_FRONT, state.cullFaceMode)
+        assertFalse(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_FRONT))
+        assertTrue(state.shouldRestoreCullFaceMode())
+        assertEquals(android.opengl.GLES20.GL_BACK, state.cullFaceMode)
+        assertFalse(state.shouldRestoreCullFaceMode())
+
+        // Two-pass sequence GL_FRONT -> GL_BACK leaves mode at entry GL_BACK (no exit restore needed).
+        state.beginPass(initialCullEnabled = true, initialCullFaceMode = android.opengl.GLES20.GL_BACK)
+        assertTrue(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_FRONT))
+        assertTrue(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_BACK))
+        assertFalse(state.shouldRestoreCullFaceMode())
     }
 }
