@@ -85,7 +85,46 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
 ) {
     val shellOverlayInsets = LocalShellOverlayInsets.current
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(shellOverlayInsets)
+    val worldSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
+    val worldSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
+    val worldSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val worldSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = if (composeHudFocused) {
+            SoftKeyAction(
+                label = worldSoftKeyMoveLabel,
+                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
+            )
+        } else {
+            SoftKeyAction(
+                label = worldSoftKeyHudLabel,
+                onInvoke = { releaseViewportFocusToHud() },
+            )
+        },
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            enabled = false,
+            onInvoke = {},
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = {
+                haltWorldInputs()
+                onFocusChat()
+            },
+        ),
+        enabled = shouldEnableWorldSoftKeys(
+            isActive = isActive,
+            isInPip = isInPip,
+            theaterCockpitActive = theaterCockpitActive,
+            anyOverlayOpen = anyOverlayOpen,
+            textInputFocused = textInputFocused,
+            imeVisible = imeVisible,
+        ),
+    )
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
@@ -292,6 +331,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     trailingDrawerClearance = trailingDrawerClearance,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
+                    keypadActive = keypadActive,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -465,7 +505,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     val bottomEndClusterVisible = if (camFlyOnTrailingEdge) {
                         hudVisibility.showActionCluster || hud2dEditLayoutMode
                     } else {
-                        hudVisibility.showMovementPad || hud2dEditLayoutMode
+                        shouldReserveMovementPadCluster(
+                            showMovementPadSetting = hudVisibility.showMovementPad,
+                            keypadActive = keypadActive,
+                            hud2dEditLayoutMode = hud2dEditLayoutMode,
+                        )
                     }
                     val (fallbackPadWidth, fallbackPadHeight) = computeMovementPadFallbackSizeDp(
                         isNarrowToolbar = isNarrowActionStack,

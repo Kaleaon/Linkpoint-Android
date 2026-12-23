@@ -966,6 +966,41 @@ internal fun resolveShellCompactHeightPolicy(
     )
 }
 
+/**
+ * Resolves whether [rememberShellTelemetrySummary] should observe live session and render
+ * telemetry for the active shell chrome and viewport policy.
+ *
+ * Telemetry collection is enabled only when a rendered chrome strip reads
+ * [ShellChromeState.telemetry]:
+ * - [DesktopMenuTelemetryStrip] when desktop floaters mode is active ([desktopModeEnabled]
+ *   and `!keypadActive`).
+ * - [CyberpunkRailTelemetryStrip] when the effective shell is [NavChrome.CYBERPUNK] and
+ *   [ShellCompactHeightPolicy.useStartRail] is true (covering both wide rails and
+ *   compact-height start rails at [SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH] and wider).
+ * - [LiveWinampEqVisualizer] when the effective shell is [NavChrome.WINAMP_CLASSIC].
+ *
+ * When [keypadActive] is true, [resolveEffectiveNavChrome] forces [NavChrome.COMPACT_DOCK],
+ * start-rail switching is suppressed, and desktop mode is inactive, keeping telemetry
+ * collection disabled.
+ */
+internal fun shouldCollectShellTelemetry(
+    navChrome: NavChrome,
+    compactPolicy: ShellCompactHeightPolicy,
+    desktopModeEnabled: Boolean = false,
+    keypadActive: Boolean = false,
+): Boolean {
+    if (desktopModeEnabled && !keypadActive) return true
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = navChrome,
+        keypadActive = keypadActive,
+    )
+    return when (effectiveNavChrome) {
+        NavChrome.CYBERPUNK -> compactPolicy.useStartRail
+        NavChrome.WINAMP_CLASSIC -> true
+        else -> false
+    }
+}
+
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
@@ -1972,20 +2007,28 @@ private fun AdaptiveRailOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .background(Brush.verticalGradient(topColors))
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(-stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_top"),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(Brush.verticalGradient(topColors)),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = null,
+                        tint = chevronTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         if (showBottom) {
@@ -1993,20 +2036,28 @@ private fun AdaptiveRailOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .background(Brush.verticalGradient(bottomColors))
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_bottom"),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(Brush.verticalGradient(bottomColors)),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = null,
+                        tint = chevronTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -2042,6 +2093,7 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
@@ -2075,6 +2127,7 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
+            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
@@ -2611,6 +2664,7 @@ internal fun ShellTopBarFrame(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     containerColor: Color = Color.Unspecified,
@@ -2630,7 +2684,16 @@ internal fun ShellTopBarFrame(
                 .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
         ) {
             ErrorRecoveryBanner(host)
-            content()
+            if (contentModifier === Modifier) {
+                content()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
         }
         return
     }
@@ -2657,7 +2720,16 @@ internal fun ShellTopBarFrame(
                 .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
         ) {
             ErrorRecoveryBanner(host)
-            content()
+            if (contentModifier === Modifier) {
+                content()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -2885,6 +2957,17 @@ internal fun metroOverflowMenuActions(
             )
         }
     }
+}
+
+internal fun formatMetroCompactAppBarStatusText(
+    destinationLabel: String,
+    balance: String,
+    compactWorldMode: Boolean,
+    balanceFoldedIntoHeaderOverflow: Boolean,
+): String = if ((compactWorldMode || balanceFoldedIntoHeaderOverflow) && balance.isNotBlank()) {
+    "$destinationLabel  ·  $balance"
+} else {
+    destinationLabel
 }
 
 @Composable

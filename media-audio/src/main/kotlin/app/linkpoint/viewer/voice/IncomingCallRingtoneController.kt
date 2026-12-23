@@ -70,14 +70,16 @@ class IncomingCallRingtoneController constructor(
 
     /**
      * Start looping the device ringtone for [callId]. Idempotent if already ringing for [callId].
+     * When [bypassDnd] is `true`, OS Do Not Disturb is bypassed while OS Silent, Vibrate, and
+     * active call audio modes remain enforced.
      */
-    fun start(callId: String) {
+    fun start(callId: String, bypassDnd: Boolean = false) {
         val configuredUri = Prefs.normalizeNotificationToneUri(ringtoneUriProvider())
         if (Prefs.isSilentNotificationTone(configuredUri)) {
             stop()
             return
         }
-        if (policyGate != null && !policyGate.allowsIncomingRingtone()) {
+        if (policyGate != null && !policyGate.allowsIncomingRingtone(bypassDnd = bypassDnd)) {
             stop()
             return
         }

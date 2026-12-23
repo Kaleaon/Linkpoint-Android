@@ -2796,6 +2796,29 @@
     <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
+    <string name="world_lsl_preproc_button">Препроцессор</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Ленивые списки</string>
+    <string name="world_lsl_preproc_chip_optimizer">Оптимизатор</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">Подключён %1$d файл</item>
+        <item quantity="few">Подключено %1$d файла</item>
+        <item quantity="many">Подключено %1$d файлов</item>
+        <item quantity="other">Подключено %1$d файла</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Включить препроцессор LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Скрыть панель параметров</string>
+    <string name="world_lsl_preproc_menu_show_bar">Показать панель параметров</string>
+    <string name="world_lsl_preproc_running">Предобработка скрипта…</string>
+    <string name="world_lsl_preproc_status_clean">Обработано без ошибок · %1$s КБ / %2$s КБ</string>
+    <string name="world_lsl_preproc_status_disabled">Препроцессор отключён</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d ошибка препроцессора</item>
+        <item quantity="few">%1$d ошибки препроцессора</item>
+        <item quantity="many">%1$d ошибок препроцессора</item>
+        <item quantity="other">%1$d ошибки препроцессора</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Результат</string>
+    <string name="world_lsl_preproc_tab_source">Исходник</string>
     <string name="world_lsl_script_editor_close">Закрыть редактор скриптов</string>
     <string name="world_lsl_script_editor_close_search">Закрыть поиск и замену</string>
     <string name="world_lsl_script_editor_dictate_listening">Слушаю диктовку скрипта…</string>
@@ -3347,7 +3370,12 @@
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Ошибка импорта после %1$d прима: %2$s</item>
+        <item quantity="few">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
@@ -3976,6 +4004,8 @@
     <string name="world_snapshot_360_saved">Панорама 360° сохранена: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Ошибка склейки панорамы 360°</string>
     <string name="world_snapshot_360_stitching">Склейка панорамы 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Движение</string>
     <string name="world_sound_3d_ambient_summary">Затухание по расстоянию и стереопанорамирование; гибридный движок играет короткие эффекты и фоновые петли 10–30 с.</string>
     <string name="world_sound_3d_volume_label">Громкость 3D-объектов и окружения</string>
     <string name="world_sound_bookmark_delete_cd">Удалить %1$s</string>

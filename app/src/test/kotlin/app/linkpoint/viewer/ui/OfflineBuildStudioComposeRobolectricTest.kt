@@ -1,5 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -7,13 +19,17 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
@@ -25,6 +41,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,7 +49,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioComposeRobolectricTest {
@@ -311,6 +331,117 @@ class OfflineBuildStudioComposeRobolectricTest {
     }
 
     @Test
+    fun switchingTabsInOfflineCompanionHubPreservesPrimsSelectionGridAndUndoHistory() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = Grid.AGNI.key,
+                    currentResidentName = "",
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            }
+        }
+
+        // Open Build Studio tab
+        val buildTab = composeRule.onNodeWithTag("offline_hub_tab_build_studio")
+        val _ = buildTab.performScrollTo()
+        val _ = buildTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_studio_screen").assertIsDisplayed()
+
+        // Create two prims and enable grid snap
+        val createButton = composeRule.onNodeWithTag("offline_build_create_prim_button")
+        val _ = createButton.performClick()
+        val _ = createButton.performClick()
+        val snapToggle = composeRule.onNodeWithTag("build_grid_snap_toggle")
+        val _ = snapToggle.performScrollTo()
+        val _ = snapToggle.performClick()
+        composeRule.waitForIdle()
+
+        val stateBeforeSwitch = host.offlineBuildStudio.state
+        val primIdsBefore = stateBeforeSwitch.primsSnapshot().map { it.localId }
+        val selectedBefore = stateBeforeSwitch.selectedLocalIds
+        assertEquals(2, primIdsBefore.size)
+        assertTrue(stateBeforeSwitch.gridSettings.snapEnabled)
+        assertTrue(stateBeforeSwitch.canUndo)
+
+        // Switch away to Chat Logs tab, then return to Build Studio
+        val chatTab = composeRule.onNodeWithTag("offline_hub_tab_chat_logs")
+        val _ = chatTab.performScrollTo()
+        val _ = chatTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_hub_no_accounts").assertIsDisplayed()
+
+        val _ = buildTab.performScrollTo()
+        val _ = buildTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_studio_screen").assertIsDisplayed()
+
+        val stateAfterSwitch = host.offlineBuildStudio.state
+        assertEquals(primIdsBefore, stateAfterSwitch.primsSnapshot().map { it.localId })
+        assertEquals(selectedBefore, stateAfterSwitch.selectedLocalIds)
+        assertTrue(stateAfterSwitch.gridSettings.snapEnabled)
+        assertTrue(stateAfterSwitch.canUndo)
+
+        // Verify Undo still works after returning from another tab
+        val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
+        val _ = undoButton.performScrollTo()
+        val _ = undoButton.assertIsEnabled()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stateAfterSwitch.primsSnapshot().size)
+    }
+
+    @Test
+    fun offlineBuildTexturePanelOpensLocalTexturePickerAndAppliesSelectedTexture() {
+        val rgba = ByteArray(4 * 4 * 4) { 0xFF.toByte() }
+        val (entry, _) = host.studioLocalAssetStore.register(
+            displayName = "Test Brick",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = rgba,
+            hasAlpha = false,
+        )
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    textureStore = host.studioLocalAssetStore,
+                    host = host,
+                )
+            }
+        }
+
+        // Verify .pfs Open & Save controls meet >= 48.dp touch target size
+        val openPfsButton = composeRule.onNodeWithTag("offline_build_pfs_open_button")
+        val _ = openPfsButton.performScrollTo()
+        val _ = openPfsButton.assertHeightIsAtLeast(48.dp)
+        val savePfsButton = composeRule.onNodeWithTag("offline_build_pfs_save_button")
+        val _ = savePfsButton.performScrollTo()
+        val _ = savePfsButton.assertHeightIsAtLeast(48.dp)
+
+        // Switch to Texture tab and open Local Texture Picker
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+
+        val pickButton = composeRule.onNodeWithTag("offline_build_pick_local_texture_button")
+        val _ = pickButton.performScrollTo()
+        val _ = pickButton.assertHeightIsAtLeast(48.dp)
+        val _ = pickButton.performClick()
+        composeRule.waitForIdle()
+
+        // Apply the registered local texture from LocalTexturePickerSheet
+        val applyButton = composeRule.onNodeWithTag("local_texture_apply_btn")
+        val _ = applyButton.performClick()
+        composeRule.waitForIdle()
+
+        val updatedPrim = state.scene.get(prim.localId)!!
+        assertEquals(entry.id, updatedPrim.textures!!.default.textureId)
+    }
+
+    @Test
     fun advisoryLandImpactUpdatesOnCreateEditDeleteAndWarnsWhenOverTargetBudget() {
         val state = OfflineBuildStudioState()
         composeRule.setContent {
@@ -556,5 +687,213 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
+    }
+
+    class FakeColladaSafProvider : ContentProvider() {
+        var backingFile: File? = null
+        val deleteDocumentCalls = AtomicInteger(0)
+
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String = OfflineColladaExportHelper.MIME_TYPE_DAE
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            val _ = deleteDocumentCalls.incrementAndGet()
+            return if (backingFile?.delete() == true) 1 else 0
+        }
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val file = requireNotNull(backingFile) { "backingFile must be configured" }
+            val pfdMode = ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_TRUNCATE or
+                ParcelFileDescriptor.MODE_WRITE_ONLY
+            return ParcelFileDescriptor.open(file, pfdMode)
+        }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method == "android:deleteDocument") {
+                val _ = deleteDocumentCalls.incrementAndGet()
+                val _ = backingFile?.delete()
+                return Bundle()
+            }
+            return super.call(method, arg, extras)
+        }
+    }
+
+    @Test
+    fun stagedColladaExportSurvivesStateRestorationAndWritesValidColladaFile() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val authority = "app.linkpoint.test.collada.restore"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeColladaSafProvider::class.java)
+            .create(info)
+            .get()
+        val outputFile = File.createTempFile("collada_restore_out_", ".dae", app.cacheDir)
+        provider.backingFile = outputFile
+        val outputUri = "content://$authority/document/export.dae".toUri()
+
+        var pendingRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pendingRequestCode = requestCode
+                }
+            }
+        }
+
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                        OfflineBuildStudioScreen(state = state)
+                    }
+                }
+            }
+
+            val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+            val _ = exportButton.performScrollTo()
+            val _ = exportButton.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+
+            val stagedFilesBeforeRestore = app.cacheDir.listFiles { file ->
+                file.name.startsWith("collada_export_stage_") && file.name.endsWith(".dae")
+            }.orEmpty()
+            assertEquals("Expected one staged .dae file in cacheDir", 1, stagedFilesBeforeRestore.size)
+
+            // Simulate activity/state recreation while the document picker is open.
+            restorationTester.emulateSavedInstanceStateRestore()
+
+            val requestCode = requireNotNull(pendingRequestCode)
+            composeRule.runOnUiThread {
+                val _ = registryOwner.activityResultRegistry.dispatchResult(requestCode, outputUri)
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+            val _ = banner.assertIsDisplayed()
+            val _ = banner.assertTextContains("Exported 1 prim to COLLADA (.dae)", substring = true)
+
+            val writtenXml = outputFile.readText(Charsets.UTF_8)
+            assertTrue("Expected written file to contain COLLADA root", writtenXml.contains("<COLLADA"))
+            assertTrue("Expected written file to contain geometry library", writtenXml.contains("<library_geometries>"))
+            assertFalse(
+                "Expected staged cache file to be deleted after write",
+                stagedFilesBeforeRestore.single().exists(),
+            )
+        } finally {
+            val _ = outputFile.delete()
+        }
+    }
+
+    @Test
+    fun stagedColladaExportShowsErrorBannerAndDeletesDocumentWhenStagedFileMissing() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val authority = "app.linkpoint.test.collada.missing"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeColladaSafProvider::class.java)
+            .create(info)
+            .get()
+        val outputFile = File.createTempFile("collada_missing_out_", ".dae", app.cacheDir)
+        provider.backingFile = outputFile
+        val outputUri = "content://$authority/document/missing.dae".toUri()
+
+        var pendingRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pendingRequestCode = requestCode
+                }
+            }
+        }
+
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                        OfflineBuildStudioScreen(state = state)
+                    }
+                }
+            }
+
+            val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+            val _ = exportButton.performScrollTo()
+            val _ = exportButton.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+
+            // Simulate cache eviction of the staged file while the picker is open.
+            val stagedFiles = app.cacheDir.listFiles { file ->
+                file.name.startsWith("collada_export_stage_")
+            }.orEmpty()
+            assertTrue("Expected staged file before eviction", stagedFiles.isNotEmpty())
+            for (file in stagedFiles) {
+                assertTrue(file.delete())
+            }
+
+            restorationTester.emulateSavedInstanceStateRestore()
+
+            val requestCode = requireNotNull(pendingRequestCode)
+            composeRule.runOnUiThread {
+                val _ = registryOwner.activityResultRegistry.dispatchResult(requestCode, outputUri)
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+            val _ = banner.assertIsDisplayed()
+            val expectedErrorPrefix = app.getString(
+                R.string.offline_build_collada_export_failed,
+                app.getString(R.string.shell_saf_open_destination_failed),
+            )
+            val _ = banner.assertTextContains(expectedErrorPrefix, substring = true)
+            assertEquals(
+                "Expected DocumentsContract.deleteDocument to be attempted",
+                1,
+                provider.deleteDocumentCalls.get(),
+            )
+        } finally {
+            val _ = outputFile.delete()
+        }
     }
 }
