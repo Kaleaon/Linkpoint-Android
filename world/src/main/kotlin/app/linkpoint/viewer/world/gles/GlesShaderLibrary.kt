@@ -2751,6 +2751,7 @@ object GlesShaderCatalog {
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
             uniform sampler2D uOcclusionMap;
+            uniform sampler2D uSpecularMap;
             uniform highp sampler2D uShadowMap;
             uniform highp mat4 uLightViewProj;
             uniform highp vec4 uShadowParams;
@@ -2761,6 +2762,7 @@ object GlesShaderCatalog {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
+            uniform vec3 uSpecularMapParams;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
@@ -2782,6 +2784,8 @@ object GlesShaderCatalog {
             uniform vec2 uKhrEmissiveRot;
             uniform vec4 uKhrOcclusionXform;
             uniform vec2 uKhrOcclusionRot;
+            uniform vec4 uKhrSpecularXform;
+            uniform vec2 uKhrSpecularRot;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
@@ -2877,6 +2881,15 @@ object GlesShaderCatalog {
                     vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
                     occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                 }
+                vec4 specTex = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
+                    vec2 specUv = khrUv(vUv, uKhrSpecularXform, uKhrSpecularRot);
+                    vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uSpecularMapParams.y));
+                    specTex = ${d.texFn}(uSpecularMap, specSampleUv);
+                    if (uSpecularMapParams.z > 0.5) {
+                        specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));
+                    }
+                }
                 if (vWorldPos.z < uWaterClipZ) discard;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 lDir = normalize(uLightDir);
@@ -2900,7 +2913,13 @@ object GlesShaderCatalog {
                     vec3 albedoLin = texLin * uColor.rgb;
                     float clampedIor = max(uIor, 1.0);
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
-                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * max(uGltfSpecular.rgb, vec3(0.0)), vec3(1.0)) * clamp(uGltfSpecular.a, 0.0, 1.0);
+                    vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
+                    float specularFactor = clamp(uGltfSpecular.a, 0.0, 1.0);
+                    if (uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
+                        specularColorFactor *= specTex.rgb;
+                        specularFactor *= specTex.a;
+                    }
+                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * specularColorFactor, vec3(1.0)) * specularFactor;
                     vec3 F0 = mix(dielectricF0, albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
                         vec3 specTint = mr.rgb * uSpecColor;
@@ -2991,6 +3010,8 @@ class GlesProgram(
         private set
     var uPbrMapFlipYLoc: Int = -1
         private set
+    var uSpecularMapParamsLoc: Int = -1
+        private set
     var uNormalScaleLoc: Int = -1
         private set
     var uOcclusionStrengthLoc: Int = -1
@@ -3018,6 +3039,10 @@ class GlesProgram(
     var uKhrOcclusionXformLoc: Int = -1
         private set
     var uKhrOcclusionRotLoc: Int = -1
+        private set
+    var uKhrSpecularXformLoc: Int = -1
+        private set
+    var uKhrSpecularRotLoc: Int = -1
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
@@ -3088,6 +3113,7 @@ class GlesProgram(
         uPbrParamsLoc = uniformLookup("uPbrParams")
         uPbrMapFlagsLoc = uniformLookup("uPbrMapFlags")
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
+        uSpecularMapParamsLoc = uniformLookup("uSpecularMapParams")
         uNormalScaleLoc = uniformLookup("uNormalScale")
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
         uIorLoc = uniformLookup("uIor")
@@ -3102,6 +3128,8 @@ class GlesProgram(
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
         uKhrOcclusionXformLoc = uniformLookup("uKhrOcclusionXform")
         uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
+        uKhrSpecularXformLoc = uniformLookup("uKhrSpecularXform")
+        uKhrSpecularRotLoc = uniformLookup("uKhrSpecularRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -3151,6 +3179,7 @@ class GlesProgram(
         uPbrParamsLoc = -1
         uPbrMapFlagsLoc = -1
         uPbrMapFlipYLoc = -1
+        uSpecularMapParamsLoc = -1
         uNormalScaleLoc = -1
         uOcclusionStrengthLoc = -1
         uIorLoc = -1
@@ -3165,6 +3194,8 @@ class GlesProgram(
         uKhrEmissiveRotLoc = -1
         uKhrOcclusionXformLoc = -1
         uKhrOcclusionRotLoc = -1
+        uKhrSpecularXformLoc = -1
+        uKhrSpecularRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
