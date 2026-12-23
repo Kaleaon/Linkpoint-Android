@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -73,6 +74,7 @@ internal fun ColumnScope.InventoryContentListSection(
     libraryRoot: UUID?,
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
@@ -91,22 +93,55 @@ internal fun ColumnScope.InventoryContentListSection(
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val ctx = LocalContext.current
     with(uiState) {
-        if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
+        val errText = error
+        if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
+            val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
+            val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
+            if (headerContent != null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(PaddingValues().withShellOverlayBottom()),
+                ) {
+                    headerContent()
+                    LinkpointStateBlock(
+                        message = errText,
+                        kind = StateBlockKind.ERROR,
+                        title = stringResource(R.string.inventory_load_failed),
+                        actionLabel = retryActionLabel,
+                        onAction = retryAction,
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                    )
+                }
+            } else {
+                LinkpointStateBlock(
+                    message = errText,
+                    kind = StateBlockKind.ERROR,
+                    title = stringResource(R.string.inventory_load_failed),
+                    actionLabel = retryActionLabel,
+                    onAction = retryAction,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+        } else if (folders.isEmpty() && items.isEmpty() && !loading) {
             val q = filterQuery.trim()
+            val isFilteredEmpty = q.isNotEmpty() ||
+                filterState.hasActiveItemFilter ||
+                selectedAssetTypes.isNotEmpty() ||
+                filterState.includeTrash
             val emptyMessage = when {
-                q.isNotEmpty() || filterState.hasActiveItemFilter || selectedAssetTypes.isNotEmpty() ->
-                    stringResource(R.string.inventory_empty_filtered)
-
+                isFilteredEmpty -> stringResource(R.string.inventory_empty_filtered)
                 filterState.tab == InventoryTab.RECENT -> stringResource(R.string.inventory_empty_recent)
-
                 filterState.tab == InventoryTab.WORN -> stringResource(R.string.inventory_empty_worn)
-
                 filterState.tab == InventoryTab.INBOX -> stringResource(R.string.inventory_empty_inbox)
-
                 filterState.tab == InventoryTab.LIBRARY && libraryRoot == null -> stringResource(R.string.inventory_empty_library)
-
                 else -> stringResource(R.string.inventory_folder_empty)
             }
+            val clearFiltersLabel = if (isFilteredEmpty) stringResource(R.string.inventory_clear_filters) else null
+            val clearFiltersAction = if (isFilteredEmpty) clearSearchAndFilters else null
             if (headerContent != null) {
                 Column(
                     modifier = Modifier
@@ -118,6 +153,8 @@ internal fun ColumnScope.InventoryContentListSection(
                     headerContent()
                     LinkpointStateBlock(
                         message = emptyMessage,
+                        actionLabel = clearFiltersLabel,
+                        onAction = clearFiltersAction,
                         modifier = Modifier.fillMaxWidth(),
                         scrollable = false,
                     )
@@ -125,7 +162,9 @@ internal fun ColumnScope.InventoryContentListSection(
             } else {
                 LinkpointStateBlock(
                     message = emptyMessage,
-                    modifier = Modifier.fillMaxSize(),
+                    actionLabel = clearFiltersLabel,
+                    onAction = clearFiltersAction,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
         } else if (layoutMode == InventoryLayoutMode.GRID) {

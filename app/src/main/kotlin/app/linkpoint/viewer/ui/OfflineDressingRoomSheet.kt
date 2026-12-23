@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -345,6 +346,7 @@ internal fun OfflineDressingRoomSheet(
                         .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
                         .fillMaxWidth()
                         .heightIn(max = bounds.maxHeight)
+                        .semantics { isTraversalGroup = true }
                         .pointerInput(Unit) {
                             detectTapGestures {}
                         }

@@ -68,7 +68,7 @@ internal fun LoginFailedErrorCard(
                         .padding(top = 2.dp)
                         .size(20.dp),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = failed.typedReason?.formatLocalized() ?: failed.message,
                         style = MaterialTheme.typography.bodyMedium,
@@ -88,7 +88,7 @@ internal fun LoginFailedErrorCard(
                 FlowRow(
                     modifier = Modifier.padding(start = 26.dp),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (showAlreadyLoggedInRetry) {
                         ThemedButton(

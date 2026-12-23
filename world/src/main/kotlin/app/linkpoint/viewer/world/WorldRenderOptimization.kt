@@ -969,6 +969,16 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
+     * low-tier lit material bundles (`prim_lit_low`, `prim_lit_mask_low`, `terrain_low`) are
+     * active on [DeviceTier.CONSTRAINED].
+     */
+    fun resolveEffectiveViewSsrEnabled(
+        profileSsrEnabled: Boolean,
+        usesLowTierLitMaterials: Boolean,
+    ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
+
+    /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
      * back to `TEMPORAL`.
@@ -1958,6 +1968,21 @@ object WorldRenderOptimization {
         ) {
             if (blendEntity != 0) destroyEntity(blendEntity)
             if (primaryEntity != 0) destroyEntity(primaryEntity)
+        }
+
+        /**
+         * Destroys [blendEntity] and [primaryEntity] (removing from scene and destroying their
+         * renderable components) strictly BEFORE invoking [destroySkinningBuffer] so Filament
+         * never observes a live renderable referencing a freed `SkinningBuffer`.
+         */
+        fun destroyEntitiesAndSkinningBuffer(
+            primaryEntity: Int,
+            blendEntity: Int,
+            destroyEntity: (Int) -> Unit,
+            destroySkinningBuffer: () -> Unit,
+        ) {
+            destroyEntities(primaryEntity, blendEntity, destroyEntity)
+            destroySkinningBuffer()
         }
     }
 

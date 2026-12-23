@@ -157,12 +157,19 @@ internal fun InventoryActionBottomSheet(
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
     }
-    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare) {
+    val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+        inv.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
+    }
+    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds) {
         InventoryActionLogic.capabilitiesFor(
             state = inv,
             target = target,
             rlvaAllowsRez = rlvaAllowsRez,
             rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

@@ -189,6 +189,8 @@
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -404,6 +406,8 @@
     <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
     <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
@@ -836,6 +840,14 @@
     <string name="hop_itinerary_cross_grid_confirm">Teleport Anyway</string>
     <string name="hop_itinerary_cross_grid_title">Cross-Grid Stop Warning</string>
     <string name="hop_itinerary_default_name">My Hop Tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s This tour is currently active and will stop running.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Delete “%1$s” and its %2$d stop? You can undo this right away.</item>
+        <item quantity="other">Delete “%1$s” and its %2$d stops? You can undo this right away.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Delete “%1$s”? You can undo this right away.</string>
+    <string name="hop_itinerary_delete_confirm_title">Delete hop tour?</string>
+    <string name="hop_itinerary_deleted_undo_message">Deleted tour “%1$s”</string>
     <string name="hop_itinerary_empty_hint">Create a hop tour or import a shared SLURL list or QR code to queue multi-stop teleports.</string>
     <string name="hop_itinerary_hud_collapse_cd">Collapse hop tour HUD</string>
     <string name="hop_itinerary_hud_completed">Tour complete</string>
@@ -873,6 +885,7 @@
     <string name="hop_itinerary_start_tour">Start Tour</string>
     <string name="hop_itinerary_stop_actions_cd">Stop actions for %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Deferred</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Removed stop “%1$s”</string>
     <string name="hop_itinerary_teleport_stop_cd">Teleport to %1$s</string>
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
@@ -1044,6 +1057,7 @@
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_clear_filters">Clear filters</string>
     <string name="inventory_clipboard_bar_item">Clipboard: %1$s</string>
     <string name="inventory_clipboard_clear">Clear</string>
     <string name="inventory_clipboard_clear_cd">Clear inventory clipboard</string>

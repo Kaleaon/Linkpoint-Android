@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.UUID
 
 /** Record of a completed upload in the current studio session. */
@@ -134,7 +134,7 @@ internal fun ColladaToGltfPipelineCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -143,7 +143,7 @@ internal fun ColladaToGltfPipelineCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
@@ -176,7 +176,7 @@ internal fun ColladaToGltfPipelineCard(
             // 3-step visual pipeline indicator
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 PipelineStepPill(
                     stepNumber = "1",
@@ -246,7 +246,7 @@ internal fun ColladaToGltfPipelineCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     val needsConvert = stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
                         stage == MeshConversionStage.CONVERSION_FAILED
@@ -299,22 +299,48 @@ internal fun ColladaToGltfPipelineCard(
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_upload_section_geometry_telemetry))
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     if (conv != null) {
-                        TelemetryStatRow("Source Axis / Unit", "${conv.sourceUpAxis} · ${conv.unitMeterScale}m (${conv.authoringTool})")
                         TelemetryStatRow(
-                            "glTF 2.0 Binary (.glb)",
-                            "${AssetUploadLogic.formatByteSize(conv.glbBytes.size)} · ${conv.materials.size} material(s) · ${conv.conversionMs} ms",
+                            stringResource(R.string.commerce_upload_stat_source_axis_unit),
+                            "${conv.sourceUpAxis} · ${conv.unitMeterScale}m (${conv.authoringTool})",
+                        )
+                        val materialsText = pluralStringResource(
+                            R.plurals.commerce_upload_materials_count,
+                            conv.materials.size,
+                            conv.materials.size,
+                        )
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_gltf_binary),
+                            "${AssetUploadLogic.formatByteSize(conv.glbBytes.size)} · $materialsText · ${conv.conversionMs} ms",
                         )
                     } else {
-                        TelemetryStatRow("Source Payload", AssetUploadLogic.formatByteSize(rawByteSize))
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_source_payload),
+                            AssetUploadLogic.formatByteSize(rawByteSize),
+                        )
                     }
-                    TelemetryStatRow(
-                        "Geometry",
-                        "${mesh.parsedModel.submeshes.size} face(s) · ${mesh.parsedModel.totalVertices} verts · ${mesh.parsedModel.totalTriangles} tris",
+                    val facesText = pluralStringResource(
+                        R.plurals.commerce_upload_faces_count,
+                        mesh.parsedModel.submeshes.size,
+                        mesh.parsedModel.submeshes.size,
+                    )
+                    val vertsText = pluralStringResource(
+                        R.plurals.commerce_upload_verts_count,
+                        mesh.parsedModel.totalVertices,
+                        mesh.parsedModel.totalVertices,
+                    )
+                    val trisText = pluralStringResource(
+                        R.plurals.commerce_upload_tris_count,
+                        mesh.parsedModel.totalTriangles,
+                        mesh.parsedModel.totalTriangles,
                     )
                     TelemetryStatRow(
-                        "Grid LLMesh Payload",
+                        stringResource(R.string.commerce_upload_stat_geometry),
+                        "$facesText · $vertsText · $trisText",
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_grid_llmesh_payload),
                         AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size),
                     )
                 }
@@ -332,20 +358,42 @@ internal fun ColladaToGltfPipelineCard(
                 ) {
                     Column(
                         modifier = Modifier.padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.commerce_upload_multi_lod_physics_hull),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.primary,
                         )
-                        TelemetryStatRow("High LOD", "${pkg.highTriangles} tris")
-                        TelemetryStatRow("Medium LOD", "${pkg.mediumTriangles} tris")
-                        TelemetryStatRow("Low LOD", "${pkg.lowTriangles} tris")
-                        TelemetryStatRow("Lowest LOD", "${pkg.lowestTriangles} tris")
                         TelemetryStatRow(
-                            "Physics Hull",
-                            "${pkg.physicsHullVertices} verts · 1 convex hull",
+                            stringResource(R.string.commerce_upload_stat_high_lod),
+                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.highTriangles, pkg.highTriangles),
+                        )
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_medium_lod),
+                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.mediumTriangles, pkg.mediumTriangles),
+                        )
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_low_lod),
+                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.lowTriangles, pkg.lowTriangles),
+                        )
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_lowest_lod),
+                            pluralStringResource(R.plurals.commerce_upload_tris_count, pkg.lowestTriangles, pkg.lowestTriangles),
+                        )
+                        val hullVertsText = pluralStringResource(
+                            R.plurals.commerce_upload_verts_count,
+                            pkg.physicsHullVertices,
+                            pkg.physicsHullVertices,
+                        )
+                        val convexHullText = pluralStringResource(
+                            R.plurals.commerce_upload_convex_hulls_count,
+                            1,
+                            1,
+                        )
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_physics_hull),
+                            "$hullVertsText · $convexHullText",
                         )
                     }
                 }
@@ -364,7 +412,7 @@ internal fun ColladaToGltfPipelineCard(
                     Row(
                         modifier = Modifier.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
@@ -438,13 +486,13 @@ internal fun ColladaToGltfPipelineCard(
 private fun PipelineStageBadge(stage: MeshConversionStage) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val (label, tint) = when (stage) {
-        MeshConversionStage.NO_FILE -> "Idle" to cs.onSurfaceVariant
-        MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION -> "Needs glTF Convert" to lp.warn
-        MeshConversionStage.CONVERTING_COLLADA_TO_GLTF -> "Converting…" to cs.primary
-        MeshConversionStage.GLTF_READY -> "glTF 2.0 Ready" to lp.ok
-        MeshConversionStage.DIRECT_GLTF_READY -> "glTF Ready" to lp.ok
-        MeshConversionStage.CONVERSION_FAILED -> "Error" to cs.error
+    val (labelRes, tint) = when (stage) {
+        MeshConversionStage.NO_FILE -> R.string.commerce_upload_stage_idle to cs.onSurfaceVariant
+        MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION -> R.string.commerce_upload_stage_needs_gltf_convert to lp.warn
+        MeshConversionStage.CONVERTING_COLLADA_TO_GLTF -> R.string.commerce_upload_stage_converting to cs.primary
+        MeshConversionStage.GLTF_READY -> R.string.commerce_upload_stage_gltf_2_ready to lp.ok
+        MeshConversionStage.DIRECT_GLTF_READY -> R.string.commerce_upload_stage_gltf_ready to lp.ok
+        MeshConversionStage.CONVERSION_FAILED -> R.string.commerce_upload_stage_error to cs.error
     }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
@@ -453,7 +501,7 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
         borderColor = tint,
     ) {
         Text(
-            text = label,
+            text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = tint,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -538,7 +586,7 @@ private fun PipelineStepPill(
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = stepGlyph,
@@ -586,7 +634,7 @@ internal fun NonMeshAssetInspectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (inspection) {
                 is AssetInspection.Image -> {
@@ -601,12 +649,15 @@ internal fun NonMeshAssetInspectionCard(
                                 .height(160.dp)
                                 .clip(MaterialTheme.shapes.small)
                                 .background(cs.surfaceContainerLowest)
-                                .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small),
+                                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small),
                         )
                     }
-                    TelemetryStatRow("Source Format", inspection.formatLabel)
                     TelemetryStatRow(
-                        "Source Dimensions",
+                        stringResource(R.string.commerce_upload_stat_source_format),
+                        inspection.formatLabel,
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_source_dimensions),
                         if (inspection.widthPx > 0 && inspection.heightPx > 0) {
                             "${inspection.widthPx} × ${inspection.heightPx} px"
                         } else {
@@ -614,17 +665,25 @@ internal fun NonMeshAssetInspectionCard(
                         },
                     )
                     TelemetryStatRow(
-                        "Encoded .j2c Output",
+                        stringResource(R.string.commerce_upload_stat_encoded_j2c_output),
                         if (inspection.encodedJ2cBytes != null) {
-                            val alphaTag = if (inspection.hasAlpha) " · Lossless Alpha" else ""
-                            val resizeTag = if (inspection.wasResizedForPot) " (Resized POT)" else " (POT)"
-                            "${inspection.encodedWidthPx} × ${inspection.encodedHeightPx}$resizeTag$alphaTag"
+                            val alphaTag = if (inspection.hasAlpha) {
+                                " · ${stringResource(R.string.commerce_upload_j2c_lossless_alpha)}"
+                            } else {
+                                ""
+                            }
+                            val resizeTag = if (inspection.wasResizedForPot) {
+                                stringResource(R.string.commerce_upload_j2c_resized_pot)
+                            } else {
+                                stringResource(R.string.commerce_upload_j2c_pot)
+                            }
+                            "${inspection.encodedWidthPx} × ${inspection.encodedHeightPx} ($resizeTag)$alphaTag"
                         } else {
-                            "Encoding…"
+                            stringResource(R.string.commerce_upload_encoding)
                         },
                     )
                     TelemetryStatRow(
-                        "Encoded Payload",
+                        stringResource(R.string.commerce_upload_stat_encoded_payload),
                         inspection.encodedJ2cBytes?.let { AssetUploadLogic.formatByteSize(it.size) }
                             ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
@@ -632,13 +691,25 @@ internal fun NonMeshAssetInspectionCard(
 
                 is AssetInspection.Animation -> {
                     ThemedSectionTitle(stringResource(R.string.world_upload_section_animation_encoder))
-                    TelemetryStatRow("Format", inspection.formatLabel)
-                    inspection.jointCount?.let { TelemetryStatRow("Skeleton Joints", "$it") }
-                    inspection.frameCount?.let { TelemetryStatRow("Frames", "$it") }
-                    inspection.priority?.let { TelemetryStatRow("Priority", "$it") }
-                    TelemetryStatRow("Duration", AssetUploadLogic.formatDuration(inspection.durationSec))
                     TelemetryStatRow(
-                        "Encoded .anim Size",
+                        stringResource(R.string.commerce_upload_stat_format),
+                        inspection.formatDescriptor.formatLocalized(),
+                    )
+                    inspection.jointCount?.let {
+                        TelemetryStatRow(stringResource(R.string.commerce_upload_stat_skeleton_joints), "$it")
+                    }
+                    inspection.frameCount?.let {
+                        TelemetryStatRow(stringResource(R.string.commerce_upload_stat_frames), "$it")
+                    }
+                    inspection.priority?.let {
+                        TelemetryStatRow(stringResource(R.string.commerce_upload_stat_priority), "$it")
+                    }
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_duration),
+                        AssetUploadLogic.formatDuration(inspection.durationSec),
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_encoded_anim_size),
                         inspection.encodedAnimBytes?.let { AssetUploadLogic.formatByteSize(it.size) }
                             ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
@@ -680,27 +751,42 @@ internal fun NonMeshAssetInspectionCard(
 
                 is AssetInspection.Sound -> {
                     ThemedSectionTitle(stringResource(R.string.world_upload_section_sound_transcoder))
-                    TelemetryStatRow("Format", inspection.formatLabel)
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_format),
+                        inspection.formatDescriptor.formatLocalized(),
+                    )
                     inspection.channels?.let { ch ->
                         TelemetryStatRow(
-                            "Source Channels",
-                            if (ch == 1) {
-                                "Mono (1)"
-                            } else if (ch == 2) {
-                                "Stereo (2)"
-                            } else {
-                                "$ch"
+                            stringResource(R.string.commerce_upload_stat_source_channels),
+                            when (ch) {
+                                1 -> stringResource(R.string.commerce_upload_audio_channels_mono)
+                                2 -> stringResource(R.string.commerce_upload_audio_channels_stereo)
+                                else -> "$ch"
                             },
                         )
                     }
-                    inspection.sampleRateHz?.let { TelemetryStatRow("Source Sample Rate", "$it Hz") }
-                    inspection.bitsPerSample?.let { TelemetryStatRow("Bit Depth", "$it-bit") }
-                    TelemetryStatRow("Duration", AssetUploadLogic.formatDuration(inspection.durationSec))
+                    inspection.sampleRateHz?.let {
+                        TelemetryStatRow(stringResource(R.string.commerce_upload_stat_source_sample_rate), "$it Hz")
+                    }
+                    inspection.bitsPerSample?.let {
+                        TelemetryStatRow(
+                            stringResource(R.string.commerce_upload_stat_bit_depth),
+                            stringResource(R.string.commerce_upload_audio_bit_depth_value, it),
+                        )
+                    }
                     TelemetryStatRow(
-                        "Ogg Vorbis Output",
+                        stringResource(R.string.commerce_upload_stat_duration),
+                        AssetUploadLogic.formatDuration(inspection.durationSec),
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_ogg_vorbis_output),
                         inspection.encodedVorbisBytes?.let {
-                            val tag = if (inspection.wasTranscoded) "44.1 kHz Mono · " else ""
-                            "$tag${AssetUploadLogic.formatByteSize(it.size)}"
+                            val formattedSize = AssetUploadLogic.formatByteSize(it.size)
+                            if (inspection.wasTranscoded) {
+                                stringResource(R.string.commerce_upload_ogg_transcoded_output, formattedSize)
+                            } else {
+                                formattedSize
+                            }
                         } ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
                     (inspection.warningIssue?.formatLocalized() ?: inspection.warning)?.let { warn ->
@@ -719,14 +805,15 @@ internal fun NonMeshAssetInspectionCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
+                        val swatchShape = LocalLinkpointLook.current.swatchShape
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .background(swatchColor)
-                                .border(1.dp, cs.outline, CircleShape),
+                                .themedBorder(color = cs.outline, shape = swatchShape),
                         )
                         Text(
                             text = stringResource(
@@ -740,11 +827,17 @@ internal fun NonMeshAssetInspectionCard(
                         )
                     }
                     TelemetryStatRow(
-                        "Metallic / Roughness",
+                        stringResource(R.string.commerce_upload_stat_metallic_roughness),
                         LocaleFormatters.format("%.2f / %.2f", inspection.parsed.metallicFactor, inspection.parsed.roughnessFactor),
                     )
-                    TelemetryStatRow("Alpha Mode", inspection.parsed.alphaMode.name)
-                    TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_alpha_mode),
+                        inspection.parsed.alphaMode.name,
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_payload_size),
+                        AssetUploadLogic.formatByteSize(inspection.byteSize),
+                    )
                 }
 
                 is AssetInspection.Text -> {
@@ -754,14 +847,33 @@ internal fun NonMeshAssetInspectionCard(
                         else -> stringResource(R.string.commerce_upload_notecard_preflight_title)
                     }
                     val detectedType = when {
-                        inspection.isSluaScript -> "SLua Script (.luau / .slua)"
-                        inspection.isLslScript -> "LSL Script (.lsl)"
-                        else -> "Notecard (.txt)"
+                        inspection.isSluaScript -> stringResource(R.string.commerce_upload_detected_type_slua)
+                        inspection.isLslScript -> stringResource(R.string.commerce_upload_detected_type_lsl)
+                        else -> stringResource(R.string.commerce_upload_detected_type_notecard)
                     }
                     ThemedSectionTitle(preflightTitle)
-                    TelemetryStatRow("Detected Type", detectedType)
-                    TelemetryStatRow("Lines / Characters", "${inspection.lineCount} lines · ${inspection.charCount} chars")
-                    TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_detected_type),
+                        detectedType,
+                    )
+                    val linesText = pluralStringResource(
+                        R.plurals.commerce_upload_lines_count,
+                        inspection.lineCount,
+                        inspection.lineCount,
+                    )
+                    val charsText = pluralStringResource(
+                        R.plurals.commerce_upload_chars_count,
+                        inspection.charCount,
+                        inspection.charCount,
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_lines_characters),
+                        "$linesText · $charsText",
+                    )
+                    TelemetryStatRow(
+                        stringResource(R.string.commerce_upload_stat_payload_size),
+                        AssetUploadLogic.formatByteSize(inspection.byteSize),
+                    )
                     if (inspection.previewSnippet.isNotBlank()) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
@@ -824,7 +936,7 @@ internal fun UploadReceiptsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedSectionTitle(
                 title = stringResource(R.string.world_upload_section_uploaded_inventory, receipts.size),
@@ -921,7 +1033,7 @@ private fun InlineWarningBanner(message: String) {
         Row(
             modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.WarningAmber,
@@ -987,7 +1099,7 @@ internal fun ServerFeeQuoteTray(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1158,10 +1270,16 @@ internal fun ServerFeeQuoteTray(
                 }
 
                 val confirmLabel = when {
-                    uploading -> "Uploading…"
-                    quote == null -> "Get Fee Quote First"
-                    quote.uploadPrice == 0 -> "Confirm Free Upload"
-                    else -> "Confirm & Pay ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)}"
+                    uploading -> stringResource(R.string.upload_quote_badge_uploading)
+
+                    quote == null -> stringResource(R.string.commerce_upload_cta_get_fee_quote_first)
+
+                    quote.uploadPrice == 0 -> stringResource(R.string.commerce_upload_cta_confirm_free)
+
+                    else -> stringResource(
+                        R.string.commerce_upload_cta_confirm_and_pay,
+                        AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice),
+                    )
                 }
                 ThemedButton(
                     onClick = onConfirmUpload,

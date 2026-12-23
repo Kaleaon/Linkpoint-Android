@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Se omitió %1$d enlace roto en el atuendo.</item>
         <item quantity="many">Se omitieron %1$d enlaces rotos en el atuendo.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">La carpeta protegida %1$s no se puede vaciar. Desprotégela primero.</string>
     <string name="core_notice_user_folder_protected">La carpeta protegida %1$s no se puede modificar. Desprotégela primero.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Los elementos puestos no se pueden mover a la Papelera. Quítatelos o desconéctalos primero.</string>
     <string name="core_recovery_attempts_progress">Intento %1$d de %2$d</string>
@@ -851,6 +855,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teletransportar igualmente</string>
     <string name="hop_itinerary_cross_grid_title">Aviso de parada en otro grid</string>
     <string name="hop_itinerary_default_name">Mi recorrido</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Este recorrido está activo actualmente y se detendrá.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">¿Eliminar «%1$s» y su %2$d parada? Puedes deshacer esto de inmediato.</item>
+        <item quantity="many">¿Eliminar «%1$s» y sus %2$d paradas? Puedes deshacer esto de inmediato.</item>
+        <item quantity="other">¿Eliminar «%1$s» y sus %2$d paradas? Puedes deshacer esto de inmediato.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">¿Eliminar «%1$s»? Puedes deshacer esto de inmediato.</string>
+    <string name="hop_itinerary_delete_confirm_title">¿Eliminar recorrido?</string>
+    <string name="hop_itinerary_deleted_undo_message">Recorrido «%1$s» eliminado</string>
     <string name="hop_itinerary_empty_hint">Crea un recorrido o importa una lista SLURL o código QR compartido para encadenar teletransportes.</string>
     <string name="hop_itinerary_hud_collapse_cd">Contraer HUD del recorrido</string>
     <string name="hop_itinerary_hud_completed">Recorrido completado</string>
@@ -888,6 +901,7 @@
     <string name="hop_itinerary_start_tour">Iniciar recorrido</string>
     <string name="hop_itinerary_stop_actions_cd">Acciones de parada para %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Aplazada</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Parada «%1$s» eliminada</string>
     <string name="hop_itinerary_teleport_stop_cd">Teletransportar a %1$s</string>
     <string name="hover_height_decrease_cd">Altura inferior de la manguera por 0,01 metros</string>
     <string name="hover_height_increase_cd">Altura de la manguera de elevación por 0.01 metros</string>
@@ -1072,6 +1086,7 @@
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
+    <string name="inventory_clear_filters">Borrar filtros</string>
     <string name="inventory_clipboard_bar_item">Portapapeles: %1$s</string>
     <string name="inventory_clipboard_clear">Vaciar</string>
     <string name="inventory_clipboard_clear_cd">Vaciar portapapeles del inventario</string>
