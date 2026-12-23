@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -596,7 +597,11 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
-        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
+        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
+            maxWidth = listMaxWidth,
+            lookMeasure = look.measure,
+            respectLookMeasure = false,
+        )
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
@@ -616,7 +621,9 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                respectLookMeasure = false,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                applyShellOverlayBottomPadding = true,
             ) {
                 item(key = "my_profile") {
                     MoreProfileCard(
@@ -1116,7 +1123,23 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
+        MoreScreen.AREA_SEARCH -> {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+            ResponsiveScreenContainer(
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(
+                        start = densityTokens.screenPadding,
+                        top = densityTokens.screenPadding,
+                        end = densityTokens.screenPadding,
+                    )
+                } else {
+                    null
+                },
+            ) {
+                AreaSearchPanel(host = host)
+            }
+        }
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1483,7 +1506,9 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .shellOverlayBottomPadding(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
@@ -1533,6 +1558,7 @@ fun CacheScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("cache_screen"),
         state = listState,
+        applyShellOverlayBottomPadding = true,
     ) {
         item(key = "cache_subview_marker") {
             Box(

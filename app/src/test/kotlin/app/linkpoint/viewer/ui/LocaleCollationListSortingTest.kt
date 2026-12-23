@@ -16,6 +16,8 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.DiscoveredLanGrid
+import app.linkpoint.viewer.LocalGridNsd
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import org.junit.Assert.assertEquals
@@ -717,5 +719,167 @@ class LocaleCollationListSortingTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun localGridNsdMergeDiscoveredGridUsesLocaleCollationAcrossSevenLocalesOnInsertAndReplace() {
+        for (case in sevenLocaleCases) {
+            val locale = Locale.forLanguageTag(case.tag)
+            // Insert path across all seven locales
+            var merged = emptyList<DiscoveredLanGrid>()
+            case.unsorted.forEachIndexed { idx, name ->
+                val grid = DiscoveredLanGrid(
+                    serviceName = name,
+                    host = "192.168.1.${10 + idx}",
+                    port = 9000,
+                    loginUrl = "https://192.168.1.${10 + idx}:9000/login",
+                    regionName = name,
+                    serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                )
+                merged = LocalGridNsd.mergeDiscoveredGrid(merged, grid, locale = locale)
+            }
+            assertEquals(
+                "LocalGridNsd insert sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                merged.map { it.displayName },
+            )
+
+            // Replace path: replacing an existing _opensim._tcp entry with _linkpoint-grid._tcp re-sorts with locale collation
+            val initialOther = listOf(
+                DiscoveredLanGrid(
+                    serviceName = case.unsorted[0],
+                    host = "10.0.0.10",
+                    port = 9000,
+                    loginUrl = "https://10.0.0.10:9000/login",
+                    regionName = case.unsorted[0],
+                    serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                ),
+                DiscoveredLanGrid(
+                    serviceName = case.unsorted[2],
+                    host = "10.0.0.12",
+                    port = 9000,
+                    loginUrl = "https://10.0.0.12:9000/login",
+                    regionName = case.unsorted[2],
+                    serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                ),
+                DiscoveredLanGrid(
+                    serviceName = "Placeholder",
+                    host = "10.0.0.11",
+                    port = 9000,
+                    loginUrl = "https://10.0.0.11:9000/login",
+                    regionName = "Placeholder",
+                    serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                ),
+            )
+            val replacement = DiscoveredLanGrid(
+                serviceName = case.unsorted[1],
+                host = "10.0.0.11",
+                port = 9000,
+                loginUrl = "https://10.0.0.11:9000/login",
+                regionName = case.unsorted[1],
+                serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
+            )
+            val replaced = LocalGridNsd.mergeDiscoveredGrid(initialOther, replacement, locale = locale)
+            assertEquals(
+                "LocalGridNsd replace sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                replaced.map { it.displayName },
+            )
+        }
+
+        // Deterministic tie-break by loginUrl when displayName compares equal under Collator.SECONDARY
+        val higherUrl = DiscoveredLanGrid(
+            serviceName = "atlas",
+            host = "192.168.1.20",
+            port = 9000,
+            loginUrl = "https://192.168.1.20:9000/login",
+            regionName = "atlas",
+        )
+        val lowerUrl = DiscoveredLanGrid(
+            serviceName = "Atlas",
+            host = "192.168.1.10",
+            port = 9000,
+            loginUrl = "https://192.168.1.10:9000/login",
+            regionName = "Atlas",
+        )
+        val tied = LocalGridNsd.mergeDiscoveredGrid(listOf(higherUrl), lowerUrl, locale = Locale.GERMANY)
+        assertEquals(listOf(lowerUrl.loginUrl, higherUrl.loginUrl), tied.map { it.loginUrl })
+    }
+
+    @Test
+    fun filterProtectedFoldersUsesLocaleCollationAcrossSevenLocalesForNameAndParentPathTieBreaks() {
+        val rootId = uuidForIndex(0)
+        val parentBaseId = 10
+        val childBaseId = 20
+
+        for (case in sevenLocaleCases) {
+            val locale = Locale.forLanguageTag(case.tag)
+
+            // 1. Primary ordering by folder name across all seven locales
+            val nameFolders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            )
+            val nameProtectedIds = linkedSetOf<UUID>()
+            case.unsorted.forEachIndexed { idx, name ->
+                val id = uuidForIndex(childBaseId + idx)
+                nameFolders[id] = InventoryFolder(id, rootId, name, -1, 1)
+                nameProtectedIds.add(id)
+            }
+            val nameState = InventoryState(
+                rootId = rootId,
+                folders = nameFolders,
+                loaded = nameFolders.keys,
+                userProtectedFolderIds = nameProtectedIds,
+            )
+            val sortedByName = InventoryActionLogic.filterProtectedFolders(nameState, locale = locale)
+            assertEquals(
+                "filterProtectedFolders name sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                sortedByName.map { it.folder.name },
+            )
+
+            // 2. Tie-break by parentPath using locale collation when distinct protected folders share the same name
+            val pathFolders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            )
+            val pathProtectedIds = linkedSetOf<UUID>()
+            case.unsorted.forEachIndexed { idx, parentName ->
+                val parentId = uuidForIndex(parentBaseId + idx)
+                // Assign child UUIDs in reverse order so UUID tie-break would disagree with locale parentPath order
+                val childId = uuidForIndex(childBaseId + (case.unsorted.size - idx))
+                pathFolders[parentId] = InventoryFolder(parentId, rootId, parentName, -1, 1)
+                pathFolders[childId] = InventoryFolder(childId, parentId, "Favorites", -1, 1)
+                pathProtectedIds.add(childId)
+            }
+            val pathState = InventoryState(
+                rootId = rootId,
+                folders = pathFolders,
+                loaded = pathFolders.keys,
+                userProtectedFolderIds = pathProtectedIds,
+            )
+            val sortedByPath = InventoryActionLogic.filterProtectedFolders(pathState, locale = locale)
+            assertEquals(
+                "filterProtectedFolders parentPath tie-break mismatch for ${case.tag}",
+                case.expectedAscending.map { "My Inventory > $it" },
+                sortedByPath.map { it.parentPath },
+            )
+        }
+
+        // 3. Final deterministic tie-break by folder.id when both name and parentPath compare equal
+        val idLow = uuidForIndex(101)
+        val idHigh = uuidForIndex(102)
+        val tieFolders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            idHigh to InventoryFolder(idHigh, rootId, "favorites", -1, 1),
+            idLow to InventoryFolder(idLow, rootId, "Favorites", -1, 1),
+        )
+        val tieState = InventoryState(
+            rootId = rootId,
+            folders = tieFolders,
+            loaded = tieFolders.keys,
+            userProtectedFolderIds = setOf(idHigh, idLow),
+        )
+        val tied = InventoryActionLogic.filterProtectedFolders(tieState, locale = Locale.GERMANY)
+        assertEquals(listOf(idLow, idHigh), tied.map { it.folder.id })
     }
 }

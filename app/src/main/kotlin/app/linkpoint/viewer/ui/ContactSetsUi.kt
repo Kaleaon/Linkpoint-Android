@@ -1885,6 +1885,7 @@ internal fun ConferenceSelectionActionBar(
         closeContentDescription = stringResource(R.string.social_conference_cancel),
         modifier = modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(barTestTag),
     ) {

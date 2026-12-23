@@ -362,7 +362,7 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
-private fun InventoryBulkActionBar(
+internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
     outfitMutationBusy: Boolean = false,
@@ -386,6 +386,7 @@ private fun InventoryBulkActionBar(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("inventory_bulk_action_bar"),
     ) {
         Column(

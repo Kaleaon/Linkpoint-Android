@@ -132,7 +132,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 16
