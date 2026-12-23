@@ -1356,6 +1356,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Forzando la navegación inferior compacta y SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Desactivado — sigue automáticamente la configuración de pantalla táctil, cruceta y teclado de 12 teclas.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Activado — simula un teléfono plegable sin pantalla táctil con pestañas inferiores compactas e indicaciones de teclas programables.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Teclado físico detectado — navegación inferior compacta y SoftKeyBar activos</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Teclado físico activo — las pestañas inferiores compactas y las indicaciones de teclas programables siguen activas incluso con la vista previa desactivada.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Detección automática de hardware</string>
     <string name="shell_dev_keypad_mode_switch_title">Forzar modo teclado / teléfono plegable</string>
     <string name="shell_dev_keypad_mode_title">Vista previa de teclado / teléfono plegable</string>
