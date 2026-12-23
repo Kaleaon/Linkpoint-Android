@@ -91,13 +91,13 @@ internal fun WorldHudRestoreControls(
         onClick = onToggleQuickPrefs,
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
+            containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
             contentColor = cs.onSurface,
         ),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .border(
-                1.5.dp,
+                look.hudOverlayBorderWidth,
                 resolveHudFloatingButtonBorderColor(
                     active = quickPrefsOpen,
                     accent = cs.primary,

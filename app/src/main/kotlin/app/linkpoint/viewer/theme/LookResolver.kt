@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 /**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
@@ -542,6 +545,18 @@ data class ResolvedLook(
     val densityProfile: DensityProfile,
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
+    // HUD chip and 3D viewport overlay tokens
+    val hudChipActiveBorderWidth: Dp,
+    val hudChipInactiveAlpha: Float,
+    val hudChipLabelFontFamily: FontFamily,
+    val hudChipLabelLetterSpacing: TextUnit,
+    val hudOverlayBorderWidth: Dp,
+    val hudOverlaySurfaceAlpha: Float,
+    val hudBannerSurfaceAlpha: Float,
+    val hudMacroStripSurfaceAlpha: Float,
+    val hudBannerBorderAlpha: Float,
+    val hudOverlayBorderAlpha: Float,
+    val hudStatusIndicatorShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 0.45f,
@@ -2329,6 +2344,33 @@ object LookResolver {
             null
         }
 
+        val controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp)
+        val lcarsTokens = lcarsTokensFor(layout)
+        val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+        val hudChipActiveBorderWidth = when {
+            layout.navChrome == NavChrome.TOP_PIVOT -> 3.dp
+            isBrutalist -> controlBorderWidth
+            else -> 2.dp
+        }
+        val hudChipInactiveAlpha = when {
+            isBrutalist -> 1.0f
+            look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
+            else -> 0.88f
+        }
+        val hudChipLabelFontFamily = if (isBrutalist) layout.monoFontFamily else layout.bodyFontFamily
+        val hudChipLabelLetterSpacing = when {
+            isBrutalist -> layout.headerLetterSpacing.em
+            layout.uppercaseHeaders -> 0.9.sp
+            else -> 0.sp
+        }
+        val hudOverlayBorderWidth = if (isBrutalist) controlBorderWidth else 1.5.dp
+        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
+        val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
+        val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
+        val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+
         return ResolvedLook(
             look = look,
             layoutKey = layout.key,
@@ -2422,7 +2464,18 @@ object LookResolver {
             cornerProfile = layout.cornerProfile,
             densityProfile = layout.densityProfile,
             motionProfile = layout.motionProfile,
-            controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
+            controlBorderWidth = controlBorderWidth,
+            hudChipActiveBorderWidth = hudChipActiveBorderWidth,
+            hudChipInactiveAlpha = hudChipInactiveAlpha,
+            hudChipLabelFontFamily = hudChipLabelFontFamily,
+            hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+            hudOverlayBorderWidth = hudOverlayBorderWidth,
+            hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
+            hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,
+            hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
+            hudBannerBorderAlpha = hudBannerBorderAlpha,
+            hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            hudStatusIndicatorShape = hudStatusIndicatorShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
@@ -2434,7 +2487,7 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
-            lcars = lcarsTokensFor(layout),
+            lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
         )

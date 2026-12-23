@@ -49,12 +49,12 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
+            containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.5.dp, borderColor, look.buttonShape),
+            .border(look.hudOverlayBorderWidth, borderColor, look.buttonShape),
         playInteractionSound = false,
     ) {
         Icon(
