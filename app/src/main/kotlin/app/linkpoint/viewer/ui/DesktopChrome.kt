@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
@@ -290,7 +288,7 @@ internal fun DesktopMenuButtonsRow(
                             val isActive = navState.activeItemIndex == itemIdx
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
-                                label = item.label,
+                                label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
                                 shortcutLabel = item.shortcutLabel,
                                 checked = item.checked,
                                 isActive = isActive,
@@ -391,7 +389,7 @@ internal fun DesktopMenuTelemetryStrip(
             modifier = Modifier.testTag("desktop_status_theme_trigger"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Palette,
+                imageVector = LinkpointIcons.System.ThemeStudio,
                 contentDescription = stringResource(R.string.shell_desktop_theme_studio),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
@@ -515,7 +513,7 @@ internal fun DesktopTaskbar(
                         else -> "unfocused"
                     }
                     DesktopTaskbarWindowPill(
-                        title = floater.title,
+                        title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
                         isFocused = floater.isFocused,
                         isMinimized = floater.isMinimized,
                         onClick = { desktop.onFloaterPillClick(floater.id) },
@@ -555,7 +553,7 @@ internal fun DesktopTaskbar(
                 modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
             ) { contentColor ->
                 Icon(
-                    imageVector = Icons.Filled.Videocam,
+                    imageVector = LinkpointIcons.Media.Video,
                     contentDescription = null,
                     tint = if (desktop.camHudActive) contentColor else cs.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
@@ -581,7 +579,7 @@ internal fun DesktopTaskbar(
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(
-                        accessibleLabel = btn.id.contentDescription,
+                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                         active = btn.active,
                         enabled = btn.enabled,
                         onClick = { desktop.onDockButtonClick(btn.id) },
@@ -599,7 +597,7 @@ internal fun DesktopTaskbar(
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
-                            text = btn.id.label,
+                            text = stringResource(btn.id.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = monoFont,
                                 fontSize = metadataFontSize(10.sp),

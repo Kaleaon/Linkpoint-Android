@@ -49,8 +49,9 @@
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
-#      and enforces static Kotlin production source invariants via
-#      tools/ci/check_kotlin_source_invariants.py.
+#      and enforces static Kotlin production source invariants and unused-import
+#      checks via tools/ci/check_kotlin_source_invariants.py and
+#      tools/ci/check_unused_kotlin_imports.py.
 #  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
@@ -109,10 +110,12 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_kotlin_source_invariants.py"
+    "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
+    "tools/ci/run_helper_tests.py"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
     "tools/ci/verify_gradle_memory_budget.py"
@@ -633,6 +636,7 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
+./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
@@ -1922,8 +1926,7 @@ required_wear_local_tasks = %w[
 ]
 
 required_local_checks = [
-  "python3 -m unittest discover -s tools/ci",
-  "python3 -m unittest discover -s tools/opensim"
+  "python3 tools/ci/run_helper_tests.py"
 ]
 
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
