@@ -113,7 +113,10 @@ internal sealed interface ArCoreFrameUpdateResult {
     /** Successful frame step with updated ARCore camera pose, projection, UVs, and tracking state. */
     data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
 
-    /** Fatal runtime error while updating ARCore; session has been closed and caller should fall back to CameraX. */
+    /** Classified error result produced by [ArCoreUpdateErrorTracker]. */
+    data class Error(val message: String, val unrecoverable: Boolean) : ArCoreFrameUpdateResult
+
+    /** Fatal or threshold-exceeded error requiring session teardown and CameraX fallback. */
     data class Failed(
         val message: String,
         val cause: Throwable? = null,
@@ -121,12 +124,66 @@ internal sealed interface ArCoreFrameUpdateResult {
 }
 
 /**
+ * Classifies ARCore frame update exceptions and tracks consecutive transient failures so
+ * unrecoverable or persistent faults surface cleanly to `onArCoreSessionError` instead of
+ * leaving a black passthrough screen.
+ */
+internal class ArCoreUpdateErrorTracker(
+    private val maxConsecutiveTransientErrors: Int = DEFAULT_MAX_CONSECUTIVE_ERRORS,
+) {
+    private var consecutiveErrors = 0
+
+    fun recordSuccess() {
+        consecutiveErrors = 0
+    }
+
+    fun reset() {
+        consecutiveErrors = 0
+    }
+
+    fun classifyFailure(err: Throwable): ArCoreFrameUpdateResult {
+        if (err is CancellationException) throw err
+        if (err is SessionPausedException) {
+            return ArCoreFrameUpdateResult.NotReady
+        }
+        val isTransient = err is NotYetAvailableException || err is DeadlineExceededException
+        val immediatelyUnrecoverable = !isTransient && (
+            err is MissingGlContextException ||
+                err is FatalException ||
+                err is CameraNotAvailableException ||
+                err is SecurityException ||
+                err is IllegalStateException
+            )
+        if (immediatelyUnrecoverable) {
+            consecutiveErrors = maxConsecutiveTransientErrors
+            val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+            return ArCoreFrameUpdateResult.Error(
+                message = "ARCore frame update failed: $reason",
+                unrecoverable = true,
+            )
+        }
+        consecutiveErrors++
+        val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+        return ArCoreFrameUpdateResult.Error(
+            message = "ARCore frame update failed: $reason",
+            unrecoverable = consecutiveErrors >= maxConsecutiveTransientErrors,
+        )
+    }
+
+    companion object {
+        internal const val DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
+    }
+}
+
+/**
  * Manages an optional ARCore [Session] for rear-camera 6DoF surface anchoring and Environmental
- * HDR light estimation. All methods are guarded against device/driver exceptions so any ARCore
- * fault cleanly signals fallback to 2D CameraX passthrough.
+ * HDR light estimation. All GL-dependent ARCore calls execute under [glContextScope] so they
+ * work on both Vulkan and OpenGL ES Filament backends, and unrecoverable faults cleanly signal
+ * fallback to 2D CameraX passthrough.
  */
 internal class ArCorePassthroughSession(
     private val context: Context,
+    private val glContextScope: ArCoreGlContextScope? = null,
 ) {
     private var session: Session? = null
     private var resumed = false
@@ -189,13 +246,21 @@ internal class ArCorePassthroughSession(
                 created.configure(config)
                 session = created
             }
-            if (cameraTextureId != boundTextureId) {
-                activeSession.setCameraTextureName(cameraTextureId)
-                boundTextureId = cameraTextureId
+            val bindAndResume = {
+                if (cameraTextureId != boundTextureId) {
+                    activeSession.setCameraTextureName(cameraTextureId)
+                    boundTextureId = cameraTextureId
+                }
+                if (!resumed) {
+                    activeSession.resume()
+                    resumed = true
+                }
             }
-            if (!resumed) {
-                activeSession.resume()
-                resumed = true
+            val scope = glContextScope
+            if (scope != null) {
+                scope.withContextCurrent(bindAndResume)
+            } else {
+                bindAndResume()
             }
             consecutiveTransientErrors = 0
             null
@@ -326,10 +391,9 @@ internal class ArCorePassthroughSession(
     }
 
     /**
-     * Step ARCore once per Filament render frame on the Filament/GL thread.
-     * Returns [ArCoreFrameUpdateResult.NotReady] if the session is paused or not yet created,
-     * [ArCoreFrameUpdateResult.Frame] on success, or [ArCoreFrameUpdateResult.Failed] (after
-     * closing the session) when ARCore throws a runtime error.
+     * Step ARCore once per Filament render frame while the offscreen EGL context is current.
+     * Returns [ArCoreFrameUpdateResult.NotReady] if paused/not ready, [ArCoreFrameUpdateResult.Frame]
+     * on success, or [ArCoreFrameUpdateResult.Error] when an update fault occurs.
      */
     fun updateFrame(
         near: Float,
@@ -344,7 +408,12 @@ internal class ArCorePassthroughSession(
             onConsecutiveTransientErrorsChanged = { consecutiveTransientErrors = it },
             onFailureClose = ::close,
         ) {
-            val frame = activeSession.update()
+            val scope = glContextScope
+            val frame = if (scope != null) {
+                scope.withContextCurrent { activeSession.update() }
+            } else {
+                activeSession.update()
+            }
             lastFrame = frame
             val arCamera = frame.camera
             val texDims = runCatching { arCamera.textureIntrinsics.imageDimensions }.getOrNull()
