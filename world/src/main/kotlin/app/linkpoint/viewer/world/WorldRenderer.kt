@@ -4183,6 +4183,7 @@ class WorldRenderer(
     private var arCoreSession: ArCorePassthroughSession? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
+    private var arCoreConsecutiveTransferErrors: Int = 0
     private var arCoreCustomProjection: DoubleArray? = null
     private var arCoreLightingOverrideActive: Boolean = false
     private var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -5264,9 +5265,8 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
-        if (arCoreSessionActive) {
-            arCoreSession?.pause()
-            arCoreSessionActive = false
+        if (arCoreSessionActive || arCoreSession != null || arCoreSceneLayer != null) {
+            releaseArCoreResources(clearRequest = false)
         }
         started = false
         lastFrame = 0L
@@ -13394,18 +13394,8 @@ class WorldRenderer(
                 cubemapPoseOverride == null
 
         if (!shouldRunArCore) {
-            if (arCoreSessionActive) {
-                arCoreSession?.pause()
-                arCoreSession?.close()
-                arCoreSession = null
-                arCoreSceneLayer?.setVisible(false)
-                arCoreSessionActive = false
-                arCoreCustomProjection = null
-                lastAppliedFov = -1.0
-                if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
-                    lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
-                    onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
-                }
+            if (arCoreSessionActive || arCoreSession != null || arCoreSceneLayer != null) {
+                releaseArCoreResources(clearRequest = false)
             }
             if (arCoreLightingOverrideActive) {
                 restoreLightingAfterArCore()
@@ -13421,23 +13411,23 @@ class WorldRenderer(
         ).also { arCoreSceneLayer = it }
 
         if (!layer.ensureInitialized()) {
-            arCorePassthroughRequested = false
-            onArCoreSessionError?.invoke("ARCore Filament materials unavailable")
+            failArCoreSession("ARCore Filament layer or offscreen EGL bridge unavailable")
             return
         }
 
-        val session = arCoreSession ?: ArCorePassthroughSession(context).also { arCoreSession = it }
+        val session = arCoreSession ?: ArCorePassthroughSession(
+            context = context,
+            glContextScope = layer.glContextScope,
+        ).also { arCoreSession = it }
         if (!arCoreSessionActive) {
             val err = session.resume(layer.cameraTextureId)
             if (err != null) {
-                arCoreSession = null
-                layer.setVisible(false)
-                arCorePassthroughRequested = false
-                onArCoreSessionError?.invoke(err)
+                failArCoreSession(err)
                 return
             }
             layer.setVisible(true)
             arCoreSessionActive = true
+            arCoreConsecutiveTransferErrors = 0
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
@@ -13458,12 +13448,37 @@ class WorldRenderer(
             val _ = session.hitTestAndAnchor(tapX, tapY)
         }
 
-        val snapshot = session.updateFrame(
-            near = CAMERA_NEAR,
-            far = CAMERA_FAR,
-            dtSeconds = dt,
-            extractLightEstimate = arCoreLiveLightMatchRequested,
-        ) ?: return
+        val snapshot = when (
+            val updateResult = session.updateFrame(
+                near = CAMERA_NEAR,
+                far = CAMERA_FAR,
+                dtSeconds = dt,
+                extractLightEstimate = arCoreLiveLightMatchRequested,
+            )
+        ) {
+            ArCoreFrameUpdateResult.NotReady -> return
+
+            is ArCoreFrameUpdateResult.Error -> {
+                if (updateResult.unrecoverable) {
+                    failArCoreSession(updateResult.message)
+                }
+                return
+            }
+
+            is ArCoreFrameUpdateResult.Frame -> updateResult.snapshot
+        }
+
+        val transferWidth = snapshot.textureWidth.takeIf { it > 0 } ?: viewportWidth
+        val transferHeight = snapshot.textureHeight.takeIf { it > 0 } ?: viewportHeight
+        if (layer.submitCameraFrame(transferWidth, transferHeight)) {
+            arCoreConsecutiveTransferErrors = 0
+        } else {
+            arCoreConsecutiveTransferErrors++
+            if (arCoreConsecutiveTransferErrors >= ArCoreUpdateErrorTracker.DEFAULT_MAX_CONSECUTIVE_ERRORS) {
+                failArCoreSession("ARCore offscreen camera frame transfer failed")
+                return
+            }
+        }
 
         if (snapshot.trackingStatus != lastReportedArCoreTracking) {
             lastReportedArCoreTracking = snapshot.trackingStatus
@@ -13502,6 +13517,33 @@ class WorldRenderer(
             session.resetLightSmoother()
             restoreLightingAfterArCore()
         }
+    }
+
+    private fun releaseArCoreResources(clearRequest: Boolean) {
+        arCoreSession?.pause()
+        arCoreSession?.close()
+        arCoreSession = null
+        arCoreSceneLayer?.destroy()
+        arCoreSceneLayer = null
+        arCoreSessionActive = false
+        arCoreConsecutiveTransferErrors = 0
+        arCoreCustomProjection = null
+        lastAppliedFov = -1.0
+        if (clearRequest) {
+            arCorePassthroughRequested = false
+        }
+        if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
+            lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
+            onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
+        }
+        if (arCoreLightingOverrideActive) {
+            restoreLightingAfterArCore()
+        }
+    }
+
+    private fun failArCoreSession(errorMessage: String) {
+        releaseArCoreResources(clearRequest = true)
+        onArCoreSessionError?.invoke(errorMessage)
     }
 
     private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {

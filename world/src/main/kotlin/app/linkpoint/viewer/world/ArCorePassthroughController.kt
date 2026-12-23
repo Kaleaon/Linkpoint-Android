@@ -10,6 +10,13 @@ import com.google.ar.core.LightEstimate
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import com.google.ar.core.exceptions.CameraNotAvailableException
+import com.google.ar.core.exceptions.DeadlineExceededException
+import com.google.ar.core.exceptions.FatalException
+import com.google.ar.core.exceptions.MissingGlContextException
+import com.google.ar.core.exceptions.NotYetAvailableException
+import com.google.ar.core.exceptions.SessionPausedException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -74,15 +81,78 @@ internal data class ArCoreFrameSnapshot(
     val lightEstimate: ArCoreHdrLightEstimate?,
     val anchorYawOffsetRad: Float,
     val avatarScale: Float,
+    val textureWidth: Int = 0,
+    val textureHeight: Int = 0,
 )
+
+/** Outcome of stepping [ArCorePassthroughSession.updateFrame]. */
+internal sealed interface ArCoreFrameUpdateResult {
+    data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
+    data object NotReady : ArCoreFrameUpdateResult
+    data class Error(val message: String, val unrecoverable: Boolean) : ArCoreFrameUpdateResult
+}
+
+/**
+ * Classifies ARCore frame update exceptions and tracks consecutive transient failures so
+ * unrecoverable or persistent faults surface cleanly to `onArCoreSessionError` instead of
+ * leaving a black passthrough screen.
+ */
+internal class ArCoreUpdateErrorTracker(
+    private val maxConsecutiveTransientErrors: Int = DEFAULT_MAX_CONSECUTIVE_ERRORS,
+) {
+    private var consecutiveErrors = 0
+
+    fun recordSuccess() {
+        consecutiveErrors = 0
+    }
+
+    fun reset() {
+        consecutiveErrors = 0
+    }
+
+    fun classifyFailure(err: Throwable): ArCoreFrameUpdateResult {
+        if (err is CancellationException) throw err
+        if (err is SessionPausedException) {
+            return ArCoreFrameUpdateResult.NotReady
+        }
+        val isTransient = err is NotYetAvailableException || err is DeadlineExceededException
+        val immediatelyUnrecoverable = !isTransient && (
+            err is MissingGlContextException ||
+                err is FatalException ||
+                err is CameraNotAvailableException ||
+                err is SecurityException ||
+                err is IllegalStateException
+            )
+        if (immediatelyUnrecoverable) {
+            consecutiveErrors = maxConsecutiveTransientErrors
+            val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+            return ArCoreFrameUpdateResult.Error(
+                message = "ARCore frame update failed: $reason",
+                unrecoverable = true,
+            )
+        }
+        consecutiveErrors++
+        val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+        return ArCoreFrameUpdateResult.Error(
+            message = "ARCore frame update failed: $reason",
+            unrecoverable = consecutiveErrors >= maxConsecutiveTransientErrors,
+        )
+    }
+
+    companion object {
+        internal const val DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
+    }
+}
 
 /**
  * Manages an optional ARCore [Session] for rear-camera 6DoF surface anchoring and Environmental
- * HDR light estimation. All methods are guarded against device/driver exceptions so any ARCore
- * fault cleanly signals fallback to 2D CameraX passthrough.
+ * HDR light estimation. All GL-dependent ARCore calls execute under [glContextScope] so they
+ * work on both Vulkan and OpenGL ES Filament backends, and unrecoverable faults cleanly signal
+ * fallback to 2D CameraX passthrough.
  */
 internal class ArCorePassthroughSession(
     private val context: Context,
+    private val glContextScope: ArCoreGlContextScope,
 ) {
     private var session: Session? = null
     private var resumed = false
@@ -97,6 +167,7 @@ internal class ArCorePassthroughSession(
     private val projectionMatrixAr = FloatArray(16)
     private val anchorMatrixAr = FloatArray(16)
     private val lightSmoother = ArCoreHdrLightSmoother()
+    private val updateErrorTracker = ArCoreUpdateErrorTracker()
 
     private val ndcQuadCoords: FloatBuffer = ByteBuffer
         .allocateDirect(8 * 4)
@@ -121,31 +192,40 @@ internal class ArCorePassthroughSession(
     val isAnchored: Boolean
         get() = activeAnchor != null
 
-    /** Create (if needed) and resume the ARCore session. Returns error message on failure, else null. */
-    fun resume(cameraTextureId: Int): String? = runCatching {
-        val activeSession = session ?: Session(context).also { created ->
-            val config = Config(created).apply {
-                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
-                lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
-                updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                focusMode = Config.FocusMode.AUTO
+    /** Create (if needed) and resume the ARCore session under [glContextScope]. Returns error message on failure, else null. */
+    fun resume(cameraTextureId: Int): String? {
+        if (cameraTextureId == 0) {
+            return "ARCore camera OES texture ID is 0 (offscreen EGL context unavailable)"
+        }
+        return runCatching {
+            val activeSession = session ?: Session(context).also { created ->
+                val config = Config(created).apply {
+                    planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+                    lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
+                    updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                    focusMode = Config.FocusMode.AUTO
+                }
+                created.configure(config)
+                session = created
             }
-            created.configure(config)
-            session = created
+            glContextScope.withContextCurrent {
+                if (cameraTextureId != boundTextureId) {
+                    activeSession.setCameraTextureName(cameraTextureId)
+                    boundTextureId = cameraTextureId
+                }
+                if (!resumed) {
+                    activeSession.resume()
+                    resumed = true
+                }
+            }
+            updateErrorTracker.reset()
+            null
+        }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            Log.w(TAG, "ARCore session resume failed; falling back to 2D CameraX passthrough", err)
+            close()
+            err.message ?: "ARCore session unavailable"
         }
-        if (cameraTextureId != 0 && cameraTextureId != boundTextureId) {
-            activeSession.setCameraTextureName(cameraTextureId)
-            boundTextureId = cameraTextureId
-        }
-        if (!resumed) {
-            activeSession.resume()
-            resumed = true
-        }
-        null
-    }.getOrElse { err ->
-        Log.w(TAG, "ARCore session resume failed; falling back to 2D CameraX passthrough", err)
-        close()
-        err.message ?: "ARCore session unavailable"
     }
 
     /** Pause ARCore tracking immediately (app background, PiP, external display, severe thermal). */
@@ -189,6 +269,7 @@ internal class ArCorePassthroughSession(
         lastViewportHeight = 0
         hasValidUvs = false
         lightSmoother.reset()
+        updateErrorTracker.reset()
     }
 
     /** Keep ARCore display geometry synchronized with the Filament viewport surface. */
@@ -264,19 +345,22 @@ internal class ArCorePassthroughSession(
     }
 
     /**
-     * Step ARCore once per Filament render frame on the Filament/GL thread.
-     * Returns null if the session is paused or not yet ready.
+     * Step ARCore once per Filament render frame while the offscreen EGL context is current.
+     * Returns [ArCoreFrameUpdateResult.NotReady] if paused/not ready, [ArCoreFrameUpdateResult.Frame]
+     * on success, or [ArCoreFrameUpdateResult.Error] when an update fault occurs.
      */
     fun updateFrame(
         near: Float,
         far: Float,
         dtSeconds: Float,
         extractLightEstimate: Boolean,
-    ): ArCoreFrameSnapshot? {
-        val activeSession = session ?: return null
-        if (!resumed) return null
+    ): ArCoreFrameUpdateResult {
+        val activeSession = session ?: return ArCoreFrameUpdateResult.NotReady
+        if (!resumed) return ArCoreFrameUpdateResult.NotReady
         return runCatching {
-            val frame = activeSession.update()
+            val frame = glContextScope.withContextCurrent {
+                activeSession.update()
+            }
             lastFrame = frame
             val arCamera = frame.camera
 
@@ -296,6 +380,10 @@ internal class ArCorePassthroughSession(
 
             arCamera.displayOrientedPose.toMatrix(cameraMatrixAr, 0)
             arCamera.getProjectionMatrix(projectionMatrixAr, 0, near, far)
+
+            val texDims = runCatching { arCamera.textureIntrinsics.imageDimensions }.getOrNull()
+            val texWidth = if (texDims != null && texDims.size >= 2) texDims[0] else 0
+            val texHeight = if (texDims != null && texDims.size >= 2) texDims[1] else 0
 
             val hasHorizontalPlane = activeSession.getAllTrackables(Plane::class.java).any { plane ->
                 plane.trackingState == TrackingState.TRACKING &&
@@ -342,21 +430,29 @@ internal class ArCorePassthroughSession(
                 null
             }
 
-            ArCoreFrameSnapshot(
-                cameraPoseMatrixAr = cameraMatrixAr.copyOf(),
-                projectionMatrixAr = projectionMatrixAr.copyOf(),
-                anchorMatrixAr = anchorMatrixAr.copyOf(),
-                trackingStatus = trackingStatus,
-                isAnchored = anchorValid,
-                hasDetectedPlane = hasHorizontalPlane,
-                transformedUvCoords = if (hasValidUvs) uvArray.copyOf() else null,
-                lightEstimate = hdrEstimate,
-                anchorYawOffsetRad = anchorYawOffsetRad,
-                avatarScale = avatarScale,
+            updateErrorTracker.recordSuccess()
+            ArCoreFrameUpdateResult.Frame(
+                ArCoreFrameSnapshot(
+                    cameraPoseMatrixAr = cameraMatrixAr.copyOf(),
+                    projectionMatrixAr = projectionMatrixAr.copyOf(),
+                    anchorMatrixAr = anchorMatrixAr.copyOf(),
+                    trackingStatus = trackingStatus,
+                    isAnchored = anchorValid,
+                    hasDetectedPlane = hasHorizontalPlane,
+                    transformedUvCoords = if (hasValidUvs) uvArray.copyOf() else null,
+                    lightEstimate = hdrEstimate,
+                    anchorYawOffsetRad = anchorYawOffsetRad,
+                    avatarScale = avatarScale,
+                    textureWidth = texWidth,
+                    textureHeight = texHeight,
+                ),
             )
         }.getOrElse { err ->
-            Log.w(TAG, "ARCore updateFrame failed", err)
-            null
+            val result = updateErrorTracker.classifyFailure(err)
+            if (result is ArCoreFrameUpdateResult.Error) {
+                Log.w(TAG, result.message, err)
+            }
+            result
         }
     }
 

@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
-import android.opengl.GLES11Ext
-import android.opengl.GLES30
 import android.util.Log
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Box
@@ -13,11 +11,14 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
+import com.google.android.filament.Stream
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.VertexBuffer
+import com.google.android.filament.android.StreamHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executor
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -38,6 +39,7 @@ internal class ArCoreFilamentSceneLayer(
     private val engine: Engine,
     private val scene: Scene,
     private val flatMaterialProvider: () -> Material?,
+    private val eglBridge: ArCoreGlContextScope = ArCoreOffscreenEglBridge(),
 ) {
     private var initialized = false
     private var attachedToScene = false
@@ -48,8 +50,11 @@ internal class ArCoreFilamentSceneLayer(
     private var cameraBgVertexBuffer: VertexBuffer? = null
     private var cameraBgIndexBuffer: IndexBuffer? = null
     private var cameraBgEntity: Int = 0
-    private var cameraExternalTextureId: Int = 0
+    private var cameraStream: Stream? = null
+    private var cameraStreamWidth: Int = 0
+    private var cameraStreamHeight: Int = 0
     private var cameraFilamentTexture: Texture? = null
+    private val hardwareBufferReleaseExecutor = Executor { runnable -> runnable.run() }
 
     private var shadowCatcherMaterial: Material? = null
     private var shadowCatcherInstance: MaterialInstance? = null
@@ -66,39 +71,46 @@ internal class ArCoreFilamentSceneLayer(
     private var hasUploadedUvs = false
     private val transformBuf = FloatArray(16)
 
-    /** OpenGL external OES texture ID bound to Filament's [Stream] and passed to ARCore `Session.setCameraTextureName`. */
-    val cameraTextureId: Int
-        get() = cameraExternalTextureId
+    /** Dedicated offscreen EGL context scope shared with [ArCorePassthroughSession]. */
+    val glContextScope: ArCoreGlContextScope
+        get() = eglBridge
 
-    /** Lazily compile/load ARCore Filament materials and create GPU buffers. Returns true when ready. */
+    /** OpenGL external OES texture ID owned by the offscreen EGL bridge and passed to ARCore `Session.setCameraTextureName`. */
+    val cameraTextureId: Int
+        get() = eglBridge.oesTextureId
+
+    /** Lazily compile/load ARCore Filament materials, offscreen EGL bridge, and GPU buffers. Returns true when ready. */
     fun ensureInitialized(): Boolean {
         if (initialized) return true
         return runCatching {
             val bgMat = loadPrecompiledMaterial("materials/ar_camera_bg.filamat") ?: return false
-            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: return false
+            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: run {
+                engine.destroyMaterial(bgMat)
+                return false
+            }
 
             cameraBgMaterial = bgMat
             shadowCatcherMaterial = shadowMat
 
-            // Allocate an OES external texture ID for ARCore camera frames and wrap in Filament Stream + Texture.
-            val texIds = IntArray(1)
-            GLES30.glGenTextures(1, texIds, 0)
-            val oesId = texIds[0]
-            if (oesId != 0) {
-                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesId)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+            if (!eglBridge.ensureInitialized() || eglBridge.oesTextureId == 0) {
+                destroy()
+                return false
             }
-            cameraExternalTextureId = oesId
+
+            val stream = Stream.Builder()
+                .width(ArCoreOffscreenEglBridge.DEFAULT_BLIT_WIDTH)
+                .height(ArCoreOffscreenEglBridge.DEFAULT_BLIT_HEIGHT)
+                .name("ar_camera_stream")
+                .build(engine)
+            cameraStream = stream
+            cameraStreamWidth = ArCoreOffscreenEglBridge.DEFAULT_BLIT_WIDTH
+            cameraStreamHeight = ArCoreOffscreenEglBridge.DEFAULT_BLIT_HEIGHT
 
             val filamentTex = Texture.Builder()
                 .sampler(Texture.Sampler.SAMPLER_EXTERNAL)
-                .format(Texture.InternalFormat.RGB8)
+                .format(Texture.InternalFormat.RGBA8)
                 .build(engine)
-            filamentTex.setExternalImage(engine, oesId.toLong())
+            filamentTex.setExternalStream(engine, stream)
             cameraFilamentTexture = filamentTex
 
             val bgInst = bgMat.createInstance()
@@ -122,6 +134,30 @@ internal class ArCoreFilamentSceneLayer(
             Log.w(TAG, "Failed to initialize ARCore Filament scene layer", err)
             destroy()
             false
+        }
+    }
+
+    /**
+     * Blit the latest ARCore OES camera frame from the offscreen EGL context into a `HardwareBuffer`
+     * and attach it to Filament's external [Stream] (works on both Vulkan and OpenGL ES backends).
+     */
+    fun submitCameraFrame(width: Int, height: Int): Boolean {
+        if (!initialized) return false
+        val stream = cameraStream ?: return false
+        val targetWidth = width.takeIf { it > 0 } ?: ArCoreOffscreenEglBridge.DEFAULT_BLIT_WIDTH
+        val targetHeight = height.takeIf { it > 0 } ?: ArCoreOffscreenEglBridge.DEFAULT_BLIT_HEIGHT
+        if (targetWidth != cameraStreamWidth || targetHeight != cameraStreamHeight) {
+            stream.setDimensions(targetWidth, targetHeight)
+            cameraStreamWidth = targetWidth
+            cameraStreamHeight = targetHeight
+        }
+        return eglBridge.transferFrameToFilament(targetWidth, targetHeight) { hardwareBuffer, releaseCallback ->
+            StreamHelper.setAcquiredImage(
+                stream,
+                hardwareBuffer,
+                hardwareBufferReleaseExecutor,
+                releaseCallback,
+            )
         }
     }
 
@@ -259,14 +295,12 @@ internal class ArCoreFilamentSceneLayer(
         cameraFilamentTexture?.let { engine.destroyTexture(it) }
         cameraFilamentTexture = null
 
-        if (cameraExternalTextureId != 0) {
-            try {
-                GLES30.glDeleteTextures(1, intArrayOf(cameraExternalTextureId), 0)
-            } catch (_: Throwable) {
-                // GL context may already be torn down on destroy.
-            }
-            cameraExternalTextureId = 0
-        }
+        cameraStream?.let { engine.destroyStream(it) }
+        cameraStream = null
+        cameraStreamWidth = 0
+        cameraStreamHeight = 0
+
+        eglBridge.destroy()
         hasUploadedUvs = false
         initialized = false
     }
