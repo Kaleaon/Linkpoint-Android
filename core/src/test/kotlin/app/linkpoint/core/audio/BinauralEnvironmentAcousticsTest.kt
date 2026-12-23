@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -384,5 +385,101 @@ class BinauralEnvironmentAcousticsTest {
             enclosureEstimate = EnclosureEstimate.OPEN_AIR,
         )
         assertTrue(clearState.isDry)
+
+        val objects = listOf(roof, wallPosX, wallNegX, wallPosY, wallNegY, phantomRoof, avatar)
+        var visitedCount = 0
+        val visitorEstimate = AcousticEnvironmentResolver.estimateEnclosure(
+            listenerPosition = listener,
+            waterHeight = 20f,
+        ) { visit ->
+            for (obj in objects) {
+                visitedCount++
+                visit(obj)
+            }
+        }
+        assertEquals(objects.size, visitedCount)
+        assertEquals(fullRoom, visitorEstimate)
+    }
+
+    @Test
+    fun reverbStaysUnallocatedWhenDisabledOrDryAndAllocatesLazilyOnFirstIndoorBlock() {
+        val tone = sineWave(freqHz = 1_200f, frames = 2048, amplitude = 0.6f)
+        val mixer = BinauralHrtfMixer().apply { setListenerPose(eastListener) }
+
+        assertFalse("Reverb must not be allocated on fresh mixer init", mixer.isReverbAllocated)
+
+        val _ = mixer.startSource(1, tone, loop = true, fallbackLeft = 1f, fallbackRight = 1f, pose = frontPose)
+        val _ = renderBlocks(mixer, blocks = 5)
+        assertFalse("Reverb must stay unallocated during dry playback", mixer.isReverbAllocated)
+
+        // Underwater / weather low-pass filtering should not allocate reverb.
+        mixer.setAcousticEnvironment(
+            AcousticEnvironmentState(
+                underwaterDepthFactor = 0.8f,
+                indoorEnclosureFactor = 0f,
+                weatherPrecipitationIntensity = 0.9f,
+            ),
+        )
+        val _ = renderBlocks(mixer, blocks = 5)
+        assertFalse("Reverb must stay unallocated for underwater/weather-only DSP", mixer.isReverbAllocated)
+
+        // Indoor acoustics while disabled must also keep reverb unallocated.
+        mixer.setEnvironmentAcousticsEnabled(false)
+        mixer.setAcousticEnvironment(AcousticEnvironmentState(indoorEnclosureFactor = 1f, roomSizeMeters = 18f))
+        val _ = renderBlocks(mixer, blocks = 5)
+        assertFalse("Reverb must stay unallocated while environmental acoustics is disabled", mixer.isReverbAllocated)
+
+        // Re-enabling environmental acoustics in an indoor room lazily allocates reverb on the first wet block.
+        mixer.setEnvironmentAcousticsEnabled(true)
+        val _ = renderBlocks(mixer, blocks = 1)
+        assertTrue("Reverb must allocate on first active indoor wet block", mixer.isReverbAllocated)
+
+        // Disabling environmental acoustics clears the reverb reference on the next block so buffers can be collected.
+        mixer.setEnvironmentAcousticsEnabled(false)
+        val _ = renderBlocks(mixer, blocks = 1)
+        assertFalse("Disabling environmental acoustics must clear reverb reference", mixer.isReverbAllocated)
+    }
+
+    @Test
+    fun setActiveSourceLimitCapsActiveSlotsWithoutRecreatingMixer() {
+        val tone = sineWave(freqHz = 880f, frames = 2048, amplitude = 0.4f)
+        val mixer = BinauralHrtfMixer(maxSources = 16).apply { setListenerPose(eastListener) }
+
+        assertEquals(16, mixer.currentActiveSourceLimit)
+        for (ch in 1..12) {
+            val started = mixer.startSource(
+                channel = ch,
+                pcmMono44k = tone,
+                loop = true,
+                fallbackLeft = 0.5f,
+                fallbackRight = 0.5f,
+                pose = frontPose,
+            )
+            assertTrue("Expected channel $ch to start", started)
+        }
+        assertEquals(12, mixer.activeSourceCount)
+
+        // Lower limit at runtime (simulating CONSTRAINED reclassification) without recreating mixer.
+        mixer.setActiveSourceLimit(8)
+        assertEquals(8, mixer.currentActiveSourceLimit)
+        assertEquals(8, mixer.activeSourceCount)
+
+        // Starting additional channels must stay capped at 8 active slots via slot stealing.
+        for (ch in 13..16) {
+            val started = mixer.startSource(
+                channel = ch,
+                pcmMono44k = tone,
+                loop = true,
+                fallbackLeft = 0.8f,
+                fallbackRight = 0.8f,
+                pose = frontPose,
+            )
+            assertTrue("Expected channel $ch to start under cap", started)
+        }
+        assertEquals(8, mixer.activeSourceCount)
+
+        val buf = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        val mixed = mixer.renderBlock(buf)
+        assertEquals(8, mixed)
     }
 }

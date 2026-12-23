@@ -56,6 +56,7 @@ class AutomationRuleEngine(
     private var previousSnapshot: AutomationContextSnapshot? = null
     private val pendingJobs = LinkedHashMap<String, Job>()
     private val lastFiredAtMs = LinkedHashMap<String, Long>()
+    private val crowdHysteresisLatched = HashSet<String>()
 
     private val _events = MutableSharedFlow<AutomationRuleEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<AutomationRuleEvent> = _events.asSharedFlow()
@@ -83,6 +84,7 @@ class AutomationRuleEngine(
                 !prev.gridScope.equals(next.gridScope, ignoreCase = true)
             if (gridChanged) {
                 cancelAllPendingLocked()
+                crowdHysteresisLatched.clear()
             }
             previousSnapshot = next
         }
@@ -92,10 +94,15 @@ class AutomationRuleEngine(
         for (rule in rules) {
             if (!rule.enabled) {
                 cancelPending(rule.id)
+                synchronized(lock) {
+                    val _ = crowdHysteresisLatched.remove(rule.id)
+                }
                 continue
             }
 
-            // If a condition reverted while a debounce timer was pending, cancel it immediately.
+            updateCrowdHysteresisLatch(rule, next)
+
+            // If primary trigger or any guard condition reverted while a debounce timer was pending, cancel it.
             if (!isConditionActive(rule, next)) {
                 cancelPending(rule.id)
                 continue
@@ -120,13 +127,17 @@ class AutomationRuleEngine(
     fun onGridSwitched() {
         synchronized(lock) {
             cancelAllPendingLocked()
+            crowdHysteresisLatched.clear()
             previousSnapshot = null
         }
     }
 
     /** Cancel any pending trigger for [ruleId] (e.g. when the user disables or deletes a rule). */
     fun cancelRule(ruleId: String) {
-        cancelPending(ruleId)
+        synchronized(lock) {
+            pendingJobs.remove(ruleId)?.cancel()
+            val _ = crowdHysteresisLatched.remove(ruleId)
+        }
     }
 
     /** Clear cooldown timestamps (primarily for testing or explicit user reset). */
@@ -230,6 +241,11 @@ class AutomationRuleEngine(
         val started = runner.start(routine = routine, scope = scope, triggerSource = reason)
         if (started) {
             lastFiredAtMs[rule.id] = nowMs
+            if (rule.triggerType == AutomationTriggerType.CROWD_COUNT_HIGH ||
+                rule.triggerType == AutomationTriggerType.CROWD_COUNT_LOW
+            ) {
+                val _ = crowdHysteresisLatched.add(rule.id)
+            }
             val _ = _events.tryEmit(
                 AutomationRuleEvent.Fired(
                     rule = rule,
@@ -254,34 +270,183 @@ class AutomationRuleEngine(
         pendingJobs.clear()
     }
 
+    private fun updateCrowdHysteresisLatch(
+        rule: AutomationRule,
+        snapshot: AutomationContextSnapshot,
+    ) {
+        when (rule.triggerType) {
+            AutomationTriggerType.CROWD_COUNT_HIGH -> {
+                val threshold = AutomationCrowdThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+                )
+                val resetAt = (threshold - AutomationCrowdThreshold.hysteresisMargin(threshold)).coerceAtLeast(0)
+                if (snapshot.nearbyAvatarCount <= resetAt) {
+                    synchronized(lock) {
+                        val _ = crowdHysteresisLatched.remove(rule.id)
+                    }
+                }
+            }
+
+            AutomationTriggerType.CROWD_COUNT_LOW -> {
+                val threshold = AutomationCrowdThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+                )
+                val resetAt = threshold + AutomationCrowdThreshold.hysteresisMargin(threshold)
+                if (snapshot.nearbyAvatarCount >= resetAt) {
+                    synchronized(lock) {
+                        val _ = crowdHysteresisLatched.remove(rule.id)
+                    }
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
     private fun isConditionActive(
         rule: AutomationRule,
         snapshot: AutomationContextSnapshot,
     ): Boolean {
         if (!matchesGridScope(rule, snapshot)) return false
-        return when (rule.triggerType) {
-            AutomationTriggerType.REGION_ENTER -> matchesLocation(rule.matchValue, snapshot.regionName)
+        if (!isPrimaryTriggerActive(rule, snapshot)) return false
+        return areGuardConditionsActive(rule, snapshot)
+    }
 
-            AutomationTriggerType.PARCEL_ENTER -> matchesLocation(rule.matchValue, snapshot.parcelName)
+    private fun isPrimaryTriggerActive(
+        rule: AutomationRule,
+        snapshot: AutomationContextSnapshot,
+    ): Boolean = when (rule.triggerType) {
+        AutomationTriggerType.REGION_ENTER -> matchesLocation(rule.matchValue, snapshot.regionName)
 
-            AutomationTriggerType.BATTERY_SAVER -> snapshot.batterySaverActive
+        AutomationTriggerType.PARCEL_ENTER -> matchesLocation(rule.matchValue, snapshot.parcelName)
 
-            AutomationTriggerType.THERMAL_THROTTLE -> snapshot.thermalThrottlingActive
+        AutomationTriggerType.REGION_MATURITY_ENTER ->
+            AutomationMaturityMatcher.matches(rule.matchValue, snapshot.regionMaturity)
 
-            AutomationTriggerType.BATTERY_OR_THERMAL -> snapshot.batterySaverActive || snapshot.thermalThrottlingActive
-
-            AutomationTriggerType.APP_BACKGROUND -> !snapshot.appInForeground
-
-            AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED ->
-                snapshot.bluetoothAudioConnected &&
-                    matchesOptionalDeviceLabel(rule.matchValue, snapshot.bluetoothAudioDeviceLabel)
-
-            AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> !snapshot.bluetoothAudioConnected
-
-            AutomationTriggerType.NETWORK_WIFI -> snapshot.networkTransport == NetworkTransport.WIFI
-
-            AutomationTriggerType.NETWORK_CELLULAR -> snapshot.networkTransport == NetworkTransport.CELLULAR
+        AutomationTriggerType.CROWD_COUNT_HIGH -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+            )
+            snapshot.nearbyAvatarCount >= threshold
         }
+
+        AutomationTriggerType.CROWD_COUNT_LOW -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+            )
+            snapshot.nearbyAvatarCount <= threshold
+        }
+
+        AutomationTriggerType.FRIEND_NEARBY -> matchesFriendOrContactSet(
+            matchValue = rule.matchValue,
+            friendIds = snapshot.nearbyFriendIds,
+            friendNames = snapshot.nearbyFriendNames,
+            contactSetIds = snapshot.nearbyContactSetIds,
+        )
+
+        AutomationTriggerType.FRIEND_ONLINE -> matchesFriendOrContactSet(
+            matchValue = rule.matchValue,
+            friendIds = snapshot.onlineFriendIds,
+            friendNames = snapshot.onlineFriendNames,
+            contactSetIds = snapshot.onlineContactSetIds,
+        )
+
+        AutomationTriggerType.SCHEDULE_WINDOW_START -> {
+            val window = AutomationScheduleWindow.parse(rule.matchValue) ?: return false
+            window.isActiveAt(snapshot.localMinuteOfDay, snapshot.localDayOfWeek)
+        }
+
+        AutomationTriggerType.BATTERY_SAVER -> snapshot.batterySaverActive
+
+        AutomationTriggerType.THERMAL_THROTTLE -> snapshot.thermalThrottlingActive
+
+        AutomationTriggerType.BATTERY_OR_THERMAL -> snapshot.batterySaverActive || snapshot.thermalThrottlingActive
+
+        AutomationTriggerType.APP_BACKGROUND -> !snapshot.appInForeground
+
+        AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED ->
+            snapshot.bluetoothAudioConnected &&
+                matchesOptionalDeviceLabel(rule.matchValue, snapshot.bluetoothAudioDeviceLabel)
+
+        AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> !snapshot.bluetoothAudioConnected
+
+        AutomationTriggerType.NETWORK_WIFI -> snapshot.networkTransport == NetworkTransport.WIFI
+
+        AutomationTriggerType.NETWORK_CELLULAR -> snapshot.networkTransport == NetworkTransport.CELLULAR
+    }
+
+    private fun areGuardConditionsActive(
+        rule: AutomationRule,
+        snapshot: AutomationContextSnapshot,
+    ): Boolean {
+        if (rule.conditions.isEmpty()) return true
+        return when (rule.conditionMatchMode) {
+            AutomationConditionMatchMode.ALL -> rule.conditions.all { isGuardConditionActive(it, snapshot) }
+            AutomationConditionMatchMode.ANY -> rule.conditions.any { isGuardConditionActive(it, snapshot) }
+        }
+    }
+
+    private fun isGuardConditionActive(
+        condition: AutomationCondition,
+        snapshot: AutomationContextSnapshot,
+    ): Boolean = when (condition.type) {
+        AutomationConditionType.REGION_NAME -> matchesLocation(condition.matchValue, snapshot.regionName)
+
+        AutomationConditionType.PARCEL_NAME -> matchesLocation(condition.matchValue, snapshot.parcelName)
+
+        AutomationConditionType.REGION_MATURITY ->
+            AutomationMaturityMatcher.matches(condition.matchValue, snapshot.regionMaturity)
+
+        AutomationConditionType.CROWD_AT_LEAST -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
+                condition.matchValue,
+                AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+            )
+            snapshot.nearbyAvatarCount >= threshold
+        }
+
+        AutomationConditionType.CROWD_AT_MOST -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
+                condition.matchValue,
+                AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+            )
+            snapshot.nearbyAvatarCount <= threshold
+        }
+
+        AutomationConditionType.FRIEND_NEARBY -> matchesFriendOrContactSet(
+            matchValue = condition.matchValue,
+            friendIds = snapshot.nearbyFriendIds,
+            friendNames = snapshot.nearbyFriendNames,
+            contactSetIds = snapshot.nearbyContactSetIds,
+        )
+
+        AutomationConditionType.FRIEND_ONLINE -> matchesFriendOrContactSet(
+            matchValue = condition.matchValue,
+            friendIds = snapshot.onlineFriendIds,
+            friendNames = snapshot.onlineFriendNames,
+            contactSetIds = snapshot.onlineContactSetIds,
+        )
+
+        AutomationConditionType.LOCAL_SCHEDULE -> {
+            val window = AutomationScheduleWindow.parse(condition.matchValue) ?: return false
+            window.isActiveAt(snapshot.localMinuteOfDay, snapshot.localDayOfWeek)
+        }
+
+        AutomationConditionType.BATTERY_SAVER_ACTIVE -> snapshot.batterySaverActive
+
+        AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> snapshot.thermalThrottlingActive
+
+        AutomationConditionType.NETWORK_WIFI -> snapshot.networkTransport == NetworkTransport.WIFI
+
+        AutomationConditionType.NETWORK_CELLULAR -> snapshot.networkTransport == NetworkTransport.CELLULAR
+
+        AutomationConditionType.BLUETOOTH_AUDIO_CONNECTED ->
+            snapshot.bluetoothAudioConnected &&
+                matchesOptionalDeviceLabel(condition.matchValue, snapshot.bluetoothAudioDeviceLabel)
     }
 
     private fun evaluateTransitionReason(
@@ -290,6 +455,7 @@ class AutomationRuleEngine(
         next: AutomationContextSnapshot,
     ): String? {
         if (!matchesGridScope(rule, next)) return null
+        if (!areGuardConditionsActive(rule, next)) return null
         return when (rule.triggerType) {
             AutomationTriggerType.REGION_ENTER -> {
                 val regionChanged = next.regionHandle != prev.regionHandle ||
@@ -307,6 +473,98 @@ class AutomationRuleEngine(
                     !next.parcelName.equals(prev.parcelName, ignoreCase = true)
                 if (parcelChanged && matchesLocation(rule.matchValue, next.parcelName)) {
                     "${rule.name} ran on entering ${next.parcelName.orEmpty().ifBlank { "parcel" }}"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.REGION_MATURITY_ENTER -> {
+                val regionOrMaturityChanged = next.regionHandle != prev.regionHandle ||
+                    !next.regionName.equals(prev.regionName, ignoreCase = true) ||
+                    next.regionMaturity != prev.regionMaturity
+                if (regionOrMaturityChanged &&
+                    AutomationMaturityMatcher.matches(rule.matchValue, next.regionMaturity)
+                ) {
+                    "${rule.name} ran on entering ${next.regionMaturity.label} region"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CROWD_COUNT_HIGH -> {
+                val latched = synchronized(lock) { rule.id in crowdHysteresisLatched }
+                if (latched) return null
+                val threshold = AutomationCrowdThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+                )
+                if (prev.nearbyAvatarCount < threshold && next.nearbyAvatarCount >= threshold) {
+                    "${rule.name} ran when nearby crowd reached ${next.nearbyAvatarCount} avatars"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CROWD_COUNT_LOW -> {
+                val latched = synchronized(lock) { rule.id in crowdHysteresisLatched }
+                if (latched) return null
+                val threshold = AutomationCrowdThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+                )
+                if (prev.nearbyAvatarCount > threshold && next.nearbyAvatarCount <= threshold) {
+                    "${rule.name} ran when nearby crowd dropped to ${next.nearbyAvatarCount} avatars"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.FRIEND_NEARBY -> {
+                val wasActive = matchesFriendOrContactSet(
+                    matchValue = rule.matchValue,
+                    friendIds = prev.nearbyFriendIds,
+                    friendNames = prev.nearbyFriendNames,
+                    contactSetIds = prev.nearbyContactSetIds,
+                )
+                val isActive = matchesFriendOrContactSet(
+                    matchValue = rule.matchValue,
+                    friendIds = next.nearbyFriendIds,
+                    friendNames = next.nearbyFriendNames,
+                    contactSetIds = next.nearbyContactSetIds,
+                )
+                if (!wasActive && isActive) {
+                    "${rule.name} ran when a matching friend arrived nearby"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.FRIEND_ONLINE -> {
+                val wasActive = matchesFriendOrContactSet(
+                    matchValue = rule.matchValue,
+                    friendIds = prev.onlineFriendIds,
+                    friendNames = prev.onlineFriendNames,
+                    contactSetIds = prev.onlineContactSetIds,
+                )
+                val isActive = matchesFriendOrContactSet(
+                    matchValue = rule.matchValue,
+                    friendIds = next.onlineFriendIds,
+                    friendNames = next.onlineFriendNames,
+                    contactSetIds = next.onlineContactSetIds,
+                )
+                if (!wasActive && isActive) {
+                    "${rule.name} ran when a matching friend came online"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.SCHEDULE_WINDOW_START -> {
+                val window = AutomationScheduleWindow.parse(rule.matchValue) ?: return null
+                val wasActive = window.isActiveAt(prev.localMinuteOfDay, prev.localDayOfWeek)
+                val isActive = window.isActiveAt(next.localMinuteOfDay, next.localDayOfWeek)
+                if (!wasActive && isActive) {
+                    "${rule.name} ran at scheduled window ${window.format()}"
                 } else {
                     null
                 }
@@ -388,6 +646,22 @@ class AutomationRuleEngine(
                 }
             }
         }
+    }
+
+    private fun matchesFriendOrContactSet(
+        matchValue: String,
+        friendIds: Set<String>,
+        friendNames: Set<String>,
+        contactSetIds: Set<String>,
+    ): Boolean {
+        val filter = matchValue.trim()
+        if (filter.isEmpty()) return friendIds.isNotEmpty()
+        val contactSetId = AutomationContactSetMatch.extractContactSetId(filter)
+        if (contactSetId != null) {
+            return contactSetIds.any { it.equals(contactSetId, ignoreCase = true) }
+        }
+        return friendIds.any { it.equals(filter, ignoreCase = true) } ||
+            friendNames.any { it.contains(filter, ignoreCase = true) }
     }
 
     private fun matchesGridScope(

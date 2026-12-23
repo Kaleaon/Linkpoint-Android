@@ -34,6 +34,32 @@ enum class ViewerAgentVerb {
     ABOUT,
     INSPECT,
     IM,
+    PAY,
+    OFFER_TELEPORT,
+    REQUEST_FRIEND,
+    REMOVE_FRIEND,
+    MUTE,
+    UNMUTE,
+    MENTION,
+    COMPLETE_NAME,
+    LEGACY_NAME,
+    DISPLAY_NAME,
+    USERNAME,
+    ;
+
+    /** Whether this verb renders an inline resident name token rather than an action label. */
+    val isNameToken: Boolean
+        get() = when (this) {
+            COMPLETE_NAME, LEGACY_NAME, DISPLAY_NAME, USERNAME, MENTION -> true
+            ABOUT, INSPECT, IM, PAY, OFFER_TELEPORT, REQUEST_FRIEND, REMOVE_FRIEND, MUTE, UNMUTE -> false
+        }
+
+    /** Whether invoking this verb mutates money, social graph, teleport offers, or mutes and requires confirmation. */
+    val requiresConfirmation: Boolean
+        get() = when (this) {
+            PAY, OFFER_TELEPORT, REQUEST_FRIEND, REMOVE_FRIEND, MUTE, UNMUTE -> true
+            ABOUT, INSPECT, IM, MENTION, COMPLETE_NAME, LEGACY_NAME, DISPLAY_NAME, USERNAME -> false
+        }
 }
 
 /** Supported verbs for `secondlife:///app/group/<uuid>/<verb>` URIs. */
@@ -80,6 +106,50 @@ sealed class ViewerUriAction {
         val gridHost: String? = null,
     ) : ViewerUriAction()
 
+    data class ObjectIm(
+        val objectId: UUID,
+        val name: String,
+        val ownerId: UUID? = null,
+        val slurl: SlurlDestination? = null,
+        val rawSlurl: String? = null,
+        val groupOwned: Boolean = false,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class Inventory(
+        val itemId: UUID,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class Experience(
+        val experienceId: UUID,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class Region(
+        val destination: SlurlDestination,
+    ) : ViewerUriAction()
+
+    data class Place(
+        val placeId: UUID,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class Classified(
+        val classifiedId: UUID,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class Event(
+        val eventId: Long,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class UnsupportedAppCommand(
+        val command: String,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
     data class WebUrl(
         val url: String,
         val host: String,
@@ -92,6 +162,7 @@ data class DetectedInlineLink(
     val end: Int,
     val rawUri: String,
     val action: ViewerUriAction,
+    val customLabel: String? = null,
 )
 
 /**
@@ -105,12 +176,16 @@ object SlurlParser {
     const val MAX_XY = 255
     const val MIN_Z = 0
     const val MAX_Z = 4095
+    const val MAX_INLINE_LABEL_LENGTH = 80
 
     private val NULL_UUID = UUID(0L, 0L)
     private val REGION_NAME_REGEX = Regex("""[\w .'-]{1,64}""")
+    private val APP_COMMAND_TOKEN_REGEX = Regex("""^[A-Za-z][A-Za-z0-9_-]{0,31}$""")
     private val HOST_AUTHORITY_REGEX = Regex("""(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?""")
     private val STRICT_UUID_REGEX =
         Regex("""^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$""")
+    private val BRACKETED_LABELED_URI_REGEX =
+        Regex("""(?i)\[((?:secondlife|sl|hop|https?)://[^\s<>"\]]+)[ \t]+([^\]\r\n]+)\]""")
     private val INLINE_URI_CANDIDATE_REGEX =
         Regex("""(?i)\b(?:secondlife|sl|hop|https?)://[^\s<>"]+""")
     private val WEB_SLURL_HOSTS =
@@ -156,14 +231,38 @@ object SlurlParser {
     }
 
     /**
-     * Scans [text] for inline viewer URIs and `http(s)://` links, trimming trailing sentence
-     * punctuation while preserving balanced parentheses inside URLs.
+     * Scans [text] for bracketed labeled SLURLs (`[secondlife://... Custom Label]`), inline viewer
+     * URIs, and `http(s)://` links, trimming trailing sentence punctuation while preserving balanced
+     * parentheses inside URLs.
      */
     fun extractInlineLinks(text: String): List<DetectedInlineLink> {
         if (text.isEmpty() || !text.contains("://")) return emptyList()
         val results = mutableListOf<DetectedInlineLink>()
+        val coveredRanges = mutableListOf<IntRange>()
+
+        if (text.contains('[')) {
+            for (match in BRACKETED_LABELED_URI_REGEX.findAll(text)) {
+                val innerUri = trimTrailingPunctuation(match.groupValues[1])
+                if (innerUri.isEmpty()) continue
+                val action = parseAction(innerUri) ?: continue
+                val label = sanitizeInlineLabel(match.groupValues[2])
+                val start = match.range.first
+                val end = match.range.last + 1
+                results +=
+                    DetectedInlineLink(
+                        start = start,
+                        end = end,
+                        rawUri = innerUri,
+                        action = action,
+                        customLabel = label,
+                    )
+                coveredRanges += start until end
+            }
+        }
+
         for (match in INLINE_URI_CANDIDATE_REGEX.findAll(text)) {
             val start = match.range.first
+            if (coveredRanges.any { start in it }) continue
             var end = match.range.last + 1
             var candidate = text.substring(start, end)
             candidate = trimTrailingPunctuation(candidate)
@@ -178,7 +277,44 @@ object SlurlParser {
                     action = action,
                 )
         }
+        if (results.size > 1) {
+            results.sortBy { it.start }
+        }
         return results
+    }
+
+    /**
+     * Sanitizes user-supplied inline labels (custom bracketed SLURL labels and `objectim` names)
+     * by stripping ISO control characters and Unicode bidirectional override/isolate controls,
+     * collapsing whitespace, and capping length to [maxLength].
+     */
+    fun sanitizeInlineLabel(
+        raw: String,
+        maxLength: Int = MAX_INLINE_LABEL_LENGTH,
+    ): String? {
+        if (raw.isEmpty() || maxLength <= 0) return null
+        val sb = StringBuilder(raw.length.coerceAtMost(maxLength + 1))
+        var pendingSpace = false
+        for (ch in raw) {
+            if (ch.isWhitespace()) {
+                if (sb.isNotEmpty()) pendingSpace = true
+                continue
+            }
+            if (ch.isISOControl() || isBidiControl(ch)) continue
+            if (pendingSpace) {
+                sb.append(' ')
+                pendingSpace = false
+            }
+            sb.append(ch)
+        }
+        val cleaned = sb.toString().trim()
+        if (cleaned.isEmpty()) return null
+        return if (cleaned.length <= maxLength) {
+            cleaned
+        } else {
+            val keep = (maxLength - 1).coerceAtLeast(1)
+            cleaned.substring(0, keep).trimEnd() + "\u2026"
+        }
     }
 
     /**
@@ -190,6 +326,7 @@ object SlurlParser {
     fun parseUrl(rawUrl: String): SlurlDestination? = when (val action = parseAction(rawUrl)) {
         is ViewerUriAction.Teleport -> action.destination
         is ViewerUriAction.WorldMap -> action.destination
+        is ViewerUriAction.Region -> action.destination
         else -> null
     }
 
@@ -337,6 +474,17 @@ object SlurlParser {
                         "about" -> ViewerAgentVerb.ABOUT
                         "inspect" -> ViewerAgentVerb.INSPECT
                         "im" -> ViewerAgentVerb.IM
+                        "pay" -> ViewerAgentVerb.PAY
+                        "offerteleport" -> ViewerAgentVerb.OFFER_TELEPORT
+                        "requestfriend" -> ViewerAgentVerb.REQUEST_FRIEND
+                        "removefriend" -> ViewerAgentVerb.REMOVE_FRIEND
+                        "mute" -> ViewerAgentVerb.MUTE
+                        "unmute" -> ViewerAgentVerb.UNMUTE
+                        "mention" -> ViewerAgentVerb.MENTION
+                        "completename" -> ViewerAgentVerb.COMPLETE_NAME
+                        "legacyname" -> ViewerAgentVerb.LEGACY_NAME
+                        "displayname" -> ViewerAgentVerb.DISPLAY_NAME
+                        "username" -> ViewerAgentVerb.USERNAME
                         else -> return null
                     }
                 ViewerUriAction.Agent(agentId = uuid, verb = verb, gridHost = gridHost)
@@ -376,11 +524,124 @@ object SlurlParser {
                 ViewerUriAction.Chat(channel = channel, message = decoded, gridHost = gridHost)
             }
 
+            afterApp.startsWith("objectim/", ignoreCase = true) -> {
+                parseObjectImSubpath(afterApp.substring("objectim/".length), gridHost = gridHost)
+            }
+
+            afterApp.startsWith("inventory/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("inventory/".length)).trim('/')
+                val parts = clean.split('/')
+                if (parts.size != 2 || !parts[1].equals("select", ignoreCase = true)) return null
+                val uuid = parseStrictUuid(parts[0]) ?: return null
+                ViewerUriAction.Inventory(itemId = uuid, gridHost = gridHost)
+            }
+
+            afterApp.startsWith("experience/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("experience/".length)).trim('/')
+                val parts = clean.split('/')
+                if (parts.size != 2 || !parts[1].equals("profile", ignoreCase = true)) return null
+                val uuid = parseStrictUuid(parts[0]) ?: return null
+                ViewerUriAction.Experience(experienceId = uuid, gridHost = gridHost)
+            }
+
+            afterApp.startsWith("region/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("region/".length)).trim('/')
+                if (clean.isEmpty()) return null
+                parseRegionSegments(clean.split('/'), gridHost = gridHost)?.let { ViewerUriAction.Region(it) }
+            }
+
+            afterApp.startsWith("place/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("place/".length)).trim('/')
+                val parts = clean.split('/')
+                if (parts.size != 2 || !parts[1].equals("about", ignoreCase = true)) return null
+                val uuid = parseStrictUuid(parts[0]) ?: return null
+                ViewerUriAction.Place(placeId = uuid, gridHost = gridHost)
+            }
+
+            afterApp.startsWith("classified/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("classified/".length)).trim('/')
+                val parts = clean.split('/')
+                if (parts.size != 2 || !parts[1].equals("about", ignoreCase = true)) return null
+                val uuid = parseStrictUuid(parts[0]) ?: return null
+                ViewerUriAction.Classified(classifiedId = uuid, gridHost = gridHost)
+            }
+
+            afterApp.startsWith("event/", ignoreCase = true) -> {
+                val clean = stripQueryAndFragment(afterApp.substring("event/".length)).trim('/')
+                val parts = clean.split('/')
+                if (parts.size != 2 || !parts[1].equals("about", ignoreCase = true)) return null
+                val eventId = parts[0].trim().toLongOrNull()?.takeIf { it > 0L } ?: return null
+                ViewerUriAction.Event(eventId = eventId, gridHost = gridHost)
+            }
+
             else -> {
-                null
+                val command = stripQueryAndFragment(afterApp).substringBefore('/').trim()
+                if (!APP_COMMAND_TOKEN_REGEX.matches(command)) return null
+                ViewerUriAction.UnsupportedAppCommand(
+                    command = command.lowercase(),
+                    gridHost = gridHost,
+                )
             }
         }
     }
+
+    private fun parseObjectImSubpath(
+        remainder: String,
+        gridHost: String?,
+    ): ViewerUriAction.ObjectIm? {
+        val withoutFragment = remainder.substringBefore('#')
+        val queryStart = withoutFragment.indexOf('?')
+        val pathPart = (if (queryStart >= 0) withoutFragment.substring(0, queryStart) else withoutFragment).trim('/')
+        val queryPart = if (queryStart >= 0) withoutFragment.substring(queryStart + 1) else ""
+        if (pathPart.contains('/')) return null
+        val objectId = parseStrictUuid(pathPart) ?: return null
+
+        val params = parseQueryParams(queryPart)
+        val sanitizedName = params["name"]?.let { sanitizeInlineLabel(it) }.orEmpty()
+        val ownerId = params["owner"]?.let { parseStrictUuid(it) }
+        val rawSlurl = params["slurl"]?.let { sanitizeInlineLabel(it, maxLength = 160) }
+        val parsedSlurl = rawSlurl?.let { parse(it) }
+        val groupOwned =
+            params["groupowned"]?.trim()?.let {
+                it.equals("true", ignoreCase = true) || it == "1"
+            } ?: false
+
+        return ViewerUriAction.ObjectIm(
+            objectId = objectId,
+            name = sanitizedName,
+            ownerId = ownerId,
+            slurl = parsedSlurl,
+            rawSlurl = rawSlurl,
+            groupOwned = groupOwned,
+            gridHost = gridHost,
+        )
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        if (query.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            val rawKey = pair.substring(0, eq)
+            val rawValue = pair.substring(eq + 1)
+            val key = decodeQueryComponent(rawKey)?.trim()?.lowercase() ?: continue
+            val value = decodeQueryComponent(rawValue) ?: continue
+            if (key.isNotEmpty() && key !in result) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    private fun decodeQueryComponent(value: String): String? = decodePercentUtf8(value.replace('+', ' '))
+
+    private fun isBidiControl(ch: Char): Boolean = ch == '\u200E' ||
+        ch == '\u200F' ||
+        ch == '\u061C' ||
+        ch in '\u202A'..'\u202E' ||
+        ch in '\u2066'..'\u2069'
 
     private fun parseWebSchemeAction(
         fullUrl: String,
