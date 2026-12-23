@@ -190,6 +190,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
+import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -783,7 +784,7 @@ class GlesWorldRenderer(
         session = session,
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
         isDiagnosticPickMode = { diagnosticPickMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
@@ -864,6 +865,16 @@ class GlesWorldRenderer(
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     private val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
+
+    private fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
+        stereoPreviewEnabled = stereoPreviewEnabled,
+        viewportWidth = width,
+        deviceTier = deviceTier,
+        effectiveBatterySaver = effectiveBatterySaver,
+        appliedThermalTier = appliedThermalTier,
+        powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
+        budgetTier = currentBudget.tier,
+    )
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val presentationPacing = GlesPresentationPacingPolicy()
 
@@ -1054,7 +1065,7 @@ class GlesWorldRenderer(
         hudControls = hudControls,
         pickingSupport = pickingSupport,
         isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
         isStereoHeadTrackingPaused = { stereoHeadTrackingPaused },
         lastStereoEyesProvider = { lastStereoEyes },
         lastCameraPoseProvider = { lastCameraPose },
@@ -2229,7 +2240,8 @@ class GlesWorldRenderer(
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
         onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
 
-        val stereoEyesForFrame = if (stereoPreviewEnabled && viewportWidth >= 2) {
+        val stereoActiveForFrame = isEffectiveStereoPreviewActive()
+        val stereoEyesForFrame = if (stereoActiveForFrame) {
             cameraRig.resolveStereoEyes(
                 avatarPos,
                 avatarEyeHeight = lastAvatarEyeHeight,
@@ -2289,7 +2301,7 @@ class GlesWorldRenderer(
         val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing && isGlesOptionalPostAllowed(effectiveBatterySaver, deviceTier, currentBudget.allowOptionalPostFx, framePacing.isGpuOverloaded)
         val drawDistSync = effectiveDrawDistanceMeters()
         val safeAspectSync = aspect.coerceAtLeast(0.1f)
-        val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoPreviewEnabled, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
+        val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoActiveForFrame, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
         reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
         val localProbeEligible = localProbeCapturePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
             isEs3 = useEs3Pipeline,
@@ -2297,7 +2309,7 @@ class GlesWorldRenderer(
             optionalPostAllowed = allowPostSync,
             dynamicSkyIbl = dynamicSkyIbl,
             pictureInPictureMode = pictureInPictureMode,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             cubemapOverrideActive = activeCubemapPose != null,
             isolatedLocalId = syncFilter.isolatedLocalId,
             deviceTier = deviceTier,
@@ -2320,7 +2332,7 @@ class GlesWorldRenderer(
             fboBroken = postBloomPass?.isFboBroken == true || planarMirrorPass?.isBroken == true,
             optionalPostAllowed = allowPostSync,
             pictureInPictureMode = pictureInPictureMode,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             cubemapOverrideActive = activeCubemapPose != null,
             isolatedLocalId = syncFilter.isolatedLocalId,
             hasReflectionProbes = session.scene.hasReflectionProbes,
@@ -4684,7 +4696,7 @@ class GlesWorldRenderer(
                 godRaysStrength = aurora.godRaysStrength,
                 refractionPassActive = refractionCapturedThisFrame,
             )
-        } else if (stereoPreviewEnabled && viewportWidth >= 2) {
+        } else if (isEffectiveStereoPreviewActive()) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
@@ -7899,7 +7911,7 @@ class GlesWorldRenderer(
         height: Int,
     ): List<VirtualWorldNode> {
         if (destroyed || width <= 0 || height <= 0) return emptyList()
-        val isStereo = stereoPreviewEnabled && width >= 2
+        val isStereo = isEffectiveStereoPreviewActive(width)
         val hudNodes = if (isStereo) {
             emptyList()
         } else {
