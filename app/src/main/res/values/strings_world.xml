@@ -2439,6 +2439,9 @@
     <string name="world_hud_complexity_xray_cd">Toggle live avatar complexity X-Ray badges</string>
     <string name="world_hud_complexity_xray_chip">ARC X-Ray</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">Detach All</string>
+    <string name="world_hud_detach_all_confirm_body">Detaches all worn HUDs in one step. Body attachments and RLVa-locked HUDs stay worn.</string>
+    <string name="world_hud_detach_all_confirm_title">Detach all HUDs?</string>
     <string name="world_hud_detached_section">Detached</string>
     <string name="world_hud_drop_confirm_action">Drop HUD</string>
     <string name="world_hud_drop_confirm_body">Drop \"%1$s\" onto the ground? You can pick it up or attach it again in world if the parcel allows building.</string>
