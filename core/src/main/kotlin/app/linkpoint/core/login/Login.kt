@@ -4,6 +4,7 @@ import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.MaturityRating
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -376,6 +377,10 @@ data class LoginResult(
     val agentAccessMax: MaturityRating? = null,
     /** OpenID web profile credentials returned by Second Life at login, or null when unsupported/absent. */
     val webProfileCredentials: WebProfileCredentials? = null,
+    /** Region width along X in metres (`region_size_x`), defaulting to 256m on standard regions. */
+    val regionSizeX: Float = RegionInfo.DEFAULT_SIZE_METERS,
+    /** Region depth along Y in metres (`region_size_y`), defaulting to 256m on standard regions. */
+    val regionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS,
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
@@ -792,6 +797,11 @@ object LoginClient {
     fun parseResult(m: Map<String, Any?>): LoginResult {
         fun str(k: String) = m[k]?.toString() ?: ""
         fun int(k: String) = (m[k] as? Number)?.toInt() ?: str(k).toIntOrNull() ?: 0
+        fun floatOpt(k: String): Float? = when (val v = m[k]) {
+            is Number -> v.toFloat()
+            is String -> v.trim().toFloatOrNull()
+            else -> null
+        }
         val buddies = (m["buddy-list"] as? List<*>).orEmpty().mapNotNull { b ->
             val bm = b as? Map<*, *> ?: return@mapNotNull null
             val id = bm["buddy_id"]?.toString() ?: return@mapNotNull null
@@ -832,6 +842,8 @@ object LoginClient {
             agentAccess = agentAccess,
             agentAccessMax = agentAccessMax,
             webProfileCredentials = webProfileCredentials,
+            regionSizeX = RegionInfo.sanitizeSizeMeters(floatOpt("region_size_x")) ?: RegionInfo.DEFAULT_SIZE_METERS,
+            regionSizeY = RegionInfo.sanitizeSizeMeters(floatOpt("region_size_y")) ?: RegionInfo.DEFAULT_SIZE_METERS,
             raw = m,
         )
     }

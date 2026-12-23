@@ -8,6 +8,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.toNotificationChannel
+import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2270,5 +2271,75 @@ class LocalUiSoundsTest {
         assertEquals(1, pool.playCalls.size)
 
         sounds.release()
+    }
+
+    @Test
+    fun `trimMemory and reclaimCachedWavs safely clear WAV cache and re-synthesize cleanly on next play`() {
+        val tempDir = Files.createTempDirectory("local-ui-sounds-trim").toFile()
+        try {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            var nowMs = 1_000L
+            val createdPools = mutableListOf<FakeUiSoundPoolHandle>()
+            val settings = MutableStateFlow(AudioSettings())
+            val sounds = LocalUiSounds(
+                scope = testScope,
+                settings = settings,
+                cacheDir = tempDir,
+                poolFactory = { FakeUiSoundPoolHandle().also { createdPools += it } },
+                clockMs = { nowMs },
+                ioDispatcher = dispatcher,
+            )
+
+            // Play a sound so its WAV is synthesized and loaded into the SoundPool.
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true))
+            testScope.advanceUntilIdle()
+            assertEquals(1, createdPools.size)
+            assertEquals(1, createdPools[0].playCalls.size)
+            assertTrue("Expected synthesized WAV bytes > 0", sounds.cachedWavBytesUsed() > 0L)
+
+            // Populate in-memory interaction PCM cache.
+            val _ = sounds.getOrSynthesizeInteractionPcm(UiInteractionSound.BUTTON_TAP, UiAudioProfile.entries.first())
+            assertTrue(sounds.interactionCueCacheSize() > 0)
+
+            // Advance clock past stream end so pool is idle, then run normal trimMemory:
+            // releases idle pool and clears cueCache, preserves WAV files on disk.
+            nowMs += 5_000L
+            sounds.trimMemory(aggressive = false)
+            assertEquals(0, sounds.interactionCueCacheSize())
+            assertEquals(1, createdPools[0].releaseCount.get())
+            assertTrue("Normal trim must keep cached WAVs on disk", sounds.cachedWavBytesUsed() > 0L)
+
+            // Aggressive trimMemory releases idle pool and clears cached WAVs on ioDispatcher.
+            sounds.trimMemory(aggressive = true)
+            testScope.advanceUntilIdle()
+            assertEquals(0L, sounds.cachedWavBytesUsed())
+
+            // Subsequent playback must cleanly create a fresh SoundPool, re-synthesize WAV, and play.
+            nowMs += 5_000L
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true))
+            testScope.advanceUntilIdle()
+            assertEquals(2, createdPools.size)
+            assertEquals(1, createdPools[1].playCalls.size)
+            assertTrue("Re-synthesized WAV must be recreated", sounds.cachedWavBytesUsed() > 0L)
+
+            // Contributor reclamation clears WAVs and resets SoundPool, and next play still succeeds.
+            val bytesBeforeReclaim = sounds.cachedWavBytesUsed()
+            val purged = sounds.reclaimCachedWavs(bytesBeforeReclaim)
+            assertEquals(1, purged.filesRemoved)
+            assertEquals(bytesBeforeReclaim, purged.bytesFreed)
+            assertEquals(0L, sounds.cachedWavBytesUsed())
+            assertEquals(1, createdPools[1].releaseCount.get())
+
+            nowMs += 5_000L
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true))
+            testScope.advanceUntilIdle()
+            assertEquals(3, createdPools.size)
+            assertEquals(1, createdPools[2].playCalls.size)
+
+            sounds.release()
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }
