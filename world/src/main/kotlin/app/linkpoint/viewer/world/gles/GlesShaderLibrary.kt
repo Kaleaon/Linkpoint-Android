@@ -48,8 +48,9 @@ data class GlesShaderPair(
 object GlesShaderCatalog {
     const val MAX_POINT_LIGHTS: Int = 8
     const val MAX_SPOT_PROJECTORS: Int = 2
-    const val MAX_GPU_BONES_ES3: Int = 56
+    const val MAX_GPU_BONES_ES3: Int = 255
     const val MAX_GPU_BONES_ES2: Int = 24
+    const val BONE_UBO_BYTES: Int = MAX_GPU_BONES_ES3 * 64 // 16,320 bytes (<= 16,384 min ES 3.0 UBO size)
 
     // Canonical vertex attribute locations bound prior to linking so a single VAO works across programs.
     const val ATTR_POSITION: Int = 0
@@ -1912,6 +1913,9 @@ object GlesShaderCatalog {
                     uniform vec4 uRefractionParams;
                     uniform highp vec4 uViewportNearFar;
                     uniform mat4 uViewMatrix;
+                    uniform highp mat4 uLightViewProj;
+                    uniform highp sampler2D uShadowMap;
+                    uniform highp vec4 uShadowParams;
                     """,
                     "                ",
                 )
@@ -1925,6 +1929,7 @@ object GlesShaderCatalog {
                     ${acesFilmSnippet("                    ")}
                     ${srgbToLinearSnippet("                    ")}
                     ${linearToSrgbSnippet("                    ")}
+                    ${sampleShadowPcfSnippet("                    ")}
                     highp float linearizeWaterDepth(highp float depthSample) {
                         highp float nearP = max(uViewportNearFar.z, 0.01);
                         highp float farP = max(uViewportNearFar.w, nearP + 1.0);
@@ -1947,7 +1952,8 @@ object GlesShaderCatalog {
                     vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
                     vec3 reflDir = reflect(-viewDir, n);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
-                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35;
+                    float sunShadow = sampleShadowPcf(vWorldPos, max(lDir.z, 0.0));
+                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35 * sunShadow;
                     vec3 analyticSky = mix(skyLin, zenithLin, pow(skyElev, 0.55)) + sunLin * sunHalo;
 
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
@@ -2014,10 +2020,10 @@ object GlesShaderCatalog {
                         vec3 refracted = mix(sampledLin, fogLin, refractFog);
                         float caustic = pow(clamp((1.0 - abs(n.z)) * 4.0, 0.0, 1.0), 2.0);
                         refracted *= 1.0 + uWaterPassFlags.w * 0.1 * caustic;
-                        waterCol = mix(refracted, reflCol, fresnel * shoreFade) + uLightColor * (spec * shoreFade);
+                        waterCol = mix(refracted, reflCol, fresnel * shoreFade) + uLightColor * (spec * shoreFade * sunShadow);
                         alpha = shoreFade;
                     } else {
-                        waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * spec;
+                        waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * (spec * sunShadow);
                         alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
                     }
                     highp float dist = length(vWorldPos - uCameraPos);
@@ -2079,6 +2085,9 @@ object GlesShaderCatalog {
                 uniform sampler2D uTerrainHeightMap;
                 uniform float uUseTerrainHeight;
                 uniform vec2 uTerrainHeightRange;
+                uniform sampler2D uRippleMap;
+                uniform ${d.highp} vec4 uRippleBounds;
+                uniform float uUseRippleMap;
                 uniform ${d.highp} float uTime;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform float uWaterHeight;
@@ -2107,6 +2116,15 @@ object GlesShaderCatalog {
                         n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
                     } else {
                         $proceduralWaves
+                    }
+                    if (uUseRippleMap > 0.5) {
+                        ${d.highp} vec2 rippleUv = (vWorldPos.xy - uRippleBounds.xy) * uRippleBounds.z + vec2(0.5);
+                        if (rippleUv.x > 0.01 && rippleUv.x < 0.99 && rippleUv.y > 0.01 && rippleUv.y < 0.99) {
+                            vec2 localSlope = ${d.texFn}(uRippleMap, rippleUv).rg * 2.0 - 1.0;
+                            float edgeDist = length(rippleUv - vec2(0.5));
+                            float edgeFade = smoothstep(0.5, 0.34, edgeDist);
+                            n = normalize(vec3(n.xy - localSlope * (uRippleBounds.w * edgeFade), n.z));
+                        }
                     }
                     vec3 viewDir = normalize(uCameraPos - vWorldPos);
                     if (uCameraPos.z < uWaterHeight) n = -n;
@@ -2751,6 +2769,7 @@ object GlesShaderCatalog {
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
             uniform sampler2D uOcclusionMap;
+            uniform sampler2D uSpecularMap;
             uniform highp sampler2D uShadowMap;
             uniform highp mat4 uLightViewProj;
             uniform highp vec4 uShadowParams;
@@ -2761,6 +2780,7 @@ object GlesShaderCatalog {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
+            uniform vec3 uSpecularMapParams;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
@@ -2782,6 +2802,8 @@ object GlesShaderCatalog {
             uniform vec2 uKhrEmissiveRot;
             uniform vec4 uKhrOcclusionXform;
             uniform vec2 uKhrOcclusionRot;
+            uniform vec4 uKhrSpecularXform;
+            uniform vec2 uKhrSpecularRot;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
@@ -2877,6 +2899,15 @@ object GlesShaderCatalog {
                     vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
                     occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                 }
+                vec4 specTex = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
+                    vec2 specUv = khrUv(vUv, uKhrSpecularXform, uKhrSpecularRot);
+                    vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uSpecularMapParams.y));
+                    specTex = ${d.texFn}(uSpecularMap, specSampleUv);
+                    if (uSpecularMapParams.z > 0.5) {
+                        specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));
+                    }
+                }
                 if (vWorldPos.z < uWaterClipZ) discard;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 lDir = normalize(uLightDir);
@@ -2900,7 +2931,13 @@ object GlesShaderCatalog {
                     vec3 albedoLin = texLin * uColor.rgb;
                     float clampedIor = max(uIor, 1.0);
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
-                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * max(uGltfSpecular.rgb, vec3(0.0)), vec3(1.0)) * clamp(uGltfSpecular.a, 0.0, 1.0);
+                    vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
+                    float specularFactor = clamp(uGltfSpecular.a, 0.0, 1.0);
+                    if (uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
+                        specularColorFactor *= specTex.rgb;
+                        specularFactor *= specTex.a;
+                    }
+                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * specularColorFactor, vec3(1.0)) * specularFactor;
                     vec3 F0 = mix(dielectricF0, albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
                         vec3 specTint = mr.rgb * uSpecColor;
@@ -2991,6 +3028,8 @@ class GlesProgram(
         private set
     var uPbrMapFlipYLoc: Int = -1
         private set
+    var uSpecularMapParamsLoc: Int = -1
+        private set
     var uNormalScaleLoc: Int = -1
         private set
     var uOcclusionStrengthLoc: Int = -1
@@ -3018,6 +3057,10 @@ class GlesProgram(
     var uKhrOcclusionXformLoc: Int = -1
         private set
     var uKhrOcclusionRotLoc: Int = -1
+        private set
+    var uKhrSpecularXformLoc: Int = -1
+        private set
+    var uKhrSpecularRotLoc: Int = -1
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
@@ -3088,6 +3131,7 @@ class GlesProgram(
         uPbrParamsLoc = uniformLookup("uPbrParams")
         uPbrMapFlagsLoc = uniformLookup("uPbrMapFlags")
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
+        uSpecularMapParamsLoc = uniformLookup("uSpecularMapParams")
         uNormalScaleLoc = uniformLookup("uNormalScale")
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
         uIorLoc = uniformLookup("uIor")
@@ -3102,6 +3146,8 @@ class GlesProgram(
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
         uKhrOcclusionXformLoc = uniformLookup("uKhrOcclusionXform")
         uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
+        uKhrSpecularXformLoc = uniformLookup("uKhrSpecularXform")
+        uKhrSpecularRotLoc = uniformLookup("uKhrSpecularRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -3151,6 +3197,7 @@ class GlesProgram(
         uPbrParamsLoc = -1
         uPbrMapFlagsLoc = -1
         uPbrMapFlipYLoc = -1
+        uSpecularMapParamsLoc = -1
         uNormalScaleLoc = -1
         uOcclusionStrengthLoc = -1
         uIorLoc = -1
@@ -3165,6 +3212,8 @@ class GlesProgram(
         uKhrEmissiveRotLoc = -1
         uKhrOcclusionXformLoc = -1
         uKhrOcclusionRotLoc = -1
+        uKhrSpecularXformLoc = -1
+        uKhrSpecularRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1

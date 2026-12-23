@@ -393,7 +393,7 @@
     <string name="quick_routine_photo_studio_summary">كاميرا أمامية، مظهر بورتريه، وضعية تحريرية، وطقس صافٍ</string>
     <string name="quick_routine_privacy_shield_name">درع الخصوصية</string>
     <string name="quick_routine_privacy_shield_step_0">تفعيل درع الخصوصية</string>
-    <string name="quick_routine_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
+    <string name="quick_routine_privacy_shield_summary">إخفاء رصيد &#x2066;L$&#x2069; واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
     <string name="quick_routine_safety_check_name">فحص الأمان</string>
     <string name="quick_routine_safety_check_step_0">إيقاف الحركة</string>
     <string name="quick_routine_safety_check_step_1">حالة الأفاتار وRLVa</string>
@@ -643,7 +643,14 @@
     <string name="settings_cache_operation_remove_running">جارٍ إزالة %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">تحديث إحصائيات الذاكرة المؤقتة</string>
     <string name="settings_cache_settings_apply">تطبيق</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">تم تنظيف %1$s من الأصول الأقدم (%2$s) تلقائياً في هذه الجلسة.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="zero">تم تنظيف %1$d من الأصول الأقدم (%2$s) تلقائياً في هذه الجلسة.</item>
+        <item quantity="one">تم تنظيف أصل أقدم واحد (%1$d) (%2$s) تلقائياً في هذه الجلسة.</item>
+        <item quantity="two">تم تنظيف أصلين أقدم (%1$d) (%2$s) تلقائياً في هذه الجلسة.</item>
+        <item quantity="few">تم تنظيف %1$d أصول أقدم (%2$s) تلقائياً في هذه الجلسة.</item>
+        <item quantity="many">تم تنظيف %1$d أصلاً أقدم (%2$s) تلقائياً في هذه الجلسة.</item>
+        <item quantity="other">تم تنظيف %1$d من الأصول الأقدم (%2$s) تلقائياً في هذه الجلسة.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">التنظيف التلقائي لمساحة القرص</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">(أ) يُطرد تلقائياً من الملفات المخبأة القديمة عندما تهبط المخازن مجاناً إلى ما دون العتبة أو المخبأ تصل إلى 90 في المائة، مما يُبقي على نسيج (glTF) في الآونة الأخيرة أطول.</string>
     <string name="settings_cache_settings_cancel">إلغاء</string>
@@ -672,7 +679,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
-    <string name="settings_cache_shared_linden_ledger_label">سجل معاملات L$</string>
+    <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
@@ -1137,8 +1144,22 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">انتهت مهلة انتظار بدء المحاكي لتنزيل ملف التضاريس RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">انتهت مهلة استلام حزم نقل التضاريس RAW من المحاكي.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="zero">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</item>
+        <item quantity="one">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (بايت واحد %1$d).</item>
+        <item quantity="two">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (بايتين %1$d).</item>
+        <item quantity="few">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايتات).</item>
+        <item quantity="many">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايتًا).</item>
+        <item quantity="other">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="zero">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</item>
+        <item quantity="one">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام بايت واحد %2$d).</item>
+        <item quantity="two">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام بايتين %2$d).</item>
+        <item quantity="few">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايتات).</item>
+        <item quantity="many">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايتًا).</item>
+        <item quantity="other">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">انقطع اتصال الجلسة أثناء نقل ملف التضاريس RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">ألغى المحاكي تنزيل ملف التضاريس RAW (الرمز %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">ألغى المحاكي رفع ملف التضاريس RAW (الرمز %1$d).</string>
@@ -1813,6 +1834,22 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">نشط — يشغّل نغمة رنين متكررة داخل التطبيق وعبر CallStyle في الخلفية ما لم يكن وضع عدم الإزعاج مفعّلاً</string>
     <string name="settings_notify_incoming_voice_calls_title">تنبيهات المكالمات الصوتية الواردة</string>
     <string name="settings_outfit_bom_adds_alongside">يُضاف بجانب الملحقات الحالية في نفس نقطة التثبيت.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="zero">%1$d طبقات BoM</item>
+        <item quantity="one">طبقة BoM واحدة (%1$d)</item>
+        <item quantity="two">طبقتا BoM (%1$d)</item>
+        <item quantity="few">%1$d طبقات BoM</item>
+        <item quantity="many">%1$d طبقة BoM</item>
+        <item quantity="other">%1$d طبقة BoM</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="zero">%1$d خانات كلاسيكية نشطة بـ BoM</item>
+        <item quantity="one">خانة كلاسيكية واحدة (%1$d) نشطة بـ BoM</item>
+        <item quantity="two">خانتان كلاسيكيتان (%1$d) نشطتان بـ BoM</item>
+        <item quantity="few">%1$d خانات كلاسيكية نشطة بـ BoM</item>
+        <item quantity="many">%1$d خانة كلاسيكية نشطة بـ BoM</item>
+        <item quantity="other">%1$d خانة كلاسيكية نشطة بـ BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">يربط كل أجزاء الجسم الدودة حاليا، وطبقات البولي إم، وربط في ملف جديد في بلدي.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">الاسم المستعار</string>
     <string name="settings_outfit_bom_dialogs_rebake">إعادة حساب المظهر</string>
@@ -1827,7 +1864,15 @@
     <string name="settings_outfit_bom_dialogs_shape_name">الاسم الشاحب</string>
     <string name="settings_outfit_bom_dialogs_take_off">ارحلوا</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s عناصر قابلة للارتداء (%2$s طبقات BoM) · %3$s خانات كلاسيكية نشطة بـ BoM</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="zero">%1$d عناصر قابلة للارتداء</item>
+        <item quantity="one">عنصر واحد قابل للارتداء (%1$d)</item>
+        <item quantity="two">عنصران قابلان للارتداء (%1$d)</item>
+        <item quantity="few">%1$d عناصر قابلة للارتداء</item>
+        <item quantity="many">%1$d عنصرًا قابلاً للارتداء</item>
+        <item quantity="other">%1$d عنصر قابل للارتداء</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">يستبدل الملحقات الحالية في نقطة التثبيت المختارة.</string>
     <string name="settings_outfits_appearance_apply_uuid">تطبيق UUID</string>
     <string name="settings_outfits_appearance_attachment">الملحق</string>
@@ -1930,7 +1975,14 @@
     <string name="settings_outfits_appearance_xml_export_failed">تعذّر تصدير ملف XML للشكل: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">تم تصدير ملف XML للشكل المتوافق مع Firestorm</string>
     <string name="settings_outfits_appearance_xml_import">استيراد XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">تم تطبيق %1$d من منزلقات الشكل المستوردة على المسودة</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="zero">تم تطبيق %1$d من منزلقات الشكل المستوردة على المسودة</item>
+        <item quantity="one">تم تطبيق منزلق شكل مستورد واحد (%1$d) على المسودة</item>
+        <item quantity="two">تم تطبيق منزلقَي شكل مستوردَين (%1$d) على المسودة</item>
+        <item quantity="few">تم تطبيق %1$d منزلقات شكل مستوردة على المسودة</item>
+        <item quantity="many">تم تطبيق %1$d منزلق شكل مستورد على المسودة</item>
+        <item quantity="other">تم تطبيق %1$d من منزلقات الشكل المستوردة على المسودة</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">تطبيق على المسودة (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">إلغاء</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d تم تغييره)</string>
@@ -2142,8 +2194,8 @@
     <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (بالساعات)</string>
-    <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 L$.</string>
-    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 &#x2066;L$&#x2069;.</string>
+    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (&#x2066;L$&#x2069;)</string>
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
@@ -2278,21 +2330,21 @@
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
-    <string name="settings_security_biometric_payment_summary_off">متوقف — يتم تأكيد حوالات L$ عبر خطوة المراجعة داخل التطبيق فقط</string>
-    <string name="settings_security_biometric_payment_summary_on_all">مفعّل — تتطلب كل حوالة L$ تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
+    <string name="settings_security_biometric_payment_summary_off">متوقف — يتم تأكيد حوالات &#x2066;L$&#x2069; عبر خطوة المراجعة داخل التطبيق فقط</string>
+    <string name="settings_security_biometric_payment_summary_on_all">مفعّل — تتطلب كل حوالة &#x2066;L$&#x2069; تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
     <string name="settings_security_biometric_payment_summary_on_threshold">مفعّل — تتطلب حوالات &#x2066;L$ %1$d&#x2069; أو أكثر تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
     <string name="settings_security_biometric_payment_title">تأكيد الدفع بالقياسات الحيوية</string>
     <string name="settings_security_panel_title">الأمان والقياسات الحيوية</string>
     <string name="settings_security_subtitle_off">التأكيد بالقياسات الحيوية متوقف</string>
-    <string name="settings_security_subtitle_payments_all">المدفوعات (جميع مبالغ L$)</string>
+    <string name="settings_security_subtitle_payments_all">المدفوعات (جميع مبالغ &#x2066;L$&#x2069;)</string>
     <string name="settings_security_subtitle_payments_threshold">المدفوعات (≥ &#x2066;L$ %1$d&#x2069;)</string>
     <string name="settings_security_subtitle_saved_accounts">الحسابات المحفوظة</string>
     <string name="settings_security_subtitle_unavailable">لا توجد قياسات حيوية أو قفل شاشة مسجل</string>
     <string name="settings_security_threshold_apply">تطبيق</string>
-    <string name="settings_security_threshold_custom_label">حد مخصص (L$، 0 = الكل)</string>
+    <string name="settings_security_threshold_custom_label">حد مخصص (&#x2066;L$&#x2069;، 0 = الكل)</string>
     <string name="settings_security_threshold_preset_all">الكل (&#x2066;L$ 0&#x2069;)</string>
     <string name="settings_security_threshold_preset_amount">&#x2066;L$ %1$d&#x2069;</string>
-    <string name="settings_security_threshold_section_title">حد تأكيد الدفع (L$)</string>
+    <string name="settings_security_threshold_section_title">حد تأكيد الدفع (&#x2066;L$&#x2069;)</string>
     <string name="settings_security_unavailable_notice">لا توجد بصمة إصبع أو وجه أو قفل شاشة مسجل حالياً على هذا الجهاز. سيتم تجاوز التحقق بالقياسات الحيوية تلقائياً حتى يتم إعداد قفل شاشة في إعدادات Android.</string>
     <string name="settings_sell_land_authorized_buyer">المشتري المصرّح له</string>
     <string name="settings_sell_land_buyer_required">اختر مقيماً أو أدخل معرّف UUID صالحاً للمشتري.</string>
@@ -2302,8 +2354,8 @@
     <string name="settings_sell_land_edit_title">تعديل بيع الأرض</string>
     <string name="settings_sell_land_free_public_warning">تحذير: عرض هذه القطعة مقابل &#x2066;L$ 0&#x2069; لأي شخص يتيح لأي مقيم المطالبة بأرضك مجاناً.</string>
     <string name="settings_sell_land_no_residents_found">لم يتم العثور على مقيمين مطابقين. استخدم إدخال UUID أدناه عند الحاجة.</string>
-    <string name="settings_sell_land_price_invalid">أدخل سعراً صالحاً غير سالب بعملة L$.</string>
-    <string name="settings_sell_land_price_label">سعر البيع (L$)</string>
+    <string name="settings_sell_land_price_invalid">أدخل سعراً صالحاً غير سالب بعملة &#x2066;L$&#x2069;.</string>
+    <string name="settings_sell_land_price_label">سعر البيع (&#x2066;L$&#x2069;)</string>
     <string name="settings_sell_land_saving">جارٍ تحديث إعدادات بيع القطعة…</string>
     <string name="settings_sell_land_search_residents">البحث عن المقيمين</string>
     <string name="settings_sell_land_selected_buyer">المشتري المحدد: %1$s</string>
@@ -2355,7 +2407,7 @@
     <string name="settings_world_haptics_quiet_mode_summary_on">نشط — يكتم اهتزازات أحداث العالم مع الإبقاء على اهتزاز اللمس الأساسي للواجهة</string>
     <string name="settings_world_haptics_quiet_mode_title">الوضع الهادئ</string>
     <string name="settings_world_haptics_summary_off">معطّل — لن تُطلق أحداث العالم اهتزازات الهاتف أو وحدة التحكم</string>
-    <string name="settings_world_haptics_summary_on">مفعّل — اهتزازات ملموسة للاصطدامات والانتقال الفوري ومدفوعات L$ والجلوس والهبوط</string>
+    <string name="settings_world_haptics_summary_on">مفعّل — اهتزازات ملموسة للاصطدامات والانتقال الفوري ومدفوعات &#x2066;L$&#x2069; والجلوس والهبوط</string>
     <string name="settings_world_haptics_title">اهتزازات أحداث العالم</string>
     <string name="sound_metered_audio_paused_notice">تم إيقاف صوت القطعة مؤقتاً بواسطة موفر بيانات الجوال لحماية باقة البيانات.</string>
     <string name="sound_metered_audio_play_anyway">تشغيل على أي حال</string>
@@ -2396,7 +2448,7 @@
     <string name="sound_ui_category_chat_title">الدردشة المحلية</string>
     <string name="sound_ui_category_im_groups_summary">الرسائل المباشرة ودردشة المجموعات وإشعاراتها</string>
     <string name="sound_ui_category_im_groups_title">الرسائل الخاصة والمجموعات</string>
-    <string name="sound_ui_category_inventory_summary">العروض ومدفوعات L$ وفك الصناديق</string>
+    <string name="sound_ui_category_inventory_summary">العروض ومدفوعات &#x2066;L$&#x2069; وفك الصناديق</string>
     <string name="sound_ui_category_inventory_title">المخزون والمدفوعات</string>
     <string name="sound_ui_category_world_summary">الانتقال الفوري واتصال الأصدقاء والتنبيهات</string>
     <string name="sound_ui_category_world_title">أحداث العالم</string>
