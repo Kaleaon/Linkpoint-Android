@@ -435,4 +435,292 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `force detach commands succeed under global remattach lock while manual detach and specific locks stay enforced`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val chestItemId = UUID(130, 1)
+        val handItemId = UUID(130, 2)
+        val fallbackItemId = UUID(130, 3)
+        val neckCollarItemId = UUID(130, 4)
+        val spineLockedPtItemId = UUID(130, 5)
+        val pelvisLockedPtItemId = UUID(130, 6)
+
+        val chestFullId = UUID(140, 1)
+        val handFullId = UUID(140, 2)
+        val neckCollarFullId = UUID(140, 4)
+        val spineFullId = UUID(140, 5)
+        val pelvisFullId = UUID(140, 6)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(chestItemId, MockGrid.INV_ROOT, "Chest Badge", assetType = 6, invType = 6, assetId = UUID(150, 1)),
+                MockGrid.MockInventoryItemSpec(handItemId, MockGrid.INV_ROOT, "Sword", assetType = 6, invType = 6, assetId = UUID(150, 2)),
+                MockGrid.MockInventoryItemSpec(fallbackItemId, MockGrid.INV_ROOT, "Fallback Ring", assetType = 6, invType = 6, assetId = UUID(150, 3)),
+                MockGrid.MockInventoryItemSpec(neckCollarItemId, MockGrid.INV_ROOT, "Collar", assetType = 6, invType = 6, assetId = UUID(150, 4)),
+                MockGrid.MockInventoryItemSpec(spineLockedPtItemId, MockGrid.INV_ROOT, "Backpack", assetType = 6, invType = 6, assetId = UUID(150, 5)),
+                MockGrid.MockInventoryItemSpec(pelvisLockedPtItemId, MockGrid.INV_ROOT, "Belt", assetType = 6, invType = 6, assetId = UUID(150, 6)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(160, 1), cofId, "Chest Badge", assetType = 24, invType = 6, assetId = chestItemId),
+                MockGrid.MockInventoryItemSpec(UUID(160, 2), cofId, "Sword", assetType = 24, invType = 6, assetId = handItemId),
+                MockGrid.MockInventoryItemSpec(UUID(160, 3), cofId, "Fallback Ring", assetType = 24, invType = 6, assetId = fallbackItemId),
+                MockGrid.MockInventoryItemSpec(UUID(160, 4), cofId, "Collar", assetType = 24, invType = 6, assetId = neckCollarItemId),
+                MockGrid.MockInventoryItemSpec(UUID(160, 5), cofId, "Backpack", assetType = 24, invType = 6, assetId = spineLockedPtItemId),
+                MockGrid.MockInventoryItemSpec(UUID(160, 6), cofId, "Belt", assetType = 24, invType = 6, assetId = pelvisLockedPtItemId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val errorNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice.Error>()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-global-detach-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val noticeJob = scope.launch {
+                    session.notices.collect { notice ->
+                        if (notice is ViewerNotice.Error) errorNotices += notice
+                    }
+                }
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val selfLocalId = 100L
+                val chestLocalId = 301L
+                val handLocalId = 302L
+                val neckLocalId = 304L
+                val spineLocalId = 305L
+                val pelvisLocalId = 306L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = session.agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = chestLocalId, fullId = chestFullId, parentId = selfLocalId, attachmentPoint = 1, attachItemId = chestItemId))
+                session.scene.putForTest(SimObject(localId = handLocalId, fullId = handFullId, parentId = selfLocalId, attachmentPoint = 6, attachItemId = handItemId))
+                session.scene.putForTest(SimObject(localId = neckLocalId, fullId = neckCollarFullId, parentId = selfLocalId, attachmentPoint = 39, attachItemId = neckCollarItemId))
+                session.scene.putForTest(SimObject(localId = spineLocalId, fullId = spineFullId, parentId = selfLocalId, attachmentPoint = 9, attachItemId = spineLockedPtItemId))
+                session.scene.putForTest(SimObject(localId = pelvisLocalId, fullId = pelvisFullId, parentId = selfLocalId, attachmentPoint = 10, attachItemId = pelvisLockedPtItemId))
+
+                suspend fun awaitReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    val matches = g.chatMessagesWithChannel.filter { it.first == channel }
+                    if (matches.size >= minCount) matches.last().second else null
+                }
+
+                // Collar holds global @remattach=n plus per-object @detach=n and per-point @remattach:spine=n / @detach:pelvis=n.
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(neckCollarFullId, "Collar", "@remattach=n,detach=n,remattach:spine=n,detach:pelvis=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "global and per-target detach locks") {
+                    !session.rlva.canRemoveAttach() &&
+                        session.rlva.isObjectDetachLocked(neckCollarFullId) &&
+                        !session.rlva.canDetachPoint("spine") &&
+                        !session.rlva.canDetachPoint("pelvis")
+                }
+
+                // 1. Targeted @detach:chest=force succeeds under global @remattach=n and cleans up COF link.
+                val detachedBeforeChest = grid.detachedObjectsReceived.size
+                grid.sendOwnerSay(relayId, "Relay", "@detach:chest=force,getattach:chest=3010")
+                assertEquals("0", awaitReply(3010))
+                assertEquals(listOf(chestLocalId), grid.detachedObjectsReceived.drop(detachedBeforeChest))
+                val cofTargetsAfterChest = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Chest attachment COF link must be removed", chestItemId in cofTargetsAfterChest)
+
+                // 2. Bare @detach=force under global @remattach=n detaches unlocked scene attachment (right hand)
+                // and COF-only fallback attachment (fallbackItemId), while preserving per-object @detach=n
+                // (collar) and per-point @remattach:spine=n / @detach:pelvis=n.
+                val detachedBeforeBare = grid.detachedObjectsReceived.size
+                val detachIntoInvBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
+                grid.sendOwnerSay(
+                    relayId,
+                    "Relay",
+                    "@detach=force,getattach:right hand=3011,getattach:neck=3012,getattach:spine=3013,getattach:pelvis=3014",
+                )
+                assertEquals("0", awaitReply(3011))
+                assertEquals("1", awaitReply(3012))
+                assertEquals("1", awaitReply(3013))
+                assertEquals("1", awaitReply(3014))
+                assertEquals(listOf(handLocalId), grid.detachedObjectsReceived.drop(detachedBeforeBare))
+                assertEquals(detachIntoInvBefore + 1, grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv })
+                val cofTargetsAfterBare = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Hand attachment COF link must be removed", handItemId in cofTargetsAfterBare)
+                assertFalse("Fallback attachment COF link must be removed", fallbackItemId in cofTargetsAfterBare)
+                assertTrue("Locked collar COF link must remain", neckCollarItemId in cofTargetsAfterBare)
+                assertTrue("Locked spine COF link must remain", spineLockedPtItemId in cofTargetsAfterBare)
+                assertTrue("Locked pelvis COF link must remain", pelvisLockedPtItemId in cofTargetsAfterBare)
+
+                // 3. Lifting @remattach:spine=n while keeping global @remattach=n active:
+                // manual detach of spine stays blocked by global @remattach=n, while scripted @remattach=force detaches it.
+                grid.sendOwnerSay(neckCollarFullId, "Collar", "@remattach:spine=y")
+                val _ = session.rlvaRestrictions.awaitState(what = "spine point lock cleared") {
+                    session.rlva.canDetachPoint("spine")
+                }
+                val detachedBeforeRemAttach = grid.detachedObjectsReceived.size
+                grid.sendOwnerSay(relayId, "Relay", "@remattach=force,getattach:spine=3015,getattach:pelvis=3016,getattach:neck=3017")
+                assertEquals("0", awaitReply(3015))
+                assertEquals("1", awaitReply(3016))
+                assertEquals("1", awaitReply(3017))
+                assertEquals(listOf(spineLocalId), grid.detachedObjectsReceived.drop(detachedBeforeRemAttach))
+                assertTrue("Scripted force detach skipping locked items must not emit ViewerNotice.Error", errorNotices.isEmpty())
+
+                // 4. Manual detaches of an unlocked attachment must remain blocked by global @remattach=n.
+                val extraLocalId = 307L
+                val extraItemId = UUID(130, 7)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = extraLocalId,
+                        fullId = UUID(140, 7),
+                        parentId = selfLocalId,
+                        attachmentPoint = 5, // Left Hand (not point-locked or self-locked)
+                        attachItemId = extraItemId,
+                    ),
+                )
+                assertTrue(
+                    "Manual scene detach must stay blocked under global @remattach=n",
+                    session.detachWornObjectResult(extraLocalId) is app.linkpoint.core.model.OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue(
+                    "Manual inventory detach must stay blocked under global @remattach=n",
+                    session.detachInventoryItemResult(extraItemId) is app.linkpoint.core.model.OutfitActionResult.BlockedByRlva,
+                )
+
+                noticeJob.cancel()
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remoutfit force commands succeed under global remoutfit lock while manual unwear and layer locks stay enforced`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val shapeId = UUID(170, 1)
+        val skinId = UUID(170, 2)
+        val hairId = UUID(170, 3)
+        val eyesId = UUID(170, 4)
+        val shirtId = UUID(170, 5)
+        val pantsId = UUID(170, 6)
+        val tattooId = UUID(170, 7)
+        val universalId = UUID(170, 8)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraWearableAssets[UUID(190, 1)] = app.linkpoint.core.scene.LLWearable
+                .createDefault(WearableType.SHAPE, "Shape")
+                .serializeBytes()
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(180, 1), cofId, "Shape", assetType = 24, invType = 18, assetId = shapeId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 2), cofId, "Skin", assetType = 24, invType = 18, assetId = skinId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 3), cofId, "Hair", assetType = 24, invType = 18, assetId = hairId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 4), cofId, "Eyes", assetType = 24, invType = 18, assetId = eyesId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 5), cofId, "Shirt", assetType = 24, invType = 18, assetId = shirtId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 6), cofId, "Pants", assetType = 24, invType = 18, assetId = pantsId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 7), cofId, "Tattoo", assetType = 24, invType = 18, assetId = tattooId),
+                MockGrid.MockInventoryItemSpec(UUID(180, 8), cofId, "Universal", assetType = 24, invType = 18, assetId = universalId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val errorNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice.Error>()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-global-outfit-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val noticeJob = scope.launch {
+                    session.notices.collect { notice ->
+                        if (notice is ViewerNotice.Error) errorNotices += notice
+                    }
+                }
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, UUID(190, 1), "Shape"),
+                        WornWearable(WearableType.SKIN, skinId, UUID(190, 2), "Skin"),
+                        WornWearable(WearableType.HAIR, hairId, UUID(190, 3), "Hair"),
+                        WornWearable(WearableType.EYES, eyesId, UUID(190, 4), "Eyes"),
+                        WornWearable(WearableType.SHIRT, shirtId, UUID(190, 5), "Shirt"),
+                        WornWearable(WearableType.PANTS, pantsId, UUID(190, 6), "Pants"),
+                        WornWearable(WearableType.TATTOO, tattooId, UUID(190, 7), "Tattoo"),
+                        WornWearable(WearableType.UNIVERSAL, universalId, UUID(190, 8), "Universal"),
+                    ),
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial 8 wearables synced") {
+                    session.wornWearables.value.takeIf { it.size == 8 }
+                }
+
+                suspend fun awaitReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    val matches = g.chatMessagesWithChannel.filter { it.first == channel }
+                    if (matches.size >= minCount) matches.last().second else null
+                }
+
+                // Collar locks manual undressing globally (@remoutfit=n) and locks pants per-layer (@remoutfit:pants=n).
+                val collarId = UUID.randomUUID()
+                val furnitureId = UUID.randomUUID()
+                grid.sendOwnerSay(collarId, "Collar", "@remoutfit=n,remoutfit:pants=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "global and per-layer outfit locks") {
+                    !session.rlva.canRemoveOutfit() && !session.rlva.canRemoveOutfitLayer("pants")
+                }
+
+                // 1. Targeted @remoutfit:shirt=force succeeds under global @remoutfit=n.
+                val wearingBeforeShirt = grid.packetsReceived.count { it == Msg.AgentIsNowWearing }
+                grid.sendOwnerSay(furnitureId, "Furniture", "@remoutfit:shirt=force,getoutfit:shirt=3222")
+                assertEquals("0", awaitReply(3222))
+                assertFalse(WearableType.SHIRT in session.wornWearables.value)
+                assertTrue(WearableType.PANTS in session.wornWearables.value)
+                assertEquals(wearingBeforeShirt + 1, grid.packetsReceived.count { it == Msg.AgentIsNowWearing })
+                val cofTargetsAfterShirt = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Shirt COF link must be removed", shirtId in cofTargetsAfterShirt)
+
+                // 2. Targeted @remoutfit:pants=force stays blocked by per-layer @remoutfit:pants=n.
+                grid.sendOwnerSay(furnitureId, "Furniture", "@remoutfit:pants=force,getoutfit:pants=3223")
+                assertEquals("1", awaitReply(3223))
+                assertTrue(WearableType.PANTS in session.wornWearables.value)
+
+                // 3. Bare @remoutfit=force under global @remoutfit=n removes unlocked Tattoo & Universal in one batch
+                // while keeping mandatory body parts and per-layer locked pants.
+                val wearingBeforeBare = grid.packetsReceived.count { it == Msg.AgentIsNowWearing }
+                grid.sendOwnerSay(furnitureId, "Furniture", "@remoutfit=force,getoutfit=3224")
+                assertEquals("00100000011110000", awaitReply(3224))
+                assertEquals(
+                    setOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES, WearableType.PANTS),
+                    session.wornWearables.value.keys,
+                )
+                assertEquals(wearingBeforeBare + 1, grid.packetsReceived.count { it == Msg.AgentIsNowWearing })
+                val cofTargetsAfterBare = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Tattoo COF link must be removed", tattooId in cofTargetsAfterBare)
+                assertFalse("Universal COF link must be removed", universalId in cofTargetsAfterBare)
+                assertTrue("Locked pants COF link must remain", pantsId in cofTargetsAfterBare)
+                assertTrue("Mandatory shape COF link must remain", shapeId in cofTargetsAfterBare)
+                assertTrue("Scripted force undress skipping locked layers must not emit ViewerNotice.Error", errorNotices.isEmpty())
+
+                // 4. Lift per-layer pants lock while keeping global @remoutfit=n active:
+                // manual unwear paths must remain blocked by global @remoutfit=n.
+                grid.sendOwnerSay(collarId, "Collar", "@remoutfit:pants=y")
+                val _ = session.rlvaRestrictions.awaitState(what = "pants per-layer lock cleared") {
+                    session.rlva.canRemoveOutfitLayer("pants")
+                }
+                assertFalse("Manual unwear of pants must stay blocked under global @remoutfit=n", session.removeWearable(WearableType.PANTS))
+                assertTrue(
+                    "Manual removeAllClothesResult must stay blocked under global @remoutfit=n",
+                    session.removeAllClothesResult() is app.linkpoint.core.model.OutfitActionResult.BlockedByRlva,
+                )
+                assertTrue("Pants must still be worn after blocked manual unwear", WearableType.PANTS in session.wornWearables.value)
+
+                noticeJob.cancel()
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

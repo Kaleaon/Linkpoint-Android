@@ -185,8 +185,10 @@ class BackgroundNotificationManagerTest {
         assertEquals(10, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
-        assertTrue(BackgroundNotificationChannel.VIP_FRIEND_IM.bypassDnd)
-        assertTrue(channels.filterNot { it == BackgroundNotificationChannel.VIP_FRIEND_IM }.none { it.bypassDnd })
+        assertEquals(
+            "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.",
+            BackgroundNotificationChannel.VIP_FRIEND_IM.description,
+        )
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.VIP_FRIEND_IM.importance)

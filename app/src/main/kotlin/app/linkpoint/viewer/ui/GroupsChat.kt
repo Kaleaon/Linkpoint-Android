@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.BackgroundNotificationManager
@@ -397,9 +398,7 @@ internal fun GroupsChat(
             val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
                 ?: openGroupName.ifBlank { "—" }
             val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-            val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
             val groupDraftKey = ChatDraftKey.Group(gid)
-            val text = chatDrafts[groupDraftKey].orEmpty()
             var groupError by remember(gid) { mutableStateOf<String?>(null) }
             Column(Modifier.fillMaxSize()) {
                 val lines = groupChat[gid].orEmpty()
@@ -446,23 +445,6 @@ internal fun GroupsChat(
                 val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
                 val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                 val detectedSourceLang = detectedLanguages[groupConversationId]
-                var replyTranslateEnabled by rememberSaveable(gid) { mutableStateOf(false) }
-                var replyLanguageCode by rememberSaveable(gid) {
-                    mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
-                }
-                var showReplyLanguagePicker by rememberSaveable(gid) { mutableStateOf(false) }
-                LaunchedEffect(detectedSourceLang) {
-                    if (!replyTranslateEnabled && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
-                        replyLanguageCode = detectedSourceLang
-                    }
-                }
-                val outgoingPreview = rememberOutgoingTranslationPreview(
-                    host = host,
-                    enabled = replyTranslateEnabled,
-                    draftText = text,
-                    replyLanguageCode = replyLanguageCode,
-                    isLocalChat = false,
-                )
                 LaunchedEffect(groupAutoTranslate, lines, targetLang, groupConversationId) {
                     if (groupAutoTranslate) {
                         for (entry in lines.takeLast(30)) {
@@ -913,13 +895,21 @@ internal fun GroupsChat(
                         }
 
                         if (isWide && showRoster) {
+                            val rosterPaneWidth = computeAdaptiveSidePaneWidth(
+                                containerWidth = maxWidth,
+                                fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+                                minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+                                maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+                                minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+                            )
                             Row(Modifier.fillMaxSize()) {
-                                transcriptPane(Modifier.weight(1f).fillMaxHeight())
+                                transcriptPane(Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane"))
                                 ThemedVerticalDivider()
                                 Box(
                                     modifier = Modifier
-                                        .width(280.dp)
+                                        .width(rosterPaneWidth)
                                         .fillMaxHeight()
+                                        .testTag("group_roster_pane")
                                         .padding(8.dp),
                                 ) {
                                     LiveGroupRosterPanel(
@@ -988,69 +978,122 @@ internal fun GroupsChat(
                         }
                     }
 
-                    if (showReplyLanguagePicker) {
-                        TranslationTargetLanguageSheet(
-                            selectedCode = replyLanguageCode,
-                            onSelect = { code ->
-                                replyLanguageCode = code
-                                showReplyLanguagePicker = false
-                            },
-                            onDismiss = { showReplyLanguagePicker = false },
-                        )
-                    }
-
-                    Composer(
+                    GroupChatComposerSection(
                         host = host,
-                        text = text,
-                        onText = {
-                            host.chatDrafts.setDraft(groupDraftKey, it)
-                            groupError = null
-                        },
-                        hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
-                        errorMessage = groupError,
-                        onFocusChange = { host.worldInput.textInputFocused = it },
-                        dictationKey = groupDraftKey,
-                        canAutoSend = isConnected || host.canQueueOutboundChat(),
-                        onDictationError = { groupError = it },
-                        replyTranslateEnabled = replyTranslateEnabled,
-                        onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
-                        smartReplyBanner = { GroupSmartReplyBanner(host, gid, resolvedGroupName, lines, groupDraftKey, disconnectedMsg) { groupError = it } },
-                        previewBanner = if (replyTranslateEnabled) {
-                            {
-                                OutgoingTranslationPreviewStrip(
-                                    replyLanguageCode = replyLanguageCode,
-                                    previewState = outgoingPreview,
-                                    onPickLanguage = { showReplyLanguagePicker = true },
-                                    onClose = { replyTranslateEnabled = false },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    ) { outgoingText ->
-                        val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
-                        if (host.canQueueOutboundChat()) {
-                            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
-                            if (enqueued != null) {
-                                groupError = null
-                                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-                            } else {
-                                groupError = queueFullMsg
-                            }
-                        } else if (runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { groupError = it },
-                            ) {
-                                host.session.sendGroupChat(gid, payload)
-                            }
-                        ) {
-                            groupError = null
-                            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-                        }
-                    }
+                        gid = gid,
+                        resolvedGroupName = resolvedGroupName,
+                        lines = lines,
+                        groupDraftKey = groupDraftKey,
+                        isConnected = isConnected,
+                        detectedSourceLang = detectedSourceLang,
+                        targetLang = targetLang,
+                        disconnectedMsg = disconnectedMsg,
+                        queueFullMsg = queueFullMsg,
+                        groupError = groupError,
+                        onGroupErrorChange = { groupError = it },
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GroupChatComposerSection(
+    host: ViewerHost,
+    gid: UUID,
+    resolvedGroupName: String,
+    lines: List<GroupChatEntry>,
+    groupDraftKey: ChatDraftKey.Group,
+    isConnected: Boolean,
+    detectedSourceLang: String?,
+    targetLang: String,
+    disconnectedMsg: String,
+    queueFullMsg: String,
+    groupError: String?,
+    onGroupErrorChange: (String?) -> Unit,
+) {
+    val text by remember(host, groupDraftKey) {
+        host.chatDrafts.draftFlow(groupDraftKey)
+    }.collectAsStateWithLifecycle()
+    var replyTranslateEnabled by rememberSaveable(gid) { mutableStateOf(false) }
+    var replyLanguageCode by rememberSaveable(gid) {
+        mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
+    }
+    var showReplyLanguagePicker by rememberSaveable(gid) { mutableStateOf(false) }
+    LaunchedEffect(detectedSourceLang) {
+        if (!replyTranslateEnabled && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
+            replyLanguageCode = detectedSourceLang
+        }
+    }
+    val outgoingPreview = rememberOutgoingTranslationPreview(
+        host = host,
+        enabled = replyTranslateEnabled,
+        draftText = text,
+        replyLanguageCode = replyLanguageCode,
+        isLocalChat = false,
+    )
+    if (showReplyLanguagePicker) {
+        TranslationTargetLanguageSheet(
+            selectedCode = replyLanguageCode,
+            onSelect = { code ->
+                replyLanguageCode = code
+                showReplyLanguagePicker = false
+            },
+            onDismiss = { showReplyLanguagePicker = false },
+        )
+    }
+
+    Composer(
+        host = host,
+        text = text,
+        onText = {
+            host.chatDrafts.setDraft(groupDraftKey, it)
+            if (groupError != null) onGroupErrorChange(null)
+        },
+        hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
+        errorMessage = groupError,
+        onFocusChange = { host.worldInput.textInputFocused = it },
+        dictationKey = groupDraftKey,
+        canAutoSend = isConnected || host.canQueueOutboundChat(),
+        onDictationError = onGroupErrorChange,
+        replyTranslateEnabled = replyTranslateEnabled,
+        onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+        smartReplyBanner = {
+            GroupSmartReplyBanner(host, gid, resolvedGroupName, lines, groupDraftKey, disconnectedMsg, onGroupErrorChange)
+        },
+        previewBanner = if (replyTranslateEnabled) {
+            {
+                OutgoingTranslationPreviewStrip(
+                    replyLanguageCode = replyLanguageCode,
+                    previewState = outgoingPreview,
+                    onPickLanguage = { showReplyLanguagePicker = true },
+                    onClose = { replyTranslateEnabled = false },
+                )
+            }
+        } else {
+            null
+        },
+    ) { outgoingText ->
+        val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
+        if (host.canQueueOutboundChat()) {
+            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
+            if (enqueued != null) {
+                onGroupErrorChange(null)
+                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
+            } else {
+                onGroupErrorChange(queueFullMsg)
+            }
+        } else if (runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = onGroupErrorChange,
+            ) {
+                host.session.sendGroupChat(gid, payload)
+            }
+        ) {
+            onGroupErrorChange(null)
+            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
         }
     }
 }
