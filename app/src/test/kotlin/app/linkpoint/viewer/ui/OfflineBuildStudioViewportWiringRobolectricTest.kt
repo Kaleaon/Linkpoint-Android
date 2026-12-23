@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
@@ -349,5 +350,101 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_inspector_pane").assertIsDisplayed()
+    }
+
+    @Test
+    fun backendMutationsTriggerExpectedRendererDirtyHooks() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    preFlightEvaluator = filamentSupportedPreFlight,
+                    rendererFactory = { _, _ ->
+                        RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.first()
+
+        // Backend rezPrim marks scene geometry dirty without marking transforms dirty.
+        val geoBeforeRez = renderer.geometryDirtyCalls
+        val transformBeforeRez = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(backend.rezPrim(PrimPreset.BOX))
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeRez + 1, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeRez, renderer.transformDirtyCalls)
+
+        val prim = state.primarySelectedPrim()!!
+
+        // Backend shape edit marks scene geometry dirty only.
+        val geoBeforeShape = renderer.geometryDirtyCalls
+        val transformBeforeShape = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(
+                backend.updateObjectShape(
+                    prim.localId,
+                    prim.params.copy(profileHollow = 0.5f),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeShape + 1, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeShape, renderer.transformDirtyCalls)
+
+        // Backend transform edit marks scene transforms dirty without rebuilding geometry.
+        val geoBeforeTransform = renderer.geometryDirtyCalls
+        val transformBeforeTransform = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(
+                backend.editObjectTransform(
+                    localId = prim.localId,
+                    position = Vec3(prim.position.x + 2f, prim.position.y, prim.position.z),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeTransform, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeTransform + 1, renderer.transformDirtyCalls)
+
+        // Backend metadata-only edit triggers neither geometry nor transform dirty hooks.
+        val geoBeforeRename = renderer.geometryDirtyCalls
+        val transformBeforeRename = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(backend.renameObject(prim.localId, "Studio Box", "Renamed"))
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeRename, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeRename, renderer.transformDirtyCalls)
+
+        // Backend duplicateObject and deleteObject mark scene geometry dirty only.
+        val geoBeforeDuplicate = renderer.geometryDirtyCalls
+        val transformBeforeDuplicate = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(backend.duplicateObject(prim.localId))
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeDuplicate + 1, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeDuplicate, renderer.transformDirtyCalls)
+
+        val duplicatedId = state.primarySelectedPrim()!!.localId
+        val geoBeforeDelete = renderer.geometryDirtyCalls
+        val transformBeforeDelete = renderer.transformDirtyCalls
+        composeRule.runOnUiThread {
+            assertTrue(backend.deleteObject(duplicatedId))
+        }
+        composeRule.waitForIdle()
+        assertEquals(geoBeforeDelete + 1, renderer.geometryDirtyCalls)
+        assertEquals(transformBeforeDelete, renderer.transformDirtyCalls)
     }
 }

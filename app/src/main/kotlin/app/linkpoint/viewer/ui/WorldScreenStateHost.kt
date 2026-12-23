@@ -450,6 +450,10 @@ internal class WorldScreenState(
     var actionClusterHeightPx by mutableIntStateOf(0)
     var macroStripWidthPx by mutableIntStateOf(0)
     var macroStripHeightPx by mutableIntStateOf(0)
+    var desktopCameraHudWidthPx by mutableIntStateOf(0)
+    var desktopCameraHudHeightPx by mutableIntStateOf(0)
+    var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
+    var desktopCameraHudTaskbarHeightPx by mutableIntStateOf(0)
     var hudTouchRestoreNonce by mutableIntStateOf(0)
     var wasImeVisible by mutableStateOf(false)
     var stepFwd by mutableIntStateOf(0)
@@ -2201,6 +2205,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
     macroStripObstacleBounds: HudRect? = null,
+    extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
@@ -2218,7 +2223,8 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         null
     }
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + 1)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 1)
+    fixedObstacles.addAll(extraFixedObstacles)
     if (safeArea != null && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
         fixedObstacles.add(macroStripObstacleBounds)
     }
