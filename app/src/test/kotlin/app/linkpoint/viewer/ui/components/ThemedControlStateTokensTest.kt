@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -199,6 +202,24 @@ class ThemedControlStateTokensTest {
                     ColorContrast.contrastRatio(tokens.buttonTextDisabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
                 )
 
+                // Icon button disabled tokens for standard and filled tonal icon buttons.
+                assertEquals("$ctx iconButtonDisabledContainerColor must be transparent", Color.Transparent, tokens.iconButtonDisabledContainerColor)
+                assertTrue(
+                    "$ctx iconButtonDisabledContentColor vs surface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.iconButtonDisabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx iconButtonDisabledContentColor vs cardSurface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.iconButtonDisabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                assertNotEquals("$ctx filledTonalIconButtonDisabledContainerColor must not be transparent", Color.Transparent, tokens.filledTonalIconButtonDisabledContainerColor)
+                assertEquals("$ctx filledTonalIconButtonDisabledContainerColor must be opaque", 1f, tokens.filledTonalIconButtonDisabledContainerColor.alpha, 0.0001f)
+                assertTrue(
+                    "$ctx filledTonalIconButtonDisabledContentColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.filledTonalIconButtonDisabledContentColor, tokens.filledTonalIconButtonDisabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
                 // Chip disabled tokens for inactive and selected states.
                 assertNotEquals("$ctx chipDisabledContainerColor must not be transparent", Color.Transparent, tokens.chipDisabledContainerColor)
                 assertEquals("$ctx chipDisabledContainerColor must be opaque", 1f, tokens.chipDisabledContainerColor.alpha, 0.0001f)
@@ -279,6 +300,188 @@ class ThemedControlStateTokensTest {
 
         assertTrue(
             "Active-inactive control tokens failed WCAG 2.1 SC 1.4.11 (3.0:1) across 1,344 modes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun customButtonAndIconButtonColorCalibrationMeetsContrastAndGlossContractsAcrossAll1344Modes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                val ctx = "${palette.key}/${layout.key}"
+
+                val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+                } else {
+                    look.cardSurface.copy(alpha = 1f)
+                }
+                val glossHighlight = if (ColorContrast.relativeLuminance(cs.surface) > 0.35) {
+                    cs.surfaceContainerLowest
+                } else {
+                    cs.onSurface
+                }
+
+                // 1. Custom filled PRIMARY button (e.g. destructive error override with M3 disabled defaults)
+                val rawDestructivePrimary = ButtonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                    disabledContainerColor = cs.onSurface.copy(alpha = 0.12f),
+                    disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                )
+                val calibratedPrimary = calibrateThemedButtonColors(
+                    colors = rawDestructivePrimary,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (calibratedPrimary.containerColor != cs.error) {
+                    failures += "$ctx primary enabled containerColor was altered"
+                }
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val base = cs.error.copy(alpha = 1f)
+                    val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                    if (ColorContrast.contrastRatio(calibratedPrimary.contentColor, base) < ColorContrast.WCAG_AA_TEXT ||
+                        ColorContrast.contrastRatio(calibratedPrimary.contentColor, glossed) < ColorContrast.WCAG_AA_TEXT
+                    ) {
+                        failures += "$ctx GLOSS primary custom contentColor failed WCAG_AA_TEXT"
+                    }
+                } else if (calibratedPrimary.contentColor != cs.onError) {
+                    failures += "$ctx non-gloss primary enabled contentColor was altered"
+                }
+                if (calibratedPrimary.disabledContainerColor.alpha != 1f) {
+                    failures += "$ctx primary disabledContainerColor must be opaque"
+                }
+                if (ColorContrast.contrastRatio(calibratedPrimary.disabledContentColor, calibratedPrimary.disabledContainerColor) < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "$ctx primary custom disabled contrast < 3.0"
+                }
+
+                // 2. Custom OUTLINED button with M3 disabled default
+                val rawOutlined = ButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = cs.error,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                )
+                val calibratedOutlined = calibrateThemedButtonColors(
+                    colors = rawOutlined,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (calibratedOutlined.containerColor != Color.Transparent || calibratedOutlined.contentColor != cs.error) {
+                    failures += "$ctx outlined enabled colors were altered"
+                }
+                if (calibratedOutlined.disabledContainerColor != Color.Transparent) {
+                    failures += "$ctx outlined disabledContainerColor must stay transparent"
+                }
+                if (ColorContrast.contrastRatio(calibratedOutlined.disabledContentColor, surfaceOpaque) < ColorContrast.WCAG_AA_CHROME ||
+                    ColorContrast.contrastRatio(calibratedOutlined.disabledContentColor, cardSurfaceOpaque) < ColorContrast.WCAG_AA_CHROME
+                ) {
+                    failures += "$ctx outlined custom disabled contrast < 3.0"
+                }
+
+                // 3. Explicit caller disabled pair that already meets 3.0:1 must be preserved verbatim
+                val explicitGoodBg = Color(0xFF202020)
+                val explicitGoodFg = Color(0xFFE0E0E0)
+                val explicitGoodPrimary = ButtonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                    disabledContainerColor = explicitGoodBg,
+                    disabledContentColor = explicitGoodFg,
+                )
+                val calibratedExplicitGood = calibrateThemedButtonColors(
+                    colors = explicitGoodPrimary,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (calibratedExplicitGood.disabledContainerColor != explicitGoodBg ||
+                    calibratedExplicitGood.disabledContentColor != explicitGoodFg
+                ) {
+                    failures += "$ctx explicit >= 3.0:1 caller disabled colors were not preserved"
+                }
+
+                // 4. Explicit caller disabled pair failing 3.0:1 must be recalibrated
+                val explicitBadPrimary = ButtonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                    disabledContainerColor = Color(0xFF777777),
+                    disabledContentColor = Color(0xFF888888),
+                )
+                val calibratedExplicitBad = calibrateThemedButtonColors(
+                    colors = explicitBadPrimary,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (ColorContrast.contrastRatio(calibratedExplicitBad.disabledContentColor, calibratedExplicitBad.disabledContainerColor) < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "$ctx failing explicit caller disabled colors were not recalibrated to >= 3.0:1"
+                }
+
+                // 5. Standard & Filled Tonal custom IconButtonColors with M3 disabled defaults
+                val rawIconColors = IconButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = cs.error,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = cs.error.copy(alpha = 0.38f),
+                )
+                val calibratedIcon = calibrateThemedIconButtonColors(
+                    colors = rawIconColors,
+                    isFilledTonal = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (calibratedIcon.contentColor != cs.error) {
+                    failures += "$ctx standard icon enabled contentColor was altered"
+                }
+                if (ColorContrast.contrastRatio(calibratedIcon.disabledContentColor, surfaceOpaque) < ColorContrast.WCAG_AA_CHROME ||
+                    ColorContrast.contrastRatio(calibratedIcon.disabledContentColor, cardSurfaceOpaque) < ColorContrast.WCAG_AA_CHROME
+                ) {
+                    failures += "$ctx standard icon custom disabled contrast < 3.0"
+                }
+
+                val rawTonalIconColors = IconButtonColors(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                    disabledContainerColor = cs.onSurface.copy(alpha = 0.12f),
+                    disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                )
+                val calibratedTonalIcon = calibrateThemedIconButtonColors(
+                    colors = rawTonalIconColors,
+                    isFilledTonal = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                if (calibratedTonalIcon.containerColor != cs.errorContainer || calibratedTonalIcon.contentColor != cs.onErrorContainer) {
+                    failures += "$ctx filled tonal icon enabled colors were altered"
+                }
+                if (calibratedTonalIcon.disabledContainerColor.alpha != 1f ||
+                    ColorContrast.contrastRatio(calibratedTonalIcon.disabledContentColor, calibratedTonalIcon.disabledContainerColor) < ColorContrast.WCAG_AA_CHROME
+                ) {
+                    failures += "$ctx filled tonal icon custom disabled contrast < 3.0"
+                }
+            }
+        }
+
+        assertTrue(
+            "Custom button/icon button calibration failed across 1,344 modes:\n" +
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )

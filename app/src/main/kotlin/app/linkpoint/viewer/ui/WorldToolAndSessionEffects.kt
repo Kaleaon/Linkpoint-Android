@@ -3,7 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -17,20 +17,32 @@ import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
 @Composable
-internal fun WorldScreenState.WorldToolAndSessionEffects() {
-    LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
-        val ids = LinkedHashSet<Long>()
-        selectedPick?.obj?.localId?.let { ids += it }
-        buildStudioTarget?.first?.obj?.localId?.let { ids += it }
-        ids += buildMultiSelectedIds
-        quickBuyTarget?.obj?.localId?.let { ids += it }
-        sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
-        renderer.selectedLocalIds = ids
+internal fun WorldScreenState.SyncViewportGizmoEffects() {
+    val primaryFullId = if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
+        buildStudioTarget?.first?.obj?.fullId
+    } else {
+        null
     }
-    val gizmoPropsMap by host.session.objectProperties.collectAsStateWithLifecycle()
+    val isBuildLocked = if (primaryFullId != null) {
+        val isBuildLockedFlow = remember(host.session, primaryFullId) {
+            host.session.objectProperties
+                .map { propsMap ->
+                    ObjectPermissionsLogic.isObjectLocked(propsMap[primaryFullId]?.ownerMask ?: 0L)
+                }
+                .distinctUntilChanged()
+        }
+        val initialLocked = ObjectPermissionsLogic.isObjectLocked(
+            host.session.objectProperties.value[primaryFullId]?.ownerMask ?: 0L,
+        )
+        isBuildLockedFlow.collectAsStateWithLifecycle(initialValue = initialLocked).value
+    } else {
+        false
+    }
     LaunchedEffect(
         renderer,
         activeTool,
@@ -44,20 +56,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         poserSelectedGroup,
         poserSelectedBone,
         avatarPoseState,
-        gizmoPropsMap,
+        isBuildLocked,
         density.density,
     ) {
         val selectedBuildIds = when {
             buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
             buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
             else -> emptyList()
-        }
-        val primaryBuildObj = buildStudioTarget?.first?.obj
-        val primaryFullId = primaryBuildObj?.fullId
-        val isBuildLocked = if (primaryFullId != null) {
-            ObjectPermissionsLogic.isObjectLocked(gizmoPropsMap[primaryFullId]?.ownerMask ?: 0L)
-        } else {
-            false
         }
         val kind = when (activeTool) {
             ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
@@ -80,6 +85,19 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 density = density.density,
             ),
         )
+    }
+}
+
+@Composable
+internal fun WorldScreenState.WorldToolAndSessionEffects() {
+    LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
+        val ids = LinkedHashSet<Long>()
+        selectedPick?.obj?.localId?.let { ids += it }
+        buildStudioTarget?.first?.obj?.localId?.let { ids += it }
+        ids += buildMultiSelectedIds
+        quickBuyTarget?.obj?.localId?.let { ids += it }
+        sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
+        renderer.selectedLocalIds = ids
     }
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(

@@ -48,6 +48,7 @@ class SharedAvatarPoseCoordinator(
         var cachedArcStructuralVersion: Long = Long.MIN_VALUE,
         var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
         var cachedEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE,
+        var cachedExemptMaxAvatarComplexity: Int = Int.MIN_VALUE,
         var cachedPoserOverridesVersion: Long = Long.MIN_VALUE,
         var cachedSelfLiveFaceVersion: Long = Long.MIN_VALUE,
         var cachedVoiceLipSyncVersion: Long = Long.MIN_VALUE,
@@ -115,6 +116,7 @@ class SharedAvatarPoseCoordinator(
     private data class CrowdRankEntry(
         val localId: Long,
         val effectiveDistanceMeters: Float,
+        val priorityTier: Int = CROWD_PRIORITY_STANDARD,
     )
 
     private val states = HashMap<Long, AvatarState>()
@@ -449,6 +451,7 @@ class SharedAvatarPoseCoordinator(
         faceCountLookup: ((SimObject) -> Int?)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+        exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -505,6 +508,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
+                exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
                 crowdCapDemoted = o.localId in crowdDemotedAvatarIds,
             )
@@ -563,6 +567,7 @@ class SharedAvatarPoseCoordinator(
         faceCountLookup: ((SimObject) -> Int?)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+        exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -600,6 +605,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
+                exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
                 crowdCapDemoted = av.localId in crowdDemotedAvatarIds,
             )
@@ -691,7 +697,6 @@ class SharedAvatarPoseCoordinator(
         if (forceJellyDollNonSelf) return
 
         avatarRankScratch.clear()
-        var alwaysRenderCount = 0
         val guard = griefGuard
         for (av in avatars) {
             val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
@@ -702,19 +707,23 @@ class SharedAvatarPoseCoordinator(
             val existing = states[av.localId]
             if (existing?.baseJellyDolled == true) continue
             val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
-            if (override == AvatarRenderOverride.ALWAYS_RENDER || isFriendExempt) {
-                alwaysRenderCount++
-                continue
+            val priorityTier = when {
+                override == AvatarRenderOverride.ALWAYS_RENDER -> CROWD_PRIORITY_ALWAYS_RENDER
+                isFriendExempt -> CROWD_PRIORITY_FRIEND
+                else -> CROWD_PRIORITY_STANDARD
             }
             val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
             val dist = sqrt(distanceSquared(pos, cameraPos))
             val hysteresis = if (existing?.crowdCapJellyDolled == true) CROWD_HYSTERESIS_METERS else 0f
-            avatarRankScratch += CrowdRankEntry(av.localId, dist + hysteresis)
+            avatarRankScratch += CrowdRankEntry(
+                localId = av.localId,
+                effectiveDistanceMeters = dist + hysteresis,
+                priorityTier = priorityTier,
+            )
         }
-        val remainingSlots = (maxNonImpostorAvatars - alwaysRenderCount).coerceAtLeast(0)
-        if (avatarRankScratch.size <= remainingSlots) return
+        if (avatarRankScratch.size <= maxNonImpostorAvatars) return
         avatarRankScratch.sortWith(CROWD_RANK_COMPARATOR)
-        for (i in remainingSlots until avatarRankScratch.size) {
+        for (i in maxNonImpostorAvatars until avatarRankScratch.size) {
             crowdDemotedAvatarIds += avatarRankScratch[i].localId
         }
     }
@@ -908,6 +917,7 @@ class SharedAvatarPoseCoordinator(
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
+        exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         faceCountLookup: ((SimObject) -> Int?)? = null,
         crowdCapDemoted: Boolean = false,
     ) {
@@ -964,6 +974,7 @@ class SharedAvatarPoseCoordinator(
                 wasJellyDolled = false,
                 isFriend = isFriend,
                 alwaysShowFriends = alwaysShowFriends,
+                exemptMaxComplexity = exemptMaxAvatarComplexity,
             )
             val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                 guard.recordAvatarComplexity(
@@ -982,8 +993,7 @@ class SharedAvatarPoseCoordinator(
                 evaluatedReport
             }
             val baseJelly = baseReport.isJellyDoll
-            val friendExempt = alwaysShowFriends && isFriend && override != AvatarRenderOverride.ALWAYS_JELLYDOLL
-            val crowdDemoted = !isSelf && !baseJelly && crowdCapDemoted && override != AvatarRenderOverride.ALWAYS_RENDER && !friendExempt
+            val crowdDemoted = !isSelf && !baseJelly && crowdCapDemoted
             val effectiveJelly = !isSelf && (baseJelly || crowdDemoted)
             val report = if (baseReport.isJellyDoll == effectiveJelly) {
                 baseReport
@@ -1067,6 +1077,7 @@ class SharedAvatarPoseCoordinator(
                 cachedArcStructuralVersion = structuralVer,
                 cachedComplexitySettingsVersion = settingsVer,
                 cachedEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
+                cachedExemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 cachedPoserOverridesVersion = poserOverridesVer,
                 cachedSelfLiveFaceVersion = selfLiveFaceVer,
                 cachedVoiceLipSyncVersion = voiceLipSyncVer,
@@ -1099,9 +1110,11 @@ class SharedAvatarPoseCoordinator(
             val bomDirty = structuralVer != existing.cachedBomStructuralVersion ||
                 readyDirty || matDirty || bomMeshDecodeDirty
             val effectiveMaxArcChanged = effectiveMaxAvatarComplexity != existing.cachedEffectiveMaxAvatarComplexity
+            val exemptMaxArcChanged = exemptMaxAvatarComplexity != existing.cachedExemptMaxAvatarComplexity
             val arcDirty = structuralVer != existing.cachedArcStructuralVersion ||
                 settingsVer != existing.cachedComplexitySettingsVersion ||
                 effectiveMaxArcChanged ||
+                exemptMaxArcChanged ||
                 isSelf != existing.cachedIsSelf ||
                 o.fullId != existing.fullId ||
                 meshDecodeDirty
@@ -1139,6 +1152,7 @@ class SharedAvatarPoseCoordinator(
                         wasJellyDolled = existing.baseJellyDolled,
                         isFriend = isFriend,
                         alwaysShowFriends = alwaysShowFriends,
+                        exemptMaxComplexity = exemptMaxAvatarComplexity,
                     )
                     val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                         guard.recordAvatarComplexity(
@@ -1165,6 +1179,7 @@ class SharedAvatarPoseCoordinator(
                     existing.cachedArcStructuralVersion = structuralVer
                     existing.cachedComplexitySettingsVersion = settingsVer
                     existing.cachedEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity
+                    existing.cachedExemptMaxAvatarComplexity = exemptMaxAvatarComplexity
                     existing.cachedMeshDecodeVersion = effectiveMeshDecodeVer
                     existing.cachedIsSelf = isSelf
                     if (isSelf) {
@@ -1172,11 +1187,7 @@ class SharedAvatarPoseCoordinator(
                     }
                 }
             }
-            val currentOverride = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-            val isFriendExempt = alwaysShowFriends && o.fullId != null && o.fullId in friendAvatarIds &&
-                currentOverride != AvatarRenderOverride.ALWAYS_JELLYDOLL
-            val crowdDemoted = !isSelf && !existing.baseJellyDolled && crowdCapDemoted &&
-                currentOverride != AvatarRenderOverride.ALWAYS_RENDER && !isFriendExempt
+            val crowdDemoted = !isSelf && !existing.baseJellyDolled && crowdCapDemoted
             val effectiveJelly = !isSelf && (existing.baseJellyDolled || crowdDemoted)
             existing.crowdCapJellyDolled = crowdDemoted
             existing.jellyDolled = effectiveJelly
@@ -2090,7 +2101,13 @@ class SharedAvatarPoseCoordinator(
         /** Distance hysteresis (meters) preventing boundary oscillation for crowd-capped avatars & world Animesh. */
         const val CROWD_HYSTERESIS_METERS: Float = 2.0f
 
+        private const val CROWD_PRIORITY_ALWAYS_RENDER: Int = 0
+        private const val CROWD_PRIORITY_FRIEND: Int = 1
+        private const val CROWD_PRIORITY_STANDARD: Int = 2
+
         private val CROWD_RANK_COMPARATOR: Comparator<CrowdRankEntry> =
-            compareBy<CrowdRankEntry> { it.effectiveDistanceMeters }.thenBy { it.localId }
+            compareBy<CrowdRankEntry> { it.priorityTier }
+                .thenBy { it.effectiveDistanceMeters }
+                .thenBy { it.localId }
     }
 }
