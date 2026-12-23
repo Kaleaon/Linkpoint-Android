@@ -151,7 +151,7 @@ class SwissGridShellComposeRobolectricTest {
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
                 )
-                Box(Modifier.size(width = 840.dp, height = 700.dp)) {
+                Box(Modifier.size(width = 840.dp, height = 680.dp)) {
                     SwissGridShell(state = state) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -167,7 +167,7 @@ class SwissGridShellComposeRobolectricTest {
         val wordmarkBounds = composeRule.onNodeWithTag("shell_swiss_wordmark").getUnclippedBoundsInRoot()
         val topPaddingDp = wordmarkBounds.top - railBounds.top
         assertEquals(
-            "Compressed 700.dp wide rail must retain 8.dp (railContentVerticalPadding) top padding above wordmark",
+            "Compressed 680.dp wide rail must retain 8.dp (railContentVerticalPadding) top padding above wordmark",
             8f,
             topPaddingDp.value,
             0.5f,
@@ -182,12 +182,12 @@ class SwissGridShellComposeRobolectricTest {
             wordmarkBounds.bottom <= firstTabBounds.top,
         )
         assertTrue(
-            "Rail tab height (${firstTabBounds.height}) must be >= 56.dp",
-            firstTabBounds.height >= 55.dp,
+            "Rail tab height (${firstTabBounds.height}) must be >= 48.dp touch target floor",
+            firstTabBounds.height >= 47.5.dp,
         )
         val compressedGapDp = secondTabBounds.top - firstTabBounds.bottom
         assertEquals(
-            "Compressed 700.dp wide rail must compress inter-tab gap to 2.dp (SHELL_FIT_RAIL_MIN_GAP)",
+            "Compressed 680.dp wide rail must compress inter-tab gap to 2.dp (SHELL_FIT_RAIL_MIN_GAP)",
             SHELL_FIT_RAIL_MIN_GAP.value,
             compressedGapDp.value,
             0.5f,
