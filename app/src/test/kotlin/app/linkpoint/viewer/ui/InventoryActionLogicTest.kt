@@ -122,7 +122,7 @@ class InventoryActionLogicTest {
         )
         val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
         assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
-        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals("Script", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_SCRIPT))
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
             InventoryActionLogic.primaryTapDecision(scriptItem),
@@ -348,11 +348,11 @@ class InventoryActionLogicTest {
             assetId = UUID.fromString("90000000-0000-4000-8000-000000000006"),
         )
 
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK_FOLDER))
-        assertEquals("Material", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_MATERIAL))
-        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabel(state, loadedNotecardLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedClothLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK_FOLDER))
+        assertEquals("Material", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_MATERIAL))
+        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedNotecardLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedClothLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedClothLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, loadedNotecardLink))
         assertEquals(
@@ -430,27 +430,27 @@ class InventoryActionLogicTest {
         )
 
         // Direct mesh item
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
         assertTrue(InventoryActionLogic.isAttachableObject(state, meshItem))
         assertFalse(InventoryActionLogic.isWearable(state, meshItem))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, meshItem))
 
         // Loaded mesh link
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, loadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, loadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, loadedMeshLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, loadedMeshLink))
 
         // Unloaded mesh link (resolved via invType == 22)
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, unloadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, unloadedMeshLink))
 
         // Unresolved generic link
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(state, unresolvedGenericLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(state, unresolvedGenericLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, unresolvedGenericLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, unresolvedGenericLink))
 
@@ -937,11 +937,45 @@ class InventoryActionLogicTest {
         assertEquals((now - 7L * 86_400L).toInt(), RecentTimeWindow.LAST_7D.cutoffEpochSec(now, login))
         assertEquals((now - 30L * 86_400L).toInt(), RecentTimeWindow.LAST_30D.cutoffEpochSec(now, login))
 
-        assertNull(InventoryActionLogic.formatRelativeAge(0, now))
-        assertEquals("Just now", InventoryActionLogic.formatRelativeAge((now - 30L).toInt(), now))
-        assertEquals("15m ago", InventoryActionLogic.formatRelativeAge((now - 900L).toInt(), now))
-        assertEquals("2h ago", InventoryActionLogic.formatRelativeAge((now - 7_200L).toInt(), now))
-        assertEquals("3d ago", InventoryActionLogic.formatRelativeAge((now - 3L * 86_400L).toInt(), now))
+        assertEquals(
+            "Just now",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(30L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "15m ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(900L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2h ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(7_200L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "3d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(3L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2mo ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(65L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "65d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+                65L * 86_400L,
+                monthsTemplate = null,
+                locale = java.util.Locale.ENGLISH,
+            ),
+        )
+        val arabicLocale = java.util.Locale.forLanguageTag("ar")
+        val arabicAge = app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+            elapsedSeconds = 900L,
+            minutesTemplate = "منذ %1\$s د",
+            locale = arabicLocale,
+        )
+        assertTrue(
+            "Arabic relative age must isolate numeric count with LRI/PDI: $arabicAge",
+            arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.LRI) &&
+                arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.PDI),
+        )
     }
 
     @Test
@@ -1466,11 +1500,11 @@ class InventoryActionLogicTest {
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedZeroFlagWearableLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedSkinLink))
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedZeroFlagWearableLink))
-        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedSkinLink))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedZeroFlagWearableLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedSkinLink))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(state, validFolderLink))
 
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
@@ -5134,6 +5168,76 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun indexedDirectChildrenUnloadedLibraryCountAndTabContextMatchUnindexedScans() {
+        val rootId = UUID(0, 1)
+        val libRootId = UUID(0, 2)
+        val trashId = UUID(0, 14)
+        val lostAndFoundId = UUID(0, 16)
+        val visibleId = UUID(0, 50)
+        val folders = LinkedHashMap<UUID, InventoryFolder>(200)
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        folders[trashId] = InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1)
+        folders[lostAndFoundId] = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", typeDefault = 16, version = 1)
+        folders[visibleId] = InventoryFolder(visibleId, rootId, "Visible", typeDefault = -1, version = 1)
+        folders[libRootId] = InventoryFolder(libRootId, null, "Library", typeDefault = 8, version = 1)
+
+        val deLocale = java.util.Locale.forLanguageTag("de")
+        val visibleChildNames = listOf("Zebra", "Äpfel", "Alpha", "beta", "Öl")
+        visibleChildNames.forEachIndexed { idx, name ->
+            val cid = UUID(50, idx.toLong())
+            folders[cid] = InventoryFolder(cid, visibleId, name, typeDefault = -1, version = 1)
+        }
+        val libChildIds = ArrayList<UUID>()
+        for (i in 0 until 25) {
+            val lid = UUID(60, i.toLong())
+            folders[lid] = InventoryFolder(lid, libRootId, "Lib_$i", typeDefault = -1, version = 1)
+            val _ = libChildIds.add(lid)
+        }
+        for (i in 0 until 100) {
+            val pid = UUID(70, i.toLong())
+            folders[pid] = InventoryFolder(pid, rootId, "Personal_$i", typeDefault = -1, version = 1)
+        }
+
+        val loaded = linkedSetOf(rootId, trashId, libRootId, libChildIds[0], libChildIds[1])
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = folders,
+            loaded = loaded,
+        )
+
+        val expectedDirect = state.folders.values
+            .filter { it.parentId == visibleId }
+            .sortedWith(InventoryActionLogic.folderNameComparator(locale = deLocale))
+        assertEquals(expectedDirect, InventoryActionLogic.directChildren(state, visibleId, locale = deLocale))
+
+        val expectedUnloadedLib = state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
+        assertEquals(expectedUnloadedLib, InventoryActionLogic.unloadedLibraryFolderCount(state))
+        assertEquals(23, InventoryActionLogic.unloadedLibraryFolderCount(state))
+
+        val expectedFirstPersonal = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
+        val expectedFirstLib = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
+        val emptyVisible = InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+
+        val recentContext = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.RECENT,
+            allTabFolderId = rootId,
+            visible = emptyVisible.copy(isRecentView = true),
+        )
+        assertEquals(expectedFirstPersonal, recentContext.manualRefreshFolderId)
+        assertEquals(expectedFirstPersonal, recentContext.unloadedRefreshFolderId)
+
+        val libraryContext = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.LIBRARY,
+            allTabFolderId = libRootId,
+            visible = emptyVisible,
+        )
+        assertEquals(expectedFirstLib, libraryContext.unloadedRefreshFolderId)
+    }
+
+    @Test
     fun activeWornItemIdsAndWornDescendantPreserveIsItemInCurrentOutfitForWornOriginals() {
         val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
         val nestedDemoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000299")
@@ -5365,5 +5469,47 @@ class InventoryActionLogicTest {
 
         // Verify all 11 Firestorm categories are present
         assertEquals(11, BulkPermissionAssetCategory.entries.size)
+    }
+
+    @Test
+    fun isBrowseModeRequiresClearingAllNonQueryFiltersAfterOpeningFolderFromNonAllTab() {
+        // Clearing only query while non-query filters remain active keeps isBrowseMode false.
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.CLOTHING),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
+                ),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = setOf(InventoryActionLogic.ASSET_SCRIPT),
+            ),
+        )
+
+        // Clearing all search and item filters restores direct-folder browse mode on ALL tab.
+        assertTrue(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = emptySet(),
+            ),
+        )
     }
 }

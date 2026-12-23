@@ -4,14 +4,19 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.DEFERRED_LIGHT_FALLOFF
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LIGHT_MAX_FALLOFF
+import app.linkpoint.core.scene.LIGHT_MIN_FALLOFF
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
@@ -22,6 +27,7 @@ import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -84,16 +90,16 @@ data class GlesLightUniform(
     val g: Float,
     val b: Float,
     val intensity: Float,
+    val falloff: Float = LightParams.DEFAULT.falloff,
 )
 
 /**
  * Map the resolved client-only studio light onto the GLES point-light
- * uniform array. The GLES shaders attenuate point lights by
- * (1 - d / radius)^2 scaled by the uniform intensity, where prim lights
- * carry SL intensity (1.0 = full). The studio light's candela scale is
- * normalized so the default intensity equals one full prim light; the
- * thermal cap and the user maximum then read as fractions/multiples of
- * that. Radius is the resolver's falloff distance.
+ * uniform array. The GLES shaders evaluate Second Life legacy distance
+ * attenuation with packed falloff `falloff * DEFERRED_LIGHT_FALLOFF`,
+ * using [LightParams.DEFAULT]'s calibrated falloff (`0.75`) so the
+ * studio light matches a full SL prim light at default intensity.
+ * Radius is the resolver's falloff distance.
  */
 internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUniform = GlesLightUniform(
     x = resolved.position.x,
@@ -104,7 +110,58 @@ internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUni
     g = resolved.colorG,
     b = resolved.colorB,
     intensity = resolved.intensityCandela / StudioLightState.DEFAULT_INTENSITY_CANDELA,
+    falloff = LightParams.DEFAULT.falloff,
 )
+
+/**
+ * Resolve the effective maximum point-light count for the active GLES context:
+ * scales up to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3] (24) on ES 3.0 UBO contexts
+ * and clamps to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES2] (8) on ES 2.0 loose-uniform contexts.
+ */
+internal fun resolveGlesMaxPointLights(
+    maxGlesLocalLights: Int,
+    isEs3: Boolean,
+): Int = maxGlesLocalLights.coerceIn(0, GlesShaderCatalog.maxPointLights(isEs3))
+
+internal fun resolveGlesMaxPointLights(
+    effectsBudget: ResolvedEffectsBudget,
+    isEs3: Boolean,
+): Int = resolveGlesMaxPointLights(
+    maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
+    isEs3 = isEs3,
+)
+
+/**
+ * Pack up to [maxLights] point lights into the GLES uniform scratch buffers:
+ * - [posRangeOut]: `(x, y, z, radius)`
+ * - [colorFalloffOut]: `(r * intensity, g * intensity, b * intensity, falloff * DEFERRED_LIGHT_FALLOFF)`
+ *
+ * Premultiplying RGB by intensity on the CPU frees the `.a` lane for Second Life falloff
+ * without adding extra uniform arrays on ES 2.0.
+ */
+internal fun packGlesPointLightUniforms(
+    lights: List<GlesLightUniform>,
+    posRangeOut: FloatArray,
+    colorFalloffOut: FloatArray,
+    maxLights: Int = GlesShaderCatalog.MAX_POINT_LIGHTS_ES3,
+): Int {
+    val count = minOf(lights.size, maxLights, posRangeOut.size / 4, colorFalloffOut.size / 4).coerceAtLeast(0)
+    for (i in 0 until count) {
+        val l = lights[i]
+        val base = i * 4
+        posRangeOut[base] = l.x
+        posRangeOut[base + 1] = l.y
+        posRangeOut[base + 2] = l.z
+        posRangeOut[base + 3] = l.radius
+        val intensity = l.intensity.coerceAtLeast(0f)
+        colorFalloffOut[base] = l.r * intensity
+        colorFalloffOut[base + 1] = l.g * intensity
+        colorFalloffOut[base + 2] = l.b * intensity
+        colorFalloffOut[base + 3] =
+            l.falloff.coerceIn(LIGHT_MIN_FALLOFF, LIGHT_MAX_FALLOFF) * DEFERRED_LIGHT_FALLOFF
+    }
+    return count
+}
 
 /**
  * Merge the studio light into the budgeted prim-light selection. The
@@ -196,6 +253,8 @@ data class GlesDrawItem<T>(
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
+    /** Shader channel bitmask for `uSpecularMapParams.w` (`0f` none, `1f` alpha, `2f` RGB, `3f` RGBA). */
+    val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -429,7 +488,7 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
  *   bucket ([quantizeOpaqueDepthBucket]) for early-Z efficiency, bound `textureGlId` for texture
  *   batching within each depth band, and exact `distSq` as a front-to-back tie-breaker.
  * - Transparent faces are sorted strictly back-to-front (`distSq` descending) for accurate alpha blending.
- * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
+ * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3] (ES 3.0) or [GlesShaderCatalog.MAX_POINT_LIGHTS_ES2] (ES 2.0) nearest active lights are selected per frame.
  */
 object GlesDrawListPlanner {
     const val MIN_INSTANCES_PER_BATCH: Int = 2
@@ -643,6 +702,7 @@ object GlesDrawListPlanner {
         val specularTexGlId: Int,
         val specularTexFlipY: Boolean,
         val specularTexIsSrgb: Boolean,
+        val specularChannelMask: Float,
         val baseKhr: TextureTransform?,
         val normalKhr: TextureTransform?,
         val mrKhr: TextureTransform?,
@@ -735,6 +795,7 @@ object GlesDrawListPlanner {
             specularTexGlId = if (isLit && item.hasSpecularMap) item.specularTexGlId else 0,
             specularTexFlipY = isLit && item.hasSpecularMap && item.specularTexGlId != 0 && item.specularTexFlipY,
             specularTexIsSrgb = isLit && item.hasSpecularMap && item.specularTexIsSrgb,
+            specularChannelMask = if (isLit && item.hasSpecularMap) item.specularChannelMask else SpecularChannelMode.MASK_NONE,
             baseKhr = if (isLit) item.baseKhr else null,
             normalKhr = if (isLit) item.normalKhr else null,
             mrKhr = if (isLit) item.mrKhr else null,
@@ -2182,6 +2243,7 @@ internal data class GlesResolvedFaceMaterial(
     val specularColorR: Float = 1f,
     val specularColorG: Float = 1f,
     val specularColorB: Float = 1f,
+    val specularChannelMask: Float = SpecularChannelMode.MASK_NONE,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -2252,6 +2314,7 @@ internal fun resolveGlesFaceMaterial(
         specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
         specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
         specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
+        specularChannelMask = effectivePbr?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_NONE,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),

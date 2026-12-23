@@ -15,7 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -174,6 +178,17 @@ internal fun DesktopWindowGeometryPopover(
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    var dismissHandled by remember(panelId) { mutableStateOf(false) }
+
+    fun dismissWithAudio() {
+        if (dismissHandled) return
+        dismissHandled = true
+        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        currentOnDismiss()
+    }
 
     val popoverTitle = stringResource(R.string.desktop_floater_geometry_popover_title, windowTitle)
     val moveSectionLabel = stringResource(R.string.desktop_floater_geometry_section_move)
@@ -210,7 +225,7 @@ internal fun DesktopWindowGeometryPopover(
     Popup(
         alignment = Alignment.TopEnd,
         offset = IntOffset(0, offsetYPx),
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissWithAudio() },
         properties = PopupProperties(focusable = true),
     ) {
         LaunchedEffect(panelId) {
@@ -231,7 +246,7 @@ internal fun DesktopWindowGeometryPopover(
                 .accessibleOverlayPane(popoverTitle)
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                        onDismiss()
+                        dismissWithAudio()
                         true
                     } else {
                         false
@@ -415,8 +430,9 @@ internal fun DesktopWindowGeometryPopover(
                         Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
-                        onClick = onDismiss,
+                        onClick = { dismissWithAudio() },
                         variant = ThemedButtonVariant.PRIMARY,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .minimumInteractiveComponentSize()

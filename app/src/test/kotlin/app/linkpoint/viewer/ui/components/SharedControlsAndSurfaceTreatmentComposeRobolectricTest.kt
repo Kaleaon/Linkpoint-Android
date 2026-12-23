@@ -420,6 +420,49 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
     }
 
     @Test
+    fun linkpointSnackbarHostRendersOnOrbitalHudAcrossLightAndDarkPalettes() {
+        val palettes = listOf(
+            Palettes.byKey("retro_os"),
+            Palettes.byKey("liquid_glass"),
+            Palettes.byKey("liquid_glass_dark"),
+            Palettes.byKey("aurora"),
+        )
+        var activePalette by mutableStateOf(palettes.first())
+        val hostState = SnackbarHostState()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.ORBITAL,
+            ) {
+                LaunchedEffect(Unit) {
+                    val _ = hostState.showSnackbar(
+                        message = "Teleport bookmark saved",
+                        actionLabel = "Undo",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                LinkpointSnackbarHost(hostState = hostState)
+            }
+        }
+
+        for (palette in palettes) {
+            activePalette = palette
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Teleport bookmark saved").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Undo").assertIsDisplayed()
+            val actionBounds = composeRule.onNodeWithTag("undo_snackbar_action").getUnclippedBoundsInRoot()
+            val dismissBounds = composeRule.onNodeWithTag("undo_snackbar_dismiss").getUnclippedBoundsInRoot()
+            assertTrue("${palette.key} orbital snackbar action height >= 48dp", actionBounds.height >= 48.dp)
+            assertTrue("${palette.key} orbital snackbar action width >= 48dp", actionBounds.width >= 48.dp)
+            assertTrue("${palette.key} orbital snackbar dismiss height >= 48dp", dismissBounds.height >= 48.dp)
+            assertTrue("${palette.key} orbital snackbar dismiss width >= 48dp", dismissBounds.width >= 48.dp)
+        }
+    }
+
+    @Test
     fun metroSnackbarAndHudSurfaceUseViewportOverlayTokens() {
         val pack = LayoutPacks.METRO
         val typography = Typography()

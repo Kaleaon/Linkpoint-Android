@@ -216,6 +216,8 @@ sealed class Incoming {
         val cofVersion: Int = 0,
         val hoverHeight: Vec3 = Vec3.ZERO,
         val attachments: List<Pair<UUID, Int>> = emptyList(),
+        val hasHoverHeight: Boolean = false,
+        val hasAttachmentBlock: Boolean = false,
     ) : Incoming()
 
     /** AvatarAnimation (High 20): active animation UUIDs, sequence IDs, and source object UUIDs currently animating an avatar. */
@@ -4920,10 +4922,14 @@ object Messages {
                 val params = ByteArray(actualParams) { r.u8().toByte() }
                 var appVer = 0
                 var cofVer = 0
+                var truncated = false
                 if (r.remaining >= 1) {
                     val dataCount = r.u8()
                     for (i in 0 until dataCount) {
-                        if (r.remaining < 9) break
+                        if (r.remaining < 9) {
+                            truncated = true
+                            break
+                        }
                         val v = r.u8()
                         val c = r.s32()
                         r.u32()
@@ -4934,25 +4940,48 @@ object Messages {
                     }
                 }
                 var hover = Vec3.ZERO
-                if (r.remaining >= 1) {
+                var hasHoverHeight = false
+                if (!truncated && r.remaining >= 1) {
                     val hoverCount = r.u8()
                     for (i in 0 until hoverCount) {
-                        if (r.remaining < 12) break
+                        if (r.remaining < 12) {
+                            truncated = true
+                            break
+                        }
                         val h = r.vec3()
-                        if (i == 0) hover = Vec3(h[0], h[1], h[2])
+                        if (i == 0) {
+                            hover = Vec3(h[0], h[1], h[2])
+                            hasHoverHeight = true
+                        }
                     }
                 }
                 val attachments = ArrayList<Pair<UUID, Int>>()
-                if (r.remaining >= 1) {
+                var hasAttachmentBlock = false
+                if (!truncated && r.remaining >= 1) {
                     val attachCount = r.u8()
                     for (i in 0 until attachCount) {
-                        if (r.remaining < 17) break
+                        if (r.remaining < 17) {
+                            truncated = true
+                            break
+                        }
                         val id = r.uuid()
                         val point = r.u8()
                         attachments += id to point
                     }
+                    hasAttachmentBlock = !truncated
                 }
-                Incoming.AvatarAppearance(avatar, isTrial, te, params, appVer, cofVer, hover, attachments)
+                Incoming.AvatarAppearance(
+                    avatar,
+                    isTrial,
+                    te,
+                    params,
+                    appVer,
+                    cofVer,
+                    hover,
+                    attachments,
+                    hasHoverHeight,
+                    hasAttachmentBlock,
+                )
             }
 
             Msg.AvatarAnimation -> {
