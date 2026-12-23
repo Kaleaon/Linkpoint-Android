@@ -1994,4 +1994,125 @@ class CapabilityAssetCacheTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun capabilityAssetCacheRecordsCoalescedJoinsOnInFlightJoinAndPutIfAbsentRace() = runBlocking {
+        val enteredHttp = CompletableDeferred<Unit>()
+        val releaseHttp = CompletableDeferred<Unit>()
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                val _ = enteredHttp.complete(Unit)
+                releaseHttp.await()
+                return HttpResponse(200, "asset-bytes".toByteArray(Charsets.UTF_8))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            // 1) Joining an already in-flight Deferred records coalescedJoin (not ramHit).
+            val id1 = UUID.randomUUID()
+            val d1 = cache.request(id1)!!
+            withTimeout(5_000L) { enteredHttp.await() }
+            val d2 = cache.request(id1)!!
+            val d3 = cache.request(id1)!!
+            assertSame(d1, d2)
+            assertSame(d1, d3)
+
+            val inFlightSnap = cache.telemetrySnapshot()
+            assertEquals(2L, inFlightSnap.coalescedJoins)
+            assertEquals(0L, inFlightSnap.ramHits)
+
+            val _ = releaseHttp.complete(Unit)
+            assertEquals("asset-bytes", withTimeout(5_000L) { d1.await().getOrThrow() })
+            assertEquals(1, httpCalls.get())
+
+            // Warm RAM hit after completion increments ramHits, not coalescedJoins.
+            val d4 = cache.request(id1)!!
+            assertSame(d1, d4)
+            val warmSnap = cache.telemetrySnapshot()
+            assertEquals(2L, warmSnap.coalescedJoins)
+            assertEquals(1L, warmSnap.ramHits)
+
+            // 2) Concurrent cold requests racing putIfAbsent coalesce onto a single job and count every loser.
+            val raceId = UUID.randomUUID()
+            val raceGate = CompletableDeferred<Unit>()
+            val raceHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    raceGate.await()
+                    return HttpResponse(200, "race-bytes".toByteArray(Charsets.UTF_8))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val raceCache = CapabilityAssetCache(
+                http = raceHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val racers = 8
+            val startLatch = java.util.concurrent.CountDownLatch(1)
+            val readyLatch = java.util.concurrent.CountDownLatch(racers)
+            val deferreds = CopyOnWriteArrayList<kotlinx.coroutines.Deferred<Result<String>>>()
+            val threads = List(racers) {
+                Thread {
+                    readyLatch.countDown()
+                    assertTrue(startLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    deferreds += raceCache.request(raceId)!!
+                }.apply { start() }
+            }
+            assertTrue(readyLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            startLatch.countDown()
+            threads.forEach { it.join(5_000L) }
+
+            val _ = raceGate.complete(Unit)
+            assertEquals(racers, deferreds.size)
+            val winner = deferreds.first()
+            assertTrue("All racers must share the winning Deferred", deferreds.all { it === winner })
+            assertEquals("race-bytes", withTimeout(5_000L) { winner.await().getOrThrow() })
+
+            val raceSnap = raceCache.telemetrySnapshot()
+            assertEquals((racers - 1).toLong(), raceSnap.coalescedJoins)
+            assertEquals(0L, raceSnap.ramHits)
+        } finally {
+            scope.cancel()
+        }
+    }
 }
