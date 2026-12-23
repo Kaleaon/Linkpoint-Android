@@ -62,13 +62,15 @@ security rules, not by hiding this file.
 ## Remaining setup steps
 
 1. **SHA-1 fingerprints for Google Sign-In.** Android Google Sign-In checks
-   the signing certificate. Add the debug and release SHA-1 fingerprints in
-   Firebase console → Project settings → Your apps → `app.linkpoint.viewer`
-   → SHA certificate fingerprints, then re-download `google-services.json`
-   if the console offers an updated file. Get fingerprints with
-   `./gradlew :app:signingReport` (debug keystore / release keystore from CI
-   secrets). Email/password sign-in works without this; Google Sign-In will
-   fail until the fingerprint for the installed build's key is registered.
+   the signing certificate. The **release** SHA-1 and SHA-256 fingerprints
+   were added in Firebase console → Project settings → Your apps →
+   `app.linkpoint.viewer` → SHA certificate fingerprints on Dec 23, 2026,
+   and `app/google-services.json` was re-downloaded afterwards (it now
+   carries the Android OAuth client for the release certificate), so Google
+   Sign-In works in release-signed builds. Still open: the **debug** SHA-1
+   fingerprint — add it the same way (get it with
+   `./gradlew :app:signingReport`) so Google Sign-In also works in debug
+   builds. Email/password sign-in works without either.
 2. **Deploy Firestore rules** (above) — until then profile writes are denied
    by production-mode defaults; sign-in itself still works and the profile
    sync retries on the next sign-in.
