@@ -283,6 +283,8 @@ internal class GlesGpuMemoryBreakdown {
             shadowTargetBytes: Long,
             postTargetBytes: Long,
             waterReflectionTargetBytes: Long,
+            localProbeTargetBytes: Long = 0L,
+            planarMirrorTargetBytes: Long = 0L,
         ): GlesGpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -300,7 +302,9 @@ internal class GlesGpuMemoryBreakdown {
             passBufferBytes =
             shadowTargetBytes.coerceAtLeast(0L) +
                 postTargetBytes.coerceAtLeast(0L) +
-                waterReflectionTargetBytes.coerceAtLeast(0L),
+                waterReflectionTargetBytes.coerceAtLeast(0L) +
+                localProbeTargetBytes.coerceAtLeast(0L) +
+                planarMirrorTargetBytes.coerceAtLeast(0L),
         )
     }
 }

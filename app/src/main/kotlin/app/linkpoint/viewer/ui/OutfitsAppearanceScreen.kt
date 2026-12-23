@@ -748,6 +748,27 @@ private fun OutfitsAndWornTab(
                             isPinned = folder.id in pinnedIds,
                             isExpanded = folder.id in expandedOutfitIds,
                             isLoadingContents = folder.id in loadingOutfitIds,
+                            isFailedContents = folder.id in failedOutfitIds,
+                            onRetryLoadContents = {
+                                if (isConnected && folder.id !in loadingOutfitIds) {
+                                    failedOutfitIds = failedOutfitIds - folder.id
+                                    loadingOutfitIds = loadingOutfitIds + folder.id
+                                    scope.launch {
+                                        try {
+                                            val err =
+                                                executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                                    host.session.fetchInventoryFolders(listOf(folder.id))
+                                                }
+                                            if (err != null) {
+                                                failedOutfitIds = failedOutfitIds + folder.id
+                                                status = OutfitStatusMessage(err, isError = true)
+                                            }
+                                        } finally {
+                                            loadingOutfitIds = loadingOutfitIds - folder.id
+                                        }
+                                    }
+                                }
+                            },
                             isOutfitSwapBusy = isOutfitMutationBusy,
                             isThisOutfitBusy = busyOutfitId == folder.id,
                             thumbnailRevision = thumbnailRevision,

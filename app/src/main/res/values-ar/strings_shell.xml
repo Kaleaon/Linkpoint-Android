@@ -44,13 +44,28 @@
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
     <string name="desktop_floater_close_cd">إغلاق %1$s</string>
+    <string name="desktop_floater_geometry_cd">تحريك %1$s أو تغيير حجمها</string>
+    <string name="desktop_floater_geometry_done">تم</string>
+    <string name="desktop_floater_geometry_popover_title">عناصر تحكم نافذة %1$s</string>
+    <string name="desktop_floater_geometry_reset">إعادة تعيين</string>
+    <string name="desktop_floater_geometry_section_move">تحريك</string>
+    <string name="desktop_floater_geometry_section_resize">تغيير الحجم</string>
     <string name="desktop_floater_minimise_cd">تصغير %1$s</string>
     <string name="desktop_floater_modal_close_cd">إغلاق مربع الحوار</string>
+    <string name="desktop_floater_move_down_cd">تحريك لأسفل</string>
+    <string name="desktop_floater_move_left_cd">تحريك لليسار</string>
+    <string name="desktop_floater_move_right_cd">تحريك لليمين</string>
+    <string name="desktop_floater_move_up_cd">تحريك لأعلى</string>
     <string name="desktop_floater_resize_cd">تغيير حجم %1$s</string>
+    <string name="desktop_floater_resize_narrower_cd">أضيق</string>
+    <string name="desktop_floater_resize_shorter_cd">أقصر</string>
+    <string name="desktop_floater_resize_taller_cd">أطول</string>
+    <string name="desktop_floater_resize_wider_cd">أعرض</string>
     <string name="desktop_floater_restore_cd">استعادة %1$s</string>
     <string name="desktop_floater_shade_cd">طي %1$s</string>
     <string name="desktop_floater_titlebar_cd">شريط عنوان نافذة %1$s؛ اسحب أو استخدم مفاتيح الأسهم للتحريك، وShift مع الأسهم لتغيير الحجم</string>
     <string name="desktop_floater_unshade_cd">بسط %1$s</string>
+    <string name="desktop_overlay_login_pane_title">تسجيل الدخول</string>
     <string name="dest_grid_console_all_count">الكل: %1$d</string>
     <string name="dest_grid_console_clear">مسح</string>
     <string name="dest_grid_console_clear_filter">مسح الفلتر</string>
@@ -376,6 +391,46 @@
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
+    <string name="offline_build_collada_confirm_export">تصدير</string>
+    <string name="offline_build_collada_dialog_subtitle">احفظ المجسمات المحلية كملف ‎.dae أو حزمة ‎.zip بأربعة مستويات تفصيل وفيزياء</string>
+    <string name="offline_build_collada_dialog_title">تصدير COLLADA</string>
+    <string name="offline_build_collada_export_button">تصدير DAE</string>
+    <string name="offline_build_collada_export_failed">فشل تصدير COLLADA: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="zero">تم تصدير %1$d مجسم إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="one">تم تصدير مجسم واحد (%1$d) إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="two">تم تصدير مجسمين (%1$d) إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="few">تم تصدير %1$d مجسمات إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="many">تم تصدير %1$d مجسمًا إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="other">تم تصدير %1$d مجسم إلى COLLADA (.dae) · مثلثات: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="zero">تم تصدير %1$d مجسم إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="one">تم تصدير مجسم واحد (%1$d) إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="two">تم تصدير مجسمين (%1$d) إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="few">تم تصدير %1$d مجسمات إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="many">تم تصدير %1$d مجسمًا إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="other">تم تصدير %1$d مجسم إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s يتجاوز حد %3$d وجوه (عدد الوجوه: %2$d). اختر تقسيم الشبكات أو إعادة تعيين الفائض للتصدير.</string>
+    <string name="offline_build_collada_face_policy_title">سياسة حد 8 وجوه</string>
+    <string name="offline_build_collada_format_lod_zip">حزمة 4-LOD + فيزياء ‎.zip</string>
+    <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
+    <string name="offline_build_collada_format_title">التنسيق</string>
+    <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
+    <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
+    <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
+    <string name="offline_build_collada_scope_all">المشهد بأكمله (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">المحدد (%1$d)</string>
+    <string name="offline_build_collada_scope_title">نطاق التصدير</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="zero"> · %1$d تحذير</item>
+        <item quantity="one"> · تحذير واحد (%1$d)</item>
+        <item quantity="two"> · تحذيران (%1$d)</item>
+        <item quantity="few"> · %1$d تحذيرات</item>
+        <item quantity="many"> · %1$d تحذيرًا</item>
+        <item quantity="other"> · %1$d تحذير</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="zero">تم حذف %1$d بريم</item>
         <item quantity="one">تم حذف بريم واحد (%1$d)</item>
@@ -802,7 +857,7 @@
     <plurals name="qr_nfc_error_too_small">
         <item quantity="zero">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="one">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
-        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب بايتان، %1$d، المتاح %2$d بايت).</item>
         <item quantity="few">علامة NFC صغيرة جدًا (المطلوب %1$d بايتات، المتاح %2$d بايتات).</item>
         <item quantity="many">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="other">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
@@ -1043,7 +1098,7 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="one">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
-        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثان (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثان) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="few">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثات (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثات) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -1294,7 +1349,27 @@
     <string name="shell_desktop_dock_sun_cd">فتح إعدادات البيئة</string>
     <string name="shell_desktop_dock_voice">صوت</string>
     <string name="shell_desktop_dock_voice_cd">تبديل عناصر التحكم بالصوت</string>
+    <string name="shell_desktop_floater_cache">التخزين المؤقت</string>
+    <string name="shell_desktop_floater_chat">الدردشة</string>
+    <string name="shell_desktop_floater_diagnostics">التشخيص</string>
+    <string name="shell_desktop_floater_friends">الأصدقاء</string>
+    <string name="shell_desktop_floater_grid_console">وحدة تحكم الشبكة</string>
+    <string name="shell_desktop_floater_groups">المجموعات</string>
+    <string name="shell_desktop_floater_inventory">المخزون</string>
+    <string name="shell_desktop_floater_map">الخريطة</string>
+    <string name="shell_desktop_floater_mute_list">قائمة الكتم</string>
+    <string name="shell_desktop_floater_notices">الإشعارات</string>
+    <string name="shell_desktop_floater_objects">الكائنات</string>
+    <string name="shell_desktop_floater_offline_grid">الشبكة الخارجية</string>
     <string name="shell_desktop_floater_open">فتح</string>
+    <string name="shell_desktop_floater_outfits">الأزياء</string>
+    <string name="shell_desktop_floater_parcel">القطعة</string>
+    <string name="shell_desktop_floater_profile">الملف الشخصي</string>
+    <string name="shell_desktop_floater_radar">الرادار</string>
+    <string name="shell_desktop_floater_search">بحث</string>
+    <string name="shell_desktop_floater_settings">الإعدادات</string>
+    <string name="shell_desktop_floater_teleport">انتقال فوري</string>
+    <string name="shell_desktop_floater_transactions">المعاملات</string>
     <string name="shell_desktop_menu_build">بناء</string>
     <string name="shell_desktop_menu_edit">تحرير</string>
     <string name="shell_desktop_menu_file">ملف</string>
@@ -1411,7 +1486,7 @@
     <plurals name="shell_dev_file_log_export_subtitle">
         <item quantity="zero">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="one">%1$d تقرير محفوظ · %2$s</item>
-        <item quantity="two">%1$d تقرير محفوظ · %2$s</item>
+        <item quantity="two">تقريران محفوظان (%1$d) · %2$s</item>
         <item quantity="few">%1$d تقارير محفوظة · %2$s</item>
         <item quantity="many">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="other">%1$d تقرير محفوظ · %2$s</item>
@@ -1671,7 +1746,7 @@
     <plurals name="shell_mcp_per_tool_permissions">
         <item quantity="zero">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="one">أذونات كل أداة (%1$d أداة)</item>
-        <item quantity="two">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="two">أذونات كل أداة (أداتان، %1$d)</item>
         <item quantity="few">أذونات كل أداة (%1$d أدوات)</item>
         <item quantity="many">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="other">أذونات كل أداة (%1$d أداة)</item>
@@ -1812,7 +1887,7 @@
     <plurals name="shell_root_group_inspector_subtitle">
         <item quantity="zero">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="one">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
-        <item quantity="two">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
+        <item quantity="two">عضوان (%1$d) · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="few">%1$d أعضاء · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="many">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="other">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>

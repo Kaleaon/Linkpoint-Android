@@ -81,6 +81,7 @@ class SoundController(
     private val isAppInForeground: () -> Boolean = { true },
     private val isVoiceOrRingingActive: () -> Boolean = { false },
     private val weatherSettings: () -> WeatherSettings = { WeatherSettings.DEFAULT },
+    maxBinauralSources: Int = AndroidSoundBackend.MAX_STREAMS,
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -88,6 +89,7 @@ class SoundController(
         cacheDir = soundStageDir ?: File(context.cacheDir, "sounds"),
         maxPcmCacheBytes = maxPcmCacheBytes,
         headTrackingHub = headTrackingHub,
+        maxBinauralSources = maxBinauralSources,
     )
     private val scene = SoundScene(
         backend = backend,
@@ -182,6 +184,11 @@ class SoundController(
     }
 
     internal val maxPcmCacheBytes: Long get() = backend.maxPcmCacheBytes
+    internal val maxBinauralSources: Int get() = backend.maxBinauralSourcesLimit
+
+    fun updateMaxBinauralSources(maxSources: Int) {
+        backend.setMaxBinauralSources(maxSources)
+    }
 
     fun updateCacheLimits(maxPcmCacheBytes: Long) {
         backend.updateCacheLimits(maxPcmCacheBytes)
@@ -441,20 +448,22 @@ class SoundController(
         }
     }
 
-    private fun resolveAcousticEnvironment(
+    internal fun resolveAcousticEnvironment(
         listenerPosition: Vec3,
         waterHeight: Float,
         nowMs: Long,
+        activeChannels: Int = scene.activeChannels,
     ): AcousticEnvironmentState {
-        if (!settings.value.environmentAcousticsEnabled) {
+        val cfg = settings.value
+        if (!cfg.environmentAcousticsEnabled || !cfg.effectiveSoundOn || activeChannels <= 0) {
             return AcousticEnvironmentState.DRY
         }
         if (nowMs - lastEnclosureScanMs >= ENCLOSURE_SCAN_INTERVAL_MS) {
             lastEnclosureScanMs = nowMs
             cachedEnclosure = AcousticEnvironmentResolver.estimateEnclosure(
                 listenerPosition = listenerPosition,
-                objects = session.scene.snapshot(),
                 waterHeight = waterHeight,
+                forEachObject = session.scene::forEachObject,
             )
         }
         return AcousticEnvironmentResolver.resolve(
