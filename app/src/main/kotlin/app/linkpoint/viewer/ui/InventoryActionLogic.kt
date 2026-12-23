@@ -2733,21 +2733,12 @@ object InventoryActionLogic {
 
     /**
      * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
-     * entries using [InventoryState.resolveLinkedFolderId].
+     * entries via [InventoryState.activeBaseOutfitFolderId], excluding folders inside Trash.
      */
     fun resolveActiveBaseOutfitFolderId(
         state: InventoryState,
         cofId: UUID?,
-    ): UUID? {
-        if (cofId == null) return null
-        val cofItems = state.items[cofId].orEmpty()
-        for (item in cofItems) {
-            if (item.assetType != ASSET_LINK_FOLDER) continue
-            val resolved = state.resolveLinkedFolderId(item)
-            if (resolved != null) return resolved
-        }
-        return null
-    }
+    ): UUID? = state.activeBaseOutfitFolderId(cofId)
 
     /**
      * Filter saved outfit [folders] by optional [selectedTag] and case-insensitive substring

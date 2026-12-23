@@ -296,6 +296,8 @@ sealed class Incoming {
         val destId: UUID = UUID(0, 0),
         val amount: Int = 0,
         val itemDescription: String = "",
+        val squareMetersCredit: Int = 0,
+        val squareMetersCommitted: Int = 0,
     ) : Incoming()
 
     /** PayPriceReply (Low 162): configured default L$ pay price and quick-pay button slots for an object. */
@@ -2564,6 +2566,9 @@ object Messages {
 
     // ---- Grid Directory Search (Dir*Query Low 33..42) ----
 
+    /** Directory query flag requesting agent-owned personal parcels in `PlacesQuery` (Low 29). */
+    const val DFQ_AGENT_OWNED: Long = 0x08L
+
     /** Directory query flag requesting group-owned parcels in `PlacesQuery` (Low 29). */
     const val DFQ_GROUP_OWNED: Long = 0x10L
 
@@ -4503,8 +4508,8 @@ object Messages {
                 val txId = r.uuid()
                 val ok = r.bool()
                 val bal = r.s32()
-                r.s32()
-                r.s32()
+                val sqMetersCredit = r.s32()
+                val sqMetersCommitted = r.s32()
                 val desc = r.str1()
                 if (r.remaining >= 43) {
                     val txType = r.s32()
@@ -4514,9 +4519,28 @@ object Messages {
                     r.bool() // IsDestGroup
                     val amt = r.s32()
                     val itemDesc = r.str1()
-                    Incoming.MoneyBalance(bal, ok, desc, txId, txType, sourceId, destId, amt, itemDesc)
+                    Incoming.MoneyBalance(
+                        balance = bal,
+                        success = ok,
+                        description = desc,
+                        transactionId = txId,
+                        transactionType = txType,
+                        sourceId = sourceId,
+                        destId = destId,
+                        amount = amt,
+                        itemDescription = itemDesc,
+                        squareMetersCredit = sqMetersCredit,
+                        squareMetersCommitted = sqMetersCommitted,
+                    )
                 } else {
-                    Incoming.MoneyBalance(bal, ok, desc, txId)
+                    Incoming.MoneyBalance(
+                        balance = bal,
+                        success = ok,
+                        description = desc,
+                        transactionId = txId,
+                        squareMetersCredit = sqMetersCredit,
+                        squareMetersCommitted = sqMetersCommitted,
+                    )
                 }
             }
 
@@ -4998,6 +5022,7 @@ object Messages {
                     val snapshotId = r.uuid()
                     val dwell = r.f32()
                     val price = r.s32()
+                    val productSku = if (r.remaining >= 1) r.str1() else ""
                     if (ownerId == NULL_UUID && name.isBlank() && actualArea == 0) {
                         if (parcels.isNotEmpty()) hasMore = true
                     } else {
@@ -5015,6 +5040,7 @@ object Messages {
                             snapshotId = snapshotId,
                             dwell = dwell,
                             price = price,
+                            productSku = productSku,
                         )
                     }
                 }
