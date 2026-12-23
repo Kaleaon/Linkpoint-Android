@@ -1759,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Desanexa todos os anexos corporais e HUDs vestidos em uma etapa. Anexos bloqueados pelo RLVa permanecem vestidos.</string>
     <string name="outfits_detach_all_confirm_title">Desanexar todos os anexos?</string>
     <string name="outfits_detach_all_fallback_success">Anexos desanexados</string>
+    <string name="outfits_detach_all_include_huds_label">Também desanexar HUDs vestidos</string>
     <string name="outfits_diagnostics_collapse_cd">Recolher diagnóstico de aparência</string>
     <string name="outfits_diagnostics_expand_cd">Expandir diagnóstico de aparência</string>
     <string name="outfits_diagnostics_section_subtitle">Reprocessamento de textura BoM e ferramentas de integridade do avatar</string>

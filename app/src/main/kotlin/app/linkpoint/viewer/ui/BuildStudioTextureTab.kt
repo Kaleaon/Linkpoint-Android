@@ -417,7 +417,7 @@ internal fun BuildStudioTextureTab(
                         modifier =
                         Modifier
                             .weight(1f)
-                            .preserveBuildStudioFocus()
+                            .preserveBuildStudioFocus(focusKey = "build_repeat_u")
                             .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                             .testTag("build_repeat_u"),
                     )
@@ -441,7 +441,7 @@ internal fun BuildStudioTextureTab(
                         modifier =
                         Modifier
                             .weight(1f)
-                            .preserveBuildStudioFocus()
+                            .preserveBuildStudioFocus(focusKey = "build_repeat_v")
                             .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                             .testTag("build_repeat_v"),
                     )

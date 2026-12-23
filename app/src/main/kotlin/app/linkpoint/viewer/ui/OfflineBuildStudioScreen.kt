@@ -357,6 +357,7 @@ internal fun OfflineBuildStudioScreen(
     var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
     var showBudgetControls by rememberSaveable { mutableStateOf(false) }
     var customBudgetInput by rememberSaveable { mutableStateOf("") }
+    var showLinearArray by rememberSaveable { mutableStateOf(false) }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
     var isExportingCollada by remember { mutableStateOf(false) }
     var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -663,6 +664,10 @@ internal fun OfflineBuildStudioScreen(
         } else {
             clearStagedExport(deleteFile = true)
         }
+    }
+
+    if (showLinearArray) {
+        OfflineLinearArrayDialog(state, onDismiss = { showLinearArray = false })
     }
 
     if (showColladaExportDialog) {
@@ -1203,6 +1208,17 @@ internal fun OfflineBuildStudioScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.offline_build_studio_select_all))
+                        }
+
+                        ThemedButton(
+                            onClick = { showLinearArray = true },
+                            enabled = state.selectedLocalIds.isNotEmpty(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_array_button"),
+                        ) {
+                            Text(stringResource(R.string.offline_array_title))
                         }
 
                         ThemedButton(
