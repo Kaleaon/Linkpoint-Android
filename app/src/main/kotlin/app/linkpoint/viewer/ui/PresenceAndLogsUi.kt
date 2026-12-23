@@ -127,6 +127,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -200,10 +201,11 @@ fun PresenceStatusChip(
     } else {
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
-    Surface(
+    ThemedSurface(
         shape = shape,
-        color = container,
+        containerColor = container,
         border = BorderStroke(layout.borderWidth, border),
+        useDefaultBorder = false,
         modifier =
         modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -533,9 +535,10 @@ fun PresenceSettingsDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
+                containerColor = cs.surfaceContainerLow,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -975,9 +978,7 @@ fun ChatLogHistorySheet(
                             val shareResult =
                                 withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val sharedDir = File(context.cacheDir, "shared").apply {
-                                            val _ = mkdirs()
-                                        }
+                                        val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                         val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                         val exportedCount =
                                             FileOutputStream(shareFile).use { out ->
@@ -1721,4 +1722,22 @@ internal fun partitionChatLogChannelIndices(
     val inlineSet = inline.toSet()
     val overflow = allIndices.filterNot { it in inlineSet }
     return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
+}
+
+/**
+ * Ensures `cacheDir/shared` exists and sweeps expired FileProvider export files before writing a
+ * new chat log share export.
+ */
+internal fun prepareSharedChatExportDir(
+    cacheDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+): File {
+    val sharedDir = File(cacheDir, "shared").apply {
+        val _ = mkdirs()
+    }
+    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(
+        sharedDir = sharedDir,
+        nowMs = nowMs,
+    )
+    return sharedDir
 }

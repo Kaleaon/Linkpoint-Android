@@ -694,6 +694,7 @@
     <string name="settings_cache_shared_bug_reports_label">Диагностические отчёты об ошибках</string>
     <string name="settings_cache_shared_build_studio_projects_label">Проекты Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
+    <string name="settings_cache_shared_exports_label">Общие экспорты</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_hop_itineraries_label">Маршруты переходов</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
@@ -709,7 +710,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Журнал треков</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">Кэш звуков интерфейса</string>
     <string name="settings_cache_shared_unknown_contributor_label">Прочее хранилище приложения</string>
+    <string name="settings_cache_shared_update_apks_label">Пакеты обновлений приложения</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
     <string name="settings_cache_size_gb">%1$d ГБ</string>
     <string name="settings_cache_size_mb">%1$d МБ</string>
