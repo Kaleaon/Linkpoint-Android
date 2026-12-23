@@ -19,12 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GppBad
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +65,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -447,7 +444,7 @@ private fun GroupRoleCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_role_edit_${role.roleId}"),
                         ) {
-                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.group_role_action_edit))
                         }
@@ -496,7 +493,7 @@ internal fun LazyListScope.groupBansTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.group_bans_no_permission),
                         style = MaterialTheme.typography.bodySmall,
@@ -546,13 +543,13 @@ internal fun LazyListScope.groupBansTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_ban_resident_button"),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedHudChip(
                     label = stringResource(R.string.group_action_refresh_bans),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     onClick = onRefresh,
                     modifier = Modifier.testTag("group_bans_refresh_button"),
                 )

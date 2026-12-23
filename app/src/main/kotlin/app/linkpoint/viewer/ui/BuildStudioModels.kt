@@ -352,7 +352,7 @@ internal fun filterAddToTaskInventoryCandidates(
             val itemName = item.name
             if (hasQuery &&
                 !itemName.contains(q, ignoreCase = true) &&
-                !InventoryActionLogic.assetTypeLabel(item.assetType).contains(q, ignoreCase = true)
+                !InventoryActionLogic.assetTypeLabelEnglish(item.assetType).contains(q, ignoreCase = true)
             ) {
                 continue
             }

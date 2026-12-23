@@ -1339,4 +1339,76 @@ class LitMaterialTest {
         val rawTerrain = File(materialsDir(), "terrain.mat").readText()
         assertTrue("terrain.mat must preserve TERRAIN_SKIP_LOCAL_BOX_PROBE opt-out", rawTerrain.contains("#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1"))
     }
+
+    @Test
+    fun litShadersDeclareClearcoatAndSheenUniformsWithinSamplerBudgetAndZeroInLegacySpecular() {
+        val litPrimMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+        )
+        for (name in litPrimMaterials) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            assertEquals("$name: uClearCoat must be float", "float", byName["uClearCoat"]?.type)
+            assertEquals("$name: uClearCoatRoughness must be float", "float", byName["uClearCoatRoughness"]?.type)
+            assertEquals("$name: uSheenColor must be float3", "float3", byName["uSheenColor"]?.type)
+            assertEquals("$name: uSheenRoughness must be float", "float", byName["uSheenRoughness"]?.type)
+
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue("$name: sampler count $samplerCount must stay at or below Filament FL1 limit (9)", samplerCount <= 9)
+
+            val legacyIdx = src.indexOf("if (materialParams.uLegacySpecularMode > 0.5)")
+            val elseIdx = src.indexOf("} else {", legacyIdx)
+            assertTrue("$name: legacy specular branch present", legacyIdx >= 0 && elseIdx > legacyIdx)
+            val legacyBranch = src.substring(legacyIdx, elseIdx)
+            assertTrue("$name: legacy branch must zero material.clearCoat", legacyBranch.contains("material.clearCoat = 0.0;"))
+            assertTrue("$name: legacy branch must zero material.clearCoatRoughness", legacyBranch.contains("material.clearCoatRoughness = 0.0;"))
+            assertTrue("$name: legacy branch must zero material.sheenColor", legacyBranch.contains("material.sheenColor = vec3(0.0);"))
+            assertTrue("$name: legacy branch must zero material.sheenRoughness", legacyBranch.contains("material.sheenRoughness = 0.0;"))
+
+            val pbrBranch = src.substring(elseIdx)
+            assertTrue("$name: PBR branch must assign material.clearCoat", pbrBranch.contains("material.clearCoat = clamp(materialParams.uClearCoat, 0.0, 1.0);"))
+            assertTrue(
+                "$name: PBR branch must assign material.clearCoatRoughness",
+                pbrBranch.contains("material.clearCoatRoughness = clamp(materialParams.uClearCoatRoughness, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "$name: PBR branch must assign material.sheenColor",
+                pbrBranch.contains("material.sheenColor = clamp(materialParams.uSheenColor, vec3(0.0), vec3(1.0));"),
+            )
+            assertTrue(
+                "$name: PBR branch must assign material.sheenRoughness",
+                pbrBranch.contains("material.sheenRoughness = clamp(materialParams.uSheenRoughness, 0.0, 1.0);"),
+            )
+        }
+    }
+
+    @Test
+    fun litMaterialKeysSeparateClearcoatAndSheenScalarsAcrossVariants() {
+        val face = app()
+        val id = TextureTransform()
+        val basePbr = ResolvedPbr.resolve(null, null)
+        val diffClearcoat = basePbr.copy(clearcoatFactor = 0.75f)
+        val diffClearcoatRough = basePbr.copy(clearcoatRoughnessFactor = 0.25f)
+        val diffSheenColor = basePbr.copy(sheenColorFactor = floatArrayOf(0.8f, 0.4f, 0.2f))
+        val diffSheenRough = basePbr.copy(sheenRoughnessFactor = 0.6f)
+
+        for (other in listOf(diffClearcoat, diffClearcoatRough, diffSheenColor, diffSheenRough)) {
+            assertNotEquals(
+                LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id),
+                LitMaterialKey.ofOpaque(face, 1L, other, id, 2L, id, 3L, id, 4L, id),
+            )
+            assertNotEquals(
+                LitMaterialKey.ofMasked(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, cutoff = 0.5f),
+                LitMaterialKey.ofMasked(face, 1L, other, id, 2L, id, 3L, id, 4L, id, cutoff = 0.5f),
+            )
+            assertNotEquals(
+                LitMaterialKey.ofBlend(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id),
+                LitMaterialKey.ofBlend(face, 1L, other, id, 2L, id, 3L, id, 4L, id),
+            )
+        }
+    }
 }
