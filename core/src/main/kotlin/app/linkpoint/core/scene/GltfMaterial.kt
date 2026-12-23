@@ -36,6 +36,49 @@ import java.util.UUID
 enum class AlphaMode { OPAQUE, BLEND, MASK }
 
 /**
+ * Active channel usage for glTF 2.0 `KHR_materials_specular` textures.
+ *
+ * Encodes the bitmask passed to Filament (`uSpecularChannelMask`) and OpenGL ES 3.0
+ * (`uSpecularMapParams.w`):
+ * - bit 0 (`1f`): alpha channel modulates `specularFactor` (`specularTexture`)
+ * - bit 1 (`2f`): RGB channels modulate `specularColorFactor` (`specularColorTexture`)
+ * - bits 0+1 (`3f`): packed RGBA specular map (`PACKED_RGBA`, or composited `SPLIT`)
+ */
+enum class SpecularChannelMode(val shaderMask: Float) {
+    NONE(0f),
+    ALPHA_ONLY(1f),
+    RGB_ONLY(2f),
+    PACKED_RGBA(3f),
+    SPLIT(3f),
+    ;
+
+    companion object {
+        const val MASK_NONE: Float = 0f
+        const val MASK_ALPHA: Float = 1f
+        const val MASK_RGB: Float = 2f
+        const val MASK_RGBA: Float = 3f
+
+        fun derive(
+            specularTextureId: UUID?,
+            specularTextureTransform: TextureTransform,
+            specularColorTextureId: UUID?,
+            specularColorTextureTransform: TextureTransform,
+        ): SpecularChannelMode = when {
+            specularTextureId == null && specularColorTextureId == null -> NONE
+
+            specularTextureId != null && specularColorTextureId == null -> ALPHA_ONLY
+
+            specularTextureId == null && specularColorTextureId != null -> RGB_ONLY
+
+            specularTextureId == specularColorTextureId &&
+                specularTextureTransform == specularColorTextureTransform -> PACKED_RGBA
+
+            else -> SPLIT
+        }
+    }
+}
+
+/**
  * Texture slots, in LLGLTFMaterial::TextureInfo order for ordinals 0..3.
  * OCCLUSION is appended at ordinal 4 (Linkpoint extension) and SPECULAR at ordinal 5
  * (mapped explicitly from Second Life 0x4175 wire index 4, `GLTF_TEXTURE_INFO_SPECULAR`).
@@ -766,6 +809,16 @@ data class ResolvedPbr(
     val ior: Float = GltfMaterial.DEFAULT_IOR,
     val specularFactor: Float = 1f,
     val specularColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val specularTextureId: UUID? = textures[TextureSlot.SPECULAR],
+    val specularTextureTransform: TextureTransform = transforms[TextureSlot.SPECULAR] ?: TextureTransform(),
+    val specularColorTextureId: UUID? = textures[TextureSlot.SPECULAR],
+    val specularColorTextureTransform: TextureTransform = transforms[TextureSlot.SPECULAR] ?: TextureTransform(),
+    val specularChannelMode: SpecularChannelMode = SpecularChannelMode.derive(
+        specularTextureId = specularTextureId,
+        specularTextureTransform = specularTextureTransform,
+        specularColorTextureId = specularColorTextureId,
+        specularColorTextureTransform = specularColorTextureTransform,
+    ),
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
     val sheenColorFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
@@ -773,6 +826,8 @@ data class ResolvedPbr(
     val unlit: Boolean = false,
 ) {
     companion object {
+        private val WIRE_SPECULAR_OVERRIDE_INDEX: Int = WIRE_OVERRIDE_TEXTURE_SLOTS.indexOf(TextureSlot.SPECULAR)
+
         fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
             val o = override
             val textures = LinkedHashMap<TextureSlot, UUID>()
@@ -808,6 +863,53 @@ data class ResolvedPbr(
             ) {
                 transforms[TextureSlot.OCCLUSION] = overrideMrXform.applyTo(baseOccXform)
             }
+
+            // Preserve split glTF KHR_materials_specular texture references & transforms, while
+            // Second Life 0x4175 wire index 4 overrides replace the slot in PACKED_RGBA mode.
+            val baseHasExplicitSpecularRefs = base != null &&
+                (base.specularTextureId != null || base.specularColorTextureId != null)
+            var resolvedSpecTexId: UUID? = if (baseHasExplicitSpecularRefs) {
+                base.specularTextureId
+            } else {
+                base?.textures?.get(TextureSlot.SPECULAR)
+            }
+            var resolvedSpecTexXform: TextureTransform = if (baseHasExplicitSpecularRefs) {
+                base.specularTextureTransform
+            } else {
+                base?.transforms?.get(TextureSlot.SPECULAR) ?: TextureTransform()
+            }
+            var resolvedSpecColorTexId: UUID? = if (baseHasExplicitSpecularRefs) {
+                base.specularColorTextureId
+            } else {
+                base?.textures?.get(TextureSlot.SPECULAR)
+            }
+            var resolvedSpecColorTexXform: TextureTransform = if (baseHasExplicitSpecularRefs) {
+                base.specularColorTextureTransform
+            } else {
+                base?.transforms?.get(TextureSlot.SPECULAR) ?: TextureTransform()
+            }
+            val overrideSpecId = o?.textures?.getOrNull(WIRE_SPECULAR_OVERRIDE_INDEX)
+            val overrideSpecXform = o?.transforms?.get(TextureSlot.SPECULAR)
+            if (overrideSpecId != null) {
+                val packedSpecXform = transforms[TextureSlot.SPECULAR] ?: TextureTransform()
+                resolvedSpecTexId = overrideSpecId
+                resolvedSpecColorTexId = overrideSpecId
+                resolvedSpecTexXform = packedSpecXform
+                resolvedSpecColorTexXform = packedSpecXform
+            } else if (overrideSpecXform != null && !overrideSpecXform.isEmpty) {
+                if (resolvedSpecTexId != null) {
+                    resolvedSpecTexXform = overrideSpecXform.applyTo(resolvedSpecTexXform)
+                }
+                if (resolvedSpecColorTexId != null) {
+                    resolvedSpecColorTexXform = overrideSpecXform.applyTo(resolvedSpecColorTexXform)
+                }
+            }
+            val specularChannelMode = SpecularChannelMode.derive(
+                specularTextureId = resolvedSpecTexId,
+                specularTextureTransform = resolvedSpecTexXform,
+                specularColorTextureId = resolvedSpecColorTexId,
+                specularColorTextureTransform = resolvedSpecColorTexXform,
+            )
 
             val hasOcclusion = textures[TextureSlot.OCCLUSION] != null
             val occlusionStrength = if (hasOcclusion) {
@@ -874,6 +976,11 @@ data class ResolvedPbr(
                 ior = resolvedIor,
                 specularFactor = resolvedSpecularFactor,
                 specularColorFactor = resolvedSpecularColorFactor,
+                specularTextureId = resolvedSpecTexId,
+                specularTextureTransform = resolvedSpecTexXform,
+                specularColorTextureId = resolvedSpecColorTexId,
+                specularColorTextureTransform = resolvedSpecColorTexXform,
+                specularChannelMode = specularChannelMode,
                 clearcoatFactor = resolvedClearcoatFactor,
                 clearcoatRoughnessFactor = resolvedClearcoatRoughnessFactor,
                 sheenColorFactor = resolvedSheenColorFactor,
@@ -907,6 +1014,11 @@ data class ResolvedPbr(
         h = 31 * h + ior.hashCode()
         h = 31 * h + specularFactor.hashCode()
         h = 31 * h + specularColorFactor.contentHashCode()
+        h = 31 * h + (specularTextureId?.hashCode() ?: 0)
+        h = 31 * h + specularTextureTransform.hashCode()
+        h = 31 * h + (specularColorTextureId?.hashCode() ?: 0)
+        h = 31 * h + specularColorTextureTransform.hashCode()
+        h = 31 * h + specularChannelMode.hashCode()
         h = 31 * h + clearcoatFactor.hashCode()
         h = 31 * h + clearcoatRoughnessFactor.hashCode()
         h = 31 * h + sheenColorFactor.contentHashCode()

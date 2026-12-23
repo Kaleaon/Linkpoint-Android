@@ -8,7 +8,10 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -17,9 +20,14 @@ import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
+import app.linkpoint.core.wear.WearOfferKind
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
+import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
@@ -1099,5 +1107,251 @@ class WearDataLayerBridgeTest {
         assertEquals(2, published.size)
         assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
         assertTrue(published.last().second)
+    }
+
+    @Test
+    fun `snapshot mapper maps all PendingOffer variants and saved outfits accurately`() {
+        val lureId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val invId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val groupOfferId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val senderId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val groupId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+
+        val offers = listOf(
+            PendingOffer.Lure(id = lureId, fromName = "Alice", text = "Join me at Ahern!"),
+            PendingOffer.InventoryOffer(
+                id = invId,
+                fromName = "Vendor Bot",
+                text = "Gift Box",
+                fromId = senderId,
+                assetType = 6,
+                isTaskOffer = true,
+            ),
+            PendingOffer.GroupInvitation(
+                id = groupOfferId,
+                fromName = "Bob",
+                text = "Join Builders VIP",
+                groupId = groupId,
+                groupName = "Builders VIP",
+                membershipFee = 150,
+            ),
+        )
+
+        val mappedOffers = WearCompanionSnapshotMapper.mapPendingOffers(ConnectionState.CONNECTED, offers)
+        assertTrue(mappedOffers.connected)
+        assertEquals(3, mappedOffers.totalCount)
+        assertEquals(WearOfferKind.LURE, mappedOffers.offers[0].kind)
+        assertTrue(mappedOffers.offers[0].requiresAcceptConfirmation)
+        assertEquals(WearOfferKind.INVENTORY, mappedOffers.offers[1].kind)
+        assertEquals("Object", mappedOffers.offers[1].detailLabel)
+        assertEquals(WearOfferKind.GROUP_INVITE, mappedOffers.offers[2].kind)
+        assertEquals("Builders VIP", mappedOffers.offers[2].fromName)
+        assertEquals(150, mappedOffers.offers[2].membershipFee)
+        assertTrue(mappedOffers.offers[2].requiresAcceptConfirmation)
+
+        assertEquals(
+            WearOffersSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapPendingOffers(ConnectionState.DISCONNECTED, offers),
+        )
+
+        val folder1 = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val folder2 = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val parentId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+        val outfitsSnap = OutfitsInventorySnapshot(
+            activeBaseOutfitId = folder1,
+            activeOutfitTitle = "Casual Denim",
+            savedOutfitFolders = listOf(
+                InventoryFolder(id = folder1, parentId = parentId, name = "Casual Denim", typeDefault = 47, version = 1),
+                InventoryFolder(id = folder2, parentId = parentId, name = "Formal Suit", typeDefault = 47, version = 1),
+            ),
+        )
+        val mappedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(ConnectionState.CONNECTED, outfitsSnap)
+        assertTrue(mappedOutfits.connected)
+        assertEquals(folder1.toString(), mappedOutfits.activeOutfitId)
+        assertEquals("Casual Denim", mappedOutfits.activeOutfitTitle)
+        assertEquals(2, mappedOutfits.outfits.size)
+        assertEquals("Formal Suit", mappedOutfits.outfits[1].name)
+
+        assertEquals(
+            WearOutfitsSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapSavedOutfits(ConnectionState.DISCONNECTED, outfitsSnap),
+        )
+    }
+
+    @Test
+    fun `companion publisher delivers new offers urgently and throttles outfits normally`() {
+        var now = 20_000L
+        val dispatched = mutableListOf<Triple<String, DataMap, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            dispatched += Triple(path, map, urgent)
+        }
+
+        val offer1 = WearPendingOfferItem(
+            id = "11111111-1111-1111-1111-111111111111",
+            kind = WearOfferKind.LURE,
+            fromName = "Alice",
+            messagePreview = "Come visit!",
+        )
+        val offer2 = WearPendingOfferItem(
+            id = "22222222-2222-2222-2222-222222222222",
+            kind = WearOfferKind.FRIEND,
+            fromName = "Bob",
+            messagePreview = "Be friends?",
+        )
+
+        // First offer publishes immediately as urgent.
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(connected = true, offers = listOf(offer1), totalCount = 1),
+            ),
+        )
+        assertEquals(1, dispatched.size)
+        assertEquals(WearDataLayerPaths.OFFERS_PENDING_DATA_PATH, dispatched.last().first)
+        assertTrue(dispatched.last().third)
+
+        // New offer arriving within the throttle interval bypasses throttling and is urgent.
+        now += 200L
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(connected = true, offers = listOf(offer1, offer2), totalCount = 2),
+            ),
+        )
+        assertEquals(2, dispatched.size)
+        assertTrue(dispatched.last().third)
+
+        // Removing an offer within throttle interval (no new offer) is throttled unless forced.
+        now += 200L
+        assertFalse(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(connected = true, offers = listOf(offer2), totalCount = 1),
+            ),
+        )
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(connected = true, offers = listOf(offer2), totalCount = 1),
+                forceImmediate = true,
+            ),
+        )
+        assertEquals(3, dispatched.size)
+
+        // Saved outfits use standard interval throttling (not urgent unless forced).
+        val outfit1 = WearSavedOutfitItem("33333333-3333-3333-3333-333333333333", "Casual")
+        val outfit2 = WearSavedOutfitItem("44444444-4444-4444-4444-444444444444", "Formal")
+        assertTrue(
+            WearCompanionPublisher.publishSavedOutfits(
+                context,
+                WearOutfitsSnapshot(connected = true, activeOutfitId = outfit1.folderId, activeOutfitTitle = "Casual", outfits = listOf(outfit1, outfit2)),
+            ),
+        )
+        assertEquals(4, dispatched.size)
+        assertEquals(WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH, dispatched.last().first)
+        assertFalse(dispatched.last().third)
+
+        // Rapid outfit update within OUTFITS_MIN_INTERVAL_MS is throttled.
+        now += 500L
+        assertFalse(
+            WearCompanionPublisher.publishSavedOutfits(
+                context,
+                WearOutfitsSnapshot(connected = true, activeOutfitId = outfit2.folderId, activeOutfitTitle = "Formal", outfits = listOf(outfit1, outfit2)),
+            ),
+        )
+
+        // After interval elapses, outfit update publishes cleanly.
+        now += WearCompanionPublisher.OUTFITS_MIN_INTERVAL_MS
+        assertTrue(
+            WearCompanionPublisher.publishSavedOutfits(
+                context,
+                WearOutfitsSnapshot(connected = true, activeOutfitId = outfit2.folderId, activeOutfitTitle = "Formal", outfits = listOf(outfit1, outfit2)),
+            ),
+        )
+        assertEquals(5, dispatched.size)
+        assertEquals(
+            outfit2.folderId,
+            WearCompanionDataMapCodec.outfitsFromDataMap(dispatched.last().second).activeOutfitId,
+        )
+    }
+
+    @Test
+    fun `command coordinator dispatches RespondToOffer and WearSavedOutfit and forces companion sync`() {
+        ViewerService.isRunning = true
+        val active = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 3)
+        val _ = SessionPresenceStore.publish(context, active, forceImmediate = true)
+
+        val offerId = "11111111-1111-1111-1111-111111111111"
+        val folderId = "22222222-2222-2222-2222-222222222222"
+        val handledOffers = mutableListOf<Pair<String, Boolean>>()
+        val handledOutfits = mutableListOf<Pair<String, Boolean>>()
+        var companionSyncCount = 0
+
+        val acceptResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.RespondToOffer(offerId = offerId, accept = true),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { false },
+            onRespondToOffer = { id, accept ->
+                handledOffers += id to accept
+                true
+            },
+            onForceWearSync = { _, _ -> },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(acceptResult.executed)
+        assertEquals(listOf(offerId to true), handledOffers)
+        assertEquals(1, companionSyncCount)
+
+        val declineResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.RespondToOffer(offerId = offerId, accept = false),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { false },
+            onRespondToOffer = { id, accept ->
+                handledOffers += id to accept
+                true
+            },
+            onForceWearSync = { _, _ -> },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(declineResult.executed)
+        assertEquals(listOf(offerId to true, offerId to false), handledOffers)
+        assertEquals(2, companionSyncCount)
+
+        val outfitResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.WearSavedOutfit(folderId = folderId, replace = true),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { false },
+            onWearSavedOutfit = { id, replace ->
+                handledOutfits += id to replace
+                true
+            },
+            onForceWearSync = { _, _ -> },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(outfitResult.executed)
+        assertEquals(listOf(folderId to true), handledOutfits)
+        assertEquals(3, companionSyncCount)
     }
 }

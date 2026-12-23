@@ -1622,6 +1622,26 @@ class ThemedToolPanelStyleTest {
                             glassEnabled = false,
                         ),
                     )
+                    assertEquals(
+                        "${pack.key} FROSTED must force opaque alpha = 1f fallback for translucent overrides",
+                        translucentFallback.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = translucentFallback,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with Color.Transparent override must stay transparent",
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = Color.Transparent,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
+                    )
                     assertFalse(decoratedGlassOff.usesShaderBackdrop)
                     assertEquals(overrideColor.copy(alpha = 1f), decoratedGlassOff.containerColor)
                     assertEquals(4.dp, decoratedGlassOff.tonalElevation)
@@ -1930,6 +1950,96 @@ class ThemedToolPanelStyleTest {
                     "${pack.key} (glass=$glassEnabled) must preserve shadowElevation",
                     expectedShadow,
                     policy.shadowElevation,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+    }
+
+    @Test
+    fun frostedHudSurfaceColorsMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects)
+
+                val (fg, refBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+                assertEquals("$tag hudSurfaceColors refBg must stay surfaceContainerHigh", cs.surfaceContainerHigh, refBg)
+
+                val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = refBg,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    refBg
+                }
+                val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseWithOverlay,
+                    alpha = 0.82f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                val hudEnvelope = listOf(refBg) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedHudTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                for (bg in hudEnvelope) {
+                    val ratio = ColorContrast.contrastRatio(fg, bg)
+                    assertTrue(
+                        "$tag frosted HUD fg contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                        ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                }
+
+                // Opaque fallback when glassEnabled = false
+                val (opaqueFg, opaqueRefBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = false,
+                )
+                assertTrue(
+                    "$tag opaque HUD fg contrast must meet 4.5:1",
+                    ColorContrast.contrastRatio(opaqueFg, opaqueRefBg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
         }
