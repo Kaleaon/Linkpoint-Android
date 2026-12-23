@@ -30,6 +30,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -93,6 +94,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
     dockedBottomSheetActive: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     with(boxScope) {
         with(metrics) {
             val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
@@ -128,7 +130,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             containerColor = standButtonColors.container,
                             contentColor = standButtonColors.content,
                         ),
-                        border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
+                        border = look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary)),
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)

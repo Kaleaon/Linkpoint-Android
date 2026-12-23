@@ -84,7 +84,8 @@ class UiSemanticTokenGuardrailTest {
      * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
      * legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface()` (`0.95f` alpha floor) to
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
+     * `1.0f` in Brutalist mode) to
      * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
      * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
      * as remaining usages are migrated.
@@ -112,7 +113,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
+        "WorldRadialPieMenu.kt" to 1,
         "components/PipBoyHudPrimitives.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
@@ -1822,7 +1823,7 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
                 "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface() on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
+                "(use cs.hudOverlaySurface(look) on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
                 "across all 128 canonical palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -1836,7 +1837,7 @@ class UiSemanticTokenGuardrailTest {
             "val b = cs.surfaceContainer.copy(alpha = 0.92f)",
             "val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
             "val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
-            "val e = cs.hudOverlaySurface()",
+            "val e = cs.hudOverlaySurface(look)",
             "val f = cs.surfaceContainer.copy(alpha = 0.95f)",
             "val g = cs.surface.copy(alpha = 1.0f)",
             "val h = cs.surface.copy(alpha = 0f)",

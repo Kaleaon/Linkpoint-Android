@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
@@ -457,7 +458,7 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                border = look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary)),
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier

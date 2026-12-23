@@ -173,6 +173,16 @@ internal fun resolveWorldChatBarTonalElevation(
     0.dp
 }
 
+internal fun resolveNearbyChatToastSurfaceAlpha(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    ageSurfaceAlpha: Float,
+): Float = when (pack.navChrome) {
+    NavChrome.BRUTALIST -> look.hudOverlaySurfaceAlpha
+    NavChrome.SKEUOMORPH -> (ageSurfaceAlpha + 0.08f).coerceAtMost(0.96f)
+    else -> ageSurfaceAlpha
+}
+
 internal fun resolveNearbyChatToastBorder(
     pack: LayoutPack,
     look: ResolvedLook,
@@ -182,6 +192,12 @@ internal fun resolveNearbyChatToastBorder(
 
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    NavChrome.BRUTALIST ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
 
     NavChrome.SKEUOMORPH ->
         look.borderStroke(
