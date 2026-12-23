@@ -2649,13 +2649,13 @@ internal fun resolveSkeuomorphHighlightColor(
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
-    surfaceContainerLowest: Color,
+    surfaceContainerLowest: Color = Color.Unspecified,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
     bottomCatchlightColor = resolveSkeuomorphHighlightColor(
         isLight = isLight,
-        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
         specularHighlight = specularHighlight,
     ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )

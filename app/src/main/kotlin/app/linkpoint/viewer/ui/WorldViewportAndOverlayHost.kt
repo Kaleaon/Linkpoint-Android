@@ -384,16 +384,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
-                LaunchedEffect(host.soundController, radarSuppressed) {
+                LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
                     host.soundController.setRadarOverlaySuppressed(radarSuppressed)
+                    host.soundController.setVoiceCaptionRadarActive(effectiveShowEdgeVoiceCaptionPills)
                 }
                 SoundRadarOverlay(
                     blipsFlow = host.soundController.radarBlips,
-                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
+                    visible = !radarSuppressed && (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills),
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    projectedWorldLabelsFlow = renderer.projectedWorldLabels,
+                    showRadarRing = audioSettings.isSoundRadarActive,
+                    showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
+                    allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
+                    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                 )
                 val showArPassthroughHud = cameraPassthroughState.active &&
                     !zenMode &&
