@@ -891,4 +891,132 @@ class ThemedModalChromeComposeRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun pressThemedDialogSeparatesBodyChildrenAndRendersEditorialFooterDivider() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                ThemedDialog(
+                    title = "Press Prompt",
+                    onDismissRequest = {},
+                    playTransitionSound = false,
+                    dismissButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Cancel")
+                        }
+                    },
+                    confirmButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Save")
+                        }
+                    },
+                ) {
+                    Text(
+                        text = "First line",
+                        modifier = Modifier.testTag("press_dialog_child_1"),
+                    )
+                    Text(
+                        text = "Second line",
+                        modifier = Modifier.testTag("press_dialog_child_2"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstBounds = composeRule
+            .onNodeWithTag("press_dialog_child_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val secondBounds = composeRule
+            .onNodeWithTag("press_dialog_child_2")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val verticalGap = secondBounds.top - firstBounds.bottom
+        assertEquals(
+            "Press ThemedDialog must apply 6.dp vertical spacing between consecutive body children",
+            6f,
+            verticalGap.value,
+            0.5f,
+        )
+
+        val dividerBounds = composeRule
+            .onNodeWithTag("themed_dialog_editorial_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press ThemedDialog editorial footer hairline divider must have positive thickness",
+            (dividerBounds.bottom - dividerBounds.top) >= 0.5.dp,
+        )
+    }
+
+    @Test
+    fun pressThemedToolPanelSeparatesBodyChildrenAndHonorsBodySpacingOverride() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                Column {
+                    ThemedToolPanel(
+                        title = "Press Inspector",
+                        playCloseSound = false,
+                        playToggleSound = false,
+                    ) {
+                        Text(
+                            text = "Control A",
+                            modifier = Modifier.testTag("press_panel_child_1"),
+                        )
+                        Text(
+                            text = "Control B",
+                            modifier = Modifier.testTag("press_panel_child_2"),
+                        )
+                    }
+                    ThemedToolPanel(
+                        title = "Press Flush Override",
+                        playCloseSound = false,
+                        playToggleSound = false,
+                        bodySpacingOverride = 0.dp,
+                    ) {
+                        Text(
+                            text = "Flush A",
+                            modifier = Modifier.testTag("press_flush_child_1"),
+                        )
+                        Text(
+                            text = "Flush B",
+                            modifier = Modifier.testTag("press_flush_child_2"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelFirstBounds = composeRule
+            .onNodeWithTag("press_panel_child_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val panelSecondBounds = composeRule
+            .onNodeWithTag("press_panel_child_2")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Press ThemedToolPanel must apply 6.dp vertical spacing between consecutive body children",
+            6f,
+            (panelSecondBounds.top - panelFirstBounds.bottom).value,
+            0.5f,
+        )
+
+        val flushFirstBounds = composeRule
+            .onNodeWithTag("press_flush_child_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val flushSecondBounds = composeRule
+            .onNodeWithTag("press_flush_child_2")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Press ThemedToolPanel must honor explicit bodySpacingOverride = 0.dp",
+            0f,
+            (flushSecondBounds.top - flushFirstBounds.bottom).value,
+            0.5f,
+        )
+    }
 }

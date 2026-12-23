@@ -58,14 +58,18 @@ class WorldScreenVerticalAndGroundSitTest {
     @Test
     fun sitOnGroundActionDefaultBindingDispatchAndSerialization() = runBlocking {
         val cfg = InputConfig.DEFAULT
-        val chord = KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)
-        assertTrue(cfg.keyBindings[WorldAction.SIT_ON_GROUND]?.contains(chord) == true)
+        val sitOrStandChord = KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)
+        assertEquals(emptyList<KeyChord>(), cfg.keyBindings[WorldAction.SIT_ON_GROUND])
+        assertTrue(cfg.keyBindings[WorldAction.SIT_OR_STAND]?.contains(sitOrStandChord) == true)
         assertEquals("Ground Sit", ControllerMappingLabels.shortActionLabel(WorldAction.SIT_ON_GROUND))
 
-        val roundTrip = InputConfig.parse(cfg.serialize())
-        assertTrue(roundTrip.keyBindings[WorldAction.SIT_ON_GROUND]?.contains(chord) == true)
+        // SIT_ON_GROUND remains rebindable, serializable, and dispatchable when assigned a custom chord.
+        val customGroundSitChord = KeyChord(KeyEvent.KEYCODE_G, shift = true, alt = true)
+        val customized = cfg.withKeyBinding(WorldAction.SIT_ON_GROUND, customGroundSitChord, slot = 0)
+        val roundTrip = InputConfig.parse(customized.serialize())
+        assertTrue(roundTrip.keyBindings[WorldAction.SIT_ON_GROUND]?.contains(customGroundSitChord) == true)
 
-        val controller = WorldInputController(cfg)
+        val controller = WorldInputController(roundTrip)
         controller.worldActive = true
         val received = ArrayList<WorldAction>()
         val job = launch {
@@ -74,9 +78,10 @@ class WorldScreenVerticalAndGroundSitTest {
         // Yield briefly so collector is subscribed before dispatching key event.
         kotlinx.coroutines.yield()
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, alt = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_G, down = true, shift = true, alt = true))
         kotlinx.coroutines.yield()
         job.cancel()
-        assertEquals(listOf(WorldAction.SIT_ON_GROUND), received)
+        assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.SIT_ON_GROUND), received)
     }
 
     @Test

@@ -865,6 +865,8 @@
     <string name="settings_controls_settings_binding_conflict">Verbindlicher Konflikt</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Kamera Look Sensitivität: %1$s</string>
     <string name="settings_controls_settings_clear_binding">Klare Bindung</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s ist für das Desktop-Tastenkürzel „%2$s“ reserviert und fängt es ab, solange die 3D-Ansicht den Fokus hat. Trotzdem belegen?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Konflikt mit Desktop-Tastenkürzel: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Gamecontroller (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Hardware-Tastatur (SL-Standard)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">X-Blick invertieren (Drehung)</string>
