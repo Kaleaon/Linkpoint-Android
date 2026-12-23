@@ -19,12 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GppBad
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +66,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -83,9 +81,12 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -447,7 +448,7 @@ private fun GroupRoleCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_role_edit_${role.roleId}"),
                         ) {
-                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.group_role_action_edit))
                         }
@@ -496,7 +497,7 @@ internal fun LazyListScope.groupBansTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.group_bans_no_permission),
                         style = MaterialTheme.typography.bodySmall,
@@ -546,13 +547,13 @@ internal fun LazyListScope.groupBansTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_ban_resident_button"),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedHudChip(
                     label = stringResource(R.string.group_action_refresh_bans),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     onClick = onRefresh,
                     modifier = Modifier.testTag("group_bans_refresh_button"),
                 )
@@ -1253,6 +1254,7 @@ internal fun EditGroupInfoDialog(
     var insigniaError by remember { mutableStateOf<String?>(null) }
     var feeError by remember { mutableStateOf<String?>(null) }
     var submitError by remember { mutableStateOf<String?>(null) }
+    var showInsigniaPicker by remember(group.id) { mutableStateOf(false) }
     var showDiscardConfirm by remember(group.id) { mutableStateOf(false) }
     val hasUnsavedChanges = charter != defaults.charter ||
         insigniaText != defaults.insigniaText ||
@@ -1364,20 +1366,26 @@ internal fun EditGroupInfoDialog(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("group_edit_charter_input"),
             )
-            ThemedTextField(
-                value = insigniaText,
-                onValueChange = {
+            GroupInsigniaEditCard(
+                host = host,
+                insigniaText = insigniaText,
+                insigniaError = insigniaError,
+                onInsigniaTextChange = {
                     insigniaText = it
                     insigniaError = null
                     submitError = null
                 },
-                label = { Text(stringResource(R.string.group_create_insignia_label)) },
-                errorMessage = insigniaError,
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("group_edit_insignia_input"),
+                onPick = { showInsigniaPicker = true },
+                onClear = {
+                    insigniaText = ""
+                    insigniaError = null
+                    submitError = null
+                },
+                previewTag = "group_edit_insignia_preview",
+                pickTag = "group_edit_insignia_choose",
+                clearTag = "group_edit_insignia_clear",
+                manualToggleTag = "group_edit_insignia_manual_toggle",
+                inputTag = "group_edit_insignia_input",
             )
             ThemedTextField(
                 value = feeText,
@@ -1434,6 +1442,21 @@ internal fun EditGroupInfoDialog(
         }
     }
 
+    if (showInsigniaPicker) {
+        InventoryTexturePickerDialog(
+            host = host,
+            slot = ProfilePortraitSlot.SECOND_LIFE,
+            titleOverride = stringResource(R.string.group_insignia_picker_title),
+            onSelectTexture = { selectedUuid ->
+                insigniaText = selectedUuid?.toString().orEmpty()
+                insigniaError = null
+                submitError = null
+                showInsigniaPicker = false
+            },
+            onDismiss = { showInsigniaPicker = false },
+        )
+    }
+
     if (showDiscardConfirm) {
         ConfirmDiscardChangesDialog(
             onDiscard = {
@@ -1472,6 +1495,7 @@ internal fun CreateGroupDialog(
     var feeError by remember { mutableStateOf<String?>(null) }
     var submitError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    var showInsigniaPicker by remember { mutableStateOf(false) }
     var showFeeConfirm by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val hasUnsavedChanges = name.isNotEmpty() ||
@@ -1586,19 +1610,27 @@ internal fun CreateGroupDialog(
                     .fillMaxWidth()
                     .worldTextInputFocus(host.worldInput),
             )
-            ThemedTextField(
-                value = insigniaText,
-                onValueChange = {
+            GroupInsigniaEditCard(
+                host = host,
+                insigniaText = insigniaText,
+                insigniaError = insigniaError,
+                onInsigniaTextChange = {
                     insigniaText = it
                     insigniaError = null
+                    submitError = null
                 },
+                onPick = { showInsigniaPicker = true },
+                onClear = {
+                    insigniaText = ""
+                    insigniaError = null
+                    submitError = null
+                },
+                previewTag = "group_create_insignia_preview",
+                pickTag = "group_create_insignia_choose",
+                clearTag = "group_create_insignia_clear",
+                manualToggleTag = "group_create_insignia_manual_toggle",
+                inputTag = "group_create_insignia_input",
                 enabled = !submitting,
-                label = { Text(stringResource(R.string.group_create_insignia_label)) },
-                errorMessage = insigniaError,
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput),
             )
             ThemedTextField(
                 value = feeText,
@@ -1646,6 +1678,21 @@ internal fun CreateGroupDialog(
                 )
             }
         }
+    }
+
+    if (showInsigniaPicker && !submitting) {
+        InventoryTexturePickerDialog(
+            host = host,
+            slot = ProfilePortraitSlot.SECOND_LIFE,
+            titleOverride = stringResource(R.string.group_insignia_picker_title),
+            onSelectTexture = { selectedUuid ->
+                insigniaText = selectedUuid?.toString().orEmpty()
+                insigniaError = null
+                submitError = null
+                showInsigniaPicker = false
+            },
+            onDismiss = { showInsigniaPicker = false },
+        )
     }
 
     if (showFeeConfirm) {
@@ -1723,6 +1770,152 @@ internal fun CreateGroupDialog(
             discardTestTag = "group_create_discard_confirm",
             keepEditingTestTag = "group_create_discard_keep_editing",
         )
+    }
+}
+
+@Composable
+private fun GroupInsigniaEditCard(
+    host: ViewerHost,
+    insigniaText: String,
+    insigniaError: String?,
+    onInsigniaTextChange: (String) -> Unit,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+    previewTag: String,
+    pickTag: String,
+    clearTag: String,
+    manualToggleTag: String,
+    inputTag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val previewTextureId = remember(insigniaText) { parseOptionalUuid(insigniaText).getOrNull() }
+    val resolvedTextureName = remember(inventory, previewTextureId) {
+        BuildStudioTextureLogic.resolveAssetDisplayName(inventory, previewTextureId)
+    }
+    var showManualUuid by rememberSaveable(inputTag) { mutableStateOf(false) }
+    val isManualUuidVisible = showManualUuid || insigniaError != null
+    val title = stringResource(R.string.group_insignia_title)
+    val subtitle = resolvedTextureName
+        ?: previewTextureId?.toString()?.take(8)?.plus("…")
+        ?: stringResource(R.string.group_insignia_not_set)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(densityTokens.cardPadding),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileTexturePreview(
+                    host = host,
+                    textureId = previewTextureId,
+                    contentDescription = title,
+                    isAvatarPortrait = false,
+                    previewSize = 64.dp,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .audioClickable(enabled = enabled, role = Role.Button, onClick = onPick)
+                        .testTag(previewTag),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        ThemedButton(
+                            onClick = onPick,
+                            enabled = enabled,
+                            variant = ThemedButtonVariant.TONAL,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(pickTag),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.group_insignia_choose),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        if (insigniaText.isNotBlank()) {
+                            ThemedButton(
+                                onClick = onClear,
+                                enabled = enabled,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag(clearTag),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.group_insignia_clear),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ThemedButton(
+            onClick = { showManualUuid = !isManualUuidVisible },
+            enabled = enabled,
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(manualToggleTag),
+        ) {
+            Text(
+                stringResource(
+                    if (isManualUuidVisible) {
+                        R.string.group_insignia_manual_uuid_hide
+                    } else {
+                        R.string.group_insignia_manual_uuid_show
+                    },
+                ),
+            )
+        }
+        if (isManualUuidVisible) {
+            ThemedTextField(
+                value = insigniaText,
+                onValueChange = onInsigniaTextChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.group_create_insignia_label)) },
+                errorMessage = insigniaError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag(inputTag),
+            )
+        }
     }
 }
 

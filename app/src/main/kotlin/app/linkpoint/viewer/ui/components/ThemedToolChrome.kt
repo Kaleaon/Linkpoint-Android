@@ -1943,15 +1943,14 @@ internal fun PanelLeadingDecoration(
             Spacer(Modifier.width(10.dp))
         }
 
-        PanelLeadingBadge.PSP_DOT -> {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accentColor),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
+        PanelLeadingBadge.PSP_DOT -> Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+                .testTag("panel_leading_psp_dot")
+                .clearAndSetSemantics {},
+        )
 
         PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
             modifier = Modifier.clearAndSetSemantics {},
@@ -2762,14 +2761,11 @@ internal fun hudChipActiveBorderColor(
 
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` border for [NavChrome.BRUTALIST], and
- * `2.dp` active border for all other framed packs.
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` wireframe border for [NavChrome.BRUTALIST]
+ * and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active border for all other framed packs.
+ * Delegates to [LookResolver.hudChipActiveCueThicknessFor].
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = when (navChrome) {
-    NavChrome.TOP_PIVOT -> 3.dp
-    NavChrome.BRUTALIST -> 1.dp
-    else -> 2.dp
-}
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipActiveCueThicknessFor(navChrome)
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
@@ -2880,6 +2876,12 @@ internal fun hudChipUsesShaderBackdrop(
 }
 
 internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+
+internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
+    999.dp
+} else {
+    pack.cornerSmall.coerceAtLeast(6.dp)
+}
 
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
@@ -3096,7 +3098,7 @@ fun ThemedHudChip(
     )
     val skinSurfaceModifier = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
-            cornerRadius = 999.dp,
+            cornerRadius = hudChipFrostedCornerRadius(pack),
             alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
             borderColor = chipBorderPolicy.rimBorderColor,
@@ -3266,9 +3268,14 @@ fun ThemedSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = false,
+    colorOverride: Color? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val titleColor = colorOverride ?: when (pack.navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
+        else -> cs.primary
+    }
     val text = when {
         pack.navChrome == NavChrome.TOP_PIVOT -> title.lowercase()
         pack.uppercaseHeaders -> title.uppercase()
@@ -3306,7 +3313,7 @@ fun ThemedSectionTitle(
                 NavChrome.LCARS_SPLIT_FRAME -> {
                     val lcars = LocalLinkpointLook.current.lcars
                     LcarsPillCap(
-                        color = cs.secondary,
+                        color = titleColor,
                         width = lcars.sectionCapWidth,
                         height = lcars.sectionCapHeight,
                         shape = lcars.pillShape,
@@ -3317,20 +3324,20 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.STARGATE_COMMAND -> Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.LEFT_RAIL -> Text(
                     text = "◆",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -3339,7 +3346,7 @@ fun ThemedSectionTitle(
                     style = MaterialTheme.typography.labelLarge.copy(
                         letterSpacing = pack.headerLetterSpacing.sp,
                     ),
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -3347,14 +3354,14 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.M3_EXPRESSIVE -> Box(
                     Modifier
                         .size(width = 4.dp, height = 16.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_m3_expressive_pill"),
                 )
 
@@ -3362,7 +3369,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 12.dp, height = 8.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary)
+                        .background(titleColor)
                         .clearAndSetSemantics {},
                 )
 
@@ -3370,7 +3377,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 3.dp, height = 20.dp)
                         .clip(RectangleShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_metro_bar")
                         .clearAndSetSemantics {},
                 )
@@ -3380,17 +3387,14 @@ fun ThemedSectionTitle(
             Text(
                 text = text,
                 style = textStyle,
-                color = when (pack.navChrome) {
-                    NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
-                    else -> cs.primary
-                },
+                color = titleColor,
             )
         }
         if (hasArtDecoDivider) {
             Spacer(Modifier.height(4.dp))
             ArtDecoRuleHeaderDivider(
                 metallic = LocalLinkpoint.current.metallic,
-                fallbackAccent = cs.primary,
+                fallbackAccent = titleColor,
                 showSteppedTicks = true,
             )
         } else if (dividerStyle != null) {
