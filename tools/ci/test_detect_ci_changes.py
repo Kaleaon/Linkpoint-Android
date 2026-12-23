@@ -1191,6 +1191,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertNotIn("budget", skipped_msg.lower())
         self.assertIn("native C++, debug source, Android manifest/resource", skipped_msg)
         self.assertIn("shader source, material tooling", skipped_msg)
         self.assertIn("skipping slim import-build debug APK check", skipped_msg)
