@@ -119,7 +119,7 @@ internal suspend fun captureViewportSnapshotBitmap(
     renderer: WorldRenderEngine,
     requestHdr: Boolean,
     batterySaver: Boolean,
-    passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
+    passthroughCameraBackgroundProvider: (suspend () -> Bitmap?)? = null,
     thermalProtectionActive: Boolean = false,
     maxLongEdgePx: Int = 0,
 ): Bitmap? {
