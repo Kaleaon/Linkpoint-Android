@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -196,7 +197,7 @@ internal fun AppearanceEditorTab(
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
-    var loadRetryNonce by remember { mutableStateOf(0) }
+    var loadRetryNonce by remember { mutableIntStateOf(0) }
     var savingWearable by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

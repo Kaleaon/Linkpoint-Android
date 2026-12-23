@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
@@ -102,6 +100,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -336,6 +335,20 @@ internal fun FloaterWindowFrame(
                                 chamferSize = if (shaded) 4.dp else 6.dp,
                                 showChevronNotches = !shaded && clampedRect.widthDp >= 240,
                             )
+                        }
+
+                        chrome.isCyberpunkCornerTicksFrame -> {
+                            val cyberpunkTickColor = ColorContrast.ensureMinContrast(
+                                fg = if (isFocused) cs.primary else cs.outlineVariant,
+                                bg = chrome.windowSurface,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                            Modifier
+                                .cyberpunkCornerTicks(
+                                    color = cyberpunkTickColor,
+                                    cutSize = if (shaded) 4.dp else 6.dp,
+                                )
+                                .testTag("floater_cyberpunk_frame_$panelId")
                         }
 
                         isGeometricSteppedChrome -> {
@@ -647,7 +660,7 @@ internal fun FloaterWindowFrame(
                         if (canClose) {
                             FloaterCaptionButton(
                                 chrome = chrome,
-                                icon = Icons.Filled.Close,
+                                icon = LinkpointIcons.Action.Close,
                                 contentDescription = closeCd,
                                 chromeTestTag = "floater_close_chrome_$panelId",
                                 sound = UiInteractionSound.DRAWER_CLOSE,
@@ -745,7 +758,7 @@ internal fun FloaterWindowFrame(
                                 contentAlignment = Alignment.BottomEnd,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DragHandle,
+                                    imageVector = LinkpointIcons.Layout.DragHandle,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier
