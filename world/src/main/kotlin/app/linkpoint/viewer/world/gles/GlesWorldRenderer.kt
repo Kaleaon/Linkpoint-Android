@@ -258,6 +258,7 @@ class GlesWorldRenderer(
     private var activeLocalProbeTexId: Int = 0
     private var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
     private val mirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private var offscreenReflectionPassActive: Boolean = false
     private var lastFrameDtSeconds: Float = 0f
     private var lastItemMirrorActive: Boolean = false
@@ -2984,6 +2985,7 @@ class GlesWorldRenderer(
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 localProbeVolume = localProbeVol,
                 planarMirrorCuller = mirrorCuller,
+                scratch = sceneCullerScratch,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
