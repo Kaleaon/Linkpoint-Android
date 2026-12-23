@@ -34,7 +34,7 @@ on:
       clean_grace_days:
         description: 'Minimum days an idempotent recovery comment must exist before a clean post-merge branch expires'
         type: number
-        default: 14
+        default: 2
       closed_sha_mismatch_max_age_days:
         description: 'Maximum age in days for closed-PR SHA-mismatch branches before expiry'
         type: number
@@ -42,7 +42,7 @@ on:
       archive_ref_prefix:
         description: 'Optional lightweight archive ref/tag prefix pushed before expiring clean post-merge branches when PR_AUTOMATION_TOKEN is unset'
         type: string
-        default: ''
+        default: 'archive/post-merge/'
 
 permissions:
   contents: read
@@ -93,9 +93,9 @@ jobs:
           fi
 
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
-          CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-14}"
+          CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"
           CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
-          ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-}"
+          ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
@@ -185,7 +185,7 @@ jobs:
           prune_stale = os.environ.get("PRUNE_STALE", "true") == "true"
           stale_ran = os.environ.get("STALE_RAN", "false") == "true"
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
-          clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "14")
+          clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "2")
           closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
           archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
           gh_token = (os.environ.get("GH_TOKEN") or "").strip()

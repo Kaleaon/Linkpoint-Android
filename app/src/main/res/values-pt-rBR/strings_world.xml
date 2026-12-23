@@ -2690,6 +2690,27 @@
     <string name="world_live_face_paused_battery">Câmera facial ao vivo pausada com a economia de bateria ativa. A sincronização labial por voz continua ativa.</string>
     <string name="world_live_face_paused_privacy">Câmera facial ao vivo pausada com o escudo de privacidade ativo. A sincronização labial por voz continua ativa.</string>
     <string name="world_live_face_paused_thermal">Câmera facial ao vivo pausada devido ao aquecimento do aparelho. A sincronização labial por voz continua ativa.</string>
+    <string name="world_lsl_preproc_button">Pré-processador</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Listas preguiçosas</string>
+    <string name="world_lsl_preproc_chip_optimizer">Otimizador</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d inclusão resolvida</item>
+        <item quantity="many">%1$d inclusões resolvidas</item>
+        <item quantity="other">%1$d inclusões resolvidas</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Ativar pré-processador LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Ocultar barra de opções</string>
+    <string name="world_lsl_preproc_menu_show_bar">Mostrar barra de opções</string>
+    <string name="world_lsl_preproc_running">Pré-processando script…</string>
+    <string name="world_lsl_preproc_status_clean">Pré-processado sem erros · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Pré-processador desativado</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d erro do pré-processador</item>
+        <item quantity="many">%1$d erros do pré-processador</item>
+        <item quantity="other">%1$d erros do pré-processador</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Pré-processado</string>
+    <string name="world_lsl_preproc_tab_source">Código-fonte</string>
     <string name="world_lsl_script_editor_close">Fechar editor de scripts</string>
     <string name="world_lsl_script_editor_close_search">Fechar localizar e substituir</string>
     <string name="world_lsl_script_editor_dictate_listening">Ouvindo ditado de script…</string>
@@ -3223,7 +3244,11 @@
     <string name="world_oxp_import_estimated_fee_label">Taxa de envio estimada:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Não cotado</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Falha na importação após %1$d prims: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Falha na importação após %1$d prim: %2$s</item>
+        <item quantity="many">Falha na importação após %1$d prims: %2$s</item>
+        <item quantity="other">Falha na importação após %1$d prims: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Desconectado após %1$d prims, %2$d envios e %3$d itens.</string>
     <string name="world_oxp_import_load_error">Não foi possível carregar o arquivo .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Terreno: %1$s</string>
@@ -3841,6 +3866,8 @@
     <string name="world_snapshot_360_saved">Panorama 360° salvo: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Falha ao unir o panorama 360°</string>
     <string name="world_snapshot_360_stitching">Unindo panorama 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Mover</string>
     <string name="world_sound_3d_ambient_summary">Atenuação por distância e panorâmica estéreo constante; o motor híbrido reproduz efeitos curtos e loops ambientais de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume de objetos 3D e som ambiente</string>
     <string name="world_sound_bookmark_delete_cd">Excluir %1$s</string>
