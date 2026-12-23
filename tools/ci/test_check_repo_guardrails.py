@@ -44,7 +44,6 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
-    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -4134,26 +4133,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
-            (
-                ":viewer-data",
-                "viewer-data/build.gradle.kts",
-                "linkpoint.viewerDataTestMaxParallelForks",
-                "linkpoint.viewerDataTestMaxHeapSize",
-            ),
-            (
-                ":media-audio",
-                "media-audio/build.gradle.kts",
-                "linkpoint.mediaAudioTestMaxParallelForks",
-                "linkpoint.mediaAudioTestMaxHeapSize",
-            ),
+            (":viewer-data", "viewer-data/build.gradle.kts"),
+            (":media-audio", "media-audio/build.gradle.kts"),
         )
-        for module_name, rel_path, fork_prop, heap_prop in modules:
+        for module_name, rel_path in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
-                    content + '\ntasks.withType<Test> { maxHeapSize = "2g" }\n',
+                    content + '\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4167,7 +4156,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
                     content
-                    + "\ntasks.withType<Test> { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4175,7 +4164,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-            with self.subTest(module=module_name, case="rejects_dropping_convention_plugin_without_inline_flags"):
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
@@ -4187,8 +4176,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
-                self.assertIn(f"-P{fork_prop} support", result.stderr)
-                self.assertIn(f"-P{heap_prop} support", result.stderr)
+                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
 
         plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         for target, replacement, expected_err in (
@@ -4199,15 +4187,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.<module>TestMaxParallelForks support",
+                "per-module TestMaxParallelForks support",
             ),
             (
                 '"linkpoint.${camelModuleName}TestMaxHeapSize"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.<module>TestMaxHeapSize support",
+                "per-module TestMaxHeapSize support",
             ),
         ):
-            with self.subTest(module="convention-plugin", case=expected_err):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
                 fixture = self._create_repo_fixture()
                 plugin_path = fixture / plugin_rel
                 content = plugin_path.read_text(encoding="utf-8")
