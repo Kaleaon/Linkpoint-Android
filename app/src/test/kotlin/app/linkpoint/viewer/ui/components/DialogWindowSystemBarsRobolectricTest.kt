@@ -97,6 +97,7 @@ class DialogWindowSystemBarsRobolectricTest {
             LinkpointTheme(palette = activePalette) {
                 ThemedModalDialog(
                     onDismissRequest = {},
+                    paneTitle = "System Bars Modal",
                     playTransitionSound = false,
                 ) {
                     Text("Modal content")

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -31,8 +33,17 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapMarkColor
@@ -43,9 +54,14 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,7 +71,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -1053,5 +1075,119 @@ class WorldMinimapAutopilotHudTest {
         composeRule.waitForIdle()
         assertEquals(mayaId, teleportedPip?.id)
         composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+    }
+
+    private class LoopbackWaypointSim : AutoCloseable {
+        val agent: UUID = UUID.randomUUID()
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
+        private val seq = AtomicInteger(0)
+        private val running = AtomicBoolean(true)
+        private val thread = Thread({
+            val buf = ByteArray(4096)
+            while (running.get()) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: Exception) {
+                    continue
+                }
+                val from = dp.socketAddress as InetSocketAddress
+                val pkt = PacketCodec.decode(dp.data, dp.length)
+                when (pkt.messageId) {
+                    Msg.CompleteAgentMovement -> {
+                        val body = WireWriter()
+                            .uuid(agent)
+                            .uuid(UUID(0, 0))
+                            .u64(1L)
+                            .u32(0)
+                            .vec3(128f, 128f, 25f)
+                            .vec3(1f, 0f, 0f)
+                            .toByteArray()
+                        send(from, Outgoing(Msg.AgentMovementComplete, body, reliable = true))
+                    }
+
+                    Msg.LogoutRequest -> {
+                        val body = WireWriter()
+                            .uuid(agent)
+                            .uuid(UUID(0, 0))
+                            .u8(0)
+                            .toByteArray()
+                        send(from, Outgoing(Msg.LogoutReply, body, reliable = true))
+                    }
+                }
+            }
+        }, "minimap-waypoint-sim").apply {
+            isDaemon = true
+            start()
+        }
+
+        private fun send(to: InetSocketAddress, msg: Outgoing) {
+            val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+            val bytes = PacketCodec.encode(seq.incrementAndGet(), flags, msg.id, msg.body)
+            socket.send(DatagramPacket(bytes, bytes.size, to))
+        }
+
+        override fun close() {
+            running.set(false)
+            socket.close()
+            thread.join(500)
+        }
+    }
+
+    @Test
+    fun viewerHostStartWalkToWaypointHonorsVarRegionBoundsWithoutClampingTo255() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("minimap_varregion_waypoint_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(
+            app = app,
+            prefs = Prefs(sp),
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
+        )
+        LoopbackWaypointSim().use { sim ->
+            try {
+                host.session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 77,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Var",
+                        lastName = "Walker",
+                        regionX = 256000,
+                        regionY = 256000,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        regionSizeX = 1024f,
+                        regionSizeY = 1024f,
+                        raw = emptyMap(),
+                    ),
+                )
+                val _ = withTimeout(5_000L) {
+                    host.session.region.first { it != null && it.handle != 0L }
+                }
+                val started = host.startWalkToWaypoint(700f, 800f, z = null, label = "Var Plaza")
+                assertTrue(started)
+                val waypoint = host.miniMapState.value.activeWaypoint
+                assertNotNull(waypoint)
+                assertEquals(700f, waypoint?.x ?: 0f, 0.01f)
+                assertEquals(800f, waypoint?.y ?: 0f, 0.01f)
+                val walking = host.session.autoPilot.value as AutoPilotState.WalkingTo
+                assertEquals(700f, walking.targetX, 0.01f)
+                assertEquals(800f, walking.targetY, 0.01f)
+                host.stopWalkToWaypoint()
+            } finally {
+                if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                    host.session.logout()
+                }
+                host.close()
+            }
+        }
     }
 }

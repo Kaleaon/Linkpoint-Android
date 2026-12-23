@@ -559,4 +559,111 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertNull(nm.getNotificationChannel("app_updates_v1")?.sound)
         assertNull(nm.getNotificationChannel("app_updates_v2"))
     }
+
+    @Test
+    fun reconcileAllRepairsVipOnlyVoiceSoundMismatchRecordsSeparateDndLossAndAutoClearsOnRefresh() {
+        val prefs = Prefs(app)
+        val defaultNotifUri = defaultNotificationUri()
+        val defaultRingUri = defaultRingtoneUri()
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val ringAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        // Standard voice channels already match Prefs (silent), while VIP voice channels have
+        // mismatched default sounds and active DND overrides.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(2, isVipCaller = false),
+                "Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(null, null)
+                setBypassDnd(true)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(2, isVipCaller = true),
+                "VIP Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultRingUri, ringAttrs)
+                setBypassDnd(true)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.missedCallChannelId(1, isVipCaller = false),
+                "Missed Voice Calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(null, null)
+                setBypassDnd(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.missedCallChannelId(1, isVipCaller = true),
+                "VIP Missed Voice Calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(defaultNotifUri, notifAttrs)
+                setBypassDnd(true)
+            },
+        )
+        prefs.incomingVoiceCallRingtoneUri = Prefs.NOTIFICATION_TONE_SILENT
+        prefs.missedVoiceCallToneUri = Prefs.NOTIFICATION_TONE_SILENT
+
+        val result = NotificationChannelSoundReconciler.reconcileAll(context = app, prefs = prefs)
+        assertEquals(2, result.totalRotated)
+        assertEquals(3, result.rotatedIncomingVoiceRevision)
+        assertEquals(2, result.rotatedMissedVoiceRevision)
+        assertEquals(
+            setOf(
+                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+            ),
+            result.dndOverrideLostChannelIds,
+        )
+        assertEquals(result.dndOverrideLostChannelIds, prefs.dndOverrideLostChannelIds())
+
+        // Both VIP channels rotated and repaired to silent sound.
+        val rotatedVipIncoming = nm.getNotificationChannel("voice_vip_incoming_call_v3")
+        val rotatedVipMissed = nm.getNotificationChannel("voice_vip_missed_call_v2")
+        assertNotNull(rotatedVipIncoming)
+        assertNotNull(rotatedVipMissed)
+        assertNull(rotatedVipIncoming!!.sound)
+        assertNull(rotatedVipMissed!!.sound)
+
+        // Second reconciliation is a no-op.
+        val second = NotificationChannelSoundReconciler.reconcileAll(context = app, prefs = prefs)
+        assertEquals(0, second.totalRotated)
+        assertTrue(second.dndOverrideLostChannelIds.isEmpty())
+
+        // Simulate user re-enabling DND override on VIP incoming and VIP missed voice channels,
+        // while leaving standard incoming voice DND override off.
+        val host = app.host
+        host.syncIncomingVoiceCallChannelRevision(3)
+        host.syncMissedVoiceCallChannelRevision(2)
+        rotatedVipIncoming.setBypassDnd(true)
+        nm.createNotificationChannel(rotatedVipIncoming)
+        rotatedVipMissed.setBypassDnd(true)
+        nm.createNotificationChannel(rotatedVipMissed)
+
+        host.refreshDndOverrideLostChannels()
+        assertEquals(
+            setOf(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID),
+            host.dndOverrideLostChannelIds.value,
+        )
+        assertEquals(
+            setOf(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID),
+            prefs.dndOverrideLostChannelIds(),
+        )
+    }
 }

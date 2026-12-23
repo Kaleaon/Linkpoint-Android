@@ -51,22 +51,24 @@ object LslPreprocessor {
         val diagnostics = ArrayList(expanded.diagnostics)
         var code = expanded.text
 
-        currentCoroutineContext().ensureActive()
-        if (cleanConfig.lazyListsEnabled) {
-            code = LslLazyListLowerer.lower(code)
-        }
-
-        currentCoroutineContext().ensureActive()
-        if (cleanConfig.switchStatementEnabled) {
-            code = LslSwitchLowerer.lower(code, diagnostics)
-        }
-
-        currentCoroutineContext().ensureActive()
         var strippedCount = 0
-        if (cleanConfig.optimizerEnabled) {
-            val opt = LslDeadCodeOptimizer.optimize(code)
-            code = opt.text
-            strippedCount = opt.strippedCount
+        if (!expanded.aborted) {
+            currentCoroutineContext().ensureActive()
+            if (cleanConfig.lazyListsEnabled) {
+                code = LslLazyListLowerer.lower(code)
+            }
+
+            currentCoroutineContext().ensureActive()
+            if (cleanConfig.switchStatementEnabled) {
+                code = LslSwitchLowerer.lower(code, diagnostics)
+            }
+
+            currentCoroutineContext().ensureActive()
+            if (cleanConfig.optimizerEnabled) {
+                val opt = LslDeadCodeOptimizer.optimize(code)
+                code = opt.text
+                strippedCount = opt.strippedCount
+            }
         }
 
         val encoded = LslUnprocessedBlockCodec.encode(
@@ -74,7 +76,7 @@ object LslPreprocessor {
             preprocessedCode = code,
         )
         val encodedBytes = encoded.toByteArray(Charsets.UTF_8).size
-        if (encodedBytes > cleanConfig.maxOutputBytes) {
+        if (!expanded.aborted && encodedBytes > cleanConfig.maxOutputBytes) {
             diagnostics.add(
                 LslPreprocessorDiagnostic(
                     severity = LslPreprocessorDiagnosticSeverity.ERROR,
