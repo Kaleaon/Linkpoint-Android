@@ -2280,9 +2280,14 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressBorder = shouldSuppressSurfaceBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -2479,6 +2484,24 @@ internal fun resolveThemedCardRuleStyle(
         bottomRuleWidth = bottomWidth,
         ruleColor = resolvedRuleColor,
     )
+}
+
+internal fun resolveThemedCardAccentBarColor(
+    look: ResolvedLook,
+    accentBarColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+): Color {
+    if (accentBarColor != null) return accentBarColor
+    if (shouldSuppressFlatCardBorder(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+        val routedBorderColor = (border?.brush as? SolidColor)?.value
+            ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+            ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        if (routedBorderColor != null) return routedBorderColor
+    }
+    return look.cardAccentBarColor
 }
 
 internal fun Modifier.drawTopHairlineRule(
@@ -2891,7 +2914,14 @@ fun ThemedCard(
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val accentWidth = look.cardAccentBarWidth
-    val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val resolvedAccentColor = resolveThemedCardAccentBarColor(
+        look = look,
+        accentBarColor = accentBarColor,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
     val accentOutlineWidth = look.cardAccentOutlineWidth
     val resolvedAccentOutlineColor = when {
         accentOutlineWidth <= 0.dp || accentBarColor == null || accentBarColor == Color.Transparent -> Color.Transparent

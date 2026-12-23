@@ -46,6 +46,7 @@ import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -500,6 +501,8 @@ class ThemedSurfaceOverlaysContractTest {
                 assertEquals(null, overridePolicy.surfaceBorder)
                 assertEquals(scheme.error, overridePolicy.frostedRimBorderColor)
                 assertEquals(2.dp, overridePolicy.frostedRimBorderWidth)
+            } else if (pack.look.card == CardStyle.FLAT) {
+                assertNull(overridePolicy.surfaceBorder)
             } else {
                 assertEquals(explicitOverride, overridePolicy.surfaceBorder)
             }
@@ -511,7 +514,20 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
+            if (pack.look.card == CardStyle.FLAT) {
+                assertNull(fallbackOverridePolicy.surfaceBorder)
+                val (_, optOutOverridePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    border = explicitOverride,
+                    borderColor = tint,
+                    useDefaultBorder = false,
+                )
+                assertEquals(explicitOverride, optOutOverridePolicy.surfaceBorder)
+            } else {
+                assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
+            }
         }
     }
 

@@ -838,6 +838,33 @@ internal fun shouldRouteCardBorderColorToRule(
     return border == null && (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
 }
 
+internal fun shouldSuppressFlatCardBorder(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowRuleBorderRouting &&
+    look.look.card == CardStyle.FLAT &&
+    (border == null || border.brush is SolidColor)
+
+internal fun shouldSuppressSurfaceBorder(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = when (role) {
+    ThemedSurfaceRole.CARD ->
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+            shouldSuppressFlatCardBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.TILE ->
+        shouldSuppressFlatCardBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+}
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -850,7 +877,9 @@ internal fun resolveThemedCardSurfacePolicy(
     shadowElevation: Dp? = null,
     allowRuleBorderRouting: Boolean = true,
 ): ThemedCardSurfacePolicy {
-    val callerBorder = if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+    val suppressCallerBorder = shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+        shouldSuppressFlatCardBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+    val callerBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -894,9 +923,14 @@ internal fun resolveThemedSurfacePolicy(
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressBorder = shouldSuppressSurfaceBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
