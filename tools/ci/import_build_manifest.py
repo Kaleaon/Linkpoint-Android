@@ -17,6 +17,7 @@ import sys
 IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/main/",
     "app/src/debug/",
+    "build-logic/",
     "core/src/main/",
     "world/src/main/",
     "viewer-data/src/main/",

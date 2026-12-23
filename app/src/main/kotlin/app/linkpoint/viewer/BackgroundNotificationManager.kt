@@ -1000,12 +1000,8 @@ internal class AndroidBackgroundNotificationPoster(
                 enableLights(sourceChannel.shouldShowLights())
                 lockscreenVisibility = sourceChannel.lockscreenVisibility
                 setShowBadge(sourceChannel.canShowBadge())
-                setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
-                if (channel.bypassDnd) {
-                    setBypassDnd(true)
-                }
             }
             if (existingChannel != null) {
                 setSound(existingChannel.sound, existingChannel.audioAttributes)

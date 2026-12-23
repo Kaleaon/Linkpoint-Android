@@ -20,7 +20,6 @@ enum class BackgroundNotificationChannel(
     private val descriptionKey: MediaAudioStringKey,
     val importance: Int,
     val showBadge: Boolean = true,
-    val bypassDnd: Boolean = false,
 ) {
     PRIVATE_IM(
         channelId = "private_im",
@@ -33,11 +32,10 @@ enum class BackgroundNotificationChannel(
     VIP_FRIEND_IM(
         channelId = "vip_friend_im",
         displayName = "VIP Friend IMs",
-        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
+        description = "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.",
         displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_NAME,
         descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_DESC,
         importance = NotificationManager.IMPORTANCE_HIGH,
-        bypassDnd = true,
     ),
     GROUP_CHAT(
         channelId = "group_chat",

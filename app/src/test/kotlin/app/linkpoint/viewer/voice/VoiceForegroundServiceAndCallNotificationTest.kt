@@ -380,8 +380,8 @@ class VoiceForegroundServiceAndCallNotificationTest {
         val acceptFn = notifSrc.substringAfter("fun acceptIncomingCallPendingIntent(")
             .substringBefore("fun actionBroadcastPendingIntent(")
         assertTrue(
-            "Accept PendingIntent must target VoiceCallAcceptActivity",
-            acceptFn.contains("Intent(context, VoiceCallAcceptActivity::class.java)"),
+            "Accept PendingIntent must delegate via MediaAudioHostBridge.createVoiceCallAcceptIntent",
+            acceptFn.contains("MediaAudioHostBridge.createVoiceCallAcceptIntent(context)"),
         )
         assertFalse(
             "Accept PendingIntent must not target exported MainActivity",
@@ -903,7 +903,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
             "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
         ).readText()
         val fallbackFn = notifSrc.substringAfter("fun buildIncomingCallFallbackNotification(")
-            .substringBefore("internal fun routeIncomingCallNotification(")
+            .substringBefore("fun routeIncomingCallNotification(")
         assertTrue("Fallback must use versioned incomingCallChannelId", fallbackFn.contains("incomingCallChannelId("))
         assertTrue("Fallback must set CATEGORY_CALL", fallbackFn.contains("NotificationCompat.CATEGORY_CALL"))
         assertTrue("Fallback must set FLAG_INSISTENT", fallbackFn.contains("Notification.FLAG_INSISTENT"))
@@ -912,13 +912,13 @@ class VoiceForegroundServiceAndCallNotificationTest {
         assertFalse("Fallback must not apply CallStyle", fallbackFn.contains("CallStyle"))
 
         val dismissFn = notifSrc.substringAfter("fun dismissIncomingCall(")
-            .substringBefore("fun buildIncomingCallFallbackNotification(")
-        val serviceDismissIdx = dismissFn.indexOf("ViewerService.dismissIncomingCallNotification()")
+            .substringBefore("fun buildOngoingCallStyle(")
+        val serviceDismissIdx = dismissFn.indexOf("MediaAudioHostBridge.dismissIncomingCallInViewerService()")
         val nmCancelIdx = dismissFn.indexOf("nm.cancel(NOTIFICATION_ID_INCOMING_CALL)")
-        assertTrue("dismissIncomingCall must call ViewerService.dismissIncomingCallNotification()", serviceDismissIdx >= 0)
+        assertTrue("dismissIncomingCall must call MediaAudioHostBridge.dismissIncomingCallInViewerService()", serviceDismissIdx >= 0)
         assertTrue("dismissIncomingCall must cancel NOTIFICATION_ID_INCOMING_CALL", nmCancelIdx >= 0)
         assertTrue(
-            "dismissIncomingCall must call ViewerService.dismissIncomingCallNotification() before nm.cancel",
+            "dismissIncomingCall must call MediaAudioHostBridge.dismissIncomingCallInViewerService() before nm.cancel",
             serviceDismissIdx < nmCancelIdx,
         )
 

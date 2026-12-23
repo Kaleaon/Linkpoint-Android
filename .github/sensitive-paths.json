@@ -69,6 +69,7 @@
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
+        "build-logic/",
         ".github/CODEOWNERS",
         ".github/sensitive-paths.json",
         ".github/main-push-guardrail-baseline.json",

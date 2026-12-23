@@ -545,6 +545,9 @@ class SoundController(
     /** Reclaim oldest inactive staged `.ogg` files until at least [bytesToFree] bytes are freed. */
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = backend.reclaimStagedBytes(bytesToFree)
 
+    /** Purge inactive staged `.ogg` files older than [cutoffEpochMs]. */
+    fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult = backend.purgeStagedOlderThan(cutoffEpochMs)
+
     /** Freezes or resumes UI updates to [soundHistory] without affecting active audio playback. */
     fun setLogPaused(paused: Boolean) {
         _logPaused.value = paused

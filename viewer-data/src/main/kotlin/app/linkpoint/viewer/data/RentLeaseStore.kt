@@ -99,6 +99,50 @@ class RentLeaseStore(
         val leases: List<RentLeaseDto> = emptyList(),
     )
 
+    /** Total bytes currently occupied by all `leases.json` files across canonical and legacy accounts. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /** Per-grid lease bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/leases.json` dirs. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val children = rootDir.listFiles() ?: return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            var gridBytes = 0L
+            for (grandChild in grandChildren) {
+                if (!grandChild.isDirectory) continue
+                val file = leaseFile(grandChild)
+                if (file.isFile) {
+                    gridBytes += file.length().coerceAtLeast(0L)
+                }
+            }
+            if (gridBytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
+            }
+        }
+        byGrid
+    }
+
+    /** Total bytes stored under non-canonical flat `<rootDir>/<accountDir>/leases.json` directories. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0L
+        val children = rootDir.listFiles() ?: return@synchronized 0L
+        var total = 0L
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val file = leaseFile(child)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
     fun loadAll(accountKey: String): List<RentLeaseRecord> = synchronized(lock) {
         loadAllLocked(dirForAccount(accountKey))
     }
@@ -159,6 +203,30 @@ class RentLeaseStore(
     }
 
     private fun leaseFile(accountDir: File): File = File(accountDir, LEASES_FILENAME)
+
+    private fun collectAllAccountDirsLocked(): List<File> {
+        if (!rootDir.isDirectory) return emptyList()
+        val children = rootDir.listFiles() ?: return emptyList()
+        val out = ArrayList<File>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            if (leaseFile(child).isFile) {
+                val _ = out.add(child)
+            }
+            val grandChildren = child.listFiles() ?: continue
+            for (grandChild in grandChildren) {
+                if (grandChild.isDirectory && leaseFile(grandChild).isFile) {
+                    val _ = out.add(grandChild)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun totalBytesOnDiskLocked(): Long = collectAllAccountDirsLocked().sumOf { dir ->
+        val file = leaseFile(dir)
+        if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+    }
 
     private fun loadAllLocked(accountDir: File): List<RentLeaseRecord> {
         val file = leaseFile(accountDir)

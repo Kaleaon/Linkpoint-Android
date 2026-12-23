@@ -184,6 +184,37 @@ internal object LocalBoxProbeBindingLogic {
     }
 
     /**
+     * Dispatch a [BoxProbeUpdateDelta] across active lit prim instances only for active probe
+     * bindings, while sweeping both active and retired instances on [BoxProbeUpdateDelta.UNBIND]
+     * so disabled or retiring probe cubemaps never leave dangling sampler handles.
+     */
+    inline fun <MI> dispatchBoxProbeUpdate(
+        delta: BoxProbeUpdateDelta,
+        forEachActive: ((MI) -> Unit) -> Unit,
+        forEachRetired: ((MI) -> Unit) -> Unit,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline applyToInstance: (MI) -> Unit,
+    ): Int {
+        if (!delta.hasChanges) return 0
+        var updated = 0
+        forEachActive { mi ->
+            if (isInstanceAlive(mi)) {
+                applyToInstance(mi)
+                updated++
+            }
+        }
+        if (delta == BoxProbeUpdateDelta.UNBIND) {
+            forEachRetired { mi ->
+                if (isInstanceAlive(mi)) {
+                    applyToInstance(mi)
+                    updated++
+                }
+            }
+        }
+        return updated
+    }
+
+    /**
      * Unbind every live and retired lit prim [MaterialInstance] back to [fallbackCubemap] and
      * `uLocalProbeWeight = 0f` before retiring/destroying any local probe cubemap.
      */
@@ -246,12 +277,22 @@ internal class LocalBoxProbeBindingState<T : Any> {
             return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL
         }
         val nextUniforms = effectiveUniforms!!
+        val writeMap = effectiveTex !== prevTex
+        val writeGeometry = !geometryClose(nextUniforms, prevUniforms)
+        val writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
+            kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON
+        val weightDiff = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight)
+        val prevAtOne = prevUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON
+        val nextAtOne = nextUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON
+        val crossedOneEndpoint = prevAtOne != nextAtOne
+        val writeWeight = weightDiff > WEIGHT_EPSILON ||
+            crossedOneEndpoint ||
+            ((writeMap || writeGeometry) && weightDiff > UNIFORM_EPSILON)
         val delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(
-            writeMap = effectiveTex !== prevTex,
-            writeWeight = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight) > UNIFORM_EPSILON,
-            writeGeometry = !geometryClose(nextUniforms, prevUniforms),
-            writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
-                kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON,
+            writeMap = writeMap,
+            writeWeight = writeWeight,
+            writeGeometry = writeGeometry,
+            writeParams = writeParams,
         )
         if (!delta.hasChanges) {
             return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
@@ -297,5 +338,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
 
     companion object {
         private const val UNIFORM_EPSILON = 1e-3f
+        internal const val WEIGHT_EPSILON = 0.25f
+        internal const val WEIGHT_ENDPOINT_EPSILON = 1e-4f
     }
 }
