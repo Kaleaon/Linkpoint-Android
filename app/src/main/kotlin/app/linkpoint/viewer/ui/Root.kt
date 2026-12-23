@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1481,10 +1482,12 @@ internal fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
+                val applyShellTopOverlayInset = !zenMode &&
+                    (layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD)
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
-                    topChromeInsetDp = if (layout.navChrome == NavChrome.LIQUID_GLASS && !zenMode) shellTopOverlayInsetDp else 0.dp,
+                    topChromeInsetDp = if (applyShellTopOverlayInset) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1791,7 +1794,7 @@ internal fun selectShellDestinationWithAudio(
 }
 
 @Composable
-private fun ShellBodyWithOverlayInsets(
+internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
     destination: NavDestination,
     shellHeight: Dp,
@@ -1816,16 +1819,33 @@ private fun ShellBodyWithOverlayInsets(
                 audioState = parcelAudioState,
             )
         ) {
+            val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+            val worldOverlayTop = overlayInsets.calculateTopPadding()
+            val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+            val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
+                startCovered = worldOverlayStart > 0.dp,
+                topCovered = worldOverlayTop > 0.dp,
+                endCovered = worldOverlayEnd > 0.dp,
+            )
             ParcelAudioBar(
                 host = host,
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
                         if (isWorld) {
-                            Modifier.padding(
-                                start = overlayInsets.calculateStartPadding(layoutDirection),
-                                top = overlayInsets.calculateTopPadding(),
-                            )
+                            Modifier
+                                .then(
+                                    if (uncoveredAudioBarSides != null) {
+                                        Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(
+                                    start = worldOverlayStart,
+                                    top = worldOverlayTop,
+                                    end = worldOverlayEnd,
+                                )
                         } else {
                             Modifier
                         },
@@ -1836,6 +1856,21 @@ private fun ShellBodyWithOverlayInsets(
             content()
         }
     }
+}
+
+private fun buildUncoveredTopHorizontalSides(
+    startCovered: Boolean,
+    topCovered: Boolean,
+    endCovered: Boolean,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    fun add(side: WindowInsetsSides) {
+        sides = sides?.plus(side) ?: side
+    }
+    if (!startCovered) add(WindowInsetsSides.Start)
+    if (!topCovered) add(WindowInsetsSides.Top)
+    if (!endCovered) add(WindowInsetsSides.End)
+    return sides
 }
 
 @Composable
@@ -5649,6 +5684,43 @@ private fun OrbitalHudShell(
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
+
+    val topOverlayInsetDp = if (floatOverWorld && !compactPolicy.mergeHeaderIntoRail) {
+        if (canopyHeightPx > 0) {
+            with(density) { canopyHeightPx.toDp() }
+        } else {
+            packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
+        }
+    } else {
+        0.dp
+    }
+    val bottomInset = if (floatOverWorld && !compactPolicy.useStartRail && !imeVisible) {
+        if (dockHeightPx > 0) {
+            with(density) { dockHeightPx.toDp() }
+        } else {
+            dockBarHeight + canopyVerticalMargin * 2
+        }
+    } else {
+        0.dp
+    }
+    val startInset = if (floatOverWorld && compactPolicy.useStartRail) {
+        if (startRailWidthPx > 0) {
+            with(density) { startRailWidthPx.toDp() }
+        } else {
+            adaptiveRailWidth
+        }
+    } else {
+        0.dp
+    }
+
+    val topInsetReporter = LocalShellTopOverlayInsetReporter.current
+    DisposableEffect(topInsetReporter, topOverlayInsetDp) {
+        topInsetReporter?.invoke(topOverlayInsetDp)
+        onDispose {
+            topInsetReporter?.invoke(0.dp)
+        }
+    }
 
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         DecoratedScrollableShellRail(
@@ -5796,6 +5868,7 @@ private fun OrbitalHudShell(
             modifier =
             dockWrapperModifier
                 .fillMaxWidth()
+                .onSizeChanged { dockHeightPx = it.height }
                 .safeBottomBarPadding()
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
@@ -5810,9 +5883,7 @@ private fun OrbitalHudShell(
                 applySystemBarPadding = false,
                 applySurfaceTreatment = true,
                 verticalArrangement = Arrangement.Center,
-                containerModifier = Modifier
-                    .testTag("shell_orbital_dock")
-                    .onSizeChanged { dockHeightPx = it.height },
+                containerModifier = Modifier.testTag("shell_orbital_dock"),
             ) {
                 AdaptiveCompactNavBar(
                     items = NavDestination.COMPACT_ITEMS,
@@ -5872,20 +5943,9 @@ private fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
-        val topInset = if (compactPolicy.mergeHeaderIntoRail) {
-            0.dp
-        } else {
-            (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
-                canopyVerticalMargin * 2
-        }
-        val bottomInset = if (!compactPolicy.useStartRail && !imeVisible) {
-            (if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight) + canopyVerticalMargin * 2
-        } else {
-            0.dp
-        }
         val floatingInsets = PaddingValues(
-            start = if (compactPolicy.useStartRail) adaptiveRailWidth else 0.dp,
-            top = topInset,
+            start = startInset,
+            top = topOverlayInsetDp,
             end = 0.dp,
             bottom = bottomInset,
         )
@@ -5896,13 +5956,17 @@ private fun OrbitalHudShell(
                 }
             }
             if (compactPolicy.useStartRail) {
-                orbitalRail(Modifier.align(Alignment.CenterStart))
+                orbitalRail(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .onSizeChanged { startRailWidthPx = it.width },
+                )
                 if (compactPolicy.mergeHeaderIntoRail) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = adaptiveRailWidth)
-                            .safeTopBarPadding(),
+                            .padding(start = startInset)
+                            .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
                     ) {
                         ShellTopBarFrame(
                             host = state.host,
@@ -5913,12 +5977,13 @@ private fun OrbitalHudShell(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = adaptiveRailWidth)
-                            .safeTopBarPadding()
+                            .padding(start = startInset)
+                            .onSizeChanged { canopyHeightPx = it.height }
+                            .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
                             .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
                     ) {
-                        orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                        orbitalCanopy(Modifier)
                     }
                 }
             } else {
@@ -5926,23 +5991,27 @@ private fun OrbitalHudShell(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { canopyHeightPx = it.height }
                         .safeTopBarPadding()
                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                 ) {
-                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                    orbitalCanopy(Modifier)
                 }
                 if (!imeVisible) {
                     orbitalDock(Modifier.align(Alignment.BottomCenter))
                 }
             }
+            val snackbarWindowInsets = when {
+                bottomInset > 0.dp -> safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                compactPolicy.useStartRail -> safeSnackbarInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
+                else -> safeSnackbarInsets()
+            }
             LinkpointSnackbarHost(
                 hostState = state.snack,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomInset),
-                windowInsets = WindowInsets.ime
-                    .exclude(safeAreaChromeInsets())
-                    .only(WindowInsetsSides.Bottom),
+                    .padding(start = startInset, bottom = bottomInset),
+                windowInsets = snackbarWindowInsets,
             )
         }
     } else {
@@ -5959,7 +6028,13 @@ private fun OrbitalHudShell(
                 topBar = {
                     orbitalCanopy(
                         Modifier
-                            .safeTopBarPadding()
+                            .then(
+                                if (compactPolicy.useStartRail) {
+                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                } else {
+                                    Modifier.safeTopBarPadding()
+                                },
+                            )
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                     )
                 },
