@@ -222,6 +222,15 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showObjectChatBubbleLabels: Boolean
     var chatBubbleOpacity: Float
     var chatBubbleFadeDurationMs: Long
+    var showVoiceCaptionBubbles: Boolean
+        get() = false
+        set(_) {}
+    var allowVoiceCaptionBubbles: Boolean
+        get() = true
+        set(_) {}
+    var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = emptyMap()
+        set(_) {}
     var showPropertyLines: Boolean
         get() = false
         set(_) {}
