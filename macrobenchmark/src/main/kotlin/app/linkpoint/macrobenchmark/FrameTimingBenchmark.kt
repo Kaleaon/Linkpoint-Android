@@ -251,11 +251,12 @@ class FrameTimingBenchmark {
             BenchmarkWorkloadServer(workload = workload).start()
         }
         try {
+            val frameTimingMetric = ResilientFrameTimingMetric()
             var teleportStep = 0
             var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
-                metrics = listOf(ResilientFrameTimingMetric()),
+                metrics = listOf(frameTimingMetric),
                 compilationMode = compilationMode,
                 iterations = iterations,
                 startupMode = null,
@@ -313,23 +314,55 @@ class FrameTimingBenchmark {
                 }
                 BenchmarkConfig.performViewportCameraPan(device)
             }
+            val rendererFrameCount = frameTimingMetric.totalRendererFrameCount
+            assertTrue(
+                "Expected non-zero rendererFrameCount (Linkpoint.Frame slices) during " +
+                    "${backend.argValue}/${workload.argValue} " +
+                    "(rendererFrameCount=$rendererFrameCount, last=${frameTimingMetric.lastRendererFrameCount}, " +
+                    "${server?.diagnosticSummary() ?: "local"})",
+                rendererFrameCount > 0,
+            )
             if (server != null) {
                 Log.i(
                     "FrameTimingBenchmark",
-                    "Completed ${backend.argValue}/${workload.argValue}: ${server.diagnosticSummary()}",
+                    "Completed ${backend.argValue}/${workload.argValue}: " +
+                        "rendererFrameCount=$rendererFrameCount, ${server.diagnosticSummary()}",
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses for ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
                 )
                 assertTrue(
                     "Expected zero PBR material 404 responses for ${backend.argValue}/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.pbrMaterialNotFoundCount == 0,
                 )
-                if (workload == BenchmarkWorkload.DENSE_PBR || workload == BenchmarkWorkload.TELEPORT_CHURN) {
+                assertTrue(
+                    "Expected non-zero textureHits during ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.textureHits > 0,
+                )
+                assertTrue(
+                    "Expected non-zero meshHits during ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.meshHits > 0,
+                )
+                if (workload == BenchmarkWorkload.DENSE_PBR ||
+                    workload == BenchmarkWorkload.CROWDED_AVATARS ||
+                    workload == BenchmarkWorkload.TELEPORT_CHURN
+                ) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
                             "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
                         server.pbrMaterialFetchCount > 0,
                     )
                 }
+                assertTrue(
+                    "Expected non-zero RenderMaterials legacy material fetches during " +
+                        "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
+                    server.legacyMaterialFetchCount > 0,
+                )
             }
         } finally {
             server?.close()

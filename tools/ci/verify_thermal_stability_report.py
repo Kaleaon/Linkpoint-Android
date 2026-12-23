@@ -23,8 +23,12 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
@@ -142,7 +146,20 @@ def _validate_utc_timestamp(raw: str, context: str) -> None:
         raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
 
 
-def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+def is_valid_commit_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
+
+
+def is_valid_run_id(run_id: Any) -> bool:
+    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def validate_baseline_document(
+    data: Any,
+    source: str = "<baseline>",
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Baseline file {source!r} must be a JSON object")
@@ -165,6 +182,15 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
+    if "workflow" in provenance or require_run_provenance:
+        _require_non_empty_str(provenance, "workflow", f"Baseline {source!r} provenance")
+    if "runId" in provenance or require_run_provenance:
+        run_id_val = provenance.get("runId")
+        if not is_valid_run_id(run_id_val):
+            raise ValueError(
+                f"Baseline {source!r} provenance.runId must be a positive integer GitHub Actions run ID string "
+                f"(got {run_id_val!r})"
+            )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -243,13 +269,21 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     return data
 
 
-def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+def load_baseline(
+    baseline_path: str | None,
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     data = load_json_strict(baseline_path)
-    return validate_baseline_document(data, source=baseline_path)
+    return validate_baseline_document(
+        data,
+        source=baseline_path,
+        require_run_provenance=require_run_provenance,
+    )
 
 
 def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
@@ -941,6 +975,8 @@ def build_baseline_document(
     provenance_timestamp_utc: str | None = None,
     provenance_device_profile: str | None = None,
     provenance_gpu_mode: str | None = None,
+    provenance_workflow: str | None = None,
+    provenance_run_id: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_provenance_raw = existing_baseline.get("provenance", {}) if isinstance(existing_baseline, dict) else {}
@@ -1034,15 +1070,29 @@ def build_baseline_document(
         or str(existing_provenance.get("gpuMode") or "").strip()
         or DEFAULT_GPU_MODE
     )
+    workflow_name = (
+        (provenance_workflow or "").strip()
+        or os.environ.get("GITHUB_WORKFLOW", "").strip()
+    )
+    run_id = (
+        (provenance_run_id or "").strip()
+        or os.environ.get("GITHUB_RUN_ID", "").strip()
+    )
+
+    provenance_doc: dict[str, str] = {
+        "commitSha": commit_sha,
+        "timestampUtc": timestamp_utc,
+        "deviceProfile": device_profile,
+        "gpuMode": gpu_mode,
+    }
+    if workflow_name:
+        provenance_doc["workflow"] = workflow_name
+    if run_id:
+        provenance_doc["runId"] = run_id
 
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "provenance": {
-            "commitSha": commit_sha,
-            "timestampUtc": timestamp_utc,
-            "deviceProfile": device_profile,
-            "gpuMode": gpu_mode,
-        },
+        "provenance": provenance_doc,
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -1290,6 +1340,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
     )
     parser.add_argument(
+        "--provenance-workflow",
+        default="",
+        help="Source workflow name to record in provenance.workflow when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--provenance-run-id",
+        default="",
+        help="GitHub Actions run ID to record in provenance.runId when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--require-run-provenance",
+        action="store_true",
+        help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -1311,7 +1376,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            doc = load_baseline(args.validate_baseline)
+            doc = load_baseline(
+                args.validate_baseline,
+                require_run_provenance=args.require_run_provenance,
+            )
             assert doc is not None
             if args.check_refresh_workflow:
                 validate_baseline_workflow_alignment(
@@ -1364,6 +1432,8 @@ def main(argv: list[str] | None = None) -> int:
             provenance_timestamp_utc=args.provenance_timestamp_utc or None,
             provenance_device_profile=args.provenance_device_profile or None,
             provenance_gpu_mode=args.provenance_gpu_mode or None,
+            provenance_workflow=args.provenance_workflow or None,
+            provenance_run_id=args.provenance_run_id or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:

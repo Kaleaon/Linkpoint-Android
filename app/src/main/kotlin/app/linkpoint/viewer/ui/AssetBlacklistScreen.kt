@@ -130,7 +130,7 @@ internal fun AssetBlacklistScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("asset_blacklist_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(

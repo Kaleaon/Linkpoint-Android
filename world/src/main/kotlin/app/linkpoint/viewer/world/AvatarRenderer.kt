@@ -45,6 +45,18 @@ internal class AvatarRenderer(
             coordinator.avatarOverrides = value
         }
 
+    var alwaysShowFriends: Boolean
+        get() = coordinator.alwaysShowFriends
+        set(value) {
+            coordinator.alwaysShowFriends = value
+        }
+
+    var friendAvatarIds: Set<UUID>
+        get() = coordinator.friendAvatarIds
+        set(value) {
+            coordinator.friendAvatarIds = value
+        }
+
     var griefGuard: GriefGuardCoordinator?
         get() = coordinator.griefGuard
         set(value) {
