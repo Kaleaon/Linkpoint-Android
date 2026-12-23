@@ -48,6 +48,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -57,7 +58,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
-import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -432,9 +432,36 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
 }
 
 @Composable
+internal fun WorldScreenState.resolveActiveTopBanner(
+    effectiveCanShowHuds: Boolean,
+    activeQuotaAlert: LandQuotaAlert?,
+): TopCenterBannerKind? {
+    // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    return WorldHudBannerQueue.selectHighestPriority(
+        hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
+        hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
+        diagnosticPickActive = !zenMode && diagnosticPickMode,
+        mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
+        lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
+        griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
+        renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
+        landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
+        autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
+        captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+        worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+        hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
+        cameraDecoupled = !zenMode && isCameraDecoupled,
+    )
+}
+
+@Composable
 internal fun WorldScreenState.WorldHudTopOverlay(
     boxScope: BoxScope,
     metrics: WorldHudLayoutMetrics,
+    effectiveCanShowHuds: Boolean,
+    activeTopBanner: TopCenterBannerKind?,
+    activeQuotaAlert: LandQuotaAlert?,
 ) {
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
@@ -620,34 +647,12 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-            val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
-                rlvaCanShowHud = rlvaCanShowHud,
-                cameraMode = camMode,
-                showHudsInMouselook = showHudsInMouselook,
-            )
             if (!zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null) {
                 World3dHudSafeRectGuide(hudOverlayLayout = hudOverlayLayout)
             }
 
-            // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
-            val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+            // Slot 3 banner slot & land watchdog lease prompt
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
-            val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-            val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
-                hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
-                diagnosticPickActive = !zenMode && diagnosticPickMode,
-                mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
-                lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
-                griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
-                renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
-                landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
-                autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
-                captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
-                worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
-                hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
-                cameraDecoupled = !zenMode && isCameraDecoupled,
-            )
             LaunchedEffect(activeTopBanner) {
                 if (activeTopBanner == null) {
                     topBannerHeightPx = 0

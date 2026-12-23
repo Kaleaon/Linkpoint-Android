@@ -31,6 +31,7 @@ TEST_ROOT_REL_PATHS = (
     Path("app/src/androidTest/kotlin"),
     Path("app/src/benchmarkTest/kotlin"),
     Path("world/src/test/kotlin"),
+    Path("world/src/benchmarkTest/kotlin"),
     Path("core/src/test/kotlin"),
     Path("core/src/settingsTest/kotlin"),
     Path("core/src/benchmarkTest/kotlin"),
