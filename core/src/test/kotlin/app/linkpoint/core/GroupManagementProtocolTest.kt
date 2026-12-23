@@ -8,6 +8,8 @@ import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -858,6 +860,79 @@ class GroupManagementProtocolTest {
             assertTrue(err.message.orEmpty().contains("Not connected", ignoreCase = true))
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sendGroupNotice rejects attachments under rlva share restriction even with per-resident exception while allowing text-only notices`() = runBlocking {
+        val sim = ManagementTestSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(dummyHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val groupId = UUID.randomUUID()
+        val controllerId = UUID.randomUUID()
+        val exemptRecipientId = UUID.randomUUID()
+        val landmark =
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = UUID.randomUUID(),
+                name = "Restricted Event Landmark",
+                assetType = 3,
+                invType = 3,
+                assetId = UUID.randomUUID(),
+                description = "Copy+Transfer landmark",
+            )
+
+        try {
+            val notices = session.notices.recordIn(scope)
+            session.connect(login(sim))
+            val _ = session.region.awaitStateValue(what = "region") { it }
+
+            session.rlva.enabled = true
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@share=n")
+            assertFalse(session.rlva.canShare())
+
+            // 1. Attachment rejected under @share=n, emits SessionNoticeReason.RlvaShareRestricted, no packet sent.
+            val errGlobal =
+                assertThrows(IllegalStateException::class.java) {
+                    session.sendGroupNotice(groupId, "Blocked Attachment", "Should not send", landmark)
+                }
+            assertTrue(errGlobal.message.orEmpty().contains("RLVa", ignoreCase = true))
+            val _ = notices.awaitState(what = "RlvaShareRestricted notice for @share=n") { list ->
+                list.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaShareRestricted }
+            }
+            assertEquals(0, sim.imsReceived.count { it.dialog == ImDialog.GROUP_NOTICE })
+
+            // 2. Per-resident @share:<uuid>=add exception must NEVER allow group notice attachments.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@share:$exemptRecipientId=add")
+            assertTrue(session.rlva.canShare(exemptRecipientId))
+            assertFalse(session.rlva.canShare())
+            val noticesBeforeExceptionAttempt = notices.value.count {
+                it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaShareRestricted
+            }
+            val errWithException =
+                assertThrows(IllegalStateException::class.java) {
+                    session.sendGroupNotice(groupId, "Blocked Despite Exception", "Still blocked", landmark)
+                }
+            assertTrue(errWithException.message.orEmpty().contains("RLVa", ignoreCase = true))
+            val _ = notices.awaitState(what = "second RlvaShareRestricted notice with per-resident exception") { list ->
+                list.count { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaShareRestricted } >=
+                    noticesBeforeExceptionAttempt + 1
+            }
+            assertEquals(0, sim.imsReceived.count { it.dialog == ImDialog.GROUP_NOTICE })
+
+            // 3. Text-only group notice (attachment == null) still sends normally under @share=n.
+            session.sendGroupNotice(groupId, "Text Only Allowed", "No attachment attached.")
+            val sentPlainNotice =
+                sim.activitySignal.awaitValue(what = "text-only GROUP_NOTICE IM under @share=n") {
+                    sim.imsReceived.firstOrNull { it.dialog == ImDialog.GROUP_NOTICE }
+                }
+            assertEquals(groupId, sentPlainNotice.toAgentId)
+            assertEquals("Text Only Allowed|No attachment attached.", sentPlainNotice.message)
+            assertTrue(sentPlainNotice.binaryBucket.isEmpty())
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            sim.close()
         }
     }
 }

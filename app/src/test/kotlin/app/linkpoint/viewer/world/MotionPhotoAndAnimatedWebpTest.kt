@@ -13,6 +13,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -988,6 +989,93 @@ class MotionPhotoAndAnimatedWebpTest {
             for (f in savedFiles) {
                 val _ = f.delete()
             }
+        }
+    }
+
+    @Test
+    fun snapshotPreviewSheetDisablesMotionExportUnderOsPowerSaveAndGameModeBattery() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val previousBatterySaver = host.batterySaverEnabled.value
+        val powerManager = app.getSystemService(PowerManager::class.java)
+        host._deviceTier.value = DeviceTier.STANDARD
+        host.setBatterySaverEnabled(false)
+        shadowOf(powerManager).setIsPowerSaveMode(false)
+        host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+        host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        host.displayPowerMonitor.refresh()
+
+        val bitmap = createBitmap(160, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val clip = ReplayMicroVideoClip(
+            mp4Bytes = buildFakeMp4Payload(768),
+            durationMs = 2_500L,
+            presentationTimestampUs = 2_400_000L,
+            width = 1280,
+            height = 720,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SnapshotPreviewSheet(
+                        host = host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.JPEG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                        motionReplayClip = clip,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_motion_badge").assertIsDisplayed()
+
+            // OS Power Save disables motion export even when in-app battery saver is off.
+            composeRule.runOnUiThread {
+                shadowOf(powerManager).setIsPowerSaveMode(true)
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_motion_badge").assertDoesNotExist()
+            composeRule.onNodeWithTag("snapshot_preview_motion_photo_toggle").assertDoesNotExist()
+            composeRule.onNodeWithTag("snapshot_preview_animated_webp_toggle").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                shadowOf(powerManager).setIsPowerSaveMode(false)
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_motion_badge").assertIsDisplayed()
+
+            // Android Game Mode Battery disables motion export even when in-app battery saver is off.
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.BATTERY)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_motion_badge").assertDoesNotExist()
+            composeRule.onNodeWithTag("snapshot_preview_motion_photo_toggle").assertDoesNotExist()
+            composeRule.onNodeWithTag("snapshot_preview_animated_webp_toggle").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.STANDARD)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_motion_badge").assertIsDisplayed()
+        } finally {
+            host._deviceTier.value = previousTier
+            host.setBatterySaverEnabled(previousBatterySaver)
+            shadowOf(powerManager).setIsPowerSaveMode(false)
+            host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 

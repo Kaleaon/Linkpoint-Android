@@ -13,7 +13,7 @@ object AccountKey {
         var name = loginName.trim().lowercase().replace('.', ' ').replace('_', ' ').replace(Regex("\\s+"), " ")
         if (!name.contains(' ')) name += " resident"
         val digest = MessageDigest.getInstance("SHA-256").digest("$cleanGrid\n$name".toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        return digest.toHexString()
     }
 
     /**

@@ -7,6 +7,7 @@ import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
@@ -43,14 +44,21 @@ class StudioPlanRezzerTest {
         override val groups = MutableStateFlow(initialGroups)
         override val localTextures = LocalTextureRegistry()
         override val scene = SceneStore()
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val callLog = ArrayList<String>()
         val sentTextureEntries = ArrayList<Pair<Long, TextureEntry>>()
         val sentLinkCalls = ArrayList<List<Long>>()
+        val sentAddFlags = ArrayList<Long>()
+        val inspectedLocalIds = ArrayList<Long>()
+        val deselectedLocalIds = ArrayList<Long>()
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
         var onRezPrim: ((Int, Long) -> Unit)? = null
+        var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
+        var echoCreateSelected: Boolean = true
+        var rezTargetOverride: Vec3? = null
         private var rezCount = 0
 
         override suspend fun requestTextureUploadQuote(
@@ -86,24 +94,67 @@ class StudioPlanRezzerTest {
             )
         }
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             rezCount += 1
             val assigned = nextLocalId++
+            sentAddFlags += addFlags
             callLog += "rezPrim:${preset.name}->$assigned"
+            val target = rezTargetOverride ?: agentPosition.value ?: Vec3(128f, 128f, 25f)
             if (autoEmitObjectUpdate) {
-                emitSimObject(assigned)
+                emitSimObject(
+                    localId = assigned,
+                    position = target,
+                    updateFlags = if (echoCreateSelected) addFlags else 0L,
+                    params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                )
             }
             onRezPrim?.invoke(rezCount, assigned)
-            return true
+            return target
         }
 
-        fun emitSimObject(localId: Long) {
+        override fun inspectObject(localId: Long) {
+            inspectedLocalIds += localId
+            onInspectObject?.invoke(localId)
+        }
+
+        override fun deselectObject(localId: Long) {
+            deselectedLocalIds += localId
+        }
+
+        fun emitSimObject(
+            localId: Long,
+            fullId: UUID = UUID(0x1234, localId),
+            parent: Long = 0L,
+            state: Int = 0,
+            updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+            position: Vec3 = Vec3(128f, 128f, 25f),
+            params: PrimParams = PrimParams(),
+        ) {
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
-                    ObjectPackets.full(ObjectSpec(localId = localId, position = Vec3(128f, 128f, 25f))),
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = localId,
+                            fullId = fullId,
+                            parent = parent,
+                            state = state,
+                            updateFlags = updateFlags,
+                            position = position,
+                            params = params,
+                        ),
+                    ),
                 ),
             )
+        }
+
+        fun emitObjectOwnerProperty(fullId: UUID, ownerId: UUID) {
+            objectProperties.value = objectProperties.value + (
+                fullId to ObjectPropertiesInfo(
+                    objectId = fullId,
+                    ownerId = ownerId,
+                )
+                )
         }
 
         override fun updateObjectShape(localId: Long, params: PrimParams) {
@@ -722,6 +773,301 @@ class StudioPlanRezzerTest {
         val failed = outcome as StudioPlanRezOutcome.Failed
         assertEquals(0, failed.rezzedCount)
         assertEquals(StudioPlanRezFailureReason.ObjectUpdateTimedOut("StuckPrim"), failed.failureReason)
+    }
+
+    @Test
+    fun bystanderChildAttachmentAndDistantPrimsDoNotHijackRezPlan() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoEmitObjectUpdate = false
+        val target = Vec3(130f, 128f, 25f)
+        session.rezTargetOverride = target
+
+        val otherResidentLocalId = 2001L
+        val otherResidentFullId = UUID(0x5555, otherResidentLocalId)
+        val childLocalId = 2002L
+        val attachmentLocalId = 2003L
+        val distantLocalId = 2004L
+        val realLocalId = 2005L
+
+        val rezStarted = CompletableDeferred<Unit>()
+        session.onRezPrim = { _, _ ->
+            // Stream decoys first: another resident's prim, a child prim, an attachment, and a distant prim.
+            session.emitSimObject(
+                localId = otherResidentLocalId,
+                fullId = otherResidentFullId,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = target,
+            )
+            session.scene.applyObjectOwner(otherResidentFullId, OTHER_ID)
+            session.emitSimObject(
+                localId = childLocalId,
+                parent = 999L,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = target,
+            )
+            session.emitSimObject(
+                localId = attachmentLocalId,
+                state = 0x10,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = target,
+            )
+            session.emitSimObject(
+                localId = distantLocalId,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = Vec3(target.x + 12f, target.y, target.z),
+            )
+            val _ = rezStarted.complete(Unit)
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session, rezObjectTimeoutMs = 5_000L)
+        val plan = StudioPlan(
+            name = "SandboxBuild",
+            prims = listOf(StudioPlanPrim(name = "MyBox", preset = PrimPreset.BOX)),
+        )
+
+        var outcome: StudioPlanRezOutcome? = null
+        val job = launch {
+            outcome = coordinator.rezPlan(plan)
+        }
+
+        rezStarted.await()
+        assertTrue(session.scene.get(attachmentLocalId)!!.attachmentPoint != 0)
+        // None of the decoys should have been mutated.
+        assertFalse(session.callLog.any { it.startsWith("shape:") })
+
+        // Now stream the real rezzed prim near rezTarget with FLAGS_CREATE_SELECTED.
+        session.emitSimObject(
+            localId = realLocalId,
+            updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+            position = Vec3(target.x + 0.5f, target.y, target.z),
+            params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+        )
+        job.join()
+
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(listOf(realLocalId), completed.localIds)
+        assertTrue(session.callLog.contains("rename:$realLocalId:MyBox"))
+        assertFalse(session.callLog.any { it.contains(":$otherResidentLocalId") })
+        assertFalse(session.callLog.any { it.contains(":$childLocalId") })
+        assertFalse(session.callLog.any { it.contains(":$attachmentLocalId") })
+        assertFalse(session.callLog.any { it.contains(":$distantLocalId") })
+        assertEquals(listOf(realLocalId), session.deselectedLocalIds)
+    }
+
+    @Test
+    fun createSelectedRootPrimNearTargetMatchesImmediatelyWithoutInspect() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val target = Vec3(130f, 128f, 25f)
+        session.rezTargetOverride = target
+
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "FastBuild",
+            prims = listOf(StudioPlanPrim(name = "QuickBox", preset = PrimPreset.BOX)),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(listOf(1001L), completed.localIds)
+        assertEquals(listOf(SimObject.FLAGS_CREATE_SELECTED), session.sentAddFlags)
+        assertTrue("Expected zero inspectObject calls, got ${session.inspectedLocalIds}", session.inspectedLocalIds.isEmpty())
+        assertEquals(listOf(1001L), session.deselectedLocalIds)
+    }
+
+    @Test
+    fun fallbackInspectsNearbyRootPrimsAndMatchesOnlyOnceOwnerAndShapeConfirmed() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoEmitObjectUpdate = false
+        val target = Vec3(130f, 128f, 25f)
+        session.rezTargetOverride = target
+
+        val otherCylinderId = 3001L
+        val otherCylinderFullId = UUID(0x7777, otherCylinderId)
+        val selfBoxId = 3002L
+        val selfBoxFullId = UUID(0x7777, selfBoxId)
+        val selfCylinderId = 3003L
+        val selfCylinderFullId = UUID(0x7777, selfCylinderId)
+
+        val inspectedAll = CompletableDeferred<Unit>()
+        session.onInspectObject = { localId ->
+            if (localId == otherCylinderId) {
+                session.emitObjectOwnerProperty(otherCylinderFullId, OTHER_ID)
+            } else if (localId == selfBoxId) {
+                session.emitObjectOwnerProperty(selfBoxFullId, SELF_ID)
+            }
+            if (
+                otherCylinderId in session.inspectedLocalIds &&
+                selfBoxId in session.inspectedLocalIds &&
+                selfCylinderId in session.inspectedLocalIds
+            ) {
+                val _ = inspectedAll.complete(Unit)
+            }
+        }
+        session.onRezPrim = { _, _ ->
+            // Simulator omits FLAGS_CREATE_SELECTED on all three nearby unseen root prims.
+            session.emitSimObject(
+                localId = otherCylinderId,
+                fullId = otherCylinderFullId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.CYLINDER.pathCurve, profileCurve = PrimPreset.CYLINDER.profileCurve),
+            )
+            session.emitSimObject(
+                localId = selfBoxId,
+                fullId = selfBoxFullId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+            )
+            session.emitSimObject(
+                localId = selfCylinderId,
+                fullId = selfCylinderFullId,
+                updateFlags = 0L,
+                position = Vec3(target.x + 1.0f, target.y, target.z),
+                params = PrimParams(pathCurve = PrimPreset.CYLINDER.pathCurve, profileCurve = PrimPreset.CYLINDER.profileCurve),
+            )
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session, rezObjectTimeoutMs = 5_000L)
+        val plan = StudioPlan(
+            name = "OpenSimFallback",
+            prims = listOf(StudioPlanPrim(name = "Pillar", preset = PrimPreset.CYLINDER)),
+        )
+
+        var outcome: StudioPlanRezOutcome? = null
+        val job = launch {
+            outcome = coordinator.rezPlan(plan)
+        }
+
+        inspectedAll.await()
+        // Before selfCylinderId's owner is confirmed, no prim should have been mutated yet.
+        assertFalse(session.callLog.any { it.startsWith("shape:") })
+        // Each nearby unseen root prim should be inspected at most once.
+        assertEquals(3, session.inspectedLocalIds.size)
+        assertEquals(setOf(otherCylinderId, selfBoxId, selfCylinderId), session.inspectedLocalIds.toSet())
+
+        // Confirm ownership via ObjectProperties for selfCylinderId.
+        session.emitObjectOwnerProperty(selfCylinderFullId, SELF_ID)
+        job.join()
+
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(listOf(selfCylinderId), completed.localIds)
+        assertTrue(session.callLog.contains("rename:$selfCylinderId:Pillar"))
+        assertFalse(session.callLog.any { it.contains(":$otherCylinderId") })
+        assertFalse(session.callLog.any { it.contains(":$selfBoxId") })
+        assertEquals(listOf(selfCylinderId), session.deselectedLocalIds)
+    }
+
+    @Test
+    fun fallbackMatchesWhenSceneStoreApplyObjectOwnerConfirmsOwnership() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoEmitObjectUpdate = false
+        val target = Vec3(130f, 128f, 25f)
+        session.rezTargetOverride = target
+
+        val realId = 4001L
+        val realFullId = UUID(0x8888, realId)
+        val inspected = CompletableDeferred<Unit>()
+        session.onInspectObject = { localId ->
+            if (localId == realId) {
+                val _ = inspected.complete(Unit)
+            }
+        }
+        session.onRezPrim = { _, _ ->
+            session.emitSimObject(
+                localId = realId,
+                fullId = realFullId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.SPHERE.pathCurve, profileCurve = PrimPreset.SPHERE.profileCurve),
+            )
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session, rezObjectTimeoutMs = 5_000L)
+        val plan = StudioPlan(
+            name = "ApplyOwnerFallback",
+            prims = listOf(StudioPlanPrim(name = "Orb", preset = PrimPreset.SPHERE)),
+        )
+
+        var outcome: StudioPlanRezOutcome? = null
+        val job = launch {
+            outcome = coordinator.rezPlan(plan)
+        }
+
+        inspected.await()
+        session.scene.applyObjectOwner(realFullId, SELF_ID)
+        job.join()
+
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(listOf(realId), completed.localIds)
+        assertEquals(listOf(realId), session.inspectedLocalIds)
+        assertEquals(listOf(realId), session.deselectedLocalIds)
+    }
+
+    @Test
+    fun unrelatedOrUnownedPrimsTimeOutWithZeroMutations() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoEmitObjectUpdate = false
+        val target = Vec3(130f, 128f, 25f)
+        session.rezTargetOverride = target
+
+        val unownedId = 5001L
+        val otherOwnerId = 5002L
+        val otherOwnerFullId = UUID(0x9999, otherOwnerId)
+        val childId = 5003L
+        val attachmentId = 5004L
+
+        session.onRezPrim = { _, _ ->
+            session.emitSimObject(
+                localId = unownedId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+            )
+            session.emitSimObject(
+                localId = otherOwnerId,
+                fullId = otherOwnerFullId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+            )
+            session.emitObjectOwnerProperty(otherOwnerFullId, OTHER_ID)
+            session.emitSimObject(
+                localId = childId,
+                parent = 777L,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = target,
+            )
+            session.emitSimObject(
+                localId = attachmentId,
+                state = 0x10,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = target,
+            )
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session, rezObjectTimeoutMs = 50L)
+        val plan = StudioPlan(
+            name = "DroppedRez",
+            prims = listOf(
+                StudioPlanPrim(name = "TargetPrim", preset = PrimPreset.BOX),
+                StudioPlanPrim(name = "SecondPrim", preset = PrimPreset.BOX),
+            ),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertTrue(failed.localIds.isEmpty())
+        assertEquals(StudioPlanRezFailureReason.ObjectUpdateTimedOut("TargetPrim"), failed.failureReason)
+        assertEquals(listOf("rezPrim:BOX->1001"), session.callLog)
+        assertTrue(session.sentLinkCalls.isEmpty())
+        assertTrue(session.deselectedLocalIds.isEmpty())
     }
 
     companion object {
