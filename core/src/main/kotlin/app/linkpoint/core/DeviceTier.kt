@@ -6,6 +6,8 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.LocalGridServerConfig
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
 
@@ -172,6 +174,8 @@ data class DeviceTierDefaults(
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
     val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
     val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
+    val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
+    val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
@@ -190,15 +194,15 @@ data class DeviceTierDefaults(
         private const val FRAME_RATE_CAP_30_KEY = "30"
         private const val FRAME_RATE_CAP_AUTO_KEY = "auto"
         private const val DEFAULT_CONSTRAINED_FILAMENT_LOCAL_LIGHTS = 6
-        private const val DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS = 2
+        private const val DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS = 4
         private const val DEFAULT_CONSTRAINED_MAX_PARTICLES = 256
         private const val DEFAULT_CONSTRAINED_MAX_WEATHER_DROPS = 256
         private const val DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS = 16
-        private const val DEFAULT_STANDARD_GLES_LOCAL_LIGHTS = 6
+        private const val DEFAULT_STANDARD_GLES_LOCAL_LIGHTS = 12
         private const val DEFAULT_STANDARD_MAX_PARTICLES = 1024
         private const val DEFAULT_STANDARD_MAX_WEATHER_DROPS = 640
         private const val DEFAULT_HIGH_END_FILAMENT_LOCAL_LIGHTS = 24
-        private const val DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS = 8
+        private const val DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS = 24
         private const val DEFAULT_HIGH_END_MAX_PARTICLES = 1536
         private const val DEFAULT_HIGH_END_MAX_WEATHER_DROPS = 1024
         const val DEFAULT_MAP_BLOCKS_CACHE_CAP = 512
@@ -445,6 +449,42 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_OXP_EXPORT_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val STANDARD_OXP_EXPORT_MAX_BYTES: Long = 32L * 1024L * 1024L
         const val HIGH_END_OXP_EXPORT_MAX_BYTES: Long = 64L * 1024L * 1024L
+        val CONSTRAINED_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 1_024,
+        )
+        val STANDARD_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 2_048,
+        )
+        val HIGH_END_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val CONSTRAINED_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 4,
+            maxHttpQueueCapacity = 8,
+            maxHttpBodyBytes = 256 * 1024,
+            udpSocketBufferBytes = 256 * 1024,
+        )
+        val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 8,
+            maxHttpQueueCapacity = 16,
+            maxHttpBodyBytes = 512 * 1024,
+            udpSocketBufferBytes = 512 * 1024,
+        )
+        val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 16,
+            maxHttpQueueCapacity = 32,
+            maxHttpBodyBytes = 1 * 1024 * 1024,
+            udpSocketBufferBytes = 1 * 1024 * 1024,
+        )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -569,6 +609,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
             oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
             oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
+            localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -693,6 +735,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
             oxpReadLimits = STANDARD_OXP_READ_LIMITS,
             oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = STANDARD_OAR_READ_LIMITS,
+            localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -817,6 +861,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
             oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
             oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = HIGH_END_OAR_READ_LIMITS,
+            localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )

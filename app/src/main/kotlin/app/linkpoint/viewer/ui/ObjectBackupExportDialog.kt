@@ -64,6 +64,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
+import java.io.IOException
 import java.io.OutputStream
 
 /**
@@ -195,9 +196,18 @@ internal fun ObjectBackupExportDialog(
                                 result.writeResult.contentItemCount,
                             )
                             onStatus(summary, false)
+                        } else if (result is OxpExportOutcome.Failed && result.cause is IOException) {
+                            writeError = result.cause.toUserFacingError(
+                                context = context,
+                                logTag = "ObjectBackupExportDialog",
+                            )
                         } else {
                             outcome = result
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                     } finally {
                         progress = null
                         activeJob = null

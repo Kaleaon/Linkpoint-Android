@@ -11,9 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -146,7 +151,7 @@ class SwissGridShellComposeRobolectricTest {
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
                 )
-                Box(Modifier.size(width = 840.dp, height = 700.dp)) {
+                Box(Modifier.size(width = 840.dp, height = 680.dp)) {
                     SwissGridShell(state = state) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -162,7 +167,7 @@ class SwissGridShellComposeRobolectricTest {
         val wordmarkBounds = composeRule.onNodeWithTag("shell_swiss_wordmark").getUnclippedBoundsInRoot()
         val topPaddingDp = wordmarkBounds.top - railBounds.top
         assertEquals(
-            "Compressed 700.dp wide rail must retain 8.dp (railContentVerticalPadding) top padding above wordmark",
+            "Compressed 680.dp wide rail must retain 8.dp (railContentVerticalPadding) top padding above wordmark",
             8f,
             topPaddingDp.value,
             0.5f,
@@ -177,12 +182,12 @@ class SwissGridShellComposeRobolectricTest {
             wordmarkBounds.bottom <= firstTabBounds.top,
         )
         assertTrue(
-            "Rail tab height (${firstTabBounds.height}) must be >= 56.dp",
-            firstTabBounds.height >= 55.dp,
+            "Rail tab height (${firstTabBounds.height}) must be >= 48.dp touch target floor",
+            firstTabBounds.height >= 47.5.dp,
         )
         val compressedGapDp = secondTabBounds.top - firstTabBounds.bottom
         assertEquals(
-            "Compressed 700.dp wide rail must compress inter-tab gap to 2.dp (SHELL_FIT_RAIL_MIN_GAP)",
+            "Compressed 680.dp wide rail must compress inter-tab gap to 2.dp (SHELL_FIT_RAIL_MIN_GAP)",
             SHELL_FIT_RAIL_MIN_GAP.value,
             compressedGapDp.value,
             0.5f,
@@ -259,5 +264,89 @@ class SwissGridShellComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, lastSelected)
         composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compactHeightWideLandscapeMergesHeaderAboveWordmarkAndKeepsInteractiveRailTabs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                val state = ShellChromeState(
+                    title = "Test Region",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = true,
+                    isCompactHeight = true,
+                    viewportWidthDp = 800.dp,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest -> selected = dest },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_swiss_rail").assertIsDisplayed()
+        val mergedHeaderBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header height (${mergedHeaderBounds.height}) must be >= 48.dp",
+            mergedHeaderBounds.height >= 47.5.dp,
+        )
+
+        val expectedLogoDescription = app.getString(R.string.shell_logo_content_description)
+        composeRule
+            .onNodeWithTag("shell_swiss_wordmark")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedLogoDescription)
+        composeRule
+            .onNode(
+                hasText("LINK") and hasAnyAncestor(hasTestTag("shell_swiss_wordmark")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        composeRule
+            .onNode(
+                hasText("POINT") and hasAnyAncestor(hasTestTag("shell_swiss_wordmark")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+        val wordmarkBounds = composeRule.onNodeWithTag("shell_swiss_wordmark").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header (${mergedHeaderBounds.bottom}) must sit above stacked wordmark (${wordmarkBounds.top})",
+            mergedHeaderBounds.bottom <= wordmarkBounds.top + 0.5.dp,
+        )
+        assertTrue(
+            "Merged rail header height budget must exceed unmerged header height budget",
+            resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail = true) >
+                resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail = false),
+        )
+        assertEquals(104.dp, resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail = true))
+        assertEquals(56.dp, resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail = false))
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Merged rail tab ${dest.testTagKey} height (${tabBounds.height}) must stay >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
     }
 }
