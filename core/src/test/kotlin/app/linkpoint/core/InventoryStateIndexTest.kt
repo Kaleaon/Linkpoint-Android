@@ -569,4 +569,65 @@ class InventoryStateIndexTest {
         assertFalse(withoutTrash.isItemOrTargetInTrash(trashedJacket))
         assertFalse(withoutTrash.isItemOrTargetInTrash(linkToTrashed))
     }
+
+    @Test
+    fun `trashDescendantCount counts non-system subfolders and items while excluding Trash root and system folders`() {
+        val rootId = UUID(0, 1)
+        val trashId = UUID(0, 14)
+        val subFolderId = UUID(0, 15)
+        val nestedSubFolderId = UUID(0, 16)
+        val outfitSubFolderId = UUID(0, 17)
+        val systemInTrashId = UUID(0, 18)
+        val outsideFolderId = UUID(0, 19)
+
+        val directItem = InventoryItem(UUID(1, 1), trashId, "Direct Trash Item", 6, 6, "", UUID(2, 1))
+        val subItem = InventoryItem(UUID(1, 2), subFolderId, "Subfolder Trash Item", 6, 6, "", UUID(2, 2))
+        val nestedItem = InventoryItem(UUID(1, 3), nestedSubFolderId, "Nested Trash Item", 6, 6, "", UUID(2, 3))
+        val outsideItem = InventoryItem(UUID(1, 4), outsideFolderId, "Active Item", 6, 6, "", UUID(2, 4))
+
+        // No Trash folder at all -> 0.
+        val noTrash = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                outsideFolderId to InventoryFolder(outsideFolderId, rootId, "Objects", typeDefault = 6, version = 1),
+            ),
+            items = mapOf(outsideFolderId to listOf(outsideItem)),
+            loaded = setOf(rootId, outsideFolderId),
+        )
+        assertEquals(0, noTrash.trashDescendantCount())
+
+        // Empty Trash folder -> Trash root itself is excluded, count is 0.
+        val emptyTrash = noTrash.copy(
+            folders = noTrash.folders + (trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1)),
+            loaded = noTrash.loaded + trashId,
+        )
+        assertEquals(0, emptyTrash.trashDescendantCount())
+
+        // Populated Trash: 3 non-system subfolders (subFolderId, nestedSubFolderId, outfitSubFolderId) + 3 items = 6.
+        // systemInTrashId (typeDefault = 6) is a protected system folder and must be excluded.
+        val populatedTrash = emptyTrash.copy(
+            folders = emptyTrash.folders + mapOf(
+                subFolderId to InventoryFolder(subFolderId, trashId, "Old Box", typeDefault = -1, version = 1),
+                nestedSubFolderId to InventoryFolder(nestedSubFolderId, subFolderId, "Deep Box", typeDefault = -1, version = 1),
+                outfitSubFolderId to InventoryFolder(outfitSubFolderId, trashId, "Old Outfit", typeDefault = 47, version = 1),
+                systemInTrashId to InventoryFolder(systemInTrashId, trashId, "System Child", typeDefault = 6, version = 1),
+            ),
+            items = emptyTrash.items + mapOf(
+                trashId to listOf(directItem),
+                subFolderId to listOf(subItem),
+                nestedSubFolderId to listOf(nestedItem),
+            ),
+            loaded = emptyTrash.loaded + setOf(subFolderId, nestedSubFolderId, outfitSubFolderId, systemInTrashId),
+        )
+        assertEquals(6, populatedTrash.trashDescendantCount())
+
+        // Copying back to an empty Trash invalidates the cached count.
+        val purged = populatedTrash.copy(
+            folders = emptyTrash.folders,
+            items = emptyTrash.items,
+        )
+        assertEquals(0, purged.trashDescendantCount())
+        assertEquals(6, populatedTrash.trashDescendantCount())
+    }
 }

@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Arrêter</string>
     <string name="inventory_sheet_edit_script">Modifier le script</string>
     <string name="inventory_sheet_view_script">Afficher le script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Supprimer définitivement %1$d élément dans la corbeille ? Cette action est irréversible.</item>
+        <item quantity="many">Supprimer définitivement %1$d éléments dans la corbeille ? Cette action est irréversible.</item>
+        <item quantity="other">Supprimer définitivement %1$d éléments dans la corbeille ? Cette action est irréversible.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">La corbeille est vide</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d élément dans la corbeille</item>
+        <item quantity="many">%1$d éléments dans la corbeille</item>
+        <item quantity="other">%1$d éléments dans la corbeille</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Annuler</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_dictation_title">Accès au microphone pour la dictée</string>

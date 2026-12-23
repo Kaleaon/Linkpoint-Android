@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Detener</string>
     <string name="inventory_sheet_edit_script">Editar script</string>
     <string name="inventory_sheet_view_script">Ver script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">¿Eliminar permanentemente %1$d elemento de la papelera? Esta acción no se puede deshacer.</item>
+        <item quantity="many">¿Eliminar permanentemente %1$d elementos de la papelera? Esta acción no se puede deshacer.</item>
+        <item quantity="other">¿Eliminar permanentemente %1$d elementos de la papelera? Esta acción no se puede deshacer.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">La papelera está vacía</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d elemento en la papelera</item>
+        <item quantity="many">%1$d elementos en la papelera</item>
+        <item quantity="other">%1$d elementos en la papelera</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y dictar mensajes de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acceso al micrófono para dictado</string>
