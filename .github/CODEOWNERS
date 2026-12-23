@@ -71,4 +71,5 @@
 /viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/mcp/ @Kaleaon
+/core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/ @Kaleaon
 **/Mcp*.kt @Kaleaon

@@ -3,12 +3,17 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +48,12 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -530,5 +537,93 @@ class DesktopCameraHudComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun desktopTaskbarToggleAndThemedHudIconButtonRenderWithBackingInMetroAndLiquidGlass() {
+        var currentPack by mutableStateOf(LayoutPacks.METRO)
+        var glassEnabled by mutableStateOf(true)
+        var hudVisible by mutableStateOf(false)
+        var iconActive by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(320.dp, 240.dp)
+                            .background(Color.Magenta),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            DesktopCameraHudTaskbarToggle(
+                                visible = hudVisible,
+                                onToggle = { hudVisible = !hudVisible },
+                            )
+                            ThemedHudIconButton(
+                                onClick = { iconActive = !iconActive },
+                                active = iconActive,
+                                modifier = Modifier.testTag("test_themed_hud_icon_button"),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "Add")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Metro (chip-disabled pack): both floating controls must paint non-transparent backing over Magenta.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val metroChipBitmap = captureNodeBitmap(rootView, "desktop_taskbar_cam_hud_toggle")
+        val chipSamplePixel = Color(metroChipBitmap.getPixel(metroChipBitmap.width / 2, 2))
+        assertTrue(
+            "Metro DesktopCameraHudTaskbarToggle must paint opaque/high-alpha backing instead of transparent backdrop (pixel=$chipSamplePixel)",
+            abs(chipSamplePixel.red - Color.Magenta.red) > 0.1f ||
+                abs(chipSamplePixel.green - Color.Magenta.green) > 0.1f ||
+                abs(chipSamplePixel.blue - Color.Magenta.blue) > 0.1f,
+        )
+
+        val metroIconBitmap = captureNodeBitmap(rootView, "test_themed_hud_icon_button")
+        val iconSamplePixel = Color(metroIconBitmap.getPixel(metroIconBitmap.width / 2, 2))
+        assertTrue(
+            "Metro ThemedHudIconButton must paint opaque/high-alpha backing instead of transparent backdrop (pixel=$iconSamplePixel)",
+            abs(iconSamplePixel.red - Color.Magenta.red) > 0.1f ||
+                abs(iconSamplePixel.green - Color.Magenta.green) > 0.1f ||
+                abs(iconSamplePixel.blue - Color.Magenta.blue) > 0.1f,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(hudVisible)
+        assertTrue(iconActive)
+
+        // Liquid Glass with active glass and disabled-glass fallback.
+        composeRule.runOnIdle {
+            currentPack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(!hudVisible)
+        assertTrue(!iconActive)
+
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed()
     }
 }
