@@ -138,6 +138,7 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -179,7 +180,9 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -996,6 +999,7 @@ private fun LoginStartupOverlay(
 @Composable
 private fun LoginFormCardContainer(
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LoginCardShell(
@@ -1003,6 +1007,7 @@ private fun LoginFormCardContainer(
         look = LocalLinkpointLook.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         modifier = modifier,
+        headerContent = headerContent,
         formContent = content,
     )
 }
@@ -1107,6 +1112,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1126,9 +1132,9 @@ private fun ColumnScope.LoginBrandHeader(
                                 .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
-                                        cs.primary
+                                        stargateColors.chevronActive
                                     } else {
-                                        cs.secondary.copy(alpha = 0.55f)
+                                        stargateColors.chevronIdle
                                     },
                                 ),
                         )
@@ -1137,7 +1143,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Text(
                     text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = stargateColors.labelColor,
                 )
             }
         }
@@ -1279,9 +1285,9 @@ private fun ColumnScope.LoginBrandHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("login_header_mac_aqua")
                     .macAquaPinstripe()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("login_header_mac_aqua"),
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -4062,10 +4068,21 @@ private fun LoginFormCard(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    LoginFormCardContainer(modifier = modifier.testTag("login_form_card")) {
-        val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
-        LoginBrandHeader(brandHeader = brandHeader)
+    val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
+    val hoistMacAquaHeader = look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR
+    LoginFormCardContainer(
+        modifier = modifier.testTag("login_form_card"),
+        headerContent = if (hoistMacAquaHeader) {
+            { LoginBrandHeader(brandHeader = brandHeader) }
+        } else {
+            null
+        },
+    ) {
+        if (!hoistMacAquaHeader) {
+            LoginBrandHeader(brandHeader = brandHeader)
+        }
 
         LoginModeToggleBar(
             isOfflineMode = state.grid.kind == DestinationKind.LINKPOINT_WORLD,
@@ -4663,9 +4680,38 @@ internal fun LoginCardShell(
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            shape = look.cardShape,
+            containerColor = look.cardSurface.copy(alpha = 1f),
+            contentColor = look.cardContentColor,
+            border = look.cardBorder,
+            useDefaultBorder = false,
+            shadowElevation = look.cardElevation,
+            applySurfaceTreatment = false,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (headerContent != null) {
+                    headerContent()
+                    ThemedHorizontalDivider()
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+        return
+    }
     when (look.look.card) {
         CardStyle.FLAT -> {
             Column(

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
@@ -270,6 +271,8 @@ class McpSessionBridgeImpl(
             }
 
             "select_ao_set" -> selectAoSetTool(arguments)
+
+            "trigger_hud_macro" -> triggerHudMacroTool(arguments)
 
             // ---- Weather & Cinematic Photography ----
             "set_weather" -> {
@@ -1350,6 +1353,25 @@ class McpSessionBridgeImpl(
         )
     }
 
+    private fun triggerHudMacroTool(arguments: JsonObject): McpExecutionResult {
+        val macroId = arguments.argNonBlank("macroId")
+        val macroName = arguments.argNonBlank("macroName")
+        if (macroId == null && macroName == null) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Specify 'macroId' or 'macroName' to trigger a saved HUD tap macro.",
+            )
+        }
+        val result = when {
+            macroId != null -> host.triggerHudTapMacroById(macroId)
+            else -> host.triggerHudTapMacroByName(macroName!!)
+        }
+        return McpExecutionResult(
+            isError = !result.succeeded,
+            text = result.message,
+        )
+    }
+
     private fun selectAoSetTool(arguments: JsonObject): McpExecutionResult {
         val setIdArg = arguments.argTrimmed("setId")
         val setNameArg = arguments.argTrimmed("setName")
@@ -2119,6 +2141,14 @@ class McpSessionBridgeImpl(
                 preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
                 gpuOverloaded = stats.gpuOverloaded ?: false,
             )
+            val pipelineTelemetry = RenderPipelineTelemetry(
+                backendLabel = stats.engineLabel,
+                maxRenderScalePercent = stats.maxRenderScalePercent,
+                skipFrameIdleCount = stats.skipFrameIdleCount,
+                skipFrameSpuriousCount = stats.skipFrameSpuriousCount,
+                skipFrameDisplayStuffedCount = stats.skipFrameDisplayStuffedCount,
+                skipFrameReclaimMemoryCount = stats.skipFrameReclaimMemoryCount,
+            )
             val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
             SceneDiagnosticsSnapshot(
                 regionName = region?.name ?: "Unknown Region",
@@ -2143,6 +2173,7 @@ class McpSessionBridgeImpl(
                 waterActive = false,
                 materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
                 objects = emptyList(),
+                pipelineTelemetry = pipelineTelemetry,
                 frameTelemetry = frameTelemetry,
                 uiFrameTelemetry = stats.uiFrameTelemetry,
                 assetTelemetry = host.assetPipelineTelemetrySnapshot(),
