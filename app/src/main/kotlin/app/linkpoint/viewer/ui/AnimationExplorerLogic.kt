@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -168,16 +171,21 @@ object AnimationExplorerLogic {
         }
     }
 
-    /** Format a compact relative age label such as `"Just now"`, `"2m ago"`, `"1h ago"`, or `"—"`. */
-    fun formatRelativeAge(startedAtMs: Long, nowMs: Long): String {
+    /** Format a compact localized relative age label such as `"Just now"`, `"2m ago"`, `"1h ago"`, or `"—"`. */
+    fun formatRelativeAge(
+        startedAtMs: Long,
+        nowMs: Long,
+        context: Context,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String {
         if (startedAtMs <= 0L) return "—"
         val deltaSec = ((nowMs - startedAtMs) / 1_000L).coerceAtLeast(0L)
-        return when {
-            deltaSec < 60L -> "Just now"
-            deltaSec < 3_600L -> "${deltaSec / 60L}m ago"
-            deltaSec < 86_400L -> "${deltaSec / 3_600L}h ago"
-            else -> "${deltaSec / 86_400L}d ago"
-        }
+        return InventoryActionLogic.formatRelativeAgeSecondsLocalized(
+            elapsedSeconds = deltaSec,
+            context = context,
+            includeMonths = false,
+            locale = locale,
+        )
     }
 
     private fun AvatarName.preferredName(): String? = displayName.trim().takeIf { it.isNotEmpty() }

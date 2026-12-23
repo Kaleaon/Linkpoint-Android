@@ -10,20 +10,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +41,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -66,14 +67,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -86,7 +88,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -267,6 +268,7 @@ internal suspend fun confirmSnapshotUpload(
  * aspect-safe `Crop`/`Fit` framing, resolution preset chips, editable name & description,
  * local `Save to Device`, and two-step JPEG2000 Photo Album upload with explicit L$ confirmation.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SnapshotPreviewSheet(
     host: ViewerHost,
@@ -547,554 +549,544 @@ fun SnapshotPreviewSheet(
     val canDismiss = uploadState !is SnapshotUploadState.Uploading && !isSubmittingSocial
 
     val sheetTitle = stringResource(R.string.snapshot_preview_title)
+    val headerFocusRequester = remember { FocusRequester() }
     val dismissSheet = {
         activeUploadJob?.cancel()
         activeUploadJob = null
         onDismiss()
     }
 
-    AccessibleModalOverlayHost(
-        paneTitle = sheetTitle,
-        onDismiss = dismissSheet,
+    ThemedBottomSheet(
+        onDismissRequest = dismissSheet,
+        paneTitleText = sheetTitle,
         modifier = modifier,
         canDismiss = canDismiss,
-        scrimColor = LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f),
-        contentAlignment = Alignment.BottomCenter,
+        delegateHeaderFocus = true,
+        headerFocusRequester = headerFocusRequester,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         scrimTestTag = "snapshot_preview_backdrop",
-    ) { headerFocusRequester, dismissOverlay ->
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+    ) {
+        val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
+        Column(
             modifier = Modifier
-                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .safeAreaChromePadding()
-                .accessibleOverlayPane(sheetTitle)
-                .testTag("snapshot_preview_sheet"),
-            shape = LocalLinkpointLayout.current.topSheetShape(),
+                .then(
+                    if (isBottomSheet) {
+                        Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    } else {
+                        Modifier
+                    },
+                )
+                .testTag("snapshot_preview_sheet")
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Drag handle
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 32.dp, height = 4.dp)
-                            .clip(LocalLinkpointLayout.current.dragHandleShape())
-                            .background(cs.outlineVariant.copy(alpha = 0.8f)),
-                    )
-                }
+            // Header: title + Retake + Close
+            SnapshotPreviewHeader(
+                sheetTitle = sheetTitle,
+                headerFocusRequester = headerFocusRequester,
+                retakeEnabled = !retaking && !isBusySubmitting && !savingToDevice,
+                canDismiss = canDismiss,
+                onRetake = {
+                    invalidateQuote()
+                    inlineStatus = null
+                    inlineStatusIsError = false
+                    onRetake()
+                },
+                onDismiss = {
+                    if (canDismiss) {
+                        dismissSheet()
+                    }
+                },
+            )
 
-                // Header: title + Retake + Close
-                SnapshotPreviewHeader(
-                    sheetTitle = sheetTitle,
-                    headerFocusRequester = headerFocusRequester,
-                    retakeEnabled = !retaking && !isBusySubmitting && !savingToDevice,
-                    canDismiss = canDismiss,
-                    onRetake = {
+            // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
+            val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
+            val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
+            val previewFormatLabel = if (activeStickerWebp) {
+                stringResource(R.string.snapshot_preview_sticker_webp_format)
+            } else {
+                stringResource(effectiveLocalFormat.labelRes)
+            }
+            SnapshotPreviewImageCard(
+                displayBmp = framedPreviewBitmap ?: rawBitmap,
+                beforeBmp = framedBeforeBitmap ?: beforeBitmap,
+                beforeBmpKey = beforeBitmap,
+                beforeLabel = beforeLabel,
+                retaking = retaking,
+                framingMode = framingMode,
+                isUploadingOrQuoting = isBusySubmitting,
+                showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
+                isAnimatedLoop = activeAnimatedWebp,
+                showTransparencyCheckerboard = activeTransparentCutout,
+                j2kW = j2kW,
+                j2kH = j2kH,
+                localW = previewLocalW,
+                localH = previewLocalH,
+                formatLabel = previewFormatLabel,
+                onFramingModeChange = { mode ->
+                    if (framingMode != mode) {
+                        framingMode = mode
                         invalidateQuote()
+                    }
+                },
+            )
+
+            // 2. Destination Selector Chips (Profile Feed, Postcard, Inventory, Device)
+            SnapshotPreviewDestinationRow(
+                selectedDestination = selectedDestination,
+                enabled = !isBusySubmitting && !savingToDevice && !sharingSnapshot,
+                onSelectDestination = { dest ->
+                    if (selectedDestination != dest) {
+                        selectedDestination = dest
                         inlineStatus = null
                         inlineStatusIsError = false
-                        onRetake()
-                    },
-                    onDismiss = dismissOverlay,
-                )
+                    }
+                },
+            )
 
-                // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
-                val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
-                val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
-                val previewFormatLabel = if (activeStickerWebp) {
-                    stringResource(R.string.snapshot_preview_sticker_webp_format)
-                } else {
-                    stringResource(effectiveLocalFormat.labelRes)
-                }
-                SnapshotPreviewImageCard(
-                    displayBmp = framedPreviewBitmap ?: rawBitmap,
-                    beforeBmp = framedBeforeBitmap ?: beforeBitmap,
-                    beforeBmpKey = beforeBitmap,
-                    beforeLabel = beforeLabel,
-                    retaking = retaking,
-                    framingMode = framingMode,
-                    isUploadingOrQuoting = isBusySubmitting,
-                    showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
-                    isAnimatedLoop = activeAnimatedWebp,
-                    showTransparencyCheckerboard = activeTransparentCutout,
-                    j2kW = j2kW,
-                    j2kH = j2kH,
-                    localW = previewLocalW,
-                    localH = previewLocalH,
-                    formatLabel = previewFormatLabel,
-                    onFramingModeChange = { mode ->
-                        if (framingMode != mode) {
-                            framingMode = mode
-                            invalidateQuote()
-                        }
-                    },
-                )
-
-                // 2. Destination Selector Chips (Profile Feed, Postcard, Inventory, Device)
-                SnapshotPreviewDestinationRow(
-                    selectedDestination = selectedDestination,
-                    enabled = !isBusySubmitting && !savingToDevice && !sharingSnapshot,
-                    onSelectDestination = { dest ->
-                        if (selectedDestination != dest) {
-                            selectedDestination = dest
+            // 3. Destination-specific form & controls
+            when (selectedDestination) {
+                SnapshotDestination.PROFILE_FEED -> {
+                    SnapshotPreviewProfileFeedSection(
+                        host = host,
+                        caption = profileCaption,
+                        onCaptionChange = { updated ->
+                            profileCaption = updated.take(WebProfileSnapshotClient.MAX_PROFILE_CAPTION_LENGTH)
+                        },
+                        includeLocation = includeLocationMetadata,
+                        onIncludeLocationChange = { includeLocationMetadata = it },
+                        hasProfileFeedSupport = hasProfileFeedSupport,
+                        isConnected = isConnected,
+                        posting = postingToProfile,
+                        enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
+                        inlineStatus = inlineStatus,
+                        inlineStatusIsError = inlineStatusIsError,
+                        onPost = {
+                            val bmp = rawBitmap ?: return@SnapshotPreviewProfileFeedSection
+                            if (bmp.isRecycled || !hasProfileFeedSupport || isBusySubmitting) return@SnapshotPreviewProfileFeedSection
+                            postingToProfile = true
                             inlineStatus = null
                             inlineStatusIsError = false
-                        }
-                    },
-                )
-
-                // 3. Destination-specific form & controls
-                when (selectedDestination) {
-                    SnapshotDestination.PROFILE_FEED -> {
-                        SnapshotPreviewProfileFeedSection(
-                            host = host,
-                            caption = profileCaption,
-                            onCaptionChange = { updated ->
-                                profileCaption = updated.take(WebProfileSnapshotClient.MAX_PROFILE_CAPTION_LENGTH)
-                            },
-                            includeLocation = includeLocationMetadata,
-                            onIncludeLocationChange = { includeLocationMetadata = it },
-                            hasProfileFeedSupport = hasProfileFeedSupport,
-                            isConnected = isConnected,
-                            posting = postingToProfile,
-                            enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
-                            inlineStatus = inlineStatus,
-                            inlineStatusIsError = inlineStatusIsError,
-                            onPost = {
-                                val bmp = rawBitmap ?: return@SnapshotPreviewProfileFeedSection
-                                if (bmp.isRecycled || !hasProfileFeedSupport || isBusySubmitting) return@SnapshotPreviewProfileFeedSection
-                                postingToProfile = true
-                                inlineStatus = null
-                                inlineStatusIsError = false
-                                activeUploadJob = scope.launch {
-                                    try {
-                                        val pngBytes = SnapshotCapture.encodeBitmapForSocialUpload(
-                                            bitmap = bmp,
-                                            resolution = effectiveResolution,
-                                            framingMode = framingMode,
-                                            compressFormat = Bitmap.CompressFormat.PNG,
-                                            quality = 100,
-                                            includePostcardBadge = showPostcardBadge && !is360Panorama,
-                                            metadata = snapshotMetadata,
-                                            is360Panorama = is360Panorama,
-                                            deviceTier = deviceTier,
-                                            customSize = effectiveCustomSize,
-                                            maxDimension = 1920,
+                            activeUploadJob = scope.launch {
+                                try {
+                                    val pngBytes = SnapshotCapture.encodeBitmapForSocialUpload(
+                                        bitmap = bmp,
+                                        resolution = effectiveResolution,
+                                        framingMode = framingMode,
+                                        compressFormat = Bitmap.CompressFormat.PNG,
+                                        quality = 100,
+                                        includePostcardBadge = showPostcardBadge && !is360Panorama,
+                                        metadata = snapshotMetadata,
+                                        is360Panorama = is360Panorama,
+                                        deviceTier = deviceTier,
+                                        customSize = effectiveCustomSize,
+                                        maxDimension = 1920,
+                                    )
+                                    val _ = if (profileFeedUploaderOverride != null) {
+                                        profileFeedUploaderOverride(pngBytes, profileCaption, includeLocationMetadata)
+                                    } else {
+                                        host.session.uploadSnapshotToProfileFeed(
+                                            pngBytes = pngBytes,
+                                            caption = profileCaption,
+                                            includeLocation = includeLocationMetadata,
                                         )
-                                        val _ = if (profileFeedUploaderOverride != null) {
-                                            profileFeedUploaderOverride(pngBytes, profileCaption, includeLocationMetadata)
-                                        } else {
-                                            host.session.uploadSnapshotToProfileFeed(
-                                                pngBytes = pngBytes,
-                                                caption = profileCaption,
-                                                includeLocation = includeLocationMetadata,
-                                            )
-                                        }
-                                        val msg = ctx.getString(R.string.snapshot_preview_profile_posted_banner)
-                                        performHaptic(HapticEffect.CONFIRM)
-                                        inlineStatus = msg
-                                        inlineStatusIsError = false
-                                        onStatusMessage(msg)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        val reason = e.toUserFacingError(
-                                            context = ctx,
-                                            fallbackResId = R.string.phototools_error_unknown,
-                                            logTag = "SnapshotPreview",
-                                        )
-                                        val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
-                                        performHaptic(HapticEffect.REJECT)
-                                        inlineStatus = msg
-                                        inlineStatusIsError = true
-                                        onStatusMessage(msg)
-                                    } finally {
-                                        postingToProfile = false
                                     }
-                                }
-                            },
-                        )
-                    }
-
-                    SnapshotDestination.POSTCARD -> {
-                        SnapshotPreviewPostcardSection(
-                            host = host,
-                            recipientEmail = postcardTo,
-                            onRecipientEmailChange = {
-                                postcardTo = it
-                                postcardToTouched = true
-                            },
-                            recipientEmailInvalid = postcardToTouched && !EmailValidator.isValidEmail(postcardTo),
-                            senderName = postcardSender,
-                            onSenderNameChange = { postcardSender = it.take(SNAPSHOT_MAX_NAME_LENGTH) },
-                            subject = postcardSubject,
-                            onSubjectChange = { postcardSubject = it.take(SNAPSHOT_MAX_POSTCARD_SUBJECT_LENGTH) },
-                            message = postcardMessage,
-                            onMessageChange = { postcardMessage = it.take(SNAPSHOT_MAX_POSTCARD_MESSAGE_LENGTH) },
-                            hasSendPostcardCap = hasSendPostcardCap,
-                            isConnected = isConnected,
-                            sending = sendingPostcard,
-                            enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
-                            inlineStatus = inlineStatus,
-                            inlineStatusIsError = inlineStatusIsError,
-                            onSend = {
-                                postcardToTouched = true
-                                if (!EmailValidator.isValidEmail(postcardTo)) {
-                                    val msg = ctx.getString(R.string.snapshot_preview_postcard_to_invalid)
+                                    val msg = ctx.getString(R.string.snapshot_preview_profile_posted_banner)
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    inlineStatus = msg
+                                    inlineStatusIsError = false
+                                    onStatusMessage(msg)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    val reason = e.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                    val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
                                     performHaptic(HapticEffect.REJECT)
                                     inlineStatus = msg
                                     inlineStatusIsError = true
-                                    return@SnapshotPreviewPostcardSection
+                                    onStatusMessage(msg)
+                                } finally {
+                                    postingToProfile = false
                                 }
-                                val bmp = rawBitmap ?: return@SnapshotPreviewPostcardSection
-                                if (bmp.isRecycled || !hasSendPostcardCap || isBusySubmitting) return@SnapshotPreviewPostcardSection
-                                sendingPostcard = true
+                            }
+                        },
+                    )
+                }
+
+                SnapshotDestination.POSTCARD -> {
+                    SnapshotPreviewPostcardSection(
+                        host = host,
+                        recipientEmail = postcardTo,
+                        onRecipientEmailChange = {
+                            postcardTo = it
+                            postcardToTouched = true
+                        },
+                        recipientEmailInvalid = postcardToTouched && !EmailValidator.isValidEmail(postcardTo),
+                        senderName = postcardSender,
+                        onSenderNameChange = { postcardSender = it.take(SNAPSHOT_MAX_NAME_LENGTH) },
+                        subject = postcardSubject,
+                        onSubjectChange = { postcardSubject = it.take(SNAPSHOT_MAX_POSTCARD_SUBJECT_LENGTH) },
+                        message = postcardMessage,
+                        onMessageChange = { postcardMessage = it.take(SNAPSHOT_MAX_POSTCARD_MESSAGE_LENGTH) },
+                        hasSendPostcardCap = hasSendPostcardCap,
+                        isConnected = isConnected,
+                        sending = sendingPostcard,
+                        enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
+                        inlineStatus = inlineStatus,
+                        inlineStatusIsError = inlineStatusIsError,
+                        onSend = {
+                            postcardToTouched = true
+                            if (!EmailValidator.isValidEmail(postcardTo)) {
+                                val msg = ctx.getString(R.string.snapshot_preview_postcard_to_invalid)
+                                performHaptic(HapticEffect.REJECT)
+                                inlineStatus = msg
+                                inlineStatusIsError = true
+                                return@SnapshotPreviewPostcardSection
+                            }
+                            val bmp = rawBitmap ?: return@SnapshotPreviewPostcardSection
+                            if (bmp.isRecycled || !hasSendPostcardCap || isBusySubmitting) return@SnapshotPreviewPostcardSection
+                            sendingPostcard = true
+                            inlineStatus = null
+                            inlineStatusIsError = false
+                            activeUploadJob = scope.launch {
+                                try {
+                                    val jpegBytes = SnapshotCapture.encodeBitmapForSocialUpload(
+                                        bitmap = bmp,
+                                        resolution = effectiveResolution,
+                                        framingMode = framingMode,
+                                        compressFormat = Bitmap.CompressFormat.JPEG,
+                                        quality = 85,
+                                        includePostcardBadge = showPostcardBadge && !is360Panorama,
+                                        metadata = snapshotMetadata,
+                                        is360Panorama = is360Panorama,
+                                        deviceTier = deviceTier,
+                                        customSize = effectiveCustomSize,
+                                        maxDimension = 1024,
+                                    )
+                                    if (postcardSenderOverride != null) {
+                                        postcardSenderOverride(
+                                            jpegBytes,
+                                            postcardTo.trim(),
+                                            postcardSender.trim(),
+                                            postcardSubject.trim(),
+                                            postcardMessage.trim(),
+                                        )
+                                    } else {
+                                        host.session.sendSnapshotPostcard(
+                                            jpegBytes = jpegBytes,
+                                            recipientEmail = postcardTo.trim(),
+                                            senderName = postcardSender.trim(),
+                                            subject = postcardSubject.trim(),
+                                            message = postcardMessage.trim(),
+                                        )
+                                    }
+                                    val msg = ctx.getString(R.string.snapshot_preview_postcard_sent_banner)
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    inlineStatus = msg
+                                    inlineStatusIsError = false
+                                    onStatusMessage(msg)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    val reason = e.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                    val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)
+                                    performHaptic(HapticEffect.REJECT)
+                                    inlineStatus = msg
+                                    inlineStatusIsError = true
+                                    onStatusMessage(msg)
+                                } finally {
+                                    sendingPostcard = false
+                                }
+                            }
+                        },
+                    )
+                }
+
+                SnapshotDestination.DEVICE, SnapshotDestination.INVENTORY -> {
+                    // Resolution Preset, Custom Dimensions & Local Format Chips
+                    SnapshotPreviewResolutionAndFormatSection(
+                        host = host,
+                        deviceTier = deviceTier,
+                        allowedResolutions = allowedResolutions,
+                        effectiveResolution = effectiveResolution,
+                        effectiveCustomSize = effectiveCustomSize,
+                        is360Panorama = is360Panorama,
+                        isUploadingOrQuoting = isBusySubmitting,
+                        allowedFormats = allowedFormats,
+                        effectiveFormat = effectiveLocalFormat,
+                        savingToDevice = savingToDevice,
+                        transparentCutoutActive = activeTransparentCutout,
+                        stickerWebpActive = activeStickerWebp,
+                        onSelectResolution = { res ->
+                            onSelectResolution(res)
+                            invalidateQuote()
+                        },
+                        onCustomSnapshotSizeChange = { updated ->
+                            onCustomSnapshotSizeChange(updated)
+                            invalidateQuote()
+                        },
+                        onSelectFormat = onSelectFormat,
+                    )
+
+                    if (chromaKeyAvailable) {
+                        SnapshotPreviewCutoutSection(
+                            transparentCutoutEnabled = transparentCutoutEnabled,
+                            onTransparentCutoutEnabledChange = { enabled ->
+                                transparentCutoutEnabled = enabled
+                                if (enabled && selectedFormat != SnapshotFormat.PNG) {
+                                    onSelectFormat(SnapshotFormat.PNG)
+                                }
+                                if (!enabled) {
+                                    exportStickerWebp = false
+                                }
+                            },
+                            exportStickerWebp = exportStickerWebp,
+                            onExportStickerWebpChange = { exportStickerWebp = it },
+                            tolerance = chromaKeyTolerance,
+                            onToleranceChange = { chromaKeyTolerance = it },
+                            enabled = !retaking && !savingToDevice && !sharingSnapshot,
+                        )
+                    }
+
+                    // Snapshot Name & Description Inputs
+                    SnapshotPreviewMetadataFieldsSection(
+                        host = host,
+                        snapshotName = snapshotName,
+                        snapshotDescription = snapshotDescription,
+                        enabled = !isBusySubmitting,
+                        onSnapshotNameChange = { updated ->
+                            val sanitized = sanitizeSnapshotName(updated)
+                            if (sanitized != snapshotName) {
+                                snapshotName = sanitized
+                                invalidateQuote()
+                            }
+                        },
+                        onSnapshotDescriptionChange = { updated ->
+                            val sanitized = sanitizeSnapshotDescription(updated)
+                            if (sanitized != snapshotDescription) {
+                                snapshotDescription = sanitized
+                                invalidateQuote()
+                            }
+                        },
+                    )
+
+                    SnapshotPreviewOptionsSection(
+                        hideHudBeforeCapture = hideHudBeforeCapture,
+                        onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+                        freezeFrameEnabled = freezeFrameEnabled,
+                        onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
+                        is360Panorama = is360Panorama,
+                        showPostcardBadge = showPostcardBadge,
+                        onShowPostcardBadgeChange = { enabled ->
+                            showPostcardBadge = enabled
+                            invalidateQuote()
+                        },
+                        includeLocationMetadata = includeLocationMetadata,
+                        onIncludeLocationMetadataChange = { includeLocationMetadata = it },
+                        includePhotographerAttribution = includePhotographerAttribution,
+                        onIncludePhotographerAttributionChange = { includePhotographerAttribution = it },
+                        retaking = retaking,
+                        isUploadingOrQuoting = isBusySubmitting,
+                        savingToDevice = savingToDevice,
+                        sharingSnapshot = sharingSnapshot,
+                    )
+
+                    if (motionExportAvailable) {
+                        SnapshotPreviewMotionSection(
+                            includeMotionPhoto = includeMotionPhoto,
+                            onIncludeMotionPhotoChange = { includeMotionPhoto = it },
+                            exportAnimatedWebp = exportAnimatedWebp,
+                            onExportAnimatedWebpChange = { exportAnimatedWebp = it },
+                            effectiveFormat = effectiveLocalFormat,
+                            enabled = !retaking && !savingToDevice && !sharingSnapshot && !activeTransparentCutout,
+                        )
+                    }
+
+                    if (selectedDestination == SnapshotDestination.DEVICE) {
+                        SnapshotPreviewDeviceSection(
+                            hasValidBitmap = hasValidBitmap,
+                            retaking = retaking,
+                            savingToDevice = savingToDevice,
+                            sharingSnapshot = sharingSnapshot,
+                            isBusySubmitting = isBusySubmitting,
+                            inlineStatus = inlineStatus,
+                            inlineStatusIsError = inlineStatusIsError,
+                            onSaveToDevice = {
+                                val bmp = rawBitmap
+                                if (bmp == null || bmp.isRecycled || savingToDevice || sharingSnapshot) return@SnapshotPreviewDeviceSection
+                                savingToDevice = true
                                 inlineStatus = null
                                 inlineStatusIsError = false
-                                activeUploadJob = scope.launch {
+                                scope.launch {
                                     try {
-                                        val jpegBytes = SnapshotCapture.encodeBitmapForSocialUpload(
+                                        val saved = saveSnapshotPreviewToDevice(
+                                            context = ctx,
                                             bitmap = bmp,
+                                            format = effectiveLocalFormat,
                                             resolution = effectiveResolution,
+                                            customSize = effectiveCustomSize,
                                             framingMode = framingMode,
-                                            compressFormat = Bitmap.CompressFormat.JPEG,
-                                            quality = 85,
-                                            includePostcardBadge = showPostcardBadge && !is360Panorama,
+                                            fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
+                                            includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                             is360Panorama = is360Panorama,
                                             deviceTier = deviceTier,
-                                            customSize = effectiveCustomSize,
-                                            maxDimension = 1024,
+                                            batterySaverEnabled = effectiveBatterySaver,
+                                            severeThermalActive = isSevereThermal,
+                                            thermalProtectionActive = thermalProtectionActive,
+                                            motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
+                                            exportAnimatedWebp = activeAnimatedWebp,
+                                            animatedWebpClip = motionReplayClip,
+                                            animatedWebpExporter = animatedWebpExporter,
+                                            chromaKeyConfig = activeChromaKeyConfig,
+                                            exportStickerWebp = activeStickerWebp,
+                                            journalStore = host.snapshotJournalStore,
+                                            accountScope = host.activeAccountKey(),
                                         )
-                                        if (postcardSenderOverride != null) {
-                                            postcardSenderOverride(
-                                                jpegBytes,
-                                                postcardTo.trim(),
-                                                postcardSender.trim(),
-                                                postcardSubject.trim(),
-                                                postcardMessage.trim(),
-                                            )
+                                        if (saved != null) {
+                                            val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
+                                            performHaptic(HapticEffect.CONFIRM)
+                                            inlineStatus = msg
+                                            inlineStatusIsError = false
+                                            onStatusMessage(msg)
                                         } else {
-                                            host.session.sendSnapshotPostcard(
-                                                jpegBytes = jpegBytes,
-                                                recipientEmail = postcardTo.trim(),
-                                                senderName = postcardSender.trim(),
-                                                subject = postcardSubject.trim(),
-                                                message = postcardMessage.trim(),
+                                            val msg = ctx.getString(
+                                                when {
+                                                    activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
+                                                    activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
+                                                    else -> R.string.phototools_status_snapshot_failed
+                                                },
                                             )
+                                            performHaptic(HapticEffect.REJECT)
+                                            inlineStatus = msg
+                                            inlineStatusIsError = true
+                                            onStatusMessage(msg)
                                         }
-                                        val msg = ctx.getString(R.string.snapshot_preview_postcard_sent_banner)
-                                        performHaptic(HapticEffect.CONFIRM)
-                                        inlineStatus = msg
-                                        inlineStatusIsError = false
-                                        onStatusMessage(msg)
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        val reason = e.toUserFacingError(
+                                        val msg = e.toUserFacingError(
                                             context = ctx,
-                                            fallbackResId = R.string.phototools_error_unknown,
+                                            fallbackResId = R.string.phototools_status_snapshot_failed,
                                             logTag = "SnapshotPreview",
                                         )
-                                        val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
                                         inlineStatusIsError = true
                                         onStatusMessage(msg)
                                     } finally {
-                                        sendingPostcard = false
+                                        savingToDevice = false
+                                    }
+                                }
+                            },
+                            onShare = {
+                                val bmp = rawBitmap
+                                if (bmp == null || bmp.isRecycled || sharingSnapshot || savingToDevice) return@SnapshotPreviewDeviceSection
+                                sharingSnapshot = true
+                                inlineStatus = null
+                                inlineStatusIsError = false
+                                val chooserTitle = ctx.getString(R.string.snapshot_preview_share_chooser_title)
+                                scope.launch {
+                                    try {
+                                        val prepared = prepareSnapshotPreviewForShare(
+                                            context = ctx,
+                                            bitmap = bmp,
+                                            format = effectiveLocalFormat,
+                                            resolution = effectiveResolution,
+                                            customSize = effectiveCustomSize,
+                                            framingMode = framingMode,
+                                            fileNamePrefix = snapshotName,
+                                            metadata = snapshotMetadata,
+                                            includePostcardBadge = showPostcardBadge && !activeStickerWebp,
+                                            is360Panorama = is360Panorama,
+                                            deviceTier = deviceTier,
+                                            batterySaverEnabled = effectiveBatterySaver,
+                                            severeThermalActive = isSevereThermal,
+                                            thermalProtectionActive = thermalProtectionActive,
+                                            motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
+                                            exportAnimatedWebp = activeAnimatedWebp,
+                                            animatedWebpClip = motionReplayClip,
+                                            animatedWebpExporter = animatedWebpExporter,
+                                            chromaKeyConfig = activeChromaKeyConfig,
+                                            exportStickerWebp = activeStickerWebp,
+                                        )
+                                        if (prepared != null) {
+                                            performHaptic(HapticEffect.CONFIRM)
+                                            SnapshotCapture.launchShareIntent(ctx, prepared, chooserTitle)
+                                        } else {
+                                            val msg = ctx.getString(
+                                                when {
+                                                    activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
+                                                    activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
+                                                    else -> R.string.snapshot_preview_share_failed
+                                                },
+                                            )
+                                            performHaptic(HapticEffect.REJECT)
+                                            inlineStatus = msg
+                                            inlineStatusIsError = true
+                                            onStatusMessage(msg)
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        val msg = e.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.snapshot_preview_share_failed,
+                                            logTag = "SnapshotPreview",
+                                        )
+                                        performHaptic(HapticEffect.REJECT)
+                                        inlineStatus = msg
+                                        inlineStatusIsError = true
+                                        onStatusMessage(msg)
+                                    } finally {
+                                        sharingSnapshot = false
                                     }
                                 }
                             },
                         )
-                    }
-
-                    SnapshotDestination.DEVICE, SnapshotDestination.INVENTORY -> {
-                        // Resolution Preset, Custom Dimensions & Local Format Chips
-                        SnapshotPreviewResolutionAndFormatSection(
+                    } else {
+                        SnapshotPreviewInventorySection(
                             host = host,
-                            deviceTier = deviceTier,
-                            allowedResolutions = allowedResolutions,
-                            effectiveResolution = effectiveResolution,
-                            effectiveCustomSize = effectiveCustomSize,
-                            is360Panorama = is360Panorama,
-                            isUploadingOrQuoting = isBusySubmitting,
-                            allowedFormats = allowedFormats,
-                            effectiveFormat = effectiveLocalFormat,
-                            savingToDevice = savingToDevice,
-                            transparentCutoutActive = activeTransparentCutout,
-                            stickerWebpActive = activeStickerWebp,
-                            onSelectResolution = { res ->
-                                onSelectResolution(res)
-                                invalidateQuote()
-                            },
-                            onCustomSnapshotSizeChange = { updated ->
-                                onCustomSnapshotSizeChange(updated)
-                                invalidateQuote()
-                            },
-                            onSelectFormat = onSelectFormat,
-                        )
-
-                        if (chromaKeyAvailable) {
-                            SnapshotPreviewCutoutSection(
-                                transparentCutoutEnabled = transparentCutoutEnabled,
-                                onTransparentCutoutEnabledChange = { enabled ->
-                                    transparentCutoutEnabled = enabled
-                                    if (enabled && selectedFormat != SnapshotFormat.PNG) {
-                                        onSelectFormat(SnapshotFormat.PNG)
-                                    }
-                                    if (!enabled) {
-                                        exportStickerWebp = false
-                                    }
-                                },
-                                exportStickerWebp = exportStickerWebp,
-                                onExportStickerWebpChange = { exportStickerWebp = it },
-                                tolerance = chromaKeyTolerance,
-                                onToleranceChange = { chromaKeyTolerance = it },
-                                enabled = !retaking && !savingToDevice && !sharingSnapshot,
-                            )
-                        }
-
-                        // Snapshot Name & Description Inputs
-                        SnapshotPreviewMetadataFieldsSection(
-                            host = host,
+                            rawBitmap = rawBitmap,
+                            photoAlbumName = photoAlbumName,
+                            uploadState = uploadState,
+                            onUploadStateChange = { uploadState = it },
+                            hasUploadCap = hasUploadCap,
+                            hasValidBitmap = hasValidBitmap,
+                            isConnected = isConnected,
+                            retaking = retaking,
+                            isBusySubmitting = isBusySubmitting,
+                            sharingSnapshot = sharingSnapshot,
+                            inlineStatus = inlineStatus,
+                            inlineStatusIsError = inlineStatusIsError,
                             snapshotName = snapshotName,
                             snapshotDescription = snapshotDescription,
-                            enabled = !isBusySubmitting,
-                            onSnapshotNameChange = { updated ->
-                                val sanitized = sanitizeSnapshotName(updated)
-                                if (sanitized != snapshotName) {
-                                    snapshotName = sanitized
-                                    invalidateQuote()
-                                }
-                            },
-                            onSnapshotDescriptionChange = { updated ->
-                                val sanitized = sanitizeSnapshotDescription(updated)
-                                if (sanitized != snapshotDescription) {
-                                    snapshotDescription = sanitized
-                                    invalidateQuote()
-                                }
-                            },
-                        )
-
-                        SnapshotPreviewOptionsSection(
-                            hideHudBeforeCapture = hideHudBeforeCapture,
-                            onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
-                            freezeFrameEnabled = freezeFrameEnabled,
-                            onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
-                            is360Panorama = is360Panorama,
                             showPostcardBadge = showPostcardBadge,
-                            onShowPostcardBadgeChange = { enabled ->
-                                showPostcardBadge = enabled
-                                invalidateQuote()
+                            is360Panorama = is360Panorama,
+                            effectiveResolution = effectiveResolution,
+                            effectiveCustomSize = effectiveCustomSize,
+                            framingMode = framingMode,
+                            deviceTier = deviceTier,
+                            snapshotMetadata = snapshotMetadata,
+                            quoteProviderOverride = quoteProviderOverride,
+                            onStartUploadJob = { activeUploadJob = it },
+                            onInlineStatus = { msg, isError ->
+                                inlineStatus = msg
+                                inlineStatusIsError = isError
                             },
-                            includeLocationMetadata = includeLocationMetadata,
-                            onIncludeLocationMetadataChange = { includeLocationMetadata = it },
-                            includePhotographerAttribution = includePhotographerAttribution,
-                            onIncludePhotographerAttributionChange = { includePhotographerAttribution = it },
-                            retaking = retaking,
-                            isUploadingOrQuoting = isBusySubmitting,
-                            savingToDevice = savingToDevice,
-                            sharingSnapshot = sharingSnapshot,
+                            onStatusMessage = onStatusMessage,
+                            performHaptic = performHaptic,
                         )
-
-                        if (motionExportAvailable) {
-                            SnapshotPreviewMotionSection(
-                                includeMotionPhoto = includeMotionPhoto,
-                                onIncludeMotionPhotoChange = { includeMotionPhoto = it },
-                                exportAnimatedWebp = exportAnimatedWebp,
-                                onExportAnimatedWebpChange = { exportAnimatedWebp = it },
-                                effectiveFormat = effectiveLocalFormat,
-                                enabled = !retaking && !savingToDevice && !sharingSnapshot && !activeTransparentCutout,
-                            )
-                        }
-
-                        if (selectedDestination == SnapshotDestination.DEVICE) {
-                            SnapshotPreviewDeviceSection(
-                                hasValidBitmap = hasValidBitmap,
-                                retaking = retaking,
-                                savingToDevice = savingToDevice,
-                                sharingSnapshot = sharingSnapshot,
-                                isBusySubmitting = isBusySubmitting,
-                                inlineStatus = inlineStatus,
-                                inlineStatusIsError = inlineStatusIsError,
-                                onSaveToDevice = {
-                                    val bmp = rawBitmap
-                                    if (bmp == null || bmp.isRecycled || savingToDevice || sharingSnapshot) return@SnapshotPreviewDeviceSection
-                                    savingToDevice = true
-                                    inlineStatus = null
-                                    inlineStatusIsError = false
-                                    scope.launch {
-                                        try {
-                                            val saved = saveSnapshotPreviewToDevice(
-                                                context = ctx,
-                                                bitmap = bmp,
-                                                format = effectiveLocalFormat,
-                                                resolution = effectiveResolution,
-                                                customSize = effectiveCustomSize,
-                                                framingMode = framingMode,
-                                                fileNamePrefix = snapshotName,
-                                                metadata = snapshotMetadata,
-                                                includePostcardBadge = showPostcardBadge && !activeStickerWebp,
-                                                is360Panorama = is360Panorama,
-                                                deviceTier = deviceTier,
-                                                batterySaverEnabled = effectiveBatterySaver,
-                                                severeThermalActive = isSevereThermal,
-                                                thermalProtectionActive = thermalProtectionActive,
-                                                motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
-                                                exportAnimatedWebp = activeAnimatedWebp,
-                                                animatedWebpClip = motionReplayClip,
-                                                animatedWebpExporter = animatedWebpExporter,
-                                                chromaKeyConfig = activeChromaKeyConfig,
-                                                exportStickerWebp = activeStickerWebp,
-                                                journalStore = host.snapshotJournalStore,
-                                                accountScope = host.activeAccountKey(),
-                                            )
-                                            if (saved != null) {
-                                                val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
-                                                performHaptic(HapticEffect.CONFIRM)
-                                                inlineStatus = msg
-                                                inlineStatusIsError = false
-                                                onStatusMessage(msg)
-                                            } else {
-                                                val msg = ctx.getString(
-                                                    when {
-                                                        activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
-                                                        activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
-                                                        else -> R.string.phototools_status_snapshot_failed
-                                                    },
-                                                )
-                                                performHaptic(HapticEffect.REJECT)
-                                                inlineStatus = msg
-                                                inlineStatusIsError = true
-                                                onStatusMessage(msg)
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            val msg = e.toUserFacingError(
-                                                context = ctx,
-                                                fallbackResId = R.string.phototools_status_snapshot_failed,
-                                                logTag = "SnapshotPreview",
-                                            )
-                                            performHaptic(HapticEffect.REJECT)
-                                            inlineStatus = msg
-                                            inlineStatusIsError = true
-                                            onStatusMessage(msg)
-                                        } finally {
-                                            savingToDevice = false
-                                        }
-                                    }
-                                },
-                                onShare = {
-                                    val bmp = rawBitmap
-                                    if (bmp == null || bmp.isRecycled || sharingSnapshot || savingToDevice) return@SnapshotPreviewDeviceSection
-                                    sharingSnapshot = true
-                                    inlineStatus = null
-                                    inlineStatusIsError = false
-                                    val chooserTitle = ctx.getString(R.string.snapshot_preview_share_chooser_title)
-                                    scope.launch {
-                                        try {
-                                            val prepared = prepareSnapshotPreviewForShare(
-                                                context = ctx,
-                                                bitmap = bmp,
-                                                format = effectiveLocalFormat,
-                                                resolution = effectiveResolution,
-                                                customSize = effectiveCustomSize,
-                                                framingMode = framingMode,
-                                                fileNamePrefix = snapshotName,
-                                                metadata = snapshotMetadata,
-                                                includePostcardBadge = showPostcardBadge && !activeStickerWebp,
-                                                is360Panorama = is360Panorama,
-                                                deviceTier = deviceTier,
-                                                batterySaverEnabled = effectiveBatterySaver,
-                                                severeThermalActive = isSevereThermal,
-                                                thermalProtectionActive = thermalProtectionActive,
-                                                motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
-                                                exportAnimatedWebp = activeAnimatedWebp,
-                                                animatedWebpClip = motionReplayClip,
-                                                animatedWebpExporter = animatedWebpExporter,
-                                                chromaKeyConfig = activeChromaKeyConfig,
-                                                exportStickerWebp = activeStickerWebp,
-                                            )
-                                            if (prepared != null) {
-                                                performHaptic(HapticEffect.CONFIRM)
-                                                SnapshotCapture.launchShareIntent(ctx, prepared, chooserTitle)
-                                            } else {
-                                                val msg = ctx.getString(
-                                                    when {
-                                                        activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
-                                                        activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
-                                                        else -> R.string.snapshot_preview_share_failed
-                                                    },
-                                                )
-                                                performHaptic(HapticEffect.REJECT)
-                                                inlineStatus = msg
-                                                inlineStatusIsError = true
-                                                onStatusMessage(msg)
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            val msg = e.toUserFacingError(
-                                                context = ctx,
-                                                fallbackResId = R.string.snapshot_preview_share_failed,
-                                                logTag = "SnapshotPreview",
-                                            )
-                                            performHaptic(HapticEffect.REJECT)
-                                            inlineStatus = msg
-                                            inlineStatusIsError = true
-                                            onStatusMessage(msg)
-                                        } finally {
-                                            sharingSnapshot = false
-                                        }
-                                    }
-                                },
-                            )
-                        } else {
-                            SnapshotPreviewInventorySection(
-                                host = host,
-                                rawBitmap = rawBitmap,
-                                photoAlbumName = photoAlbumName,
-                                uploadState = uploadState,
-                                onUploadStateChange = { uploadState = it },
-                                hasUploadCap = hasUploadCap,
-                                hasValidBitmap = hasValidBitmap,
-                                isConnected = isConnected,
-                                retaking = retaking,
-                                isBusySubmitting = isBusySubmitting,
-                                sharingSnapshot = sharingSnapshot,
-                                inlineStatus = inlineStatus,
-                                inlineStatusIsError = inlineStatusIsError,
-                                snapshotName = snapshotName,
-                                snapshotDescription = snapshotDescription,
-                                showPostcardBadge = showPostcardBadge,
-                                is360Panorama = is360Panorama,
-                                effectiveResolution = effectiveResolution,
-                                effectiveCustomSize = effectiveCustomSize,
-                                framingMode = framingMode,
-                                deviceTier = deviceTier,
-                                snapshotMetadata = snapshotMetadata,
-                                quoteProviderOverride = quoteProviderOverride,
-                                onStartUploadJob = { activeUploadJob = it },
-                                onInlineStatus = { msg, isError ->
-                                    inlineStatus = msg
-                                    inlineStatusIsError = isError
-                                },
-                                onStatusMessage = onStatusMessage,
-                                performHaptic = performHaptic,
-                            )
-                        }
                     }
                 }
             }

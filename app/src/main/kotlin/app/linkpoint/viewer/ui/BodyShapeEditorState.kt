@@ -98,11 +98,25 @@ internal data class BodyShapeEditorState(
         get() = hydrated && redoStack.isNotEmpty()
 
     val canCompare: Boolean
-        get() = hydrated && baselineParams != null && (comparingBaseline || !params.contentEquals(baselineParams))
+        get() = hydrated &&
+            baselineParams != null &&
+            (comparingBaseline || !slotBytesEqual(params, baselineParams, WearableType.SHAPE))
 
-    /** VisualParams to render in the live 3D scene (shows [baselineParams] while [comparingBaseline] is active). */
+    /**
+     * VisualParams to render in the live 3D scene (overlays [WearableType.SHAPE] bytes from
+     * [baselineParams] onto [params] while [comparingBaseline] is active so unsaved non-shape
+     * previews stay intact).
+     */
     val previewParams: ByteArray
-        get() = if (comparingBaseline && baselineParams != null) baselineParams else params
+        get() = if (comparingBaseline && baselineParams != null) {
+            copySlotParamBytes(
+                from = padVisualParams(baselineParams),
+                into = padVisualParams(params),
+                slot = WearableType.SHAPE,
+            )
+        } else {
+            params
+        }
 
     /** True when the current [params] represent a male avatar (`IDX_MALE`, id=80 >= 0.5). */
     val isMale: Boolean
@@ -781,13 +795,13 @@ internal data class BodyShapeEditorState(
     fun onToggleCompareBaseline(): BodyShapeEditorState {
         if (!hydrated || baselineParams == null) return this
         val nextComparing = !comparingBaseline
-        if (nextComparing && params.contentEquals(baselineParams)) return this
+        if (nextComparing && slotBytesEqual(params, baselineParams, WearableType.SHAPE)) return this
         return copy(comparingBaseline = nextComparing)
     }
 
     fun setComparingBaseline(comparing: Boolean): BodyShapeEditorState {
         if (!comparing) return copy(comparingBaseline = false)
-        if (!hydrated || baselineParams == null || params.contentEquals(baselineParams)) return this
+        if (!hydrated || baselineParams == null || slotBytesEqual(params, baselineParams, WearableType.SHAPE)) return this
         return copy(comparingBaseline = true)
     }
 
