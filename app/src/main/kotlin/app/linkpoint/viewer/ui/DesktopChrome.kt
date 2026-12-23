@@ -1072,20 +1072,23 @@ internal fun DesktopTaskbar(
         .heightIn(min = taskbarMinHeight)
         .then(
             when {
-                useFrostedGlass -> Modifier
-                    .shadow(chromeElevation, dockShape)
-                    .themedLiquidGlass(
-                        cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
-                        alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
-                        tintOverride = barContainerColor,
-                        rimWidth = chromeRuleWidth,
-                    )
-                    .clip(dockShape)
-                    .consumeDesktopOverlayPointers()
+                useFrostedGlass ->
+                    Modifier
+                        .shadow(chromeElevation, dockShape)
+                        .themedLiquidGlass(
+                            cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
+                            alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                            tintOverride = barContainerColor,
+                            rimWidth = chromeRuleWidth,
+                        )
+                        .clip(dockShape)
+                        .consumeDesktopOverlayPointers()
 
                 isFrosted -> Modifier.clip(dockShape).consumeDesktopOverlayPointers()
+
                 isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+
                 else -> Modifier
             },
         )
