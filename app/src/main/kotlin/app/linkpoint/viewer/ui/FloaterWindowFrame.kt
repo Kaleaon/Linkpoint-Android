@@ -403,7 +403,10 @@ internal fun FloaterWindowFrame(
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
-                val titleBarCornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium
+                val wc = look.desktopAdaptation.windowChrome
+                val titleBarCornerRadius = (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                    .takeIf { it > 0.dp }
+                    ?: if (shaded) layout.cornerSmall else layout.cornerMedium
                 val headerDecorationModifier = when {
                     isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
 
@@ -949,7 +952,9 @@ private fun FloaterCaptionButton(
                             useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
 
                             useRoundedBevel -> Modifier.roundedTactileBevel(
-                                cornerRadius = layout.cornerSmall,
+                                cornerRadius = look.desktopAdaptation.windowChrome.controlRadius
+                                    .takeIf { it > 0.dp }
+                                    ?: layout.cornerSmall,
                                 raised = !isPressed,
                                 drawRim = visualBorder == null,
                                 rimColor = cs.outlineVariant,

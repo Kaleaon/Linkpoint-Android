@@ -448,9 +448,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var minimiseClicks = 0
         var closeClicks = 0
 
+        val palette = Palettes.byKey("navy")
+        val skeuoWc = (palette.desktopAdaptation ?: LayoutPacks.SKEUOMORPH.desktopAdaptation).windowChrome
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("skeuomorph"),
+                palette = palette,
                 layout = LayoutPacks.SKEUOMORPH,
             ) {
                 val look = LocalLinkpointLook.current
@@ -489,8 +491,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertFalse(activeExpanded.isBevelFrame)
         assertFalse(activeExpanded.actionButtonUseBevel)
         assertNotNull(activeExpanded.border)
-        assertEquals(RoundedCornerShape(LayoutPacks.SKEUOMORPH.cornerMedium), activeExpanded.shape)
-        assertEquals(RoundedCornerShape(LayoutPacks.SKEUOMORPH.cornerSmall), activeExpanded.actionButtonShape)
+        assertEquals(RoundedCornerShape(skeuoWc.panelRadius), activeExpanded.shape)
+        assertEquals(RoundedCornerShape(skeuoWc.controlRadius), activeExpanded.actionButtonShape)
         composeRule.onNodeWithTag("mac_aqua_traffic_lights").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_skeuo_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_skeuo_chat").assertIsDisplayed()
@@ -505,7 +507,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val inactiveExpanded = requireNotNull(capturedChrome)
         assertFalse(inactiveExpanded.isBevelFrame)
-        assertEquals(RoundedCornerShape(LayoutPacks.SKEUOMORPH.cornerMedium), inactiveExpanded.shape)
+        assertEquals(RoundedCornerShape(skeuoWc.panelRadius), inactiveExpanded.shape)
         val _ = composeRule.onNodeWithTag("floater_body_skeuo_chat").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -516,7 +518,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val activeShaded = requireNotNull(capturedChrome)
         assertFalse(activeShaded.isBevelFrame)
-        assertEquals(RoundedCornerShape(LayoutPacks.SKEUOMORPH.cornerSmall), activeShaded.shape)
+        assertEquals(RoundedCornerShape(skeuoWc.panelRadius * 0.8f), activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_skeuo_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_skeuo_chat")
             .assertHeightIsEqualTo(activeShaded.titleBarHeight)
@@ -526,7 +528,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val inactiveShaded = requireNotNull(capturedChrome)
         assertFalse(inactiveShaded.isBevelFrame)
-        assertEquals(RoundedCornerShape(LayoutPacks.SKEUOMORPH.cornerSmall), inactiveShaded.shape)
+        assertEquals(RoundedCornerShape(skeuoWc.panelRadius * 0.8f), inactiveShaded.shape)
         composeRule.onNodeWithTag("floater_body_skeuo_chat").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("floater_shade_skeuo_chat").performClick()
@@ -652,9 +654,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var minimiseClicks = 0
         var closeClicks = 0
 
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+        val aquaWc = (aquaPalette.desktopAdaptation ?: LayoutPacks.MAC_AQUA.desktopAdaptation).windowChrome
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("aqua_pinstripe"),
+                palette = aquaPalette,
                 layout = LayoutPacks.MAC_AQUA,
             ) {
                 capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
@@ -687,7 +691,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         // State 1: Active + Expanded
         val activeExpanded = requireNotNull(capturedChrome)
-        assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerMedium), activeExpanded.shape)
+        assertEquals(RoundedCornerShape(aquaWc.panelRadius), activeExpanded.shape)
         assertTrue(
             "Active Mac Aqua titlebar foreground must meet WCAG AA contrast",
             ColorContrast.contrastRatio(
@@ -734,7 +738,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val activeShaded = requireNotNull(capturedChrome)
-        assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerSmall), activeShaded.shape)
+        assertEquals(RoundedCornerShape(aquaWc.panelRadius * 0.8f), activeShaded.shape)
         val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights").assertIsDisplayed()
         composeRule.onNodeWithTag("floater_body_aqua_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_aqua_chat")
@@ -744,7 +748,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
         val inactiveShaded = requireNotNull(capturedChrome)
-        assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerSmall), inactiveShaded.shape)
+        assertEquals(RoundedCornerShape(aquaWc.panelRadius * 0.8f), inactiveShaded.shape)
         val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights").assertIsDisplayed()
         composeRule.onNodeWithTag("floater_body_aqua_chat").assertDoesNotExist()
 
