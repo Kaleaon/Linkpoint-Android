@@ -225,8 +225,11 @@ class AsyncUiStateAndViewTest {
         assertTrue(infoScreens.contains("R.string.inventory_attach_failed"))
         assertTrue(infoScreens.contains("R.string.inventory_takeoff_failed"))
 
-        val buildStudio = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").readText() +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt").readText()
+        val buildStudio = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(
             Regex("""(?s)(?=.*AsyncActionFeedback)(?=.*LinkpointLoadingState\()(?=.*LinkpointInlineStatusBanner\()""")
                 .containsMatchIn(buildStudio),

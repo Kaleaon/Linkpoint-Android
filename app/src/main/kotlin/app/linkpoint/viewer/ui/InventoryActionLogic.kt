@@ -2473,7 +2473,11 @@ object InventoryActionLogic {
     fun groupNoticeAttachmentValidationError(
         state: InventoryState,
         item: InventoryItem,
+        rlvaAllowsShare: Boolean = true,
     ): String? = when {
+        !rlvaAllowsShare ->
+            "Sharing inventory is blocked by RLVa restrictions."
+
         state.isLibraryItem(item) ->
             "Library items cannot be attached to group notices. Copy the item to your inventory first."
 
