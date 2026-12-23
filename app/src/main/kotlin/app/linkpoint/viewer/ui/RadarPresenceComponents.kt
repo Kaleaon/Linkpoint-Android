@@ -395,9 +395,12 @@ internal fun RadarShapeLegend(
     blockedColor: Color,
     selfColor: Color,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val radarLegendCd = stringResource(R.string.social_radar_legend_cd)
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val itemSpacing = if (compact) densityTokens.listSpacing else densityTokens.sectionSpacing
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -405,10 +408,10 @@ internal fun RadarShapeLegend(
             .semantics(mergeDescendants = true) {
                 contentDescription = radarLegendCd
             },
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
-        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        val listSpacing = densityTokens.listSpacing
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.FRIEND, color = friendColor, outlineColor = blockedColor)
             Text(stringResource(R.string.social_people_radar_legend_friend), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)

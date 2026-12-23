@@ -538,6 +538,7 @@ string:settings_theme_palette_synthwave_name
 string:settings_theme_palette_vaporwave_name
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
+string:shell_desktop_panel_diagnostics
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
@@ -814,6 +815,7 @@ string:settings_theme_palette_synthwave_name
 string:settings_theme_palette_vaporwave_name
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
+string:shell_desktop_panel_poser
 plurals:settings_settings_theme_style_preset_count_badge[one]
 plurals:settings_settings_theme_style_preset_count_badge[other]
 plurals:social_radar_meters[one]

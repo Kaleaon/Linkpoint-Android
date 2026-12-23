@@ -294,7 +294,7 @@ class CapabilityHttpsEnforcementTest {
                     session.notices.first { it is ViewerNotice.Error && it.typedReason is SessionNoticeReason.CapabilitiesUnreachable }
                 } as ViewerNotice.Error
                 assertTrue(
-                    "Expected cleartext cap explanation naming GetTexture in error notice: ${notice.text}",
+                    "Expected cleartext explanation naming dropped cap in error notice: ${notice.text}",
                     notice.text.contains("cleartext", ignoreCase = true) && notice.text.contains("GetTexture"),
                 )
                 assertFalse("Must not expose dropped cap token: ${notice.text}", notice.text.contains("secret-cap-token"))

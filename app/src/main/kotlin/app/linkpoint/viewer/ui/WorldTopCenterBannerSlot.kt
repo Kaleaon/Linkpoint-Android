@@ -214,6 +214,13 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     )
                 }
 
+                TopCenterBannerKind.TRY_ON_SANDBOX -> {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = topBannerMaxWidth,
+                    )
+                }
+
                 TopCenterBannerKind.HOP_ITINERARY -> {
                     val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
                     hopState.activeItinerary?.let { activeTour ->

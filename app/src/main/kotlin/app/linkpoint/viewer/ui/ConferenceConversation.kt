@@ -4,13 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -275,7 +268,7 @@ internal fun ConferenceConversationView(
                 onClick = onBack,
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -309,7 +302,7 @@ internal fun ConferenceConversationView(
                         .testTag("conference_header_more_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.tab_more),
                     )
                 }
@@ -335,7 +328,7 @@ internal fun ConferenceConversationView(
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_conference_roster)) },
                         leadingIcon = {
-                            Icon(Icons.Filled.Groups, contentDescription = null)
+                            Icon(LinkpointIcons.Avatar.NearbyGroup, contentDescription = null)
                         },
                         onClick = {
                             showConferenceOverflowMenu = false
@@ -349,7 +342,7 @@ internal fun ConferenceConversationView(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                             leadingIcon = {
-                                Icon(Icons.Filled.History, contentDescription = null)
+                                Icon(LinkpointIcons.Nav.History, contentDescription = null)
                             },
                             onClick = {
                                 showConferenceOverflowMenu = false
@@ -369,7 +362,7 @@ internal fun ConferenceConversationView(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                imageVector = LinkpointIcons.System.Logout,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                             )
@@ -627,7 +620,7 @@ internal fun ConferenceConversationView(
                             SafeListItem(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
-                                    Icon(Icons.Filled.Person, contentDescription = null)
+                                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null)
                                 },
                                 headlineContent = {
                                     Text(

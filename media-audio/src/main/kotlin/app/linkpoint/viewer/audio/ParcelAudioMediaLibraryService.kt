@@ -28,6 +28,7 @@ import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibraryCodec
 import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
+import app.linkpoint.viewer.mediaaudio.CommuteBriefingHostController
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import com.google.common.collect.ImmutableList
@@ -39,16 +40,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Localized labels for [ParcelAudioBrowseTree] so pure JVM tests stay deterministic without Context. */
 data class ParcelAudioBrowseLabels(
     val rootTitle: String = "Linkpoint Audio",
+    val commuteBriefingTitle: String = "Spoken Briefing",
+    val commuteBriefingEmptySubtitle: String = "No unread summaries",
+    val commuteBriefingReadySingle: String = "1 unread summary ready",
+    val commuteBriefingReadyPluralFormat: String = "%1\$d unread summaries ready",
+    val commuteBriefingPrivacyOnSuffix: String = "Privacy Shield on",
+    val commuteBriefingPrivacyOffSuffix: String = "Privacy Shield off",
+    val commuteBriefingRedactedSubtitle: String = "Privacy Shield active · Redacted briefing",
     val currentParcelTitle: String = "Current Parcel",
     val parcelMusicTitle: String = "Parcel Music",
     val parcelMediaTitle: String = "Parcel Audio Media",
@@ -58,11 +69,44 @@ data class ParcelAudioBrowseLabels(
     val favoritesEmptySubtitle: String = "No saved streams",
     val defaultMediaTitle: String = "Parcel audio",
 ) {
+    fun formatCommuteBriefingSubtitle(snapshot: ParcelAudioBrowseSnapshot): String {
+        if (snapshot.briefingPlaying) {
+            if (snapshot.privacyShieldActive) {
+                return commuteBriefingRedactedSubtitle
+            }
+            if (!snapshot.briefingActiveSubtitle.isNullOrBlank()) {
+                return snapshot.briefingActiveSubtitle
+            }
+        }
+        val privacySuffix = if (snapshot.privacyShieldActive || snapshot.hideLocation) {
+            commuteBriefingPrivacyOnSuffix
+        } else {
+            commuteBriefingPrivacyOffSuffix
+        }
+        val countLabel = when {
+            snapshot.briefingDigestCount <= 0 -> commuteBriefingEmptySubtitle
+
+            snapshot.briefingDigestCount == 1 -> commuteBriefingReadySingle
+
+            else -> runCatching {
+                String.format(Locale.ROOT, commuteBriefingReadyPluralFormat, snapshot.briefingDigestCount)
+            }.getOrDefault("${snapshot.briefingDigestCount} unread summaries ready")
+        }
+        return "$countLabel · $privacySuffix"
+    }
+
     companion object {
         fun fromContext(context: Context): ParcelAudioBrowseLabels {
             val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
             return ParcelAudioBrowseLabels(
                 rootTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_ROOT_TITLE),
+                commuteBriefingTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING),
+                commuteBriefingEmptySubtitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_EMPTY),
+                commuteBriefingReadySingle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE),
+                commuteBriefingReadyPluralFormat = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY),
+                commuteBriefingPrivacyOnSuffix = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON),
+                commuteBriefingPrivacyOffSuffix = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF),
+                commuteBriefingRedactedSubtitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED),
                 currentParcelTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_CURRENT_PARCEL),
                 parcelMusicTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_PARCEL_MUSIC),
                 parcelMediaTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.AUTO_MEDIA_PARCEL_MEDIA),
@@ -79,12 +123,14 @@ data class ParcelAudioBrowseLabels(
 /**
  * Pure-Kotlin Media3 browse tree for Android Auto.
  *
- * Strictly capped at two browsable levels below root (`ROOT` -> `CURRENT_PARCEL` / `CUSTOM_STREAM`
- * / `FAVORITES` -> playable leaf items) to meet Android Auto driver-distraction guidelines, and
- * omits parcel and region names whenever [ParcelAudioBrowseSnapshot.hideLocation] is true.
+ * Strictly capped at two browsable levels below root (`ROOT` -> `COMMUTE_BRIEFING` playable leaf
+ * and `CURRENT_PARCEL` / `CUSTOM_STREAM` / `FAVORITES` -> playable leaf items) to meet Android Auto
+ * driver-distraction guidelines, and omits parcel and region names whenever
+ * [ParcelAudioBrowseSnapshot.hideLocation] is true.
  */
 object ParcelAudioBrowseTree {
     const val MEDIA_ID_ROOT = "linkpoint_auto_root"
+    const val MEDIA_ID_COMMUTE_BRIEFING = "linkpoint_auto_commute_briefing"
     const val MEDIA_ID_CURRENT_PARCEL = "linkpoint_auto_current_parcel"
     const val MEDIA_ID_CUSTOM_STREAM = "linkpoint_auto_custom_stream"
     const val MEDIA_ID_FAVORITES = "linkpoint_auto_favorites"
@@ -119,6 +165,7 @@ object ParcelAudioBrowseTree {
         labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels(),
     ): List<MediaItem> = when (parentId) {
         MEDIA_ID_ROOT -> listOf(
+            commuteBriefingItem(snapshot, labels),
             currentParcelFolder(snapshot, labels),
             customStreamFolder(snapshot, labels),
             favoritesFolder(snapshot, labels),
@@ -145,6 +192,8 @@ object ParcelAudioBrowseTree {
     ): MediaItem? = when (mediaId) {
         MEDIA_ID_ROOT -> rootItem(labels)
 
+        MEDIA_ID_COMMUTE_BRIEFING -> commuteBriefingItem(snapshot, labels)
+
         MEDIA_ID_CURRENT_PARCEL -> currentParcelFolder(snapshot, labels)
 
         MEDIA_ID_CUSTOM_STREAM -> customStreamFolder(snapshot, labels)
@@ -166,8 +215,8 @@ object ParcelAudioBrowseTree {
     }
 
     /**
-     * Voice/text search over the playable leaves (parcel music, parcel media, custom
-     * stream, and saved favorites), backing `MEDIA_PLAY_FROM_SEARCH` / Media3 `onSearch`.
+     * Voice/text search over the playable leaves (spoken briefing, parcel music, parcel media,
+     * custom stream, and saved favorites), backing `MEDIA_PLAY_FROM_SEARCH` / Media3 `onSearch`.
      * A blank query returns every playable leaf; otherwise title/subtitle/media-id must contain
      * the query (case-insensitive). Browsable folders are never returned.
      */
@@ -177,6 +226,7 @@ object ParcelAudioBrowseTree {
         labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels(),
     ): List<MediaItem> {
         val leaves = buildList {
+            add(commuteBriefingItem(snapshot, labels))
             parcelMusicItem(snapshot, labels)?.let { add(it) }
             parcelMediaItem(snapshot, labels)?.let { add(it) }
             customRadioItem(snapshot, labels)?.let { add(it) }
@@ -204,6 +254,26 @@ object ParcelAudioBrowseTree {
         } else {
             null
         }
+    }
+
+    private fun commuteBriefingItem(
+        snapshot: ParcelAudioBrowseSnapshot,
+        labels: ParcelAudioBrowseLabels,
+    ): MediaItem {
+        val subtitle = labels.formatCommuteBriefingSubtitle(snapshot)
+        return MediaItem.Builder()
+            .setMediaId(MEDIA_ID_COMMUTE_BRIEFING)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(labels.commuteBriefingTitle)
+                    .setDisplayTitle(labels.commuteBriefingTitle)
+                    .setSubtitle(subtitle)
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                    .build(),
+            )
+            .build()
     }
 
     private fun currentParcelFolder(
@@ -395,6 +465,10 @@ class ParcelAudioAutoCommandRouter(
     private val onPlayParcelMedia: () -> Boolean,
     private val onPlayCustomStream: () -> Boolean,
     private val onPlayBookmark: (String) -> Boolean = { false },
+    private val onPlayCommuteBriefing: () -> Boolean = { false },
+    private val isBriefingActive: () -> Boolean = { false },
+    private val onPauseBriefing: () -> Unit = {},
+    private val onStopBriefing: () -> Unit = {},
     private val onPause: () -> Unit,
     private val onStop: () -> Unit,
 ) {
@@ -404,7 +478,14 @@ class ParcelAudioAutoCommandRouter(
         return true
     }
 
+    /** Offline on-device TTS briefings respect master mute but remain allowed under metered Data Saver. */
+    fun canStartBriefingPlayback(): Boolean = ParcelAudioPlaybackControlLogic.canResumeFromMediaControls(isMasterMuted())
+
     fun selectAndPlay(mediaId: String?): Boolean {
+        if (mediaId == ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING) {
+            if (!canStartBriefingPlayback()) return false
+            return onPlayCommuteBriefing()
+        }
         if (!canStartPlayback()) return false
         ParcelAudioBrowseTree.parseBookmarkId(mediaId)?.let { bookmarkId ->
             return onPlayBookmark(bookmarkId)
@@ -424,17 +505,29 @@ class ParcelAudioAutoCommandRouter(
     }
 
     fun play(): Boolean {
+        if (isBriefingActive()) {
+            if (!canStartBriefingPlayback()) return false
+            return onPlayCommuteBriefing()
+        }
         if (!canStartPlayback()) return false
         onPlayDefault()
         return true
     }
 
     fun pause() {
-        onPause()
+        if (isBriefingActive()) {
+            onPauseBriefing()
+        } else {
+            onPause()
+        }
     }
 
     fun stop() {
-        onStop()
+        if (isBriefingActive()) {
+            onStopBriefing()
+        } else {
+            onStop()
+        }
     }
 }
 
@@ -461,6 +554,15 @@ class ParcelAudioBridgePlayer(
     @Volatile
     private var currentMetadata: MediaMetadata = MediaMetadata.EMPTY
 
+    @Volatile
+    private var briefingActive: Boolean = false
+
+    @Volatile
+    private var briefingPlaying: Boolean = false
+
+    @Volatile
+    private var briefingMetadata: MediaMetadata = MediaMetadata.EMPTY
+
     private val mainHandler = Handler(looper)
 
     fun updatePlaybackState(
@@ -479,6 +581,29 @@ class ParcelAudioBridgePlayer(
         if (!mediaId.isNullOrBlank()) {
             currentMediaId = mediaId
         }
+        invalidateOnMainThread()
+    }
+
+    /**
+     * Overlays Android Auto Now Playing metadata while a spoken briefing is active or paused,
+     * restoring underlying radio metadata automatically once the briefing stops or finishes.
+     */
+    fun updateBriefingState(
+        isActive: Boolean,
+        isPlaying: Boolean,
+        metadata: MediaMetadata?,
+    ) {
+        briefingActive = isActive
+        briefingPlaying = isActive && isPlaying
+        briefingMetadata = if (isActive && metadata != null) {
+            metadata
+        } else {
+            MediaMetadata.EMPTY
+        }
+        invalidateOnMainThread()
+    }
+
+    private fun invalidateOnMainThread() {
         if (Looper.myLooper() == applicationLooper) {
             invalidateState()
         } else {
@@ -499,24 +624,32 @@ class ParcelAudioBridgePlayer(
                 Player.COMMAND_GET_TIMELINE,
             )
             .build()
+        val effectiveActive = briefingActive || active
+        val effectivePlaying = if (briefingActive) briefingPlaying else playing
+        val effectiveMediaId = if (briefingActive) {
+            ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING
+        } else {
+            currentMediaId
+        }
+        val effectiveMetadata = if (briefingActive) briefingMetadata else currentMetadata
         val playbackState = when {
-            playing -> Player.STATE_READY
-            active -> Player.STATE_READY
+            effectivePlaying -> Player.STATE_READY
+            effectiveActive -> Player.STATE_READY
             else -> Player.STATE_IDLE
         }
         val builder = State.Builder()
             .setAvailableCommands(commands)
-            .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlayWhenReady(effectivePlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(playbackState)
-            .setPlaylistMetadata(currentMetadata)
-        if (active) {
+            .setPlaylistMetadata(effectiveMetadata)
+        if (effectiveActive) {
             val item = MediaItem.Builder()
-                .setMediaId(currentMediaId)
-                .setMediaMetadata(currentMetadata)
+                .setMediaId(effectiveMediaId)
+                .setMediaMetadata(effectiveMetadata)
                 .build()
-            val itemData = MediaItemData.Builder(currentMediaId)
+            val itemData = MediaItemData.Builder(effectiveMediaId)
                 .setMediaItem(item)
-                .setMediaMetadata(currentMetadata)
+                .setMediaMetadata(effectiveMetadata)
                 .setIsDynamic(true)
                 .build()
             val _ = builder.setPlaylist(listOf(itemData))
@@ -550,8 +683,10 @@ class ParcelAudioBridgePlayer(
     ): ListenableFuture<*> {
         val targetItem = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
         if (targetItem != null) {
-            currentMediaId = targetItem.mediaId
-            currentMetadata = targetItem.mediaMetadata
+            if (targetItem.mediaId != ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING) {
+                currentMediaId = targetItem.mediaId
+                currentMetadata = targetItem.mediaMetadata
+            }
             val _ = router.selectAndPlay(targetItem.mediaId)
         }
         return Futures.immediateVoidFuture()
@@ -606,6 +741,11 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     @Volatile
     private var attachedParcelAudio: ParcelAudioPlayer? = null
 
+    @Volatile
+    private var briefingObserverJob: Job? = null
+
+    private val connectedAutoBrowsers = ConcurrentHashMap.newKeySet<String>()
+
     private var serviceScope: CoroutineScope? = null
 
     override fun onCreate() {
@@ -633,6 +773,24 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             },
             onPlayBookmark = { bookmarkId ->
                 ensureParcelAudioAttached()?.playBookmark(bookmarkId) ?: false
+            },
+            onPlayCommuteBriefing = {
+                val briefing = MediaAudioHostBridge.getCommuteBriefingController(appContext)
+                if (briefing != null) {
+                    ensureBriefingObserverAttached(briefing)
+                    briefing.startOrResume()
+                } else {
+                    false
+                }
+            },
+            isBriefingActive = {
+                MediaAudioHostBridge.getCommuteBriefingController(appContext)?.currentState?.isActive == true
+            },
+            onPauseBriefing = {
+                MediaAudioHostBridge.getCommuteBriefingController(appContext)?.pause()
+            },
+            onStopBriefing = {
+                MediaAudioHostBridge.getCommuteBriefingController(appContext)?.stop()
             },
             onPause = {
                 MediaAudioHostBridge.getActiveParcelAudio(appContext)?.pauseFromMediaControls()
@@ -669,6 +827,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
 
         if (existingParcelAudio != null) {
             attachToParcelAudio(existingParcelAudio, session, player)
+        }
+        MediaAudioHostBridge.getCommuteBriefingController(appContext)?.let { briefing ->
+            ensureBriefingObserverAttached(briefing)
         }
     }
 
@@ -707,6 +868,10 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        connectedAutoBrowsers.clear()
+        MediaAudioHostBridge.setCarModeMediaBrowserSessionActive(applicationContext, false)
+        briefingObserverJob?.cancel()
+        briefingObserverJob = null
         val scope = serviceScope
         serviceScope = null
         scope?.cancel()
@@ -857,6 +1022,32 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         }
     }
 
+    private fun ensureBriefingObserverAttached(briefing: CommuteBriefingHostController) {
+        if (briefingObserverJob?.isActive == true) return
+        val scope = serviceScope ?: return
+        val player = bridgePlayer ?: return
+        briefingObserverJob = scope.launch {
+            briefing.stateFlow.collect { briefingState ->
+                val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+                val metadata = if (briefingState.isActive) {
+                    MediaMetadata.Builder()
+                        .setTitle(labels.commuteBriefingTitle)
+                        .setDisplayTitle(labels.commuteBriefingTitle)
+                        .setSubtitle(briefingState.activeSubtitle ?: labels.commuteBriefingTitle)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                        .build()
+                } else {
+                    null
+                }
+                player.updateBriefingState(
+                    isActive = briefingState.isActive,
+                    isPlaying = briefingState.isPlaying,
+                    metadata = metadata,
+                )
+            }
+        }
+    }
+
     private fun activeHostBrowseSnapshot(): ParcelAudioBrowseSnapshot? {
         val parcelAudio = MediaAudioHostBridge.getActiveParcelAudio(applicationContext) ?: return null
         val session = librarySession
@@ -864,14 +1055,23 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         if (attachedParcelAudio == null && session != null && player != null) {
             attachToParcelAudio(parcelAudio, session, player)
         }
+        val briefing = MediaAudioHostBridge.getCommuteBriefingController(applicationContext)
+        if (briefing != null) {
+            ensureBriefingObserverAttached(briefing)
+            val briefingState = briefing.currentState
+            return parcelAudio.browseStateSnapshot().copy(
+                briefingDigestCount = briefing.availableDigestCount(),
+                briefingPlaying = briefingState.isPlaying,
+                briefingActiveSubtitle = briefingState.activeSubtitle,
+                privacyShieldActive = briefing.isPrivacyShieldActive(),
+            )
+        }
         return parcelAudio.browseStateSnapshot()
     }
 
     private suspend fun currentBrowseSnapshot(): ParcelAudioBrowseSnapshot {
         val appContext = applicationContext
-        MediaAudioHostBridge.getActiveParcelAudio(appContext)?.let { parcelAudio ->
-            return parcelAudio.browseStateSnapshot()
-        }
+        activeHostBrowseSnapshot()?.let { return it }
         return withContext(ioDispatcher) {
             val prefs = Prefs(appContext)
             val offlineBookmarks = streamLibraryLoader(appContext).bookmarks
@@ -890,6 +1090,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
                 isMusicPlaying = false,
                 isMediaPlaying = false,
                 bookmarks = offlineBookmarks,
+                privacyShieldActive = prefs.privacyShieldManualEnabled,
             )
         }
     }
@@ -940,6 +1141,31 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            if (MediaAudioHostBridge.isAndroidAutoBrowserPackage(controller.packageName)) {
+                val _ = connectedAutoBrowsers.add(controller.packageName)
+                MediaAudioHostBridge.setCarModeMediaBrowserSessionActive(applicationContext, true)
+            }
+            return super.onConnect(session, controller)
+        }
+
+        override fun onDisconnected(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ) {
+            if (MediaAudioHostBridge.isAndroidAutoBrowserPackage(controller.packageName)) {
+                val _ = connectedAutoBrowsers.remove(controller.packageName)
+                MediaAudioHostBridge.setCarModeMediaBrowserSessionActive(
+                    applicationContext,
+                    connectedAutoBrowsers.isNotEmpty(),
+                )
+            }
+            super.onDisconnected(session, controller)
+        }
+
         override fun onMediaButtonEvent(
             session: MediaSession,
             controllerInfo: MediaSession.ControllerInfo,
