@@ -24,6 +24,7 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -209,7 +210,7 @@ internal fun GroupSearchAndSortControls(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = query,
@@ -276,7 +277,7 @@ internal fun GroupEmptyFilterState(
             .fillMaxWidth()
             .padding(vertical = 20.dp, horizontal = 12.dp)
             .testTag("${testTagPrefix}_empty_filter_state"),
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

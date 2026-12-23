@@ -370,6 +370,7 @@ internal data class BuildStudioRenderProfile(
     val capTo30Fps: Boolean,
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
+    val anisotropyLevel: Float = 0f,
 )
 
 internal fun resolveBuildStudioRenderProfile(
@@ -394,11 +395,27 @@ internal fun resolveBuildStudioRenderProfile(
         gameMode = gameMode,
         dynamicResolutionSupported = postProcessingSupported,
     )
+    val reducedQuality = isConstrained || effectiveBatteryEco || thermalThrottled
+    val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
+        WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
+    } else {
+        val tierAnisotropy = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
+            DeviceTier.STANDARD -> 4f
+            DeviceTier.HIGH_END -> WorldRenderOptimization.MAX_ANISOTROPY_LEVEL
+        }
+        if (thermalTier == ThermalHeadroomTier.PRE_THROTTLE) {
+            minOf(tierAnisotropy, WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
+        } else {
+            tierAnisotropy
+        }
+    }
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
-        capTo30Fps = isConstrained || effectiveBatteryEco || thermalThrottled,
-        antiAliasingEnabled = postProcessingSupported && !isConstrained && !effectiveBatteryEco && !thermalThrottled,
+        capTo30Fps = reducedQuality,
+        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
         resolutionProfile = resolutionProfile,
+        anisotropyLevel = anisotropyLevel,
     )
 }
 
@@ -1257,6 +1274,9 @@ class OfflineBuildStudioRenderer(
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
+    private val allowGpuMipmapGeneration: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
     private val stagingBufferPool = DressingRoomStagingBufferPool()
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     private val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
@@ -1594,6 +1614,7 @@ class OfflineBuildStudioRenderer(
             maxScale = resProfile.maxScale
             quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         }
+        val _ = materials?.setAnisotropy(profile.anisotropyLevel)
         framePacer.updateCapTo30Fps(profile.capTo30Fps)
     }
 
@@ -2286,12 +2307,23 @@ class OfflineBuildStudioRenderer(
                         ) { texData, internalFormat ->
                             val rgba = texData.levels.firstOrNull() ?: return@commitDecodedTextures null
                             runCatching {
+                                val formatMipmappable = runCatching {
+                                    Texture.isTextureFormatMipmappable(engine, internalFormat)
+                                }.getOrDefault(false)
+                                val mipPlan = resolveDressingRoomMipPlan(
+                                    width = texData.width,
+                                    height = texData.height,
+                                    internalFormat = internalFormat,
+                                    allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+                                    formatMipmappable = formatMipmappable,
+                                )
                                 val tex = Texture.Builder()
                                     .width(texData.width)
                                     .height(texData.height)
-                                    .levels(1)
+                                    .levels(mipPlan.levels)
                                     .sampler(Texture.Sampler.SAMPLER_2D)
                                     .format(internalFormat)
+                                    .usage(Texture.Usage.DEFAULT or mipPlan.usage)
                                     .build(engine)
                                 val buf = stagingBufferPool.acquire(rgba.size)
                                 var handedToFilament = false
@@ -2308,6 +2340,9 @@ class OfflineBuildStudioRenderer(
                                         callback = Runnable { stagingBufferPool.release(buf) },
                                     )
                                     handedToFilament = true
+                                    if (mipPlan.generateMipmaps) {
+                                        tex.generateMipmaps(engine)
+                                    }
                                     tex
                                 } catch (e: Throwable) {
                                     if (!handedToFilament) {

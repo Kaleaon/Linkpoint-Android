@@ -116,6 +116,7 @@ sealed class PaymentTarget {
         val name: String,
         val prefilledAmountLinden: Int? = null,
         val prefilledMemo: String? = null,
+        val requiresResolvedName: Boolean = false,
     ) : PaymentTarget() {
         override val targetId: UUID get() = id
         override val initialName: String get() = name
@@ -329,11 +330,23 @@ object LindenPaymentModalDefaults {
         locale = locale,
     )
 
+    fun isRecipientNameVerified(
+        target: PaymentTarget,
+        knownNames: Map<UUID, String>,
+    ): Boolean {
+        if (target !is PaymentTarget.Resident || !target.requiresResolvedName) return true
+        return !knownNames[target.id].isNullOrBlank()
+    }
+
     fun canAdvanceToConfirmation(
         step: PaymentModalStep,
         validation: PaymentValidationResult,
         isConnected: Boolean = true,
-    ): Boolean = isConnected && step == PaymentModalStep.ENTRY && validation is PaymentValidationResult.Valid
+        recipientNameVerified: Boolean = true,
+    ): Boolean = isConnected &&
+        recipientNameVerified &&
+        step == PaymentModalStep.ENTRY &&
+        validation is PaymentValidationResult.Valid
 
     fun canTransmitMoneyTransfer(
         step: PaymentModalStep,
@@ -342,7 +355,9 @@ object LindenPaymentModalDefaults {
         requiresGuardrailAck: Boolean = false,
         guardrailAcknowledged: Boolean = false,
         isConnected: Boolean = true,
+        recipientNameVerified: Boolean = true,
     ): Boolean = isConnected &&
+        recipientNameVerified &&
         step == PaymentModalStep.CONFIRM &&
         validation is PaymentValidationResult.Valid &&
         !guardrailBlocked &&
@@ -354,6 +369,7 @@ object LindenPaymentModalDefaults {
     ): Boolean = !buyCurrencyUrl.isNullOrBlank() && validation is PaymentValidationResult.InsufficientBalance
 
     const val BALANCE_REFRESH_TIMEOUT_MS: Long = 8_000L
+    const val NAME_LOOKUP_TIMEOUT_MS: Long = 8_000L
 }
 
 /** Inline refresh feedback state for [BalanceAndPaymentsDialog]. */
@@ -527,11 +543,32 @@ fun LindenPaymentModal(
         }
     }
 
-    val recipientName = remember(target, knownNames) {
-        when (target) {
-            is PaymentTarget.AssetUploadFee -> target.assetName.ifBlank { "—" }
+    val recipientNameVerified = remember(target, knownNames) {
+        LindenPaymentModalDefaults.isRecipientNameVerified(target, knownNames)
+    }
+    val verifyingRecipientName = target is PaymentTarget.Resident &&
+        target.requiresResolvedName &&
+        !recipientNameVerified
+    var nameLookupTimedOut by remember(targetKey) { mutableStateOf(false) }
 
-            is PaymentTarget.BulkAssetUploadFee -> target.assetTypeBreakdown.ifBlank { "—" }
+    LaunchedEffect(targetKey, retryToken, isConnected, verifyingRecipientName) {
+        if (!verifyingRecipientName || !isConnected) {
+            nameLookupTimedOut = false
+            return@LaunchedEffect
+        }
+        nameLookupTimedOut = false
+        delay(LindenPaymentModalDefaults.NAME_LOOKUP_TIMEOUT_MS)
+        nameLookupTimedOut = true
+    }
+
+    val verifyingRecipientLabel = stringResource(R.string.commerce_linden_payment_modal_verifying_recipient)
+    val recipientName = remember(target, knownNames, verifyingRecipientName, verifyingRecipientLabel) {
+        when {
+            target is PaymentTarget.AssetUploadFee -> target.assetName.ifBlank { "—" }
+
+            target is PaymentTarget.BulkAssetUploadFee -> target.assetTypeBreakdown.ifBlank { "—" }
+
+            verifyingRecipientName -> verifyingRecipientLabel
 
             else -> knownNames[target.targetId]?.takeIf { it.isNotBlank() }
                 ?: target.initialName.ifBlank { "—" }
@@ -657,7 +694,7 @@ fun LindenPaymentModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "payment_reconnecting_banner")
@@ -670,6 +707,10 @@ fun LindenPaymentModal(
                 dailyCapLinden = spendGuardrails.dailyCapLinden,
                 todayOutflowLinden = guardrailEvaluation.todayOutflowLinden,
                 exceedsDailyCap = guardrailEvaluation.exceedsDailyCap,
+                verifyingRecipientName = verifyingRecipientName,
+                nameLookupTimedOut = nameLookupTimedOut,
+                isConnected = isConnected,
+                onRetryRecipientLookup = { retryToken++ },
             )
 
             // Itemized Amount, Current Balance, and Projected Balance ledger card
@@ -726,7 +767,7 @@ fun LindenPaymentModal(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = handleDismiss,
@@ -775,8 +816,8 @@ fun LindenPaymentModal(
                             ),
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .selectableGroup(),
@@ -893,10 +934,11 @@ fun LindenPaymentModal(
                         step = step,
                         validation = evaluation.validation,
                         isConnected = isConnected,
+                        recipientNameVerified = recipientNameVerified,
                     )
                     val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else handleDismiss() },
@@ -950,6 +992,7 @@ fun LindenPaymentModal(
                             confirmedAmount = confirmedAmount,
                             balance = balance,
                             cleanNote = cleanNote,
+                            verifyingRecipientName = verifyingRecipientName,
                         )
                     }
 
@@ -1039,6 +1082,7 @@ fun LindenPaymentModal(
                             requiresGuardrailAck = guardrailEvaluation.requiresExplicitConfirmation,
                             guardrailAcknowledged = guardrailAcknowledged,
                             isConnected = isConnected,
+                            recipientNameVerified = recipientNameVerified,
                         ) && !authenticatingBiometric
                     val biometricPromptTitle = stringResource(
                         R.string.commerce_linden_payment_biometric_title,
@@ -1081,7 +1125,7 @@ fun LindenPaymentModal(
                         }
                     }
                     ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         if (target.isAssetUploadFeeTarget()) {
                             ThemedButton(
@@ -1217,11 +1261,12 @@ private fun PaymentConfirmationSummaryRows(
     confirmedAmount: Int,
     balance: Int?,
     cleanNote: String,
+    verifyingRecipientName: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = when (target) {
@@ -1308,6 +1353,12 @@ private fun PaymentConfirmationSummaryRows(
                     },
                     value = LocaleFormatters.isolateBidi(recipientName),
                 )
+                if (target is PaymentTarget.Resident && (target.requiresResolvedName || verifyingRecipientName)) {
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_recipient_uuid),
+                        value = LocaleFormatters.isolateLtr(target.targetId.toString()),
+                    )
+                }
                 if (target is PaymentTarget.InWorldObject) {
                     ConfirmationDetailRow(
                         label = stringResource(R.string.commerce_linden_payment_modal_owner),
@@ -1336,7 +1387,7 @@ private fun PaymentConfirmationSummaryRows(
 }
 
 private fun paymentTargetSaveKey(target: PaymentTarget): String = when (target) {
-    is PaymentTarget.Resident -> "resident:${target.id}:${target.prefilledAmountLinden ?: ""}:${target.prefilledMemo.orEmpty()}"
+    is PaymentTarget.Resident -> "resident:${target.id}:${target.prefilledAmountLinden ?: ""}:${target.prefilledMemo.orEmpty()}:${target.requiresResolvedName}"
     is PaymentTarget.InWorldObject -> "object:${target.id}:${target.ownerId}"
     is PaymentTarget.AssetUploadFee -> "upload:${target.assetName}:${target.assetTypeLabel}:${target.quotedFeeLinden}"
     is PaymentTarget.BulkAssetUploadFee -> "bulk_upload:${target.itemCount}:${target.assetTypeBreakdown}:${target.totalFeeLinden}"
@@ -1411,6 +1462,10 @@ private fun PaymentTargetRecipientHeader(
     recipientName: String,
     ownerDisplayName: String?,
     cs: androidx.compose.material3.ColorScheme,
+    verifyingRecipientName: Boolean = false,
+    nameLookupTimedOut: Boolean = false,
+    isConnected: Boolean = true,
+    onRetryRecipientLookup: () -> Unit = {},
 ) {
     Text(
         text = when (target) {
@@ -1430,6 +1485,41 @@ private fun PaymentTargetRecipientHeader(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("payment_recipient_name"),
     )
+
+    if (target is PaymentTarget.Resident && (target.requiresResolvedName || verifyingRecipientName)) {
+        Text(
+            text = "${stringResource(R.string.commerce_linden_payment_modal_recipient_uuid)}: ${LocaleFormatters.isolateLtr(target.targetId.toString())}",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("payment_recipient_uuid"),
+        )
+        if (verifyingRecipientName) {
+            Text(
+                text = stringResource(
+                    if (nameLookupTimedOut) {
+                        R.string.commerce_linden_payment_modal_verifying_recipient_timeout
+                    } else {
+                        R.string.commerce_linden_payment_modal_verifying_recipient_hint
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (nameLookupTimedOut) cs.error else cs.onSurfaceVariant,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("payment_recipient_verification_status"),
+            )
+            ThemedButton(
+                enabled = isConnected,
+                onClick = onRetryRecipientLookup,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("payment_retry_recipient_name"),
+            ) {
+                Text(stringResource(R.string.action_retry))
+            }
+        }
+    }
 
     if (target is PaymentTarget.InWorldObject) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -1509,6 +1599,10 @@ private fun PaymentTargetSummaryCard(
     dailyCapLinden: Int,
     todayOutflowLinden: Int,
     exceedsDailyCap: Boolean,
+    verifyingRecipientName: Boolean = false,
+    nameLookupTimedOut: Boolean = false,
+    isConnected: Boolean = true,
+    onRetryRecipientLookup: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
@@ -1519,13 +1613,17 @@ private fun PaymentTargetSummaryCard(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             PaymentTargetRecipientHeader(
                 target = target,
                 recipientName = recipientName,
                 ownerDisplayName = ownerDisplayName,
                 cs = cs,
+                verifyingRecipientName = verifyingRecipientName,
+                nameLookupTimedOut = nameLookupTimedOut,
+                isConnected = isConnected,
+                onRetryRecipientLookup = onRetryRecipientLookup,
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -1677,7 +1775,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .testTag("balance_dialog_notices_list"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 item(key = "balance_reconnecting_banner") {
@@ -1696,7 +1794,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1856,7 +1954,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 item(key = "balance_external_links") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         if (buyCurrencyUrl != null) {
                             val buyButtonVariant = if (onOpenTransactions != null) {
@@ -1982,7 +2080,7 @@ private fun BalanceGuardrailSummaryCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1991,11 +2089,11 @@ private fun BalanceGuardrailSummaryCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.System.PermissionsShield,
@@ -2130,7 +2228,7 @@ internal fun PaymentNoticeRow(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2163,7 +2261,7 @@ internal fun PaymentNoticeRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Icon(
                         imageVector = if (notice.status == PaymentStatus.FAILED) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,

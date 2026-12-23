@@ -381,7 +381,7 @@ internal fun WorldMapPhotoMemorySheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val slurl = activeEntry.slurl
                 if (!slurl.isNullOrBlank()) {

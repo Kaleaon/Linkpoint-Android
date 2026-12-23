@@ -138,7 +138,7 @@ internal fun SettingsSearchAndCategoryHeader(
             .fillMaxWidth()
             .padding(top = densityTokens.screenPadding)
             .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -204,7 +204,7 @@ internal fun SettingsCategoryPillBar(
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
         contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = settingsCategoryPillTag(null)) {
