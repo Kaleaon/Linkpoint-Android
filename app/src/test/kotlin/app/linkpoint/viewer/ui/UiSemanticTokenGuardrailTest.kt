@@ -468,20 +468,15 @@ class UiSemanticTokenGuardrailTest {
         "AssetUploadPreviewCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "BuildStudioPbrSection.kt" to 1,
-        "CacheSettingsSection.kt" to 2,
-        "ChatRichContent.kt" to 1,
-        "ContactSetsUi.kt" to 8,
+        "ContactSetsUi.kt" to 5,
         "CustomThemeStudioSection.kt" to 2,
         "InventoryMediaPreviewSheet.kt" to 1,
         "LoginScreen.kt" to 1,
-        "MoreScreens.kt" to 1,
-        "ParcelAdminScreen.kt" to 1,
         "VirtualTouchJoystick.kt" to 1,
         "VoiceUi.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/RegionHealthBadge.kt" to 1,
         "components/SkinNativeControls.kt" to 18,
         "components/ThemedToolChrome.kt" to 4,
     )
@@ -3830,7 +3825,7 @@ class UiSemanticTokenGuardrailTest {
             "LookCompareOverlay.kt",
         )
         val safeAreaInsetRegex = Regex(
-            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|WindowInsets\.safeDrawing)\b""",
+            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|worldHudOverlayInsetPadding|WindowInsets\.safeDrawing)\b""",
         )
         val rawClickableRegex = Regex("""\.clickable\s*\(""")
         val violations = mutableListOf<String>()
