@@ -3738,10 +3738,20 @@ data class GroupSessionParticipant(
     val isVoiceMuted: Boolean = false,
 )
 
+/** Typed failure reasons for group chat moderation (`ChatSessionRequest` `"mute update"`). */
+enum class GroupModerationFailureReason {
+    NOT_CONNECTED,
+    INVALID_TARGET,
+    SELF_MUTE_NOT_ALLOWED,
+    CAPABILITY_UNAVAILABLE,
+    SIMULATOR_REJECTED,
+}
+
 /** Result of a group chat moderation `ChatSessionRequest` (`"mute update"`). */
 data class GroupModerationResult(
     val ok: Boolean,
-    val errorMessage: String? = null,
+    val failureReason: GroupModerationFailureReason? = null,
+    val diagnosticDetail: String? = null,
 )
 
 /**
