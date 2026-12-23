@@ -22,6 +22,7 @@ import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
+import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
 import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesReflectionCaptureColorPolicy
@@ -225,13 +226,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
             generatedMipmapTargets += target
         }
 
-        fun createProbePass(
-            isEs3: Boolean = true,
-            enableGgxPrefilter: Boolean = false,
-            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
-        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
-            isEs3 = isEs3,
-            enableGgxPrefilter = enableGgxPrefilter,
+        private fun createGlHooks(): GlesOffscreenGlHooks = GlesOffscreenGlHooks(
             glBindFramebuffer = ::glBindFramebuffer,
             glViewport = ::glViewport,
             glInvalidateFramebuffer = ::glInvalidateFramebuffer,
@@ -252,6 +247,16 @@ class GlesLocalProbeAndPlanarMirrorTest {
             glTexParameteri = ::glTexParameteri,
             glTexImage2D = ::glTexImage2D,
             glGenerateMipmap = ::glGenerateMipmap,
+        )
+
+        fun createProbePass(
+            isEs3: Boolean = true,
+            enableGgxPrefilter: Boolean = false,
+            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
+        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
+            isEs3 = isEs3,
+            enableGgxPrefilter = enableGgxPrefilter,
+            gl = createGlHooks(),
             prefilterRenderer = prefilterRenderer,
         )
 
@@ -261,26 +266,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
         ): GlesPlanarMirrorPass = GlesPlanarMirrorPass(
             isEs3 = isEs3,
             gpuMipmapsSupported = gpuMipmapsSupported,
-            glBindFramebuffer = ::glBindFramebuffer,
-            glViewport = ::glViewport,
-            glInvalidateFramebuffer = ::glInvalidateFramebuffer,
-            glGenFramebuffers = ::glGenFramebuffers,
-            glDeleteFramebuffers = ::glDeleteFramebuffers,
-            glGenTextures = ::glGenTextures,
-            glDeleteTextures = ::glDeleteTextures,
-            glGenRenderbuffers = ::glGenRenderbuffers,
-            glDeleteRenderbuffers = ::glDeleteRenderbuffers,
-            glFramebufferTexture2D = ::glFramebufferTexture2D,
-            glCheckFramebufferStatus = ::glCheckFramebufferStatus,
-            glGetError = ::glGetError,
-            glBindRenderbuffer = ::glBindRenderbuffer,
-            glRenderbufferStorage = ::glRenderbufferStorage,
-            glFramebufferRenderbuffer = ::glFramebufferRenderbuffer,
-            glActiveTexture = ::glActiveTexture,
-            glBindTexture = ::glBindTexture,
-            glTexParameteri = ::glTexParameteri,
-            glTexImage2D = ::glTexImage2D,
-            glGenerateMipmap = ::glGenerateMipmap,
+            gl = createGlHooks(),
         )
     }
 
