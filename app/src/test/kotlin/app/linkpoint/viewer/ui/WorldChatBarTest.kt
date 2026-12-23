@@ -1291,6 +1291,70 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun cyberpunkChatBarResolvesContrastVerifiedCornerTickColorsAcrossFocusStates() {
+        val pack = LayoutPacks.CYBERPUNK
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(
+                pack,
+                cs,
+                buildLinkpointExtraColors(palette, pack),
+            )
+            val focusedSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.CYBERPUNK,
+                look = look,
+                inputFocused = true,
+                glassEnabled = false,
+            )
+            val unfocusedSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.CYBERPUNK,
+                look = look,
+                inputFocused = false,
+                glassEnabled = false,
+            )
+            assertEquals(look.inputShape, focusedSurface.shape)
+            assertEquals(look.panelSurface.copy(alpha = 0.90f), focusedSurface.containerColor)
+            assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedSurface.border)
+            assertEquals(look.borderStroke(color = look.inputUnfocusedBorder), unfocusedSurface.border)
+
+            val focusedTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = focusedSurface.containerColor,
+                inputFocused = true,
+            )
+            val unfocusedTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = unfocusedSurface.containerColor,
+                inputFocused = false,
+            )
+            val pillTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = look.panelSurface,
+                inputFocused = false,
+            )
+
+            assertEquals(1f, focusedTick.alpha, 0.001f)
+            assertEquals(1f, unfocusedTick.alpha, 0.001f)
+            assertEquals(1f, pillTick.alpha, 0.001f)
+            assertTrue(
+                "${palette.key} focused Cyberpunk tick contrast < 3.0:1",
+                ColorContrast.contrastRatio(focusedTick, focusedSurface.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "${palette.key} unfocused Cyberpunk tick contrast < 3.0:1",
+                ColorContrast.contrastRatio(unfocusedTick, unfocusedSurface.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "${palette.key} pill Cyberpunk tick contrast < 3.0:1",
+                ColorContrast.contrastRatio(pillTick, look.panelSurface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
     fun frostedChatBarUsesPillShapeDisablesInnerTreatmentAndForwardsFocusBorderAndGlassForeground() {
         val lightPalette = Palettes.ALL.first { it.light }
         val darkPalette = Palettes.ALL.first { !it.light }

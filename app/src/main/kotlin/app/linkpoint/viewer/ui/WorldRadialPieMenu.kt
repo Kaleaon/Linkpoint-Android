@@ -85,6 +85,8 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -146,7 +148,7 @@ private const val RADIAL_PIE_MIN_RING_DIAMETER_DP = 160f
 
 /**
  * Resolved responsive geometry for [WorldRadialPieMenu], scaled proportionally with
- * [LocalDensity.current.fontScale] and clamped to safe viewport bounds.
+ * [currentEffectiveFontScale] and clamped to safe viewport bounds.
  */
 internal data class RadialPieGeometry(
     val scaleFactor: Float,
@@ -168,9 +170,10 @@ internal fun computeRadialPieGeometry(
     viewportWidthDp: Float,
     viewportHeightDp: Float,
     fontScale: Float,
+    largeTypeEnabled: Boolean = false,
 ): RadialPieGeometry {
     val baseDiameter = RADIAL_PIE_RING_DIAMETER_DP.value
-    val requestedScale = fontScale.coerceIn(1.0f, 2.0f)
+    val requestedScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceIn(1.0f, 2.0f)
     val maxDiameterByWidth = (viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f)
         .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
     val verticalPillAllowance = RADIAL_PIE_MORE_PILL_GAP_DP.value +
@@ -721,7 +724,7 @@ internal fun WorldRadialPieMenuContent(
         val geometry = computeRadialPieGeometry(
             viewportWidthDp = maxWidth.value,
             viewportHeightDp = maxHeight.value,
-            fontScale = density.fontScale,
+            fontScale = currentEffectiveFontScale(),
         )
         val marginPx = with(density) { geometry.viewportMarginDp.dp.toPx() }
         val (centerXPx, centerYPx) = computeRadialMenuAnchor(

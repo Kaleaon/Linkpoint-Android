@@ -353,7 +353,7 @@ fun OutfitLookbookSheet(
         loadingOutfitIds = loadingOutfitIds + toReload
         scope.launch {
             try {
-                val err = executeInventoryFolderFetch(loadContentsFailedMsg) {
+                val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                     host.session.fetchInventoryFolders(toReload)
                 }
                 if (err != null) {
@@ -582,6 +582,7 @@ fun OutfitLookbookSheet(
                     val isThisOutfitBusy = activeOutfitOperationFolderId == folder.id
                     val isFolderExpanded = folder.id in expandedOutfitIds
                     val isFolderLoading = folder.id in loadingOutfitIds
+                    val isFolderFailed = folder.id in failedOutfitIds
                     val itemCount = remember(inv, folder.id) {
                         if (folder.id in inv.loaded) {
                             inv.items[folder.id]
@@ -646,7 +647,7 @@ fun OutfitLookbookSheet(
                                                     loadingOutfitIds = loadingOutfitIds + folder.id
                                                     scope.launch {
                                                         try {
-                                                            val err = executeInventoryFolderFetch(loadContentsFailedMsg) {
+                                                            val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                                             }
                                                             if (err != null) {
@@ -707,6 +708,26 @@ fun OutfitLookbookSheet(
                                         isLoadingContents = isFolderLoading,
                                         isConnected = isConnected,
                                         isOutfitSwapBusy = isOutfitSwapBusy,
+                                        isFailedContents = isFolderFailed,
+                                        onRetryLoadContents = {
+                                            if (isConnected && folder.id !in loadingOutfitIds) {
+                                                failedOutfitIds = failedOutfitIds - folder.id
+                                                loadingOutfitIds = loadingOutfitIds + folder.id
+                                                scope.launch {
+                                                    try {
+                                                        val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                                            host.session.fetchInventoryFolders(listOf(folder.id))
+                                                        }
+                                                        if (err != null) {
+                                                            failedOutfitIds = failedOutfitIds + folder.id
+                                                            status = OutfitStatusMessage(err, isError = true)
+                                                        }
+                                                    } finally {
+                                                        loadingOutfitIds = loadingOutfitIds - folder.id
+                                                    }
+                                                }
+                                            }
+                                        },
                                         onWearItem = { contentItem: InventoryItem, replace: Boolean ->
                                             if (!isOutfitSwapBusy && isConnected) {
                                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
