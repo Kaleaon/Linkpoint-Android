@@ -1696,7 +1696,14 @@ internal object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
+            if (layoutDesktopAdaptation != null) {
+                appendLine("        desktopAdaptation = DesktopAdaptation(")
+                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+                appendLine("        ),")
+            } else {
+                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            }
             appendLine("    )")
             appendLine()
         }
