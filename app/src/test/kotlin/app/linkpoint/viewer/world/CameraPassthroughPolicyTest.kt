@@ -8,11 +8,15 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.isSevereAdaptiveFrameBudget
 import app.linkpoint.viewer.ui.labelRes
+import app.linkpoint.viewer.ui.resolveCameraPassthroughNoticeRes
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.SwapChainFlags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -331,6 +335,172 @@ class CameraPassthroughPolicyTest {
     }
 
     @Test
+    fun constrainedTierAndSevereAdaptiveBudgetRouteToCameraX2dWithoutLiveLightMatch() {
+        val constrained = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            isSevereAdaptiveBudget = false,
+        )
+        assertTrue(constrained.active)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, constrained.backend)
+        assertFalse(constrained.isArCoreActive)
+        assertTrue(constrained.isCameraXActive)
+        assertFalse(constrained.liveLightMatchEnabled)
+        assertEquals(ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER, constrained.arCoreFallbackReason)
+
+        val conserveStandard = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+            deviceTier = DeviceTier.STANDARD,
+            isSevereAdaptiveBudget = true,
+        )
+        assertTrue(conserveStandard.active)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, conserveStandard.backend)
+        assertFalse(conserveStandard.isArCoreActive)
+        assertFalse(conserveStandard.liveLightMatchEnabled)
+        assertEquals(ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE, conserveStandard.arCoreFallbackReason)
+
+        val healthyHighEnd = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+            deviceTier = DeviceTier.HIGH_END,
+            isSevereAdaptiveBudget = false,
+        )
+        assertTrue(healthyHighEnd.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.ARCORE_6DOF, healthyHighEnd.backend)
+        assertTrue(healthyHighEnd.liveLightMatchEnabled)
+        assertEquals(ArCoreFallbackReason.NONE, healthyHighEnd.arCoreFallbackReason)
+    }
+
+    @Test
+    fun worldScreenStateHostSurfacesLocalizedNoticeForConstrainedTierAndBudgetFallback() {
+        assertTrue(
+            isSevereAdaptiveFrameBudget(
+                WorldStats(budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE.name),
+            ),
+        )
+        assertFalse(
+            isSevereAdaptiveFrameBudget(
+                WorldStats(budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED.name),
+            ),
+        )
+        assertFalse(
+            isSevereAdaptiveFrameBudget(
+                WorldStats(budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL.name),
+            ),
+        )
+
+        val constrainedRes = resolveCameraPassthroughNoticeRes(
+            unavailableReason = CameraPassthroughUnavailableReason.NONE,
+            arCoreFallbackReason = ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER,
+        )
+        assertEquals(R.string.world_phototools_arcore_fallback_constrained_tier, constrainedRes)
+        val constrainedNotice = context.getString(constrainedRes!!)
+        assertTrue(constrainedNotice.isNotBlank())
+
+        val budgetRes = resolveCameraPassthroughNoticeRes(
+            unavailableReason = CameraPassthroughUnavailableReason.NONE,
+            arCoreFallbackReason = ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE,
+        )
+        assertEquals(R.string.world_phototools_arcore_fallback_performance_budget, budgetRes)
+        assertTrue(context.getString(budgetRes!!).isNotBlank())
+    }
+
+    @Test
+    fun stereoPreviewAndVulkanRendererFallBackToCameraX2dWithTransparentSwapChain() {
+        // Vulkan (or missing shared EGL context) reports rendererSupportsArCore = false -> CAMERAX_2D.
+        val vulkanFallback = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            rendererSupportsArCore = false,
+            stereoPreviewEnabled = false,
+        )
+        assertTrue(vulkanFallback.active)
+        assertTrue(vulkanFallback.isCameraXActive)
+        assertFalse(vulkanFallback.isArCoreActive)
+        assertFalse(vulkanFallback.liveLightMatchEnabled)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, vulkanFallback.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_UNSUPPORTED, vulkanFallback.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = vulkanFallback.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+
+        // Stereo preview falls back to CAMERAX_2D with translucent swapchain even when ARCore is supported.
+        val stereoFallback = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            rendererSupportsArCore = true,
+            stereoPreviewEnabled = true,
+        )
+        assertTrue(stereoFallback.active)
+        assertTrue(stereoFallback.isCameraXActive)
+        assertFalse(stereoFallback.isArCoreActive)
+        assertFalse(stereoFallback.liveLightMatchEnabled)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, stereoFallback.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_UNSUPPORTED, stereoFallback.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = stereoFallback.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+    }
+
+    @Test
     fun viewportTouchControllerDeliversTapCoordinatesForArCoreHitTest() {
         val rig = CameraRig()
         var tappedX = -1f
@@ -473,7 +643,9 @@ class CameraPassthroughPolicyTest {
             R.string.world_phototools_arcore_shutter_video_start_cd,
             R.string.world_phototools_arcore_shutter_video_stop_cd,
             R.string.world_phototools_arcore_hint,
+            R.string.world_phototools_arcore_fallback_constrained_tier,
             R.string.world_phototools_arcore_fallback_front_camera,
+            R.string.world_phototools_arcore_fallback_performance_budget,
             R.string.world_phototools_arcore_fallback_unsupported,
             R.string.world_phototools_arcore_fallback_install_required,
             R.string.world_phototools_arcore_fallback_session_failed,

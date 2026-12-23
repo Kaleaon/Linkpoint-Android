@@ -86,7 +86,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
 
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val timingsNs = LongArray(15)
+        val timingsNs = LongArray(30)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
@@ -131,7 +131,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
 
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val timingsNs = LongArray(15)
+        val timingsNs = LongArray(30)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = filterAddToTaskInventoryCandidates(state, "")
@@ -174,7 +174,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val pickerTimingsNs = LongArray(15)
+        val pickerTimingsNs = LongArray(30)
         for (run in pickerTimingsNs.indices) {
             val startNs = System.nanoTime()
             val res = BuildStudioTextureLogic.filterPickerEntries(
@@ -234,11 +234,152 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             suite = "InventoryBoundedUiProjectionBenchmarkTest",
             metric = "asset_display_name_100_lookups_50k",
             samplesNanos = mapLookupTimingsNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
         assertTrue(
             "Expected 100 O(1) assetId map lookups at 50k items to run in < 0.25 ms, measured median ${"%.4f".format(mapLookupMedianMs)} ms",
             mapLookupMedianMs < 0.25,
+        )
+    }
+
+    @Test
+    fun inventoryScreenCrawlWaveHelperWorkBenchmarkAt5000Folders20kItemsConfirms5xSpeedup() {
+        val rootId = UUID(1L, 0L)
+        val libRootId = UUID(2L, 0L)
+        val trashId = UUID(1L, 14L)
+        val lostAndFoundId = UUID(1L, 16L)
+        val visibleFolderId = UUID(1L, 50L)
+        val folderCount = 5_000
+        val itemsPerFolder = 4 // 5,000 * 4 = 20,000 items
+        val folders = LinkedHashMap<UUID, InventoryFolder>(folderCount)
+        val items = LinkedHashMap<UUID, List<InventoryItem>>(folderCount)
+
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        folders[trashId] = InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1)
+        folders[lostAndFoundId] = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", typeDefault = 16, version = 1)
+        folders[visibleFolderId] = InventoryFolder(visibleFolderId, rootId, "Active Folder", typeDefault = -1, version = 1)
+        folders[libRootId] = InventoryFolder(libRootId, null, "Library", typeDefault = 8, version = 1)
+
+        val visibleChildCount = 24
+        for (c in 0 until visibleChildCount) {
+            val cid = UUID(50L, c.toLong())
+            folders[cid] = InventoryFolder(cid, visibleFolderId, "Subfolder_%02d".format(visibleChildCount - c), typeDefault = -1, version = 1)
+        }
+        val libCount = 200
+        for (l in 0 until libCount) {
+            val lid = UUID(60L, l.toLong())
+            folders[lid] = InventoryFolder(lid, libRootId, "LibFolder_%03d".format(l), typeDefault = -1, version = 1)
+        }
+        for (f in folders.size until folderCount) {
+            val fid = UUID(100L, f.toLong())
+            folders[fid] = InventoryFolder(fid, rootId, "Folder_%04d".format(f), typeDefault = -1, version = 1)
+        }
+
+        var seq = 0L
+        val selectedIds = LinkedHashSet<UUID>()
+        for (fid in folders.keys) {
+            val list = ArrayList<InventoryItem>(itemsPerFolder)
+            for (k in 0 until itemsPerFolder) {
+                val iid = UUID(200L, seq)
+                if (seq == 15_000L || seq == 19_999L) {
+                    val _ = selectedIds.add(iid)
+                }
+                val _ = list.add(
+                    InventoryItem(
+                        id = iid,
+                        parentId = fid,
+                        name = "Item_$seq",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = InventoryActionLogic.ASSET_OBJECT,
+                        description = "",
+                        assetId = UUID(201L, seq),
+                    ),
+                )
+                seq++
+            }
+            items[fid] = list
+        }
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = folders,
+            items = items,
+            loaded = setOf(rootId, visibleFolderId, libRootId),
+        )
+        val locale = java.util.Locale.US
+        val emptyVisible = InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+
+        // Warm up indexed state and JIT.
+        repeat(10) {
+            val children = InventoryActionLogic.directChildren(state, visibleFolderId, locale)
+            assertEquals(visibleChildCount, children.size)
+            val _ = InventoryActionLogic.unloadedLibraryFolderCount(state)
+            val _ = InventoryActionLogic.resolveTabFolderContext(state, InventoryTab.ALL, visibleFolderId, emptyVisible)
+            val _ = InventoryActionLogic.resolveSelectedTargets(state, selectedIds)
+        }
+
+        val waveCount = 30
+        val blackhole = BenchmarkBlackhole()
+
+        // Baseline: simulate pre-fix unindexed full-folder scans + fresh Collator.getInstance + reset lazy caches per wave.
+        val baselineTimingsNs = LongArray(waveCount)
+        for (w in 0 until waveCount) {
+            val fresh = state.copy()
+            val startNs = System.nanoTime()
+            val trash = fresh.trashFolderId()
+            val direct = ArrayList<InventoryFolder>()
+            for (folder in fresh.folders.values) {
+                if (folder.parentId == visibleFolderId) {
+                    val _ = direct.add(folder)
+                }
+            }
+            val freshCollator = java.text.Collator.getInstance(locale).apply { strength = java.text.Collator.SECONDARY }
+            direct.sortWith { a, b ->
+                val cmp = freshCollator.compare(a.name, b.name)
+                if (cmp != 0) cmp else a.id.compareTo(b.id)
+            }
+            val libUnloaded = fresh.folders.keys.count { fresh.isLibraryFolder(it) && it !in fresh.loaded }
+            val firstPersonal = fresh.folders.keys.firstOrNull { !fresh.isLibraryFolder(it) && it !in fresh.loaded }
+            val firstLib = fresh.folders.keys.firstOrNull { fresh.isLibraryFolder(it) && it !in fresh.loaded }
+            val targets = InventoryActionLogic.resolveSelectedTargets(fresh, selectedIds)
+            baselineTimingsNs[w] = System.nanoTime() - startNs
+            blackhole.consume(direct.size + libUnloaded + targets.size + (if (trash != null) 1 else 0) + (if (firstPersonal != null) 1 else 0) + (if (firstLib != null) 1 else 0))
+        }
+
+        // Post-fix: indexed InventoryActionLogic helpers + thread-local Collator + carried indexes.
+        val indexedTimingsNs = LongArray(waveCount)
+        for (w in 0 until waveCount) {
+            val startNs = System.nanoTime()
+            val trash = state.trashFolderId()
+            val direct = InventoryActionLogic.directChildren(state, visibleFolderId, locale)
+            val libUnloaded = InventoryActionLogic.unloadedLibraryFolderCount(state)
+            val tabCtx = InventoryActionLogic.resolveTabFolderContext(state, InventoryTab.ALL, visibleFolderId, emptyVisible)
+            val targets = InventoryActionLogic.resolveSelectedTargets(state, selectedIds)
+            indexedTimingsNs[w] = System.nanoTime() - startNs
+            blackhole.consume(direct.size + libUnloaded + targets.size + (if (trash != null) 1 else 0) + (if (tabCtx.unloadedRefreshFolderId != null) 1 else 0))
+        }
+
+        val _ = blackhole.flush()
+        baselineTimingsNs.sort()
+        indexedTimingsNs.sort()
+        val baselineMedianNs = baselineTimingsNs[baselineTimingsNs.size / 2]
+        val indexedMedianNs = indexedTimingsNs[indexedTimingsNs.size / 2]
+        val speedup = baselineMedianNs.toDouble() / indexedMedianNs.coerceAtLeast(1L).toDouble()
+
+        BenchmarkReporter.recordNanos(
+            suite = "InventoryBoundedUiProjectionBenchmarkTest",
+            metric = "inventory_screen_crawl_wave_helper_5k_folders_20k_items",
+            samplesNanos = indexedTimingsNs,
+            unit = "ms",
+        )
+        assertTrue(
+            "Expected indexed InventoryScreen crawl-wave helper work to be at least 5x faster than full-folder scan baseline " +
+                "(baseline median=${"%.3f".format(baselineMedianNs / 1_000_000.0)} ms, " +
+                "indexed median=${"%.3f".format(indexedMedianNs / 1_000_000.0)} ms, " +
+                "speedup=${"%.1f".format(speedup)}x)",
+            speedup >= 5.0,
         )
     }
 }

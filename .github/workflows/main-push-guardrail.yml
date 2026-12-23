@@ -1,8 +1,10 @@
 name: Main Push Guardrail
 
 # Lightweight post-push provenance guardrail for `refs/heads/main`:
-# - On `push` events, uses ref-level concurrency (`cancel-in-progress: false`)
-#   so rapid back-to-back pushes queue instead of cancelling, and audits
+# - On `push` events, uses per-SHA concurrency
+#   (`main-push-guardrail-${{ github.ref }}-${{ github.sha }}` with
+#   `cancel-in-progress: false`) so rapid back-to-back pushes run to completion
+#   independently instead of cancelling pending intermediate runs, and audits
 #   `github.event.before..HEAD` so each push verifies only its own commits
 #   (either a merge commit or mapped to a merged pull request via the GitHub
 #   API) without being blocked by historical direct pushes.
@@ -34,7 +36,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: main-push-guardrail-${{ github.ref }}
+  group: main-push-guardrail-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

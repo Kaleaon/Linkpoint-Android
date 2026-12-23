@@ -89,6 +89,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
     LaunchedEffect(isActive, viewportHoldsFocus) {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
     }
+    LaunchedEffect(viewportFocusReturnNonce) {
+        if (viewportFocusReturnNonce > 0 && isActive && !anyOverlayOpen && !host.worldInput.textInputFocused && !imeVisible) {
+            requestViewportFocus(clearComposeFocus = true)
+        }
+    }
     LaunchedEffect(isActive) {
         if (!isActive) {
             composeHudFocused = false

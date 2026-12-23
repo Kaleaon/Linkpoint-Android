@@ -167,7 +167,23 @@
     <string name="event_action_remind_me">Erinnern</string>
     <string name="event_action_reminder_set">Erinnerung aktiv</string>
     <string name="event_action_save_to_calendar">Im Kalender speichern</string>
+    <string name="event_calendar_default_event_summary">Second-Life-Ereignis</string>
+    <string name="event_calendar_fallback_event_title">Ereignis #%1$s</string>
+    <string name="event_calendar_meta_category">Kategorie: %1$s</string>
+    <string name="event_calendar_meta_cover">Eintritt: %1$s</string>
+    <string name="event_calendar_meta_host">Gastgeber: %1$s</string>
+    <string name="event_calendar_rent_due_title">Miete fällig: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">Mietvertrag</string>
+    <string name="event_calendar_rent_meta_cycle">Zyklus: %1$d T</string>
+    <string name="event_calendar_rent_meta_landlord">Vermieter: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">Parzelle: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">Miete: %1$s</string>
     <string name="event_error_share_failed">Kalenderereignis kann auf diesem Gerät nicht geteilt werden.</string>
+    <string name="event_ics_default_summary">Second-Life-Mitteilung</string>
+    <string name="event_ics_from_header">Von: %1$s</string>
+    <string name="event_ics_group_header">Gruppe: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Second-Life-Gruppenmitteilung</string>
+    <string name="event_ics_valarm_description">Erinnerung</string>
     <string name="event_planner_new_event_action">Neues Event</string>
     <string name="event_planner_new_event_title">Neues Event</string>
     <string name="event_planner_reminder_meta">%1$s · Hinweis %2$d Min. vorher</string>
@@ -1718,8 +1734,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Weblink</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Telemetrie ausblenden</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, Signalstärke %3$d von %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Telemetrie einblenden</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
+    <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
+    <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
