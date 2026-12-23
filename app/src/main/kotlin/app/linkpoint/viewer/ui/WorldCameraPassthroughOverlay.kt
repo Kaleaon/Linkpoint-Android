@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
@@ -119,7 +116,7 @@ internal fun WorldCameraPassthroughOverlay(
                         .testTag("ar_passthrough_exit"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = LinkpointIcons.Nav.Back,
                         contentDescription = stringResource(R.string.world_phototools_arcore_exit_cd),
                         tint = Color.White,
                     )
@@ -215,7 +212,7 @@ internal fun WorldCameraPassthroughOverlay(
                     label = lensLabel,
                     active = false,
                     showActiveDot = false,
-                    icon = Icons.Filled.Cameraswitch,
+                    icon = LinkpointIcons.Media.Camera,
                     onClick = onToggleLens,
                     modifier = Modifier.testTag("ar_passthrough_switch_camera"),
                 )
@@ -223,7 +220,7 @@ internal fun WorldCameraPassthroughOverlay(
                     label = stringResource(R.string.world_phototools_arcore_phototools),
                     active = false,
                     showActiveDot = false,
-                    icon = Icons.Filled.Tune,
+                    icon = LinkpointIcons.System.Sliders,
                     onClick = onOpenPhototools,
                     modifier = Modifier.testTag("ar_passthrough_phototools"),
                 )

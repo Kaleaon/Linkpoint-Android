@@ -28,8 +28,11 @@ val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasWorldBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory
 val hasWorldTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
+val hasAnyWorldUnitTestSources = hasWorldTestSources || hasWorldBenchmarkTestSources
 
 val worldRobolectricSdk =
     if (hasWorldTestSources) {
@@ -60,6 +63,15 @@ class WorldRobolectricOfflineArgProvider(
     )
 }
 
+class WorldBenchmarkReportDirArgProvider(
+    @get:Internal
+    val reportDir: Provider<Directory>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.benchmark.reportDir=${reportDir.get().asFile.absolutePath}",
+    )
+}
+
 android {
     namespace = "app.linkpoint.viewer.world"
     compileSdk = 37
@@ -80,6 +92,14 @@ android {
 
     testFixtures {
         enable = hasWorldTestFixtures
+    }
+
+    sourceSets {
+        if (hasWorldBenchmarkTestSources) {
+            getByName("test") {
+                kotlin.directories.add("src/benchmarkTest/kotlin")
+            }
+        }
     }
 
     fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
@@ -141,6 +161,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasWorldTestSources
+            test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = worldTestMaxHeapSize
             test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(worldUnitTestTimeoutMinutes))
@@ -248,12 +269,14 @@ dependencies {
         testFixturesImplementation(project(":core"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)
     }
-    if (hasWorldTestSources) {
+    if (hasAnyWorldUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
         }
+    }
+    if (hasWorldTestSources) {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
@@ -266,5 +289,51 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+    }
+}
+
+if (hasWorldBenchmarkTestSources) {
+    val rootProjectDir = rootProject.layout.projectDirectory
+    val worldBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { rootProjectDir.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
+    tasks.register<Test>("benchmarkTest") {
+        group = "verification"
+        description = "Runs opt-in wall-clock microbenchmark tests for :world in isolation."
+        useJUnit()
+        include("**/*BenchmarkTest.class")
+        maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        outputs.upToDateWhen { false }
+        jvmArgumentProviders.add(WorldBenchmarkReportDirArgProvider(worldBenchmarkReportDir))
+        doFirst {
+            val reportDirFile = worldBenchmarkReportDir.get().asFile
+            if (reportDirFile.isDirectory) {
+                reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
+            } else {
+                reportDirFile.mkdirs()
+            }
+        }
+        val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
+        testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
+        classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
+        prepareWorldRobolectricDependencies?.let { robolectricTask ->
+            dependsOn(robolectricTask)
+            jvmArgumentProviders.add(
+                WorldRobolectricOfflineArgProvider(
+                    robolectricTask.map { it.destinationDir },
+                ),
+            )
+        }
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
     }
 }
