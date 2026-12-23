@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.app.AlarmManager
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -2201,6 +2202,11 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
+    private val _hudLoupeTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
+    internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
+
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -3064,7 +3070,6 @@ class ViewerHost(
         spokenReadout = spokenReadout,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         isHideLocationActive = { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) },
-        isMasterMuted = { audioSettings.value.masterMuted },
         stringsProvider = { CommuteBriefingStrings.fromContext(app) },
     )
     val chatLogStore = ChatLogStore(
@@ -3949,8 +3954,16 @@ class ViewerHost(
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
+    /** Live exact-alarm capability and armed scheduling mode for background keepalives. */
+    val backgroundKeepaliveExactAlarmState: StateFlow<BackgroundKeepaliveExactAlarmState>
+        get() = backgroundKeepaliveScheduler.exactAlarmState
+
     internal fun onBackgroundKeepaliveAlarmTriggered(onComplete: () -> Unit = {}) {
         backgroundKeepaliveScheduler.onAlarmTriggered(onComplete)
+    }
+
+    internal fun syncBackgroundKeepalive() {
+        backgroundKeepaliveScheduler.sync()
     }
 
     internal fun cancelBackgroundKeepalive() {
@@ -5540,6 +5553,8 @@ class ViewerHost(
     private val spokenReadoutOutputListenerLock = Any()
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
+    private val exactAlarmPermissionReceiverLock = Any()
+    private var exactAlarmPermissionReceiver: BroadcastReceiver? = null
 
     private fun onUiAudioSurfaceChanged(active: Boolean) {
         if (active) {
@@ -5555,9 +5570,10 @@ class ViewerHost(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
         dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
+        commuteBriefingActive: Boolean = commuteBriefingController.state.value.isActive,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled || commuteBriefingActive) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5629,8 +5645,43 @@ class ViewerHost(
         }
     }
 
+    private fun registerExactAlarmPermissionReceiver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        synchronized(exactAlarmPermissionReceiverLock) {
+            if (resourcesReleased.get() || exactAlarmPermissionReceiver != null) return
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+                        backgroundKeepaliveScheduler.sync()
+                    }
+                }
+            }
+            val registered = runCatching {
+                val _ = ContextCompat.registerReceiver(
+                    app,
+                    receiver,
+                    IntentFilter(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }.isSuccess
+            if (registered) {
+                exactAlarmPermissionReceiver = receiver
+            }
+        }
+    }
+
+    private fun unregisterExactAlarmPermissionReceiver() {
+        val receiver = synchronized(exactAlarmPermissionReceiverLock) {
+            exactAlarmPermissionReceiver.also { exactAlarmPermissionReceiver = null }
+        }
+        if (receiver != null) {
+            val _ = runCatching { app.unregisterReceiver(receiver) }
+        }
+    }
+
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { unregisterExactAlarmPermissionReceiver() }
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
@@ -5696,6 +5747,15 @@ class ViewerHost(
                 } else {
                     initialized = true
                 }
+            }
+        }
+        val _ = scope.launch {
+            var initialized = false
+            commuteBriefingController.state.map { it.isActive }.distinctUntilChanged().collect { active ->
+                if (initialized || active) {
+                    syncSystemAudioPolicyObservation(commuteBriefingActive = active)
+                }
+                initialized = true
             }
         }
         val _ = scope.launch {
@@ -5877,6 +5937,7 @@ class ViewerHost(
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        registerExactAlarmPermissionReceiver()
         val _ = scope.launch {
             kotlinx.coroutines.flow.combine(
                 session.state,
@@ -7347,7 +7408,7 @@ class ViewerHost(
                 hardwarePttActive to standbyNeeded
             }.collect { (hardwarePttActive, standbyNeeded) ->
                 if (!hardwarePttActive) {
-                    releaseHardwarePttHold()
+                    releaseHardwarePttHold(clearToggleDownTracking = true)
                 }
                 backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
@@ -7983,13 +8044,14 @@ class ViewerHost(
         session.voice.pttEnabled.value &&
         voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
 
-    internal fun releaseHardwarePttHold() {
+    internal fun releaseHardwarePttHold(clearToggleDownTracking: Boolean = false) {
         val voice = session.voice
         val isHoldModeActive = voice.pttEnabled.value &&
             !voice.pttToggleMode.value &&
             voice.pttActive.value
         val _ = hardwarePttKeyRouter.releaseHold(
             isHoldModePttActive = isHoldModeActive,
+            clearToggleDownTracking = clearToggleDownTracking,
             onSetUserPttState = voice::setUserPttState,
         )
     }
@@ -7999,11 +8061,13 @@ class ViewerHost(
         router = hardwarePttKeyRouter,
         binding = voiceHardwarePttBinding.value,
         voice = session.voice,
+        context = app,
+        hapticsEnabled = hapticFeedbackEnabled.value,
     )
 
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
         if (voiceHardwarePttBinding.value != binding) {
-            releaseHardwarePttHold()
+            releaseHardwarePttHold(clearToggleDownTracking = true)
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
@@ -12773,18 +12837,42 @@ class ViewerHost(
         return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
     }
 
-    /** Returns whether the active incoming voice call OS channel currently bypasses Do Not Disturb. */
+    /** Returns whether the active incoming voice call OS channel (standard or VIP) currently bypasses Do Not Disturb. */
     fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean {
         val revision = incomingVoiceCallChannelRevision.value
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision)) ||
+            queryVersionedChannelCanBypassDnd(
+                VoiceCallNotifications.incomingCallChannelId(revision, isVipCaller = true),
+            )
     }
 
-    /** Returns whether the active missed voice call OS channel currently bypasses Do Not Disturb. */
+    /** Returns whether the active VIP incoming voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeVipIncomingVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(
+            VoiceCallNotifications.incomingCallChannelId(revision, isVipCaller = true),
+        )
+    }
+
+    /** Returns whether the active missed voice call OS channel (standard or VIP) currently bypasses Do Not Disturb. */
     fun activeMissedVoiceCallChannelCanBypassDnd(): Boolean {
         val revision = missedVoiceCallChannelRevision.value
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision)) ||
+            queryVersionedChannelCanBypassDnd(
+                VoiceCallNotifications.missedCallChannelId(revision, isVipCaller = true),
+            )
+    }
+
+    /** Returns whether the active VIP missed voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeVipMissedVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(
+            VoiceCallNotifications.missedCallChannelId(revision, isVipCaller = true),
+        )
     }
 
     /** Returns whether the active app updates OS channel currently bypasses Do Not Disturb. */
@@ -12798,7 +12886,11 @@ class ViewerHost(
     fun activeChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
         Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeIncomingVoiceCallChannelCanBypassDnd()
 
+        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeVipIncomingVoiceCallChannelCanBypassDnd()
+
         Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeMissedVoiceCallChannelCanBypassDnd()
+
+        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeVipMissedVoiceCallChannelCanBypassDnd()
 
         Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
 
@@ -12809,6 +12901,22 @@ class ViewerHost(
                 ?: false
     }
 
+    private fun activeSpecificChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
+        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
+            val revision = incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+        }
+
+        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
+            val revision = missedVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+            queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+        }
+
+        else -> activeChannelKeyCanBypassDnd(channelKey)
+    }
+
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
         val persisted = prefs.dndOverrideLostChannelIds()
@@ -12817,7 +12925,7 @@ class ViewerHost(
             return
         }
         val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
-            activeChannelKeyCanBypassDnd(channelKey)
+            activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
         if (remaining != persisted) {
             prefs.setDndOverrideLostChannelIds(remaining)
@@ -15146,6 +15254,7 @@ class ViewerHost(
         )
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
+        _hudLoupeTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
