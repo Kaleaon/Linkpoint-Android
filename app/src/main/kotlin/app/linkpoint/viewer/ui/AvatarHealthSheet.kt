@@ -26,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.AvatarHealthSnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
@@ -98,21 +98,21 @@ fun AvatarHealthSheet(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val connState by host.session.state.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitMutationBusy)
-    val capabilities by host.session.capabilities.collectAsState()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val objectProps by host.session.objectProperties.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val scriptControls by host.session.scriptControls.collectAsState()
-    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsState()
-    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
+    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val selfComplexity = remember(
         rendererSelfComplexity,
@@ -681,16 +681,15 @@ private fun AvatarHealthDiagnosticCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val countSpanStyle = SpanStyle(
+        color = cs.primary,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = monoFont,
+        fontFeatureSettings = "tnum",
+    )
     Text(
         text = buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = cs.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = monoFont,
-                    fontFeatureSettings = "tnum",
-                ),
-            ) {
+            withStyle(countSpanStyle) {
                 append(count.toString())
             }
             append(' ')

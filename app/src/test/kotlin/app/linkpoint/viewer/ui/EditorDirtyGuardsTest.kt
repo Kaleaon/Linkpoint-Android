@@ -406,7 +406,7 @@ class EditorDirtyGuardsTest {
         assertTrue(hostSrc.contains("setSessionEditingDirty = session::setAppearanceEditingDirty"))
         assertTrue(
             outfitsSrc.contains("host.appearanceDraft.state.collectAsStateWithLifecycle()") &&
-                studioSrc.contains("host.appearanceDraft.state.collectAsState()"),
+                studioSrc.contains("host.appearanceDraft.state.collectAsStateWithLifecycle()"),
         )
         assertFalse(
             "AppearanceEditorTab must not rely on DisposableEffect to clear appearanceEditingDirty",

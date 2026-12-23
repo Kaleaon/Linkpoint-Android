@@ -25,9 +25,36 @@ class EndpointBlockedException(message: String) : IOException(message)
 class EndpointPolicy private constructor(
     private val allowLocalProvider: () -> Boolean,
     private val hostResolver: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    private val allowCleartextCapsProvider: () -> Boolean = { false },
+    private val allowInsecureTlsProvider: () -> Boolean = { false },
 ) {
     /** True when loopback and private network endpoints are currently permitted by this policy. */
     val allowsLocal: Boolean get() = allowLocalProvider()
+
+    /**
+     * True only when the user opted this specific grid into cleartext (`http://`)
+     * login/seed/capability URLs (custom/OpenSim grids; see `Grid.allowCleartextCaps`).
+     * Never set for Second Life (Agni/Aditi) and never a global loosening: the policy
+     * instance is swapped per active grid. Capability URLs are otherwise used verbatim,
+     * exactly as the official viewer does — schemes are never rewritten.
+     */
+    val allowCleartextCaps: Boolean get() = allowCleartextCapsProvider()
+
+    /**
+     * True only when the user opted this specific grid into unverified TLS
+     * (self-signed OpenSim `https://`, the official viewer's `NoVerifySSLCert`
+     * equivalent; see `Grid.allowInsecureTls`). Chain and hostname verification
+     * are skipped only while this grid is active.
+     */
+    val allowInsecureTls: Boolean get() = allowInsecureTlsProvider()
+
+    /**
+     * [requireHttpsOrLoopback] honouring this grid's cleartext opt-in
+     * ([allowCleartextCaps]). Use at capability/login use sites so a cap retained
+     * under the opt-in is not rejected again when it is actually called.
+     */
+    fun requireHttpsOrLoopbackOrGridOptIn(rawUrl: String): URI =
+        requireHttpsOrLoopback(rawUrl, allowCleartext = allowCleartextCaps)
 
     /** Returns true if [address] is permitted by this policy. */
     fun isAllowed(address: InetAddress): Boolean = allowsLocal || !isDisallowedPublicAddress(address)
@@ -185,7 +212,9 @@ class EndpointPolicy private constructor(
      *
      * Enforces:
      * 1. Valid `http(s)` scheme with no userinfo and a non-blank host.
-     * 2. No `https` -> `http` scheme downgrade.
+     * 2. No `https` -> `http` scheme downgrade, unless [allowHttpsDowngrade]
+     *    (per-grid cleartext opt-in, or a `GET` to Linden Lab's own asset CDN
+     *    host, whose official ViewerAsset path is plain HTTP).
      * 3. No cross-host or cross-scheme redirects on `POST` requests (prevents credential forwarding).
      * 4. Zero-DNS literal host check via [validateHostLiteral].
      */
@@ -193,6 +222,7 @@ class EndpointPolicy private constructor(
         method: String,
         currentUri: URI,
         locationHeader: String,
+        allowHttpsDowngrade: Boolean = false,
     ): URI {
         val trimmed = locationHeader.trim()
         if (trimmed.isEmpty()) {
@@ -214,7 +244,7 @@ class EndpointPolicy private constructor(
             ?: throw EndpointBlockedException("Blocked redirect missing target host")
 
         val currentScheme = currentUri.scheme?.lowercase()
-        if (currentScheme == "https" && scheme != "https") {
+        if (currentScheme == "https" && scheme != "https" && !allowHttpsDowngrade) {
             throw EndpointBlockedException("Blocked HTTPS-to-HTTP redirect downgrade to $nextHost")
         }
 
@@ -223,7 +253,10 @@ class EndpointPolicy private constructor(
             val currentHost = currentUri.host.orEmpty()
             val sameScheme = currentScheme == scheme
             val sameHost = currentHost.equals(nextHost, ignoreCase = true)
-            if (!sameScheme || !sameHost) {
+            // Same-host http -> https upgrade (reverse-proxy fronted OpenSim caps)
+            // keeps the POST on the host the capability already pointed at.
+            val sameHostUpgrade = sameHost && currentScheme == "http" && scheme == "https"
+            if ((!sameScheme && !sameHostUpgrade) || !sameHost) {
                 throw EndpointBlockedException(
                     "Blocked cross-origin POST redirect from $currentScheme://$currentHost to $scheme://$nextHost",
                 )
@@ -265,14 +298,35 @@ class EndpointPolicy private constructor(
         fun dynamic(provider: () -> EndpointPolicy): EndpointPolicy = EndpointPolicy(
             allowLocalProvider = { provider().allowsLocal },
             hostResolver = { host -> provider().hostResolver(host) },
+            allowCleartextCapsProvider = { provider().allowCleartextCaps },
+            allowInsecureTlsProvider = { provider().allowInsecureTls },
         )
 
         fun withResolver(
             allowsLocal: Boolean,
+            allowCleartextCaps: Boolean = false,
+            allowInsecureTls: Boolean = false,
             hostResolver: (String) -> List<InetAddress>,
         ): EndpointPolicy = EndpointPolicy(
             allowLocalProvider = { allowsLocal },
             hostResolver = hostResolver,
+            allowCleartextCapsProvider = { allowCleartextCaps },
+            allowInsecureTlsProvider = { allowInsecureTls },
+        )
+
+        /**
+         * Policy for one specific grid: [allowsLocal] for loopback/LAN grids,
+         * [allowCleartextCaps] / [allowInsecureTls] only from that grid's
+         * explicit user opt-ins (never for Second Life presets).
+         */
+        fun forGrid(
+            allowsLocal: Boolean,
+            allowCleartextCaps: Boolean = false,
+            allowInsecureTls: Boolean = false,
+        ): EndpointPolicy = EndpointPolicy(
+            allowLocalProvider = { allowsLocal },
+            allowCleartextCapsProvider = { allowCleartextCaps },
+            allowInsecureTlsProvider = { allowInsecureTls },
         )
 
         /**
@@ -342,13 +396,20 @@ class EndpointPolicy private constructor(
          * [allowLoopback] is true and the parsed host is an exact loopback literal ([isLoopbackHost]).
          * Throws [IllegalArgumentException] on violation without including any secrets.
          */
-        fun requireHttpsOrLoopback(rawUrl: String, allowLoopback: Boolean = true): URI {
+        fun requireHttpsOrLoopback(
+            rawUrl: String,
+            allowLoopback: Boolean = true,
+            allowCleartext: Boolean = false,
+        ): URI {
             val uri = parseHttpUri(rawUrl)
             val scheme = uri.scheme.lowercase()
             if (scheme == "https") return uri
             if (allowLoopback && isLoopbackHost(uri.host)) return uri
+            // Per-grid opt-in only (custom/OpenSim grids the user explicitly
+            // enabled cleartext for); the URL is used verbatim, never rewritten.
+            if (allowCleartext) return uri
             throw IllegalArgumentException(
-                "HTTPS is required for '${uri.host}'. Enable HTTPS on the server or forward it over an SSH or ADB loopback tunnel (cleartext http:// is only allowed for loopback hosts such as localhost or 127.0.0.1).",
+                "HTTPS is required for '${uri.host}'. Enable HTTPS on the server, forward it over an SSH or ADB loopback tunnel, or enable cleartext http:// for this grid in its grid settings (cleartext is otherwise only allowed for loopback hosts such as localhost or 127.0.0.1).",
             )
         }
 
