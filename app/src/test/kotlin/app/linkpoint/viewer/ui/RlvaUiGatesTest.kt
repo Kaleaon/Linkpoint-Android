@@ -519,6 +519,22 @@ class RlvaUiGatesTest {
         )
         assertTrue("Expected non-exempt recipient drop to be rejected, got $blockedDrop", blockedDrop is ChatDropAction.Rejected)
         assertEquals(CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON, (blockedDrop as ChatDropAction.Rejected).reason)
+
+        // Group notice attachments broadcast to all members, so per-resident @share:<uuid>=add never unlocks them.
+        assertFalse(engine.canShare())
+        val groupNoticeErr = InventoryActionLogic.groupNoticeAttachmentValidationError(
+            state = state,
+            item = item,
+            rlvaAllowsShare = engine.canShare(),
+        )
+        assertEquals("Sharing inventory is blocked by RLVa restrictions.", groupNoticeErr)
+        val groupNoticeEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
+            state = state,
+            item = item,
+            rlvaAllowsShare = engine.canShare(),
+        )
+        assertFalse(groupNoticeEval.canAttach)
+        assertEquals("Sharing inventory is blocked by RLVa restrictions.", groupNoticeEval.blockedReason)
     }
 
     @Test

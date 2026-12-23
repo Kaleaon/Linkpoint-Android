@@ -581,6 +581,11 @@ class GlesTextureCache(
         }
     }
 
+    /** Evict inactive GPU textures on a region change while preserving active scene textures. */
+    fun evictInactiveOnRegionChange() {
+        coordinator.evictInactiveOnRegionChange()
+    }
+
     fun initFallbacks() {
         if (whiteTextureId == 0) {
             whiteTextureId = createSolidTexture(255, 255, 255, 255)

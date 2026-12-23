@@ -80,10 +80,10 @@ class SrgbDecodeTest {
             """if\s*\(\s*materialParams\.uUseTexture\s*>\s*1\.5\s*\)\s*\{\s*tex\.rgb\s*=\s*srgbToLinear\(tex\.rgb\);\s*\}""",
         )
         val guardedProjDiffuseDecode = Regex(
-            """if\s*\(\s*materialParams\.uUseProjector\s*>\s*1\.5\s*\)\s*\{\s*projPlcol\.rgb\s*=\s*srgbToLinear\(projPlcol\.rgb\);\s*\}""",
+            """if\s*\(\s*useProjector\s*>\s*1\.5\s*\)\s*\{\s*projPlcol\.rgb\s*=\s*srgbToLinear\(projPlcol\.rgb\);\s*\}""",
         )
         val guardedProjAmbDecode = Regex(
-            """if\s*\(\s*materialParams\.uUseProjector\s*>\s*1\.5\s*\)\s*\{\s*projAmbTex\.rgb\s*=\s*srgbToLinear\(projAmbTex\.rgb\);\s*\}""",
+            """if\s*\(\s*useProjector\s*>\s*1\.5\s*\)\s*\{\s*projAmbTex\.rgb\s*=\s*srgbToLinear\(projAmbTex\.rgb\);\s*\}""",
         )
         for ((name, src) in allLitMats()) {
             assertEquals(
@@ -174,10 +174,9 @@ class SrgbDecodeTest {
         val expectedCalls = listOf(
             "tex.rgb",
             "emissiveTex",
+            "specTex.rgb",
             "projPlcol.rgb",
             "projAmbTex.rgb",
-            "projPlcol1.rgb",
-            "projAmbTex1.rgb",
             "materialParams.uWaterFogColor",
         ).sorted()
         for ((name, src) in allLitMats()) {
