@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -75,18 +76,34 @@ class Win95ControlBevelComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val tokens = look.retroControlBevel
-            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
-                assertTrue("WIN95_CLASSIC must enable retroControlBevel", tokens.enabled)
-                assertEquals("WIN95_CLASSIC bevel thickness must be 2dp", 2.dp, tokens.thickness)
-                assertTrue("WIN95_CLASSIC raised polarity must be true", tokens.raisedPolarity)
-                assertFalse("WIN95_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
-                assertEquals("WIN95_CLASSIC close button must be 28dp", 28.dp, tokens.closeButtonSize)
-                assertEquals("WIN95_CLASSIC close corner radius must be 0dp", 0.dp, tokens.closeButtonCornerRadius)
-                assertEquals("WIN95_CLASSIC inputShape must have 0dp corners", RectangleShape, look.inputShape)
-                assertEquals("WIN95_CLASSIC chipShape must have 0dp corners", RectangleShape, look.chipShape)
-            } else {
-                assertFalse("${pack.key} must not enable retroControlBevel", tokens.enabled)
-                assertEquals("${pack.key} retroControlBevel thickness must be 0dp", 0.dp, tokens.thickness)
+            when (pack.navChrome) {
+                NavChrome.WIN95_CLASSIC -> {
+                    assertTrue("WIN95_CLASSIC must enable retroControlBevel", tokens.enabled)
+                    assertEquals("WIN95_CLASSIC bevel thickness must be 2dp", 2.dp, tokens.thickness)
+                    assertTrue("WIN95_CLASSIC must use double bevel", tokens.doubleBevel)
+                    assertTrue("WIN95_CLASSIC raised polarity must be true", tokens.raisedPolarity)
+                    assertFalse("WIN95_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
+                    assertEquals("WIN95_CLASSIC close button must be 28dp", 28.dp, tokens.closeButtonSize)
+                    assertEquals("WIN95_CLASSIC close corner radius must be 0dp", 0.dp, tokens.closeButtonCornerRadius)
+                    assertEquals("WIN95_CLASSIC inputShape must have 0dp corners", RectangleShape, look.inputShape)
+                    assertEquals("WIN95_CLASSIC chipShape must have 0dp corners", RectangleShape, look.chipShape)
+                }
+
+                NavChrome.WINAMP_CLASSIC -> {
+                    assertTrue("WINAMP_CLASSIC must enable retroControlBevel", tokens.enabled)
+                    assertEquals("WINAMP_CLASSIC bevel thickness must be 1.25dp", 1.25.dp, tokens.thickness)
+                    assertFalse("WINAMP_CLASSIC must use single bevel", tokens.doubleBevel)
+                    assertTrue("WINAMP_CLASSIC raised polarity must be true", tokens.raisedPolarity)
+                    assertFalse("WINAMP_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
+                    assertEquals("WINAMP_CLASSIC close button must be 28dp", 28.dp, tokens.closeButtonSize)
+                    assertEquals("WINAMP_CLASSIC close corner radius must be 0dp", 0.dp, tokens.closeButtonCornerRadius)
+                }
+
+                else -> {
+                    assertFalse("${pack.key} must not enable retroControlBevel", tokens.enabled)
+                    assertEquals("${pack.key} retroControlBevel thickness must be 0dp", 0.dp, tokens.thickness)
+                    assertFalse("${pack.key} retroControlBevel doubleBevel must be false", tokens.doubleBevel)
+                }
             }
         }
     }
@@ -181,12 +198,20 @@ class Win95ControlBevelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_tfv_error_field").assertIsDisplayed().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("win95_disabled_field").assertIsDisplayed().assertIsNotEnabled()
 
-        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
-            activePackKey = nonWin95Key
+        activePackKey = "winamp"
+        composeRule.waitForIdle()
+        val winampColors = requireNotNull(capturedColors)
+        assertEquals("WINAMP_CLASSIC must suppress flat unfocused outline", Color.Transparent, winampColors.unfocusedIndicatorColor)
+        assertEquals("WINAMP_CLASSIC must suppress flat disabled outline", Color.Transparent, winampColors.disabledIndicatorColor)
+        assertNotEquals("WINAMP_CLASSIC must preserve focus border color", Color.Transparent, winampColors.focusedIndicatorColor)
+        assertNotEquals("WINAMP_CLASSIC must preserve error border color", Color.Transparent, winampColors.errorIndicatorColor)
+
+        for (nonBevelKey in listOf("liquid_glass", "frutiger_aero", "stargate")) {
+            activePackKey = nonBevelKey
             composeRule.waitForIdle()
             val otherColors = requireNotNull(capturedColors)
-            assertNotEquals("$nonWin95Key must retain unfocused flat outline", Color.Transparent, otherColors.unfocusedIndicatorColor)
-            assertNotEquals("$nonWin95Key must retain disabled flat outline", Color.Transparent, otherColors.disabledIndicatorColor)
+            assertNotEquals("$nonBevelKey must retain unfocused flat outline", Color.Transparent, otherColors.unfocusedIndicatorColor)
+            assertNotEquals("$nonBevelKey must retain disabled flat outline", Color.Transparent, otherColors.disabledIndicatorColor)
         }
     }
 
@@ -262,11 +287,16 @@ class Win95ControlBevelComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("AssistChip press/release must trigger click", 1, assistClicks)
 
-        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
-            activePackKey = nonWin95Key
+        activePackKey = "winamp"
+        composeRule.waitForIdle()
+        assertNull("WINAMP_CLASSIC FilterChip must omit flat BorderStroke in favor of 3D bevel", capturedFilterBorder)
+        assertNull("WINAMP_CLASSIC AssistChip must omit flat BorderStroke in favor of 3D bevel", capturedAssistBorder)
+
+        for (nonBevelKey in listOf("liquid_glass", "frutiger_aero", "stargate")) {
+            activePackKey = nonBevelKey
             composeRule.waitForIdle()
-            assertNotNull("$nonWin95Key FilterChip must retain BorderStroke", capturedFilterBorder)
-            assertNotNull("$nonWin95Key AssistChip must retain BorderStroke", capturedAssistBorder)
+            assertNotNull("$nonBevelKey FilterChip must retain BorderStroke", capturedFilterBorder)
+            assertNotNull("$nonBevelKey AssistChip must retain BorderStroke", capturedAssistBorder)
         }
     }
 
@@ -365,9 +395,53 @@ class Win95ControlBevelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_chat_input_well").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
 
+        activePackKey = "winamp"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_input_well").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+
         activePackKey = "liquid_glass"
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_chat_input_well").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun inlineTranscriptSearchAppliesSunkenInputWellOnlyInWin95Classic() {
+        var activePackKey by mutableStateOf("win95")
+        var query by mutableStateOf("")
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                InlineTranscriptSearchBar(
+                    visible = true,
+                    query = query,
+                    onQueryChange = { query = it },
+                    activeMatchIndex = 0,
+                    totalMatches = 0,
+                    onPrevious = {},
+                    onNext = {},
+                    onClose = {},
+                    worldInput = worldInput,
+                    testTagPrefix = "local_chat",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input_well").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+
+        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
+            activePackKey = nonWin95Key
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_chat_search_input_well").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+        }
     }
 }

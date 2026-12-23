@@ -162,7 +162,8 @@ class DeclutterUiContractTest {
 
     @Test
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
-        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
         val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
 
@@ -175,12 +176,12 @@ class DeclutterUiContractTest {
     }
 
     @Test
-    fun moreTabRendersProfileCardQuickTilesAndCategorizedSections() {
+    fun moreTabRendersProfileCardSectionCountsAndCategorizedSections() {
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         val shellStrings = readAppSource("src/main/res/values/strings_shell.xml")
 
         assertTrue("More tab must keep My Profile card tag", more.contains("more_item_my_profile"))
-        assertTrue("More tab must render 2x2 Quick-Access tile grid", more.contains("more_quick_tiles"))
+        assertTrue("More tab must render per-section item count badges", more.contains("more_section_count_"))
         assertTrue(
             "More tab must group World and Assets section",
             more.contains("R.string.more_section_world_and_assets") && shellStrings.contains("World and Assets"),
