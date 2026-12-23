@@ -993,11 +993,8 @@ internal fun Main(
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
                             val persistentRadarMapVisible =
-                                (
-                                    !currentDestination.isDetailSplitDestination() ||
-                                        currentDestination == NavDestination.RADAR ||
-                                        currentDestination == NavDestination.MAP
-                                    ) &&
+                                !currentDestination.isDetailSplitDestination() &&
+                                    allowedSidePaneModesFor(currentDestination).size > 1 &&
                                     isSwitchableSecondaryPaneVisible(
                                         destination = currentDestination,
                                         availWidthDp = currentWindowClassForKeys.widthDp,
@@ -1019,7 +1016,10 @@ internal fun Main(
                                     paneMode = persistentSidePaneMode,
                                     hasExplicitModeForDestination = explicitSidePaneModeDestination == currentDestination,
                                 )
-                                persistentSidePaneMode = currentEffectiveMode.next()
+                                persistentSidePaneMode = nextAllowedSidePaneMode(
+                                    destination = currentDestination,
+                                    currentMode = currentEffectiveMode,
+                                )
                                 explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
@@ -1196,18 +1196,25 @@ internal fun Main(
                                         containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = {
-                                            val currentEffectiveMode = resolveEffectiveSidePaneMode(
-                                                destination = currentDestination,
-                                                paneMode = persistentSidePaneMode,
-                                                hasExplicitModeForDestination =
-                                                explicitSidePaneModeDestination == currentDestination,
-                                            )
-                                            persistentSidePaneMode = currentEffectiveMode.next()
-                                            explicitSidePaneModeDestination = currentDestination
+                                            if (allowedSidePaneModesFor(currentDestination).size > 1) {
+                                                val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                                    destination = currentDestination,
+                                                    paneMode = persistentSidePaneMode,
+                                                    hasExplicitModeForDestination =
+                                                    explicitSidePaneModeDestination == currentDestination,
+                                                )
+                                                persistentSidePaneMode = nextAllowedSidePaneMode(
+                                                    destination = currentDestination,
+                                                    currentMode = currentEffectiveMode,
+                                                )
+                                                explicitSidePaneModeDestination = currentDestination
+                                            }
                                         },
                                         onSelectPaneMode = {
-                                            persistentSidePaneMode = it
-                                            explicitSidePaneModeDestination = currentDestination
+                                            if (it in allowedSidePaneModesFor(currentDestination)) {
+                                                persistentSidePaneMode = it
+                                                explicitSidePaneModeDestination = currentDestination
+                                            }
                                         },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
