@@ -86,6 +86,7 @@ class MultiHudState(
     private val layouts = HashMap<HudStableKey, HudLayoutTransform>()
     private val manuallyHiddenKeys = HashSet<HudStableKey>()
     private val durableKeyLru = LinkedHashSet<HudStableKey>()
+    private val macros = ArrayList<HudTapMacro>()
     private var lastWornKeys: Set<HudStableKey> = emptySet()
     private val localIdToKey = HashMap<Long, HudStableKey>()
     private var globalScaleFactor: Float = 1f
@@ -94,6 +95,9 @@ class MultiHudState(
     private var globalPaddingBottom: Float = 0f
 
     @Volatile var visibleHudIds: List<Long> = emptyList()
+        private set
+
+    @Volatile var hudTapMacros: List<HudTapMacro> = emptyList()
         private set
 
     @Volatile var activeEditHudId: Long? = null
@@ -788,6 +792,108 @@ class MultiHudState(
     }
 
     /**
+     * Add or replace a durable [HudTapMacro] (bounded by [DEFAULT_MAX_PERSISTED_MACROS]).
+     * Returns `true` if the macro list changed.
+     */
+    fun addHudTapMacro(macro: HudTapMacro): Boolean = synchronized(lock) {
+        if (!macro.isDurable) return false
+        val clean = macro.copy(
+            id = macro.id.trim(),
+            label = macro.label.trim().take(64),
+            hudLabel = macro.hudLabel.trim().take(64),
+            childName = macro.childName?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
+        )
+        if (!clean.isDurable) return false
+        val existingIdx = macros.indexOfFirst { it.id == clean.id }
+        if (existingIdx >= 0) {
+            macros[existingIdx] = clean
+        } else {
+            if (macros.size >= DEFAULT_MAX_PERSISTED_MACROS) {
+                val _ = macros.removeAt(0)
+            }
+            macros.add(clean)
+        }
+        hudTapMacros = macros.toList()
+        durableStateRevision++
+        stateRevision++
+        true
+    }
+
+    /** Rename an existing [HudTapMacro] by [macroId]. Returns `true` if updated. */
+    fun renameHudTapMacro(macroId: String, newLabel: String): Boolean = synchronized(lock) {
+        val cleanLabel = newLabel.trim().take(64)
+        if (cleanLabel.isEmpty()) return false
+        val idx = macros.indexOfFirst { it.id == macroId }
+        if (idx < 0) return false
+        val current = macros[idx]
+        if (current.label == cleanLabel) return false
+        macros[idx] = current.copy(label = cleanLabel)
+        hudTapMacros = macros.toList()
+        durableStateRevision++
+        stateRevision++
+        true
+    }
+
+    /** Move a [HudTapMacro] up (`delta < 0`) or down (`delta > 0`) in pinned order. */
+    fun reorderHudTapMacro(macroId: String, delta: Int): Boolean = synchronized(lock) {
+        if (delta == 0) return false
+        val idx = macros.indexOfFirst { it.id == macroId }
+        if (idx < 0) return false
+        val targetIdx = (idx + delta).coerceIn(0, macros.lastIndex)
+        if (targetIdx == idx) return false
+        val item = macros.removeAt(idx)
+        macros.add(targetIdx, item)
+        hudTapMacros = macros.toList()
+        durableStateRevision++
+        stateRevision++
+        true
+    }
+
+    /** Delete a [HudTapMacro] by [macroId]. Returns `true` if removed. */
+    fun deleteHudTapMacro(macroId: String): Boolean = synchronized(lock) {
+        val removed = macros.removeAll { it.id == macroId }
+        if (removed) {
+            hudTapMacros = macros.toList()
+            durableStateRevision++
+            stateRevision++
+        }
+        removed
+    }
+
+    /** Export all durable [HudTapMacro] records in display order. */
+    fun exportPersistedMacros(): List<HudTapMacro> = synchronized(lock) {
+        macros.filter { it.isDurable }
+    }
+
+    /** Hydrate durable [HudTapMacro] records loaded from `Prefs`. */
+    fun hydratePersistedMacros(loaded: List<HudTapMacro>): Boolean = synchronized(lock) {
+        val filtered = ArrayList<HudTapMacro>(loaded.size.coerceAtMost(DEFAULT_MAX_PERSISTED_MACROS))
+        val seenIds = HashSet<String>(loaded.size)
+        for (macro in loaded) {
+            if (!macro.isDurable) continue
+            val cleanId = macro.id.trim()
+            if (!seenIds.add(cleanId)) continue
+            filtered.add(
+                macro.copy(
+                    id = cleanId,
+                    label = macro.label.trim().take(64),
+                    hudLabel = macro.hudLabel.trim().take(64),
+                    childName = macro.childName?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
+                ),
+            )
+            if (filtered.size >= DEFAULT_MAX_PERSISTED_MACROS) break
+        }
+        val changed = filtered != macros
+        if (changed) {
+            macros.clear()
+            macros.addAll(filtered)
+            hudTapMacros = macros.toList()
+            stateRevision++
+        }
+        changed
+    }
+
+    /**
      * Reset transient worn tracking and in-memory per-account overrides on logout or account/grid
      * change while leaving persisted disk entries and global HUD scale/padding settings intact.
      */
@@ -797,6 +903,7 @@ class MultiHudState(
             layouts.isNotEmpty() ||
             manuallyHiddenKeys.isNotEmpty() ||
             durableKeyLru.isNotEmpty() ||
+            macros.isNotEmpty() ||
             lastWornKeys.isNotEmpty() ||
             localIdToKey.isNotEmpty()
         visible.clear()
@@ -807,6 +914,8 @@ class MultiHudState(
         layouts.clear()
         manuallyHiddenKeys.clear()
         durableKeyLru.clear()
+        macros.clear()
+        hudTapMacros = emptyList()
         if (changed) {
             stateRevision++
         }
@@ -882,6 +991,7 @@ class MultiHudState(
         const val DEFAULT_HUD_SCALE_MAX = 2.5f
         const val DEFAULT_HUD_OFFSET_MAX = 1.5f
         const val DEFAULT_MAX_PERSISTED_ENTRIES = 128
+        const val DEFAULT_MAX_PERSISTED_MACROS = 64
         private const val PERSIST_FLOAT_EPSILON = 1e-4f
     }
 }

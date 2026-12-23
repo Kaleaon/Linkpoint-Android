@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
@@ -11,7 +12,10 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Lifecycle state of a texture managed by [SharedTextureStreamer]. */
@@ -53,9 +57,9 @@ data class SharedTextureStreamerStats(
  */
 class SharedTextureStreamer internal constructor(
     private val pool: SharedRenderResourcePool,
-    private val workerExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "linkpoint-shared-tex-stream").apply { isDaemon = true }
-    },
+    private val workerExecutor: ExecutorService = createWorkerExecutor(
+        workerCountForDeviceTier(DeviceTier.STANDARD),
+    ),
     private val ownsExecutor: Boolean = true,
 ) {
     private data class StreamTrack(
@@ -75,6 +79,8 @@ class SharedTextureStreamer internal constructor(
     private val pendingQueue = PriorityTextureLoadQueue()
     private val readyForGpuQueue = PriorityTextureLoadQueue()
     private val readyBytesLock = Any()
+    private val workerPoolResizeLock = Any()
+    private val completionLocks = Array(COMPLETION_LOCK_STRIPES) { Any() }
     private val readyEntryBytes = HashMap<UUID, Long>()
     private var _readyForGpuBytes: Long = 0L
 
@@ -108,6 +114,39 @@ class SharedTextureStreamer internal constructor(
 
     /** Current off-thread Filament staging preparation preferences. */
     fun currentFilamentPreparationConfig(): FilamentPreparationConfig = filamentPrepConfig
+
+    /**
+     * Dynamically resize the owned worker pool when the active [DeviceTier] changes.
+     * No-op when an external [workerExecutor] was injected (`ownsExecutor == false`).
+     */
+    internal fun updateWorkerConcurrency(
+        deviceTier: DeviceTier,
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+    ) {
+        if (!ownsExecutor) return
+        val poolExecutor = workerExecutor as? ThreadPoolExecutor ?: return
+        val targetWorkers = workerCountForDeviceTier(deviceTier, availableProcessors)
+        synchronized(workerPoolResizeLock) {
+            if (poolExecutor.isShutdown) return
+            if (targetWorkers > poolExecutor.maximumPoolSize) {
+                poolExecutor.maximumPoolSize = targetWorkers
+                poolExecutor.corePoolSize = targetWorkers
+            } else {
+                poolExecutor.corePoolSize = targetWorkers
+                poolExecutor.maximumPoolSize = targetWorkers
+            }
+        }
+    }
+
+    internal fun currentWorkerPoolCoreSize(): Int = (workerExecutor as? ThreadPoolExecutor)?.corePoolSize ?: 0
+
+    internal fun currentWorkerPoolMaxSize(): Int = (workerExecutor as? ThreadPoolExecutor)?.maximumPoolSize ?: 0
+
+    internal fun allowsWorkerCoreThreadTimeOut(): Boolean = (workerExecutor as? ThreadPoolExecutor)?.allowsCoreThreadTimeOut() ?: false
+
+    internal fun awaitWorkerTermination(timeout: Long, unit: TimeUnit): Boolean = workerExecutor.awaitTermination(timeout, unit)
+
+    private fun completionLockFor(id: UUID): Any = completionLocks[(id.hashCode() and Int.MAX_VALUE) % completionLocks.size]
 
     private val completedStreams = AtomicLong(0L)
     private val completedPrefetches = AtomicLong(0L)
@@ -518,12 +557,14 @@ class SharedTextureStreamer internal constructor(
         entryBytes: Long,
         usageHint: PredictiveTextureUsageHint? = null,
         expectedEpoch: Long? = null,
+        expectedData: TextureData? = null,
     ): Boolean {
         if (expectedEpoch != null && expectedEpoch != currentEpoch()) return false
         val safeBytes = entryBytes.coerceAtLeast(0L)
         val evictedIds = ArrayList<UUID>()
         synchronized(readyBytesLock) {
             if (expectedEpoch != null && expectedEpoch != currentEpoch()) return false
+            if (expectedData != null && pool.peekTexture(id)?.data !== expectedData) return false
             readyForGpuQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority, usageHint = usageHint)
             val prev = readyEntryBytes.put(id, safeBytes) ?: 0L
             _readyForGpuBytes = (_readyForGpuBytes - prev + safeBytes).coerceAtLeast(0L)
@@ -574,56 +615,66 @@ class SharedTextureStreamer internal constructor(
                 config = filamentPrepConfig,
             )
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
-            val stored = pool.putTextureIfEpochMatches(req.id, decoded, dispatchEpoch, prepared)
-                ?: return@submitOffThread
-            if (dispatchEpoch != currentEpoch()) return@submitOffThread
-            if (stored.data !== decoded) {
+            val committedEntry: SharedTextureEntry = synchronized(completionLockFor(req.id)) {
                 if (dispatchEpoch != currentEpoch()) return@submitOffThread
-                if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
-                if (isPrefetch || !decoded.isPreviewMip) {
-                    val _ = activeIds.remove(req.id)
+                val stored = pool.putTextureIfEpochMatches(req.id, decoded, dispatchEpoch, prepared)
+                    ?: return@submitOffThread
+                if (dispatchEpoch != currentEpoch()) return@submitOffThread
+                if (stored.data !== decoded) {
+                    if (dispatchEpoch != currentEpoch()) return@submitOffThread
+                    if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
+                    if (!decoded.isPreviewMip || (isPrefetch && tracks[req.id]?.status != TextureStreamState.STREAMING)) {
+                        val _ = activeIds.remove(req.id)
+                    }
+                    return@submitOffThread
                 }
-                return@submitOffThread
-            }
-            if (pool.peekTexture(req.id)?.data === decoded && dispatchEpoch == currentEpoch()) {
-                if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
+                if (pool.peekTexture(req.id)?.data === decoded && dispatchEpoch == currentEpoch()) {
+                    if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
+                }
+                if (dispatchEpoch != currentEpoch()) return@submitOffThread
+                tracks[req.id]?.let { t ->
+                    val latestFull = !stored.data.isPreviewMip
+                    if (latestFull) {
+                        t.status = TextureStreamState.POOLED_FULL
+                        val _ = activeIds.remove(req.id)
+                    } else if (t.status != TextureStreamState.POOLED_FULL) {
+                        t.status = TextureStreamState.POOLED_PREVIEW
+                    }
+                } ?: run {
+                    if (!decoded.isPreviewMip) {
+                        val _ = activeIds.remove(req.id)
+                    }
+                }
+                if (dispatchEpoch != currentEpoch()) return@submitOffThread
+                if (isPrefetch) {
+                    if (tracks[req.id]?.status != TextureStreamState.STREAMING) {
+                        val _ = activeIds.remove(req.id)
+                    }
+                    val _ = completedPrefetches.incrementAndGet()
+                } else {
+                    val _ = completedStreams.incrementAndGet()
+                }
+                val currentTrack = tracks[req.id]
+                val effectiveTier = currentTrack?.priorityTier ?: req.priorityTier
+                val effectiveDistSq = currentTrack?.distanceSq ?: req.distanceSq
+                val effectiveHighPrio = currentTrack?.highPriority ?: req.highPriority
+                val effectiveHint = currentTrack?.usageHint ?: req.usageHint
+                val enqueued = enqueueReadyForGpuBounded(
+                    id = req.id,
+                    priorityTier = effectiveTier,
+                    distanceSq = effectiveDistSq,
+                    targetMaxDimension = decoded.targetMaxDimension,
+                    highPriority = effectiveHighPrio,
+                    entryBytes = stored.totalBytes,
+                    usageHint = effectiveHint,
+                    expectedEpoch = dispatchEpoch,
+                    expectedData = decoded,
+                )
+                if (!enqueued || dispatchEpoch != currentEpoch()) return@submitOffThread
+                stored
             }
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
-            tracks[req.id]?.let { t ->
-                val latestFull = !stored.data.isPreviewMip
-                t.status = if (latestFull) TextureStreamState.POOLED_FULL else TextureStreamState.POOLED_PREVIEW
-                if (!decoded.isPreviewMip) {
-                    val _ = activeIds.remove(req.id)
-                }
-            } ?: run {
-                if (!decoded.isPreviewMip) {
-                    val _ = activeIds.remove(req.id)
-                }
-            }
-            if (dispatchEpoch != currentEpoch()) return@submitOffThread
-            if (isPrefetch) {
-                val _ = activeIds.remove(req.id)
-                val _ = completedPrefetches.incrementAndGet()
-            } else {
-                val _ = completedStreams.incrementAndGet()
-            }
-            val currentTrack = tracks[req.id]
-            val effectiveTier = currentTrack?.priorityTier ?: req.priorityTier
-            val effectiveDistSq = currentTrack?.distanceSq ?: req.distanceSq
-            val effectiveHighPrio = currentTrack?.highPriority ?: req.highPriority
-            val effectiveHint = currentTrack?.usageHint ?: req.usageHint
-            val enqueued = enqueueReadyForGpuBounded(
-                id = req.id,
-                priorityTier = effectiveTier,
-                distanceSq = effectiveDistSq,
-                targetMaxDimension = decoded.targetMaxDimension,
-                highPriority = effectiveHighPrio,
-                entryBytes = stored.totalBytes,
-                usageHint = effectiveHint,
-                expectedEpoch = dispatchEpoch,
-            )
-            if (!enqueued || dispatchEpoch != currentEpoch()) return@submitOffThread
-            onTexturePooled?.invoke(req.id, stored)
+            onTexturePooled?.invoke(req.id, committedEntry)
         }
     }
 
@@ -679,6 +730,47 @@ class SharedTextureStreamer internal constructor(
         const val DEFAULT_MAX_DISPATCHES = 16
         const val DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE = 6
         const val DEFAULT_MAX_READY_FOR_GPU_BYTES = 32L * 1024L * 1024L
+        const val MIN_WORKER_THREADS = 1
+        const val MAX_WORKER_THREADS = 4
+        private const val DEFAULT_WORKER_KEEP_ALIVE_SECONDS = 30L
+        private const val COMPLETION_LOCK_STRIPES = 16
+
+        /**
+         * Compute bounded background texture preparation worker concurrency for [deviceTier].
+         *
+         * - [DeviceTier.CONSTRAINED]: 1 thread
+         * - [DeviceTier.STANDARD]: `minOf(2, maxOf(1, processors / 2))`
+         * - [DeviceTier.HIGH_END]: `(processors / 2).coerceIn(2, 4)`
+         */
+        internal fun workerCountForDeviceTier(
+            deviceTier: DeviceTier,
+            availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        ): Int {
+            val processors = availableProcessors.coerceAtLeast(1)
+            return when (deviceTier) {
+                DeviceTier.CONSTRAINED -> 1
+                DeviceTier.STANDARD -> minOf(2, maxOf(1, processors / 2))
+                DeviceTier.HIGH_END -> (processors / 2).coerceIn(2, MAX_WORKER_THREADS)
+            }
+        }
+
+        internal fun createWorkerExecutor(workerCount: Int): ThreadPoolExecutor {
+            val safeWorkers = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
+            val threadCounter = AtomicInteger(1)
+            return ThreadPoolExecutor(
+                safeWorkers,
+                safeWorkers,
+                DEFAULT_WORKER_KEEP_ALIVE_SECONDS,
+                TimeUnit.SECONDS,
+                LinkedBlockingQueue(),
+            ) { runnable ->
+                Thread(runnable, "linkpoint-shared-tex-stream-${threadCounter.getAndIncrement()}").apply {
+                    isDaemon = true
+                }
+            }.apply {
+                allowCoreThreadTimeOut(true)
+            }
+        }
 
         internal fun capForTexturePoolBytes(maxTexturePoolBytes: Long): Long = minOf(
             DEFAULT_MAX_READY_FOR_GPU_BYTES,

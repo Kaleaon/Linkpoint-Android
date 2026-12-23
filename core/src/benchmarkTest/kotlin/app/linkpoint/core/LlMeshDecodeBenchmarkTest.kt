@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.scene.AvatarRig
@@ -184,17 +185,24 @@ class LlMeshDecodeBenchmarkTest {
         }
 
         val decodeSamplesNs = LongArray(samples)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var vertexChecksum = 0
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
             repeat(decodesPerSample) {
                 val decoded = LlMesh.decode(asset)
-                vertexChecksum += decoded.faces.sumOf { it.vertexCount }
+                val verts = decoded.faces.sumOf { it.vertexCount }
+                blackhole.consume(verts)
+                vertexChecksum += verts
             }
             decodeSamplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive vertex checksum", vertexChecksum > 0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "LlMeshDecodeBenchmarkTest",
