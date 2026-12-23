@@ -1323,6 +1323,7 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
@@ -1337,7 +1338,7 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .testTag(testTag)
             .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
