@@ -1390,6 +1390,9 @@ class ViewerHost(
         internal const val SHARED_HTTP_POOL_MAX_IDLE_CONSTRAINED: Int = 8
         internal const val SHARED_HTTP_POOL_KEEP_ALIVE_MINUTES: Long = 5L
 
+        internal const val MESH_SCAN_MAX_PRIMS_CONSTRAINED: Int = 64
+        internal const val MESH_SCAN_MAX_REPORTS_CONSTRAINED: Int = 100
+
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
@@ -2085,6 +2088,11 @@ class ViewerHost(
 
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
+
+    private val _meshScanTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
+    internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
     internal data class MemoryTrimEvent(
         val sequence: Long = 0L,
@@ -13629,18 +13637,30 @@ class ViewerHost(
      */
     fun scanLoaded3DMeshes(
         includePrimsAndAvatar: Boolean = true,
+        isCancelled: () -> Boolean = { false },
     ): SceneMeshScanSummary {
+        if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
         val propsByUuid = session.objectProperties.value
-        val namesByLocalId = session.scene.snapshot().mapNotNull { obj ->
+        val sceneObjects = session.scene.snapshot()
+        val namesByLocalId = HashMap<Long, String>()
+        for (obj in sceneObjects) {
+            if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
             val name = obj.fullId?.let { propsByUuid[it]?.name }?.takeIf { it.isNotBlank() }
-            if (name != null) obj.localId to name else null
-        }.toMap()
+            if (name != null) {
+                namesByLocalId[obj.localId] = name
+            }
+        }
+        val constrained = deviceTier == DeviceTier.CONSTRAINED
         val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
             scene = session.scene,
             meshFetcher = meshes,
             sculptFetcher = sculpts,
             objectNames = namesByLocalId,
             includePrimsAndAvatar = includePrimsAndAvatar,
+            sceneObjects = sceneObjects,
+            maxPrimScans = if (constrained) MESH_SCAN_MAX_PRIMS_CONSTRAINED else Int.MAX_VALUE,
+            maxReports = if (constrained) MESH_SCAN_MAX_REPORTS_CONSTRAINED else Int.MAX_VALUE,
+            isCancelled = isCancelled,
         )
         bugReporter.recordBreadcrumb(
             "mesh_scan",
@@ -13984,6 +14004,7 @@ class ViewerHost(
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
+        _meshScanTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
