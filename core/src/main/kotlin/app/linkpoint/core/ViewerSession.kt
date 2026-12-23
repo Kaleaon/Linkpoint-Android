@@ -125,6 +125,9 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeConfig
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
+import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
@@ -2766,6 +2769,43 @@ class ViewerSession(
     fun configureLovense(config: LovenseConfig) {
         lovense.updateConfig(config)
     }
+
+    /**
+     * Firestorm-compatible LSL Client Bridge controller for Flight Assist (up to 4096m) and
+     * anti-push MoveLock over the deterministic negative bridge channel (never channel 0).
+     */
+    val lslBridge: LslClientBridgeController = LslClientBridgeController(
+        scope = scope,
+        clock = clock,
+        initialConfig = LslBridgeConfig(enabled = false),
+        onSendCommand = { channel, message ->
+            if (channel < 0 && _state.value == ConnectionState.CONNECTED) {
+                val id = snapshotSessionIdentity() ?: return@LslClientBridgeController
+                circuit?.send(Messages.chatFromViewer(id.agentId, id.sessionId, message, ChatType.NORMAL, channel))
+            }
+        },
+    )
+
+    /** Reactive LSL Client Bridge status for World HUD and Settings. */
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> = lslBridge.status
+
+    fun configureLslBridge(config: LslBridgeConfig) {
+        lslBridge.updateConfig(config)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        lslBridge.setFlightAssistEnabled(enabled)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        lslBridge.setMoveLockEnabled(enabled)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        lslBridge.setMoveLockAutoRelease(enabled)
+    }
+
+    fun reconnectLslBridge(): Boolean = lslBridge.probeBridge()
 
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
@@ -5760,6 +5800,7 @@ class ViewerSession(
             )
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            agentIdBacking?.let { lslBridge.onSessionConnected(it) }
             if (matchingSnapshot != null) {
                 val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
@@ -8590,6 +8631,9 @@ class ViewerSession(
                     _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
                 }
                 _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
+                    (selfId != null && info.ownerId == selfId)
+                lslBridge.onParcelScriptsChanged(parcelAllowsScripts)
                 val old = _parcelMedia.value
                 _parcelMedia.value = info.media
                 if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
@@ -8900,6 +8944,13 @@ class ViewerSession(
                 // out of chat; anything else falls through as ordinary object chat.
                 if (m.sourceType == 2 && m.chatType == 8 &&
                     lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
+                ) {
+                    return
+                }
+                // Firestorm/Linkpoint LSL Client Bridge OwnerSay interception: owner-verified
+                // bridge protocol frames update bridge state and are filtered out of local chat.
+                if (m.sourceType == 2 && m.chatType == 8 &&
+                    lslBridge.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, m.message)
                 ) {
                     return
                 }
@@ -39286,6 +39337,7 @@ class ViewerSession(
             rlva.clearAll()
             _rlvaRestrictions.value = emptyList()
             _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+            lslBridge.onSessionDisconnected()
             _teleportSession.value = null
             _teleportHistory.value = TeleportHistoryState()
             synchronized(autoPilotLock) {
@@ -39845,6 +39897,12 @@ class ViewerSession(
             // Publish isFlying last (see applyReconciledFlightStateLocked).
             _isFlying.value = enabled
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = enabled,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlva.canFly(),
+            altitudeMeters = _agentPosition.value?.z,
+        )
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -40120,6 +40178,12 @@ class ViewerSession(
             // Publish isFlying last (see applyReconciledFlightStateLocked).
             _isFlying.value = false
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = false,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlva.canFly(),
+            altitudeMeters = _agentPosition.value?.z,
+        )
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -40450,6 +40514,18 @@ class ViewerSession(
             _isFlying.value = effectiveFly
             flags
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = _isFlying.value,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlvaCanFly,
+            altitudeMeters = _agentPosition.value?.z,
+        )
+        if (!fromAutoPilot) {
+            lslBridge.onIntentionalMovementChanged(
+                isMoving = forward != 0 || strafe != 0 || up != 0,
+                isSeated = _isSeated.value,
+            )
+        }
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
@@ -40749,6 +40825,12 @@ class ViewerSession(
             val z = worldPos.z
             if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
                 _agentPosition.value = Vec3(x, y, z)
+                lslBridge.onAltitudeChanged(
+                    altitudeMeters = z,
+                    isFlying = _isFlying.value,
+                    isSeated = seated,
+                    rlvaCanFly = rlva.canFly(),
+                )
             }
         }
         val nextSwimming = computeIsSwimming(
