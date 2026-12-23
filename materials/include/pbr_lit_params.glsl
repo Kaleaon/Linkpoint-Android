@@ -54,13 +54,22 @@
         // matching upstream Second Life PR #5536: RGB = sRGB specular color,
         // A = linear specular factor).
         // uUseSpecularMap: 0 = none, 1 = hardware-decoded SRGB8_A8, 2 = shader sRGB decode.
+        // uSpecularChannelMask: bit 0 (1.0) = alpha -> specularFactor,
+        // bit 1 (2.0) = RGB -> specularColorFactor, 3.0 = packed RGBA.
         { type : float,  name : uIor },
         { type : float,  name : uSpecularFactor },
         { type : float3, name : uSpecularColorFactor },
         { type : float,  name : uUseSpecularMap },
+        { type : float,  name : uSpecularChannelMask },
         { type : float4, name : uKhrSpecularXform },
         { type : float,  name : uKhrSpecularRotation },
         { type : sampler2d, name : uSpecularMap },
+        // KHR_materials_clearcoat and KHR_materials_sheen scalar factors
+        // (Filament 1.82.0 lit shading model native clearCoat/sheen lobes; zero extra samplers).
+        { type : float,  name : uClearCoat },
+        { type : float,  name : uClearCoatRoughness },
+        { type : float3, name : uSheenColor },
+        { type : float,  name : uSheenRoughness },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one

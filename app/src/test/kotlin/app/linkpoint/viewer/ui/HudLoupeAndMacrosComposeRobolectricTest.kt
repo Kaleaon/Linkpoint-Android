@@ -2,25 +2,57 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudTapMacroCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -31,9 +63,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HudLoupeAndMacrosComposeRobolectricTest {
 
     @get:Rule
@@ -307,6 +342,31 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(1893f / viewportH * 960f, halfMappedY, 0.01f)
     }
 
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTopDp: Float = 0f,
+        navBottomDp: Float = 0f,
+        cutoutLeftDp: Float = 0f,
+        cutoutRightDp: Float = 0f,
+    ) {
+        val density = view.resources.displayMetrics.density
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (statusTopDp * density).toInt(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (navBottomDp * density).toInt()))
+            .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, 0, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(
+                    (cutoutLeftDp * density).toInt(),
+                    0,
+                    (cutoutRightDp * density).toInt(),
+                    0,
+                ),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
     @Test
     fun hudPrecisionLoupeOverlayStaysFullBleedWhileClampingLensInsideSafeAreaInsets() {
         val snapshot = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888)
@@ -321,7 +381,7 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                             pinOnRelease = false,
                             onTogglePinOnRelease = {},
                             safeAreaInsets = WindowInsets(left = 24.dp, top = 48.dp, right = 16.dp, bottom = 36.dp),
-                            shellOverlayInsets = PaddingValues(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 20.dp),
+                            shellOverlayInsets = PaddingValues(start = 0.dp, top = 64.dp, end = 0.dp, bottom = 84.dp),
                         )
                     }
                 }
@@ -333,20 +393,191 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             assertEquals("Overlay must span full-bleed width", 400f, overlayBounds.right.value, 1f)
             assertEquals("Overlay must span full-bleed height", 800f, overlayBounds.bottom.value, 1f)
 
+            val lensGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
             val lensCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
-            // Safe insets: left = 24 + 8 = 32dp, top = 48 + 12 = 60dp, plus 12dp edge margin.
-            assertTrue(
-                "Lens circle left (${lensCircleBounds.left}) must clear safe+shell left inset (44dp)",
-                lensCircleBounds.left.value >= 43f,
+            // Uncovered left edge uses safeAreaInsets (24dp) + 12dp edge margin = 36dp.
+            assertEquals(
+                "Lens group left must use uncovered safeAreaInsets without shell inset",
+                36f,
+                lensGroupBounds.left.value,
+                1.5f,
             )
-            assertTrue(
-                "Lens circle top (${lensCircleBounds.top}) must clear safe+shell top inset (72dp)",
-                lensCircleBounds.top.value >= 71f,
+            // Covered top edge uses shellOverlayInsets (64dp) + 12dp edge margin = 76dp without double-counting 48dp safe top.
+            assertEquals(
+                "Lens circle top must use covered shellOverlayInsets without double-counting safeAreaInsets",
+                76f,
+                lensCircleBounds.top.value,
+                1.5f,
             )
             composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
         } finally {
             snapshot.recycle()
         }
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayDeduplicatesCoveredRtlStartEdgeAndKeepsUncoveredSafeEdges() {
+        val snapshot = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                            HudPrecisionLoupeOverlay(
+                                snapshotBitmap = snapshot,
+                                reticleX = 390f,
+                                reticleY = 16f,
+                                pinOnRelease = false,
+                                onTogglePinOnRelease = {},
+                                safeAreaInsets = WindowInsets(left = 18.dp, top = 28.dp, right = 32.dp, bottom = 24.dp),
+                                shellOverlayInsets = PaddingValues(start = 96.dp, top = 0.dp, end = 0.dp, bottom = 0.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            val lensGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+            val lensCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+            // RTL start rail sits on the right edge (96dp), so maxX = 400 - 96 - 72 - 12 = 220dp and
+            // offsetX = 220 - 72 = 148dp (without double-counting 32dp right safe inset), which
+            // Modifier.offset places from the RTL start edge at right = 400 - 148 = 252dp.
+            assertEquals(
+                "RTL covered start edge must clamp to shellOverlayInsets without double-counting right safe inset",
+                252f,
+                lensGroupBounds.right.value,
+                1.5f,
+            )
+            // Uncovered top edge retains 28dp safe inset + 12dp margin = 40dp.
+            assertEquals(
+                "Uncovered top edge must retain safeAreaInsets clearance",
+                28f + 12f,
+                lensCircleBounds.top.value,
+                1.5f,
+            )
+        } finally {
+            snapshot.recycle()
+        }
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayAvoidsDoubleCountingInOrbitalHudAndLiquidGlassShells() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val orbitalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
+        lateinit var hostView: View
+        var useLiquidGlass by mutableStateOf(false)
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val activeLayout = if (useLiquidGlass) LayoutPacks.LIQUID_GLASS else orbitalLayout
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                val shellState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Ahern (128, 128, 24)",
+                    balance = "L$ 4,250",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = activeLayout,
+                )
+                if (useLiquidGlass) {
+                    LiquidGlassShell(state = shellState) {
+                        measuredOverlayInsets = LocalShellOverlayInsets.current
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = shellState,
+                    ) {
+                        measuredOverlayInsets = LocalShellOverlayInsets.current
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        val navBottomDp = 24f
+        val cutoutLeftDp = 14f
+        val cutoutRightDp = 14f
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val orbitalLensGroup = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val orbitalLens = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Orbital HUD loupe top must match single overlay top inset + 12dp margin",
+            measuredOverlayInsets.calculateTopPadding().value + 12f,
+            orbitalLens.top.value,
+            2f,
+        )
+        assertEquals(
+            "Orbital HUD loupe left must clear uncovered left cutout + 12dp margin",
+            cutoutLeftDp + 12f,
+            orbitalLensGroup.left.value,
+            2f,
+        )
+
+        composeRule.runOnUiThread {
+            useLiquidGlass = true
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val liquidLensGroup = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val liquidLens = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Liquid Glass loupe top must match single overlay top inset + 12dp margin",
+            measuredOverlayInsets.calculateTopPadding().value + 12f,
+            liquidLens.top.value,
+            2f,
+        )
+        assertEquals(
+            "Liquid Glass loupe left must clear uncovered left cutout + 12dp margin",
+            cutoutLeftDp + 12f,
+            liquidLensGroup.left.value,
+            2f,
+        )
     }
 
     @Test
@@ -370,6 +601,124 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         composeRule.onNodeWithText("Release to Tap").assertIsDisplayed()
         composeRule.onNodeWithTag("world_hud_loupe_pin_macro_btn").performClick()
         assertEquals(1, pinToggled)
+    }
+
+    @Test
+    fun resolveHudLoupeMaxLongEdgePxCapsByDeviceTierAndBatterySaver() {
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = true),
+        )
+    }
+
+    @Test
+    fun computeHudLoupeProjectionStaysAccurateOnDownscaledLoupeBitmaps() {
+        val configs = listOf(
+            Triple(1080f to 2400f, 288 to 640, 432f),
+            Triple(1080f to 2400f, 486 to 1080, 432f),
+            Triple(1440f to 3120f, 295 to 640, 576f),
+        )
+        for ((viewport, bitmap, lensSize) in configs) {
+            val (viewportW, viewportH) = viewport
+            val (bmpW, bmpH) = bitmap
+            val samplePoints = listOf(
+                viewportW * 0.5f to viewportH * 0.5f,
+                0f to 0f,
+                viewportW to 0f,
+                0f to viewportH,
+                viewportW to viewportH,
+                24f to viewportH * 0.5f,
+                (viewportW - 24f) to viewportH * 0.5f,
+                viewportW * 0.5f to 24f,
+                viewportW * 0.5f to (viewportH - 24f),
+            )
+            for ((rx, ry) in samplePoints) {
+                val proj = computeHudLoupeProjection(
+                    reticleX = rx,
+                    reticleY = ry,
+                    viewportWidthPx = viewportW,
+                    viewportHeightPx = viewportH,
+                    bitmapWidthPx = bmpW,
+                    bitmapHeightPx = bmpH,
+                    lensWidthPx = lensSize,
+                    lensHeightPx = lensSize,
+                )
+                assertTrue(proj.srcOffset.x >= 0)
+                assertTrue(proj.srcOffset.y >= 0)
+                assertTrue(proj.srcOffset.x + proj.srcSize.width <= bmpW)
+                assertTrue(proj.srcOffset.y + proj.srcSize.height <= bmpH)
+                val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
+                val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
+                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
+                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+                assertEquals("X aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpX, projectedBmpX, 0.01f)
+                assertEquals("Y aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpY, projectedBmpY, 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayContinuesRenderingCleanlyWhenBitmapRecycledOnTrim() {
+        val snapshot = Bitmap.createBitmap(288, 640, Bitmap.Config.ARGB_8888)
+        var activeBitmap by mutableStateOf<Bitmap?>(snapshot)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = activeBitmap,
+                            reticleX = 200f,
+                            reticleY = 400f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+
+            // Simulate trimMemory recycling the loupe bitmap mid-gesture.
+            composeRule.runOnIdle {
+                activeBitmap = null
+                if (!snapshot.isRecycled) {
+                    snapshot.recycle()
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+        } finally {
+            if (!snapshot.isRecycled) {
+                snapshot.recycle()
+            }
+        }
     }
 
     @Test
@@ -413,6 +762,101 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(listOf("m1", "m2"), triggered)
         assertEquals(1, recordToggled)
         assertEquals(1, collapsed)
+    }
+
+    @Test
+    fun hudMacroStripStacksVerticallyWithStandButtonAndQuickTouchBannerWithoutOverlap() {
+        val macros = listOf(
+            HudTapMacro(
+                id = "m1",
+                label = "AO Sit",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "AO HUD",
+            ),
+            HudTapMacro(
+                id = "m2",
+                label = "Smile",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "Face HUD",
+            ),
+        )
+        val extraHudPadH = 16.dp
+        val trailingDrawerClearance = 220.dp
+        val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+        val endPadding = maxOf(startPadding, trailingDrawerClearance)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                Box(modifier = Modifier.size(width = 800.dp, height = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = startPadding,
+                                end = endPadding,
+                                top = 12.dp,
+                                bottom = 78.dp,
+                            )
+                            .widthIn(max = 480.dp)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    ) {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                .testTag("world_stand_up_button"),
+                        ) {
+                            Text("Stand")
+                        }
+                        WorldQuickTouchBanner(
+                            message = "Door: Touch",
+                            onOpenMenu = {},
+                        )
+                        HudMacroStripOverlay(
+                            macros = macros,
+                            canShowHuds = true,
+                            recordModeEnabled = false,
+                            onTriggerMacro = {},
+                            onToggleRecordMode = {},
+                            onCollapse = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val standBounds = composeRule.onNodeWithTag("world_stand_up_button").getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("world_quick_touch_banner").getUnclippedBoundsInRoot()
+        val stripBounds = composeRule.onNodeWithTag("world_hud_macro_strip").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Stand button bottom (${standBounds.bottom}) must stay above quick-touch banner top (${bannerBounds.top})",
+            standBounds.bottom <= bannerBounds.top,
+        )
+        assertTrue(
+            "Quick-touch banner bottom (${bannerBounds.bottom}) must stay above macro strip top (${stripBounds.top})",
+            bannerBounds.bottom <= stripBounds.top,
+        )
+        assertTrue(
+            "Macro strip left (${stripBounds.left}) must clear start padding ($startPadding)",
+            stripBounds.left >= startPadding - 1.dp,
+        )
+        assertTrue(
+            "Macro strip right (${stripBounds.right}) must clear trailing drawer clearance ($endPadding)",
+            stripBounds.right <= 800.dp - endPadding + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_hud_macro_chip_m1").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_macro_strip_add")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_macro_strip_collapse")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test

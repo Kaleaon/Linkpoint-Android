@@ -336,11 +336,19 @@
         <item quantity="other">سيتم تخطي %1$d عنصر مرتدى أو مجلد يحتوي على عناصر مرتداة.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">نقل العناصر التجريبية إلى سلة المهملات؟</string>
+    <string name="inventory_filter_date_days">أيام</string>
+    <string name="inventory_filter_date_hours">ساعات</string>
+    <string name="inventory_filter_date_newer_than">أحدث من</string>
+    <string name="inventory_filter_date_older_than">أقدم من</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
+    <string name="inventory_filter_section_date">التاريخ</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
     <string name="inventory_filter_section_permissions">الأذونات (اختيار متعدد)</string>
     <string name="inventory_filter_section_scope">النطاق</string>
+    <string name="inventory_filter_since_logoff">منذ تسجيل الخروج</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">لا يوجد تسجيل خروج سابق بعد؛ يتم استخدام وقت تسجيل الدخول الحالي.</string>
+    <string name="inventory_filter_since_logoff_summary">منذ انتهاء الجلسة السابقة</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="zero">المرشحات، لا يوجد مرشح نشط (%1$d)</item>
         <item quantity="one">المرشحات، مرشح واحد نشط (%1$d)</item>
@@ -967,6 +975,8 @@
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
+    <string name="social_group_notice_meta_from">من %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · من %2$s</string>
     <string name="social_group_tab_bans">المحظورون</string>
     <string name="social_group_tab_land_and_money">الأرض والمال</string>
     <string name="social_group_tab_members">الأعضاء</string>

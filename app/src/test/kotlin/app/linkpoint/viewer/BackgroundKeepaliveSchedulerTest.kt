@@ -110,6 +110,7 @@ class BackgroundKeepaliveSchedulerTest {
         var state = ConnectionState.DISCONNECTED
         var paused = false
         var online = true
+        var inForeground = true
 
         val scheduler = BackgroundKeepaliveScheduler(
             scope = sc,
@@ -117,6 +118,7 @@ class BackgroundKeepaliveSchedulerTest {
             connectionStateProvider = { state },
             isAgentPausedProvider = { paused },
             isOnlineProvider = { online },
+            isInForegroundProvider = { inForeground },
             withWakeLock = { _, _, block -> block() },
             onHeartbeat = {},
             wakeAutoReconnect = {},
@@ -132,11 +134,13 @@ class BackgroundKeepaliveSchedulerTest {
 
             state = ConnectionState.CONNECTED
             paused = false
+            inForeground = true
             scheduler.sync()
             assertFalse(scheduler.isArmed)
             assertTrue(backend.exactSchedules.isEmpty())
 
             // Background-paused + online + CONNECTED arms one-shot at elapsedRealtime + 25,000ms.
+            inForeground = false
             paused = true
             scheduler.sync()
             assertTrue(scheduler.isArmed)
@@ -151,6 +155,7 @@ class BackgroundKeepaliveSchedulerTest {
 
             // Foreground resume cancels immediately.
             val cancelsBeforeResume = backend.cancelCalls.get()
+            inForeground = true
             paused = false
             scheduler.sync()
             assertFalse(scheduler.isArmed)
@@ -158,6 +163,7 @@ class BackgroundKeepaliveSchedulerTest {
 
             // Re-arming on pause, then going offline cancels immediately.
             elapsed.set(200_000L)
+            inForeground = false
             paused = true
             scheduler.sync()
             assertTrue(scheduler.isArmed)
@@ -962,6 +968,431 @@ class BackgroundKeepaliveSchedulerTest {
             scheduler.stop()
             locks.releaseAll()
             sc.cancel()
+        }
+    }
+
+    @Test
+    fun syncUpgradesArmedInexactAlarmOnPermissionGrantAndDowngradesCleanlyOnRevoke() {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val backend = FakeAlarmBackend(exactPermissionGranted = false)
+        val elapsed = AtomicLong(10_000L)
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            isAgentPausedProvider = { true },
+            isOnlineProvider = { true },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // Initial state before sync reports denied exact-alarm capability and unarmed.
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = false,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Sync with permission denied arms inexact alarm and marks state degraded.
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertTrue(backend.exactSchedules.isEmpty())
+            assertEquals(listOf(35_000L), backend.inexactSchedules)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = true,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Redundant sync while still denied does not re-schedule.
+            elapsed.set(15_000L)
+            scheduler.sync()
+            assertEquals(1, backend.inexactSchedules.size)
+            assertTrue(backend.exactSchedules.isEmpty())
+
+            // Granting exact-alarm permission upgrades the armed inexact alarm immediately on sync().
+            backend.exactPermissionGranted = true
+            elapsed.set(20_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(45_000L), backend.exactSchedules)
+            assertEquals(1, backend.inexactSchedules.size)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = true,
+                    isArmed = true,
+                    armedWithExactAlarm = true,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Redundant sync while exact stays granted does not double-schedule.
+            elapsed.set(25_000L)
+            scheduler.sync()
+            assertEquals(1, backend.exactSchedules.size)
+
+            // Revoking exact-alarm permission downgrades cleanly to inexact on sync().
+            backend.exactPermissionGranted = false
+            elapsed.set(30_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(1, backend.exactSchedules.size)
+            assertEquals(listOf(35_000L, 55_000L), backend.inexactSchedules)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = true,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Concurrent SecurityException falls back to inexact and allows subsequent upgrade on sync().
+            backend.exactPermissionGranted = true
+            backend.throwSecurityExceptionOnExact = true
+            elapsed.set(40_000L)
+            scheduler.sync()
+            assertEquals(1, backend.exactSchedules.size)
+            assertEquals(listOf(35_000L, 55_000L, 65_000L), backend.inexactSchedules)
+            assertFalse(scheduler.exactAlarmState.value.armedWithExactAlarm)
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            backend.throwSecurityExceptionOnExact = false
+            elapsed.set(50_000L)
+            scheduler.sync()
+            assertEquals(listOf(45_000L, 75_000L), backend.exactSchedules)
+            assertTrue(scheduler.exactAlarmState.value.armedWithExactAlarm)
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Cancel clears armed & armedWithExactAlarm while preserving live capability.
+            scheduler.cancel()
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = true,
+                    isArmed = false,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun armsPauseTransitionAlarmWhenBackgroundedUnpausedAndCompletesPauseToKeepaliveOnTrigger() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var state = ConnectionState.CONNECTED
+        var paused = false
+        var online = true
+        var inForeground = false
+
+        val wakeLock = TrackingWakeLock()
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { wakeLock.handle },
+            clockMs = elapsed::get,
+        )
+        val callOrder = CopyOnWriteArrayList<String>()
+        val pauseDueCount = AtomicInteger(0)
+        val heartbeatCount = AtomicInteger(0)
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { state },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { online },
+            isInForegroundProvider = { inForeground },
+            withWakeLock = { reason, timeoutMs, block ->
+                locks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            onHeartbeat = {
+                val _ = heartbeatCount.incrementAndGet()
+                callOrder += "heartbeat(paused=$paused)"
+            },
+            wakeAutoReconnect = {},
+            onPauseTransitionDue = {
+                val _ = pauseDueCount.incrementAndGet()
+                callOrder += "pauseDue(held=${locks.isWakeLockReasonHeld(BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON)})"
+                paused = true
+            },
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // CONNECTED + backgrounded + unpaused + online arms a 10s PAUSE_TRANSITION alarm.
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(100_000L + BACKGROUND_PAUSE_TRANSITION_DELAY_MS), backend.exactSchedules)
+
+            // Redundant sync does not double-schedule.
+            scheduler.sync()
+            assertEquals(1, backend.exactSchedules.size)
+
+            // Returning to foreground cancels immediately.
+            val cancelsBeforeFg = backend.cancelCalls.get()
+            inForeground = true
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+            assertEquals(cancelsBeforeFg + 1, backend.cancelCalls.get())
+
+            // Backgrounding again re-arms PAUSE_TRANSITION; going offline cancels immediately.
+            elapsed.set(120_000L)
+            inForeground = false
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(130_000L, backend.exactSchedules.last())
+
+            val cancelsBeforeOffline = backend.cancelCalls.get()
+            online = false
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+            assertEquals(cancelsBeforeOffline + 1, backend.cancelCalls.get())
+
+            // Re-arm PAUSE_TRANSITION, then fire the alarm: completes pause under wake lock
+            // before heartbeat and transitions immediately to 25s KEEPALIVE.
+            online = true
+            elapsed.set(140_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(150_000L, backend.exactSchedules.last())
+
+            elapsed.set(150_000L)
+            val firstComplete = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = firstComplete.complete(Unit) })
+            runCurrent()
+            assertTrue(firstComplete.isCompleted)
+
+            assertTrue("Expected onPauseTransitionDue to mark agent paused", paused)
+            assertEquals(1, pauseDueCount.get())
+            assertEquals(1, heartbeatCount.get())
+            assertEquals(listOf("pauseDue(held=true)", "heartbeat(paused=true)"), callOrder)
+            assertFalse(locks.isWakeLockHeld)
+            assertTrue(scheduler.isArmed)
+            assertEquals(
+                150_000L + BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+                backend.exactSchedules.last(),
+            )
+
+            // Subsequent KEEPALIVE alarm must NOT invoke onPauseTransitionDue again.
+            elapsed.set(175_000L)
+            val secondComplete = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = secondComplete.complete(Unit) })
+            runCurrent()
+            assertTrue(secondComplete.isCompleted)
+            assertEquals(1, pauseDueCount.get())
+            assertEquals(2, heartbeatCount.get())
+        } finally {
+            scheduler.stop()
+            locks.releaseAll()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun armsKeepaliveAlarmForUnpausedReconnectingSessionWhenBackgroundedAndOnline() {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(50_000L)
+        var state = ConnectionState.RECONNECTING
+        val paused = false
+        var online = true
+        var inForeground = false
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { state },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { online },
+            autoReconnectStateProvider = { AutoReconnectState.Idle },
+            isInForegroundProvider = { inForeground },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // RECONNECTING + !inForeground + !agentPaused + online + Idle arms 25s KEEPALIVE.
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(
+                listOf(50_000L + BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS),
+                backend.exactSchedules,
+            )
+
+            // Foreground cancels immediately.
+            val cancelsBeforeFg = backend.cancelCalls.get()
+            inForeground = true
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+            assertEquals(cancelsBeforeFg + 1, backend.cancelCalls.get())
+
+            // Back to background re-arms; offline and DISCONNECTED cancel.
+            inForeground = false
+            elapsed.set(60_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(85_000L, backend.exactSchedules.last())
+
+            online = false
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+
+            online = true
+            elapsed.set(70_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+
+            state = ConnectionState.DISCONNECTED
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun syncBackgroundPauseWakeLockForStateAcquiresBoundedLockWhileUnpausedInBackgroundAndReleasesOnExit() {
+        val elapsed = AtomicLong(1_000L)
+        val wakeLock = TrackingWakeLock()
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { wakeLock.handle },
+            clockMs = elapsed::get,
+        )
+
+        try {
+            // Foreground connected session must not acquire.
+            var held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = true,
+                agentPaused = false,
+                isOnline = true,
+                currentlyHeld = false,
+                locks = locks,
+            )
+            assertFalse(held)
+            assertFalse(locks.isWakeLockHeld)
+            assertTrue(wakeLock.acquiredTimeouts.isEmpty())
+
+            // Entering background while CONNECTED, unpaused, online acquires 15s bounded wake lock.
+            held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = false,
+                agentPaused = false,
+                isOnline = true,
+                currentlyHeld = held,
+                locks = locks,
+            )
+            assertTrue(held)
+            assertTrue(locks.isWakeLockReasonHeld(BACKGROUND_PAUSE_WAKE_LOCK_REASON))
+            assertEquals(listOf(BACKGROUND_PAUSE_WAKE_LOCK_TIMEOUT_MS), wakeLock.acquiredTimeouts)
+
+            // Redundant sync while held does not double-acquire.
+            held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = false,
+                agentPaused = false,
+                isOnline = true,
+                currentlyHeld = held,
+                locks = locks,
+            )
+            assertTrue(held)
+            assertEquals(1, wakeLock.acquiredTimeouts.size)
+
+            // Completing AgentPause releases immediately.
+            held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = false,
+                agentPaused = true,
+                isOnline = true,
+                currentlyHeld = held,
+                locks = locks,
+            )
+            assertFalse(held)
+            assertFalse(locks.isWakeLockHeld)
+            assertEquals(1, wakeLock.releaseCount.get())
+
+            // Re-acquires for next transition, then releases on foreground return.
+            held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = false,
+                agentPaused = false,
+                isOnline = true,
+                currentlyHeld = held,
+                locks = locks,
+            )
+            assertTrue(held)
+            held = syncBackgroundPauseWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                inForeground = true,
+                agentPaused = false,
+                isOnline = true,
+                currentlyHeld = held,
+                locks = locks,
+            )
+            assertFalse(held)
+            assertFalse(locks.isWakeLockHeld)
+            assertEquals(2, wakeLock.releaseCount.get())
+
+            // Releases immediately on offline, RECONNECTING, and DISCONNECTED.
+            val exitCases = listOf(
+                Triple(ConnectionState.CONNECTED, false, false),
+                Triple(ConnectionState.RECONNECTING, false, true),
+                Triple(ConnectionState.DISCONNECTED, false, true),
+                Triple(ConnectionState.LOGGING_OUT, false, true),
+            )
+            for ((exitState, exitFg, exitOnline) in exitCases) {
+                held = syncBackgroundPauseWakeLockForState(
+                    state = ConnectionState.CONNECTED,
+                    inForeground = false,
+                    agentPaused = false,
+                    isOnline = true,
+                    currentlyHeld = false,
+                    locks = locks,
+                )
+                assertTrue(held)
+                held = syncBackgroundPauseWakeLockForState(
+                    state = exitState,
+                    inForeground = exitFg,
+                    agentPaused = false,
+                    isOnline = exitOnline,
+                    currentlyHeld = held,
+                    locks = locks,
+                )
+                assertFalse("Expected wake lock release for state=$exitState online=$exitOnline", held)
+                assertFalse(locks.isWakeLockHeld)
+            }
+        } finally {
+            locks.releaseAll()
         }
     }
 }

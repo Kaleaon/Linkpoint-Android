@@ -636,6 +636,7 @@ data class AssetPipelineTelemetry(
         get() = totalRamHits > 0L ||
             totalDiskHits > 0L ||
             totalMisses > 0L ||
+            totalCoalescedJoins > 0L ||
             totalHttpErrors > 0L ||
             totalActiveHttp > 0 ||
             textures.decodeCount > 0L ||
@@ -665,6 +666,8 @@ data class TextureStreamerTelemetry(
     val asyncStreamsCompleted: Long = 0L,
     val asyncPrefetchesCompleted: Long = 0L,
     val failedStreams: Long = 0L,
+    val workerPoolCoreSize: Int = 0,
+    val workerPoolMaxSize: Int = 0,
 )
 
 /**
@@ -1335,6 +1338,11 @@ object SceneDiagnosticsFormatter {
                     materials = mapFetcher(at.materials),
                     sculpts = mapFetcher(at.sculpts),
                     texturePreloadPending = at.texturePreloadPending,
+                    totalRamHits = at.totalRamHits,
+                    totalDiskHits = at.totalDiskHits,
+                    totalMisses = at.totalMisses,
+                    totalCoalescedJoins = at.totalCoalescedJoins,
+                    totalHttpErrors = at.totalHttpErrors,
                     ramHitRate = at.ramHitRate?.let(::cleanFloat),
                     diskHitRate = at.diskHitRate?.let(::cleanFloat),
                     overallCacheHitRate = at.overallCacheHitRate?.let(::cleanFloat),
@@ -1373,6 +1381,8 @@ object SceneDiagnosticsFormatter {
                     asyncStreamsCompleted = st.asyncStreamsCompleted,
                     asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
                     failedStreams = st.failedStreams,
+                    workerPoolCoreSize = st.workerPoolCoreSize,
+                    workerPoolMaxSize = st.workerPoolMaxSize,
                 )
             },
             simTelemetry = snapshot.simTelemetry?.let { sim ->
@@ -2124,6 +2134,11 @@ object SceneDiagnosticsFormatter {
             diskHitRate = null,
         ),
         val texturePreloadPending: Int,
+        val totalRamHits: Long = 0L,
+        val totalDiskHits: Long = 0L,
+        val totalMisses: Long = 0L,
+        val totalCoalescedJoins: Long = 0L,
+        val totalHttpErrors: Long = 0L,
         val ramHitRate: Float?,
         val diskHitRate: Float?,
         val overallCacheHitRate: Float?,
@@ -2139,6 +2154,8 @@ object SceneDiagnosticsFormatter {
         val asyncStreamsCompleted: Long,
         val asyncPrefetchesCompleted: Long,
         val failedStreams: Long,
+        val workerPoolCoreSize: Int = 0,
+        val workerPoolMaxSize: Int = 0,
     )
 
     @Serializable

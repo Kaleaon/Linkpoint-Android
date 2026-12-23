@@ -21,9 +21,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +58,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -287,6 +285,33 @@ internal fun ResidentPickerDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         modifier = Modifier.testTag("inventory_resident_picker_dialog"),
+        confirmButton = if (selectedTab == 2 && parsedFallbackUuid != null) {
+            {
+                val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
+                val fallbackEnabled = canConfirmRecipient && fallbackAllowed
+                val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                ThemedButton(
+                    onClick = {
+                        selectRecipient(
+                            ShareRecipientOption(
+                                id = parsedFallbackUuid,
+                                displayName = fallbackName,
+                                subtitle = "UUID",
+                            ),
+                        )
+                    },
+                    enabled = fallbackEnabled,
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_share_uuid_confirm"),
+                ) {
+                    Text(stringResource(R.string.inventory_share_uuid_action))
+                }
+            }
+        } else {
+            null
+        },
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -298,7 +323,9 @@ internal fun ResidentPickerDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (isVerifyingShare) {
@@ -375,7 +402,7 @@ internal fun ResidentPickerDialog(
                         ),
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
@@ -418,6 +445,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp),
                 ) {
                     items(activeList, key = { it.id }) { option ->
@@ -445,7 +473,7 @@ internal fun ResidentPickerDialog(
                                     Text(option.subtitle)
                                 }
                             },
-                            leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -473,8 +501,6 @@ internal fun ResidentPickerDialog(
                 )
                 if (parsedFallbackUuid != null) {
                     val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
-                    val fallbackEnabled = canConfirmRecipient && fallbackAllowed
-                    val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
                     if (!fallbackAllowed && !recipientBlockedLabel.isNullOrBlank()) {
                         Text(
                             text = recipientBlockedLabel,
@@ -486,25 +512,6 @@ internal fun ResidentPickerDialog(
                                 .testTag("inventory_share_uuid_blocked_error")
                                 .linkpointPoliteStatus(),
                         )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            selectRecipient(
-                                ShareRecipientOption(
-                                    id = parsedFallbackUuid,
-                                    displayName = fallbackName,
-                                    subtitle = "UUID",
-                                ),
-                            )
-                        },
-                        enabled = fallbackEnabled,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_share_uuid_confirm"),
-                    ) {
-                        Text(stringResource(R.string.inventory_share_uuid_action))
                     }
                 }
             }
@@ -1159,7 +1166,7 @@ private fun PropertyIdentifierRow(
                     .testTag(copyTestTag),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ContentCopy,
+                    imageVector = LinkpointIcons.Action.Copy,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
@@ -25,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -263,7 +262,20 @@ internal fun InventoryLandmarkInspectorSheet(
                 onClick = {
                     onDismiss()
                     if (assetId != null) {
-                        host.session.teleportToLandmark(assetId, landmark.name)
+                        val dest = effectiveResolved?.destination
+                        val resolvedRecord = resolvedLandmarks[landmark.id]
+                            ?: resolvedLandmarks[resolvedItem.id]
+                        host.requestPreTeleportLandmark(
+                            assetId = assetId,
+                            landmarkName = landmark.name,
+                            regionName = dest?.region ?: resolvedRecord?.regionName,
+                            x = dest?.x ?: resolvedRecord?.localX?.toInt(),
+                            y = dest?.y ?: resolvedRecord?.localY?.toInt(),
+                            z = dest?.z ?: resolvedRecord?.localZ?.toInt(),
+                            gridX = resolvedRecord?.gridX,
+                            gridY = resolvedRecord?.gridY,
+                            origin = PreTeleportOrigin.LANDMARK_INSPECTOR,
+                        )
                     }
                 },
                 enabled = assetId != null,
@@ -306,7 +318,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Map,
+                            imageVector = LinkpointIcons.Nav.WorldMap,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -338,7 +350,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )

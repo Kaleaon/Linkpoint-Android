@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -301,7 +301,7 @@ internal fun AvatarRenderSettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     items(
@@ -437,7 +437,13 @@ internal fun AvatarRenderSettingsScreen(
                 }
             },
         ) {
-            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+            Text(
+                pluralStringResource(
+                    R.plurals.avatar_render_settings_clear_all_message,
+                    allRows.size,
+                    allRows.size,
+                ),
+            )
         }
     }
 }
@@ -532,11 +538,12 @@ private fun AvatarRenderSegmentButton(
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
     val shape = MaterialTheme.shapes.small
-    Surface(
+    ThemedSurface(
         shape = shape,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = textColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, borderColor),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
@@ -578,7 +585,11 @@ private fun formatAvatarOverrideUpdatedLabel(
 
             days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
 
-            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+            days in 2L..6L -> context.resources.getQuantityString(
+                R.plurals.avatar_render_settings_updated_days_ago,
+                days.toInt(),
+                days.toInt(),
+            )
 
             days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
 

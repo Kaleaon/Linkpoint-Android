@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.Process
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.FlagSet
@@ -272,6 +273,27 @@ fun interface MediaSessionFactory {
 }
 
 /**
+ * Validates whether a Media3 [MediaSession.ControllerInfo] caller is trusted to trigger
+ * background headset Push-to-Talk microphone activation.
+ *
+ * Permits only trusted system/Bluetooth media-button dispatchers, Linkpoint's own UID, or
+ * Media3's media notification controller so untrusted third-party apps binding to the exported
+ * [ParcelAudioMediaLibraryService] cannot forge `KEYCODE_HEADSETHOOK` intents to open the mic.
+ */
+@OptIn(UnstableApi::class)
+fun isTrustedHeadsetPttMediaButtonCaller(
+    session: MediaSession,
+    controllerInfo: MediaSession.ControllerInfo,
+    selfUid: Int = Process.myUid(),
+): Boolean {
+    val uid = controllerInfo.uid
+    if (uid == Process.SYSTEM_UID || uid == Process.BLUETOOTH_UID || uid == selfUid) {
+        return true
+    }
+    return session.isMediaNotificationController(controllerInfo)
+}
+
+/**
  * [MediaSession.Callback] that intercepts `ACTION_MEDIA_BUTTON` events for background headset
  * Push-to-Talk before falling back to Media3's default parcel-audio transport handling.
  */
@@ -284,7 +306,9 @@ class ParcelAudioMediaSessionCallback(
         controllerInfo: MediaSession.ControllerInfo,
         intent: Intent,
     ): Boolean {
-        if (onMediaButtonEvent(intent)) return true
+        if (isTrustedHeadsetPttMediaButtonCaller(session, controllerInfo) && onMediaButtonEvent(intent)) {
+            return true
+        }
         return super.onMediaButtonEvent(session, controllerInfo, intent)
     }
 }
@@ -295,6 +319,8 @@ class ParcelAudioMediaSessionCallback(
  * stopped. Keeps Media3 ready to receive background `ACTION_MEDIA_BUTTON` events without claiming
  * active media playback.
  */
+internal const val MEDIA_ID_HEADSET_PTT_STANDBY = "linkpoint_headset_ptt_standby"
+
 @OptIn(UnstableApi::class)
 internal class HeadsetPttStandbyPlayer(
     looper: Looper,
@@ -303,10 +329,21 @@ internal class HeadsetPttStandbyPlayer(
         val commands = Player.Commands.Builder()
             .add(Player.COMMAND_PLAY_PAUSE)
             .build()
+        val standbyItem = androidx.media3.common.MediaItem.Builder()
+            .setMediaId(MEDIA_ID_HEADSET_PTT_STANDBY)
+            .setMediaMetadata(MediaMetadata.EMPTY)
+            .build()
+        val standbyItemData = MediaItemData.Builder(MEDIA_ID_HEADSET_PTT_STANDBY)
+            .setMediaItem(standbyItem)
+            .setMediaMetadata(MediaMetadata.EMPTY)
+            .setIsDynamic(true)
+            .build()
         return State.Builder()
             .setAvailableCommands(commands)
             .setPlayWhenReady(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(Player.STATE_READY)
+            .setPlaylistMetadata(MediaMetadata.EMPTY)
+            .setPlaylist(listOf(standbyItemData))
             .build()
     }
 
@@ -352,7 +389,7 @@ class ParcelAudioMediaSessionController(
     private var managedSession: ManagedMediaSession? = null
     private var standbySessionActive: Boolean = false
     private var externalSession: MediaSession? = null
-    private var externalStateSync: ((active: Boolean, isPlaying: Boolean, metadata: MediaMetadata?) -> Unit)? = null
+    private var externalStateSync: ((active: Boolean, isPlaying: Boolean, metadata: MediaMetadata?, standby: Boolean) -> Unit)? = null
     private var lastSyncedMediaMetadata: MediaMetadata? = null
 
     private val _notificationState = MutableStateFlow(ParcelMediaNotificationState())
@@ -365,7 +402,7 @@ class ParcelAudioMediaSessionController(
         get() = externalSession != null || managedSession != null
 
     val isStandbySessionActive: Boolean
-        get() = externalSession == null && managedSession != null && standbySessionActive
+        get() = (externalSession != null || managedSession != null) && standbySessionActive
 
     val hasExternalSession: Boolean
         get() = externalSession != null
@@ -389,7 +426,12 @@ class ParcelAudioMediaSessionController(
      */
     fun attachExternalSession(
         session: MediaSession,
-        onStateSync: (active: Boolean, isPlaying: Boolean, metadata: MediaMetadata?) -> Unit = { _, _, _ -> },
+        onStateSync: (
+            active: Boolean,
+            isPlaying: Boolean,
+            metadata: MediaMetadata?,
+            standby: Boolean,
+        ) -> Unit = { _, _, _, _ -> },
     ) {
         releaseSessionOnly()
         externalSession = session
@@ -404,6 +446,7 @@ class ParcelAudioMediaSessionController(
         if (externalSession !== session) return
         externalSession = null
         externalStateSync = null
+        standbySessionActive = false
         lastSyncedMediaMetadata = null
         if (_notificationState.value.mediaSession === session) {
             _notificationState.value = ParcelMediaNotificationState()
@@ -424,13 +467,15 @@ class ParcelAudioMediaSessionController(
         val authoritativeExternal = externalSession
         if (authoritativeExternal != null) {
             if (!active) {
+                standbySessionActive = headsetPttStandby
                 lastSyncedMediaMetadata = null
-                externalStateSync?.invoke(false, false, null)
+                externalStateSync?.invoke(false, false, null, headsetPttStandby)
                 if (_notificationState.value.active || _notificationState.value.mediaSession != null) {
                     _notificationState.value = ParcelMediaNotificationState()
                 }
                 return
             }
+            standbySessionActive = false
             val displayMetadata = ParcelAudioMediaMetadataMapper.toDisplayMetadata(
                 meta = meta,
                 parcelName = parcelName,
@@ -440,7 +485,7 @@ class ParcelAudioMediaSessionController(
             )
             val mediaMetadata = displayMetadata.toMediaMetadata()
             lastSyncedMediaMetadata = mediaMetadata
-            externalStateSync?.invoke(true, isPlaying, mediaMetadata)
+            externalStateSync?.invoke(true, isPlaying, mediaMetadata, false)
             _notificationState.value = ParcelMediaNotificationState(
                 active = true,
                 isPlaying = isPlaying,
@@ -509,7 +554,7 @@ class ParcelAudioMediaSessionController(
 
     private fun syncStandbySession() {
         lastSyncedMediaMetadata = null
-        externalStateSync?.invoke(false, false, null)
+        externalStateSync?.invoke(false, false, null, false)
         if (_notificationState.value.active || _notificationState.value.mediaSession != null) {
             _notificationState.value = ParcelMediaNotificationState()
         }
@@ -531,7 +576,7 @@ class ParcelAudioMediaSessionController(
     fun release() {
         releaseSessionOnly()
         lastSyncedMediaMetadata = null
-        externalStateSync?.invoke(false, false, null)
+        externalStateSync?.invoke(false, false, null, false)
         if (_notificationState.value.active || _notificationState.value.mediaSession != null) {
             _notificationState.value = ParcelMediaNotificationState()
         }
