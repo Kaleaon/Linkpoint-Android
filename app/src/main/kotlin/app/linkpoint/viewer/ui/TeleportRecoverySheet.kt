@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,7 @@ import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -183,7 +182,7 @@ internal fun TeleportRecoverySheet(
                             .testTag("teleport_recovery_dismiss"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.teleport_recovery_dismiss_cd),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
