@@ -103,6 +103,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -148,7 +149,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
-import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -517,7 +517,7 @@ fun AlertToastHost(
             }
             val toastIcon = when {
                 isGroupNotice -> Icons.Filled.Campaign
-                isFriendPresence -> if (isFriendOnline) Icons.Filled.Person else Icons.Outlined.OutlinedPerson
+                isFriendPresence -> LinkpointIcons.Avatar.Profile
                 else -> Icons.Filled.Notifications
             }
             val toastIconTint = when {

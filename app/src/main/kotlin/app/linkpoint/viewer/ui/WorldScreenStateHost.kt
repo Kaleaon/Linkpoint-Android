@@ -2190,6 +2190,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     liveCaptionHeightPx: Int,
     protectedTopEndBounds: HudRect,
     trailingDrawerClearance: Dp,
+    imeBottomInsetDp: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()

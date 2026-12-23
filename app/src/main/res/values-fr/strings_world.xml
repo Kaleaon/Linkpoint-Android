@@ -13,7 +13,11 @@
     <string name="automation_custom_chip">Personnalisé</string>
     <string name="automation_custom_cooldown_label">Temps de recharge personnalisé (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Délai personnalisé (%1$d–%2$d s)</string>
-    <string name="automation_custom_range_error">Saisissez un nombre entier entre %1$d et %2$d secondes.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Saisissez un nombre entier entre %1$d et %2$d seconde.</item>
+        <item quantity="many">Saisissez un nombre entier entre %1$d et %2$d secondes.</item>
+        <item quantity="other">Saisissez un nombre entier entre %1$d et %2$d secondes.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Routine personnalisée</string>
     <string name="automation_custom_routines_heading">Routines personnalisées</string>
     <string name="automation_custom_seconds_chip">Perso : %1$ds</string>
