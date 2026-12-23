@@ -328,4 +328,189 @@ class LslPreprocessorTest {
         val sizeErr = result.errors.firstOrNull { it.message.contains("64 KiB") }
         assertNotNull(sizeErr)
     }
+
+    @Test
+    fun `non-cyclic 10-level and 20-level define macro DAGs abort early within budget`() = runTest {
+        for (levels in listOf(10, 20)) {
+            val macroSource = buildString {
+                appendLine("#define M0 x")
+                for (level in 1..levels) {
+                    val prev = "M${level - 1}"
+                    appendLine("#define M$level $prev $prev $prev $prev")
+                }
+                appendLine("default { state_entry() { integer i = M$levels; } }")
+            }
+
+            val result = LslPreprocessor.preprocess(
+                source = macroSource,
+                config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+                context = fixedContext,
+            )
+
+            assertTrue("Expected error for $levels-level macro DAG", result.hasErrors)
+            assertTrue(
+                "Expected bounded output for $levels-level macro DAG",
+                result.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2,
+            )
+            val err = result.errors.first()
+            assertEquals(levels + 2, err.line)
+            assertEquals(fixedContext.scriptName, err.file)
+        }
+    }
+
+    @Test
+    fun `function-like macro expansion bomb including stringification and token pasting aborts early`() = runTest {
+        val fnSource = buildString {
+            appendLine("#define CHUNK \"${"a".repeat(256)}\"")
+            appendLine("#define DUP4(x) x x x x")
+            appendLine("#define STR_DUP(x) #x #x #x #x")
+            appendLine("#define PASTE4(x) x##x##x##x")
+            appendLine("default {")
+            appendLine("    state_entry() {")
+            appendLine("        string s = DUP4(DUP4(DUP4(DUP4(CHUNK))));")
+            appendLine("        string t = STR_DUP(PASTE4(PASTE4(abcd)));")
+            appendLine("    }")
+            appendLine("}")
+        }
+
+        val result = LslPreprocessor.preprocess(
+            source = fnSource,
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+        )
+
+        assertTrue(result.hasErrors)
+        assertTrue(result.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2)
+        val err = result.errors.first()
+        assertEquals(7, err.line)
+        assertEquals(fixedContext.scriptName, err.file)
+
+        // Also exercise token-pasting (##) amplification with very few macro expansion steps
+        val pasteBomb = buildString {
+            appendLine("#define P1(x) x##x##x##x")
+            appendLine("#define P2(x) P1(x##x##x##x)")
+            appendLine("#define P3(x) P2(x##x##x##x)")
+            appendLine("#define P4(x) P3(x##x##x##x)")
+            appendLine("#define P5(x) P4(x##x##x##x)")
+            appendLine("#define P6(x) P5(x##x##x##x)")
+            appendLine("#define P7(x) P6(x##x##x##x)")
+            appendLine("default { state_entry() { integer i = P7(${"a".repeat(32)}); } }")
+        }
+        val pasteResult = LslPreprocessor.preprocess(
+            source = pasteBomb,
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+        )
+        assertTrue(pasteResult.hasErrors)
+        assertTrue(pasteResult.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2)
+        assertEquals(8, pasteResult.errors.first().line)
+
+        // Also exercise stringification (#) amplification
+        val strBomb = buildString {
+            appendLine("#define S1(x) #x #x #x #x")
+            appendLine("#define S2(x) S1(x) S1(x) S1(x) S1(x)")
+            appendLine("#define S3(x) S2(x) S2(x) S2(x) S2(x)")
+            appendLine("#define S4(x) S3(x) S3(x) S3(x) S3(x)")
+            appendLine("#define S5(x) S4(x) S4(x) S4(x) S4(x)")
+            appendLine("#define S6(x) S5(x) S5(x) S5(x) S5(x)")
+            appendLine("default { state_entry() { string s = S6(${"a".repeat(64)}); } }")
+        }
+        val strResult = LslPreprocessor.preprocess(
+            source = strBomb,
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+        )
+        assertTrue(strResult.hasErrors)
+        assertTrue(strResult.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2)
+        assertEquals(7, strResult.errors.first().line)
+    }
+
+    @Test
+    fun `hash if directive macro DAG aborts early with directive line diagnostic`() = runTest {
+        val ifDagSource = buildString {
+            appendLine("#define C0 1")
+            for (level in 1..10) {
+                val prev = "C${level - 1}"
+                appendLine("#define C$level ($prev + $prev + $prev + $prev)")
+            }
+            appendLine("#if C10")
+            appendLine("default { state_entry() {} }")
+            appendLine("#endif")
+        }
+
+        val result = LslPreprocessor.preprocess(
+            source = ifDagSource,
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+        )
+
+        assertTrue(result.hasErrors)
+        assertTrue(result.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2)
+        val err = result.errors.first()
+        assertEquals(12, err.line)
+        assertEquals(fixedContext.scriptName, err.file)
+    }
+
+    @Test
+    fun `non-cyclic 10-level include DAG aborts early within include budget`() = runTest {
+        val files = HashMap<String, String>()
+        for (level in 0 until 10) {
+            val next = "inc_${level + 1}.lsl"
+            files["inc_$level.lsl"] = "#include \"$next\"\n#include \"$next\""
+        }
+        files["inc_10.lsl"] = "integer LEAF = 1;"
+        val resolver = LslIncludeResolver { name ->
+            files[name]?.let { LslIncludeResult.Found(it, "Inventory: $name") } ?: LslIncludeResult.NotFound()
+        }
+
+        val result = LslPreprocessor.preprocess(
+            source = "#include \"inc_0.lsl\"\ndefault { state_entry() {} }",
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+            includeResolver = resolver,
+        )
+
+        assertTrue(result.hasErrors)
+        assertTrue(result.preprocessedCode.toByteArray(Charsets.UTF_8).size <= 65_536 * 2)
+        assertTrue(result.errors.any { it.message.contains("#include", ignoreCase = true) })
+    }
+
+    @Test
+    fun `dead code optimizer preserves headroom for legitimate libraries larger than 64 KiB`() = runTest {
+        val library = buildString {
+            appendLine("integer usedHelper() { return 7; }")
+            for (i in 0 until 900) {
+                appendLine("string unusedHelper_$i() { return \"${"p".repeat(60)}\"; }")
+            }
+        }
+        assertTrue("Library should exceed 64 KiB before dead-code stripping", library.toByteArray(Charsets.UTF_8).size > 65_536)
+        val resolver = LslIncludeResolver { name ->
+            if (name == "big_lib.lsl") {
+                LslIncludeResult.Found(library, "Inventory: big_lib.lsl")
+            } else {
+                LslIncludeResult.NotFound()
+            }
+        }
+
+        val source = """
+            #include "big_lib.lsl"
+            default { state_entry() { llOwnerSay((string)usedHelper()); } }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(
+                enabled = true,
+                optimizerEnabled = true,
+                maxOutputBytes = 65_536,
+            ),
+            context = fixedContext,
+            includeResolver = resolver,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        assertEquals(900, result.strippedDeclarationsCount)
+        assertTrue(result.preprocessedCode.contains("integer usedHelper()"))
+        assertTrue(result.outputBytes <= 65_536)
+    }
 }
