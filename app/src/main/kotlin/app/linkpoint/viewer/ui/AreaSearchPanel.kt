@@ -2873,7 +2873,7 @@ private fun AreaSearchResultRow(
     val groupTagLabel = item.groupName?.let { stringResource(R.string.world_area_search_tag_group, it) }
     val creatorTagLabel = item.creatorName?.let { stringResource(R.string.social_info_by_sender, it) }
     val leadingIcon = when {
-        item.isAvatar -> LinkpointIcons.Avatar.Profile
+        item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
         item.isLight -> Icons.Filled.Lightbulb
         item.isScripted -> LinkpointIcons.Inventory.LslScript
         item.isAttachment -> LinkpointIcons.Inventory.Object

@@ -432,6 +432,12 @@ class InteractiveMapSearchTeleportTest {
         assertEquals(180f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(360f), 0.001f)
         assertEquals(150f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(300f), 0.001f)
 
+        // Compact-height portrait panes defer the 68dp bottom sheet reservation and footer
+        assertFalse(MapScreenAccessibility.shouldShowPortraitBottomChrome(280f))
+        assertFalse(MapScreenAccessibility.shouldShowPortraitBottomChrome(359f))
+        assertTrue(MapScreenAccessibility.shouldShowPortraitBottomChrome(360f))
+        assertTrue(MapScreenAccessibility.shouldShowPortraitBottomChrome(640f))
+
         val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt") +
             readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt")
         val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
