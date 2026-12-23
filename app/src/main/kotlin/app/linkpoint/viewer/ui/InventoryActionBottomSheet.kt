@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -128,6 +126,7 @@ internal fun InventoryActionBottomSheet(
     onUseSharedEnvironment: () -> Unit = {},
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
+    mutationBusy: Boolean = false,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -1081,6 +1080,8 @@ internal fun InventoryActionBottomSheet(
                     host = host,
                     inv = inv,
                     target = target,
+                    isConnected = isConnected,
+                    mutationBusy = mutationBusy,
                     onCopyToClipboard = onCopyToClipboard,
                     onPasteIntoFolder = onPasteIntoFolder,
                     onPasteLinkIntoFolder = onPasteLinkIntoFolder,

@@ -35,7 +35,21 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.GriefGuardHudBanner
+import app.linkpoint.viewer.ui.GriefGuardQuarantineTraySheet
+import app.linkpoint.viewer.ui.HelpAndGridStatusScreen
+import app.linkpoint.viewer.ui.OfflineBuildStudioScreen
+import app.linkpoint.viewer.ui.OfflineBuildStudioState
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -61,6 +75,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MotionAndDensityComposeRobolectricTest {
@@ -810,5 +825,193 @@ class MotionAndDensityComposeRobolectricTest {
         assertTrue("ThemedCard default cardPadding scales: ${compact.cardTopInset} < ${standard.cardTopInset} < ${comfortable.cardTopInset}", compact.cardTopInset < standard.cardTopInset && standard.cardTopInset < comfortable.cardTopInset)
         assertEquals("ThemedCard explicit 0.dp padding override stays 0", 0f, compact.cardOverrideTopInset, 0.5f)
         assertEquals("ThemedCard explicit 0.dp padding override stays stable", compact.cardOverrideTopInset, comfortable.cardOverrideTopInset, 0.5f)
+    }
+
+    @Test
+    fun griefGuardOverlaysApplySingleLayerCardPaddingHonorRuleRailAndKeep48DpFloor() {
+        var activePack by mutableStateOf(
+            LayoutPacks.DEFAULT.copy(key = "gg_density_compact", densityProfile = DensityProfile.COMPACT),
+        )
+        val offenderId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val objectId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val incident = GriefGuardIncident(
+            id = 7L,
+            targetId = offenderId,
+            targetType = AssetBlacklistType.AVATAR,
+            offenderId = offenderId,
+            offenderName = "Crasher Griefer",
+            objectId = objectId,
+            objectName = "Heavy Crasher Mesh",
+            reason = GriefGuardAnomalyKind.AVATAR_CRASHER_ARC,
+            detail = GriefGuardIncidentDetail.AvatarCrasherArc(
+                arcScore = 420_000,
+                attachmentCount = 18,
+            ),
+            timestampMs = 123_456L,
+            regionName = "Sandcastle",
+            position = Vec3(128f, 64f, 24f),
+        )
+        val guardState = GriefGuardState(
+            incidents = listOf(incident),
+            latestBannerIncident = incident,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = guardState,
+                        onOpenQuarantineTray = {},
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = {},
+                        onDismissBanner = {},
+                    )
+                    GriefGuardQuarantineTraySheet(
+                        panicShield = GriefPanicShieldState(active = true),
+                        griefGuardState = guardState,
+                        onSetPanicShieldActive = {},
+                        onRestoreIncident = {},
+                        onPromotePermanent = {},
+                        onReportAbuse = {},
+                    )
+                }
+            }
+        }
+
+        data class GriefGuardMetrics(
+            val panicSwitchLeftInset: Float,
+            val panicSwitchHeight: Float,
+            val incidentCardLeftInset: Float,
+            val bannerUndoHeight: Float,
+        )
+
+        fun capture(): GriefGuardMetrics {
+            composeRule.waitForIdle()
+            val tray = composeRule.onNodeWithTag("grief_guard_quarantine_tray").getUnclippedBoundsInRoot()
+            val panicSwitch = composeRule.onNodeWithTag("grief_guard_tray_panic_switch").getUnclippedBoundsInRoot()
+            val incidentCard = composeRule.onNodeWithTag("grief_guard_incident_card_7").getUnclippedBoundsInRoot()
+            val restoreBtn = composeRule.onNodeWithTag("grief_guard_restore_7").getUnclippedBoundsInRoot()
+            val bannerUndo = composeRule.onNodeWithTag("world_grief_guard_undo_button").getUnclippedBoundsInRoot()
+            return GriefGuardMetrics(
+                panicSwitchLeftInset = (panicSwitch.left - tray.left).value,
+                panicSwitchHeight = panicSwitch.height.value,
+                incidentCardLeftInset = (restoreBtn.left - incidentCard.left).value,
+                bannerUndoHeight = bannerUndo.height.value,
+            )
+        }
+
+        val compact = capture()
+        assertTrue("Compact panic switch height >= 48dp", compact.panicSwitchHeight >= 48f)
+        assertTrue("Compact banner undo button height >= 48dp", compact.bannerUndoHeight >= 48f)
+        assertEquals("Compact panic switch card uses single-layer 8dp horizontal inset", 8f, compact.panicSwitchLeftInset, 2.5f)
+        assertEquals("Compact incident card uses single-layer 8dp horizontal inset", 8f, compact.incidentCardLeftInset, 2.5f)
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "gg_density_comfortable", densityProfile = DensityProfile.COMFORTABLE)
+        val comfortable = capture()
+        assertTrue("Comfortable panic switch height >= 48dp", comfortable.panicSwitchHeight >= 48f)
+        assertEquals("Comfortable panic switch card uses single-layer 16dp horizontal inset", 16f, comfortable.panicSwitchLeftInset, 2.5f)
+        assertEquals("Comfortable incident card uses single-layer 16dp horizontal inset", 16f, comfortable.incidentCardLeftInset, 2.5f)
+        assertTrue(
+            "Comfortable incident card inset (${comfortable.incidentCardLeftInset}) must exceed compact (${compact.incidentCardLeftInset})",
+            comfortable.incidentCardLeftInset > compact.incidentCardLeftInset,
+        )
+
+        activePack = LayoutPacks.RULE_RAIL
+        val ruleRail = capture()
+        assertTrue("RULE_RAIL panic switch height >= 48dp", ruleRail.panicSwitchHeight >= 48f)
+        assertEquals("RULE_RAIL panic switch card preserves 2dp horizontal alignment", 2f, ruleRail.panicSwitchLeftInset, 2.5f)
+        assertEquals("RULE_RAIL incident card preserves 2dp horizontal alignment", 2f, ruleRail.incidentCardLeftInset, 2.5f)
+    }
+
+    @Test
+    fun offlineBuildStudioCardsApplySingleLayerPaddingAcrossDensityTiersAndRuleRail() {
+        var activePack by mutableStateOf(
+            LayoutPacks.DEFAULT.copy(key = "obs_density_compact", densityProfile = DensityProfile.COMPACT),
+        )
+        val state = OfflineBuildStudioState()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    OfflineBuildStudioScreen(state = state)
+                }
+            }
+        }
+
+        fun captureHeaderCardHorizontalInset(): Float {
+            composeRule.waitForIdle()
+            val screen = composeRule.onNodeWithTag("offline_build_studio_screen").getUnclippedBoundsInRoot()
+            val primCountText = composeRule.onNodeWithTag("offline_build_prim_count").getUnclippedBoundsInRoot()
+            return (primCountText.left - screen.left).value
+        }
+
+        val compactInset = captureHeaderCardHorizontalInset()
+        assertEquals("Compact OfflineBuildStudio card uses single-layer 8dp inset", 8f, compactInset, 2.5f)
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "obs_density_comfortable", densityProfile = DensityProfile.COMFORTABLE)
+        val comfortableInset = captureHeaderCardHorizontalInset()
+        assertEquals("Comfortable OfflineBuildStudio card uses single-layer 16dp inset", 16f, comfortableInset, 2.5f)
+        assertTrue(
+            "Comfortable OfflineBuildStudio card inset ($comfortableInset) must exceed compact ($compactInset)",
+            comfortableInset > compactInset,
+        )
+
+        activePack = LayoutPacks.RULE_RAIL
+        val ruleRailInset = captureHeaderCardHorizontalInset()
+        assertEquals("RULE_RAIL OfflineBuildStudio card preserves 2dp horizontal alignment", 2f, ruleRailInset, 2.5f)
+    }
+
+    @Test
+    fun migratedResponsiveScreenScalesInsetsAndListSpacingMonotonicallyAcrossDensityTiers() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        var activePack by mutableStateOf(
+            LayoutPacks.DEFAULT.copy(key = "help_density_compact", densityProfile = DensityProfile.COMPACT),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Box(modifier = Modifier.width(360.dp).height(900.dp)) {
+                    HelpAndGridStatusScreen(
+                        host = host,
+                        onOpenDiagnostics = {},
+                    )
+                }
+            }
+        }
+
+        fun capture(): Pair<Float, Float> {
+            composeRule.waitForIdle()
+            val root = composeRule.onNodeWithTag("help_grid_status_screen").getUnclippedBoundsInRoot()
+            val livePanel = composeRule.onNodeWithTag("help_grid_status_live_panel").getUnclippedBoundsInRoot()
+            val linksPanel = composeRule.onNodeWithTag("help_grid_status_links_panel").getUnclippedBoundsInRoot()
+            return (livePanel.left - root.left).value to (linksPanel.top - livePanel.bottom).value
+        }
+
+        val (compactInset, compactGap) = capture()
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "help_density_standard", densityProfile = DensityProfile.STANDARD)
+        val (standardInset, standardGap) = capture()
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "help_density_comfortable", densityProfile = DensityProfile.COMFORTABLE)
+        val (comfortableInset, comfortableGap) = capture()
+
+        assertTrue(
+            "HelpAndGridStatusScreen horizontal inset must scale monotonically: $compactInset < $standardInset < $comfortableInset",
+            compactInset < standardInset && standardInset < comfortableInset,
+        )
+        assertTrue(
+            "HelpAndGridStatusScreen vertical list spacing must scale monotonically: $compactGap < $standardGap < $comfortableGap",
+            compactGap < standardGap && standardGap < comfortableGap,
+        )
     }
 }

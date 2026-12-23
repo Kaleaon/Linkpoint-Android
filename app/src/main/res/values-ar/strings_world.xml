@@ -1546,6 +1546,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2575,7 +2576,7 @@
     <plurals name="world_gesture_editor_wait_error_empty">
         <item quantity="zero">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل مدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل مدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل مدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل مدة بين 0 و%1$d ثانية.</item>
@@ -2583,7 +2584,7 @@
     <plurals name="world_gesture_editor_wait_error_invalid">
         <item quantity="zero">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل رقمًا صالحًا بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل رقمًا صالحًا بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
@@ -2591,7 +2592,7 @@
     <plurals name="world_gesture_editor_wait_error_range">
         <item quantity="zero">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">يجب أن تكون المدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">يجب أن تكون المدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
@@ -2912,6 +2913,10 @@
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
+    <string name="world_lsl_script_editor_dictate_listening">جارٍ الاستماع لإملاء النص البرمجي…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">جارٍ الاستماع… (تم كتم الصوت المكاني)</string>
+    <string name="world_lsl_script_editor_dictate_start">بدء الإملاء الصوتي</string>
+    <string name="world_lsl_script_editor_dictate_stop">إيقاف الإملاء الصوتي</string>
     <string name="world_lsl_script_editor_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" وترجمتها بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="world_lsl_script_editor_discard_confirm">تجاهل</string>
     <string name="world_lsl_script_editor_discard_keep">استمر بالتحرير</string>
@@ -2928,10 +2933,28 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">فحص الصياغة المحلي: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">لا توجد مشكلات</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="zero">%1$d مشكلة</item>
+        <item quantity="one">مشكلة واحدة (%1$d)</item>
+        <item quantity="two">مشكلتان (%1$d)</item>
+        <item quantity="few">%1$d مشكلات</item>
+        <item quantity="many">%1$d مشكلة</item>
+        <item quantity="other">%1$d مشكلة</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. لم يتغير النص البرمجي النشط على الخادم.</string>
     <string name="world_lsl_script_editor_load_error_fallback">رسّخ تحميل الأصول</string>
     <string name="world_lsl_script_editor_load_error_title">لا يمكن تحميل مصدر السيناريو</string>
     <string name="world_lsl_script_editor_loading">مصدر الكتابة…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="zero">تم العثور على %1$d مشكلة صياغة محلية</item>
+        <item quantity="one">تم العثور على مشكلة صياغة محلية واحدة (%1$d)</item>
+        <item quantity="two">تم العثور على مشكلتي صياغة محليتين (%1$d)</item>
+        <item quantity="few">تم العثور على %1$d مشكلات صياغة محلية</item>
+        <item quantity="many">تم العثور على %1$d مشكلة صياغة محلية</item>
+        <item quantity="other">تم العثور على %1$d مشكلة صياغة محلية</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">مطابقة حالة الأحرف</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2951,6 +2974,7 @@
     <string name="world_lsl_script_editor_running">تشغيل</string>
     <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
     <string name="world_lsl_script_editor_saving">إنقاذ…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">توقيع المعاملات: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
     <string name="world_lsl_script_editor_snippets">إدراج مقتطف</string>
@@ -2979,6 +3003,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">تراجع</string>
     <string name="world_lsl_script_editor_unsaved_changes">التغييرات غير المنسَّقة</string>
+    <string name="world_lsl_script_editor_upload_anyway">الرفع على أي حال</string>
     <string name="world_lsl_source_code_cd">الشيفرة المصدرية لنص LSL البرمجي</string>
     <string name="world_map_action_pan_east">شرقا</string>
     <string name="world_map_action_pan_north">شمالا</string>
@@ -3595,7 +3620,7 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="zero">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="one">تم ضبط %1$d عظمة محلياً</item>
-        <item quantity="two">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="two">تم ضبط عظمتين (%1$d) محلياً</item>
         <item quantity="few">تم ضبط %1$d عظام محلياً</item>
         <item quantity="many">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="other">تم ضبط %1$d عظمة محلياً</item>
@@ -3633,7 +3658,7 @@
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="zero">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="one">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
-        <item quantity="two">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="two">تم اكتشاف نقطتين مرجعيتين (%1$d) · %2$s</item>
         <item quantity="few">تم اكتشاف %1$d نقاط مرجعية · %2$s</item>
         <item quantity="many">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="other">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
@@ -3663,7 +3688,7 @@
     <plurals name="world_poser_capture_success">
         <item quantity="zero">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="one">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
-        <item quantity="two">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="two">تم تطبيق مفصلين (%1$d) من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="few">تم تطبيق %1$d مفاصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="many">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="other">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
@@ -3679,7 +3704,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
-        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (مفصلان، %1$d).</item>
         <item quantity="few">تم تصدير ملف .anim v1.0 صالح (%1$d مفاصل).</item>
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
@@ -3694,7 +3719,7 @@
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="zero">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="one">%1$d عظمة نشطة · معاينة محلية</item>
-        <item quantity="two">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="two">عظمتان نشطتان (%1$d) · معاينة محلية</item>
         <item quantity="few">%1$d عظام نشطة · معاينات محلية</item>
         <item quantity="many">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="other">%1$d عظمة نشطة · معاينة محلية</item>
@@ -3705,7 +3730,7 @@
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="zero">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="one">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
-        <item quantity="two">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="two">مفصلان (%1$d) · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="few">%1$d مفاصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="many">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="other">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
@@ -3908,7 +3933,7 @@
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايت</item>
         <item quantity="other">%1$d / %2$d بايت</item>
@@ -4039,7 +4064,7 @@
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
-        <item quantity="two">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="two">قناتان نشطتان (%1$d) · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="few">%1$d قنوات نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="many">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="other">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>

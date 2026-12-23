@@ -436,9 +436,15 @@ class SharedRenderResourcePoolTest {
             assertFalse(nearEntry!!.data.isPreviewMip)
             assertTrue(preEntry!!.data.isPreviewMip)
 
-            // Top-down flip slabs are borrowed transiently from textureStagingPool and recycled
+            // Top-down staging slabs are borrowed transiently from textureStagingPool and recycled
             // strictly inside Filament's PixelBufferDescriptor completion callback.
-            val desc = GpuTextures.createTopDownPixelBufferDescriptor(selfEntry.data, pool.textureStagingPool)
+            val selfPreparedLevel0 = selfEntry.currentFilamentPrepared()?.levels?.firstOrNull()
+            assertNotNull("Unpinned Filament entry must carry prepared top-down level-0 buffer", selfPreparedLevel0)
+            val desc = GpuTextures.createRawUncompressedLevelDescriptor(
+                selfPreparedLevel0!!,
+                com.google.android.filament.Texture.Format.RGBA,
+                pool.textureStagingPool,
+            )
             assertEquals(
                 "Borrowed slab must remain checked out until Filament callback runs",
                 0,

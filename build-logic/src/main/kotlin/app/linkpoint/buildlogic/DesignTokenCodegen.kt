@@ -1,0 +1,976 @@
+package app.linkpoint.buildlogic
+
+import groovy.json.JsonSlurper
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import java.io.File
+
+object DesignTokenCodegen {
+    private val baseColorOrder =
+        listOf(
+            "bg",
+            "surf",
+            "surf2",
+            "ink",
+            "ink2",
+            "muted",
+            "pri",
+            "onpri",
+            "priC",
+            "onpriC",
+            "sec",
+            "onsec",
+            "sec2",
+            "bdg",
+            "onbdg",
+            "info",
+            "outv",
+            "ok",
+            "onok",
+            "err",
+            "onerr",
+            "warn",
+            "onwarn",
+            "sky1",
+            "sky2",
+            "gnd",
+            "gnd2",
+        )
+
+    private val navChromeAliases =
+        mapOf(
+            "POLISHED" to "BOTTOM_DOCK",
+            "ORBITAL" to "ORBITAL_HUD",
+            "STARGATE" to "STARGATE_COMMAND",
+            "WINAMP" to "WINAMP_CLASSIC",
+        )
+
+    private val surfaceTokenOrder =
+        listOf(
+            "surfaceDim",
+            "surfaceContainerLowest",
+            "surfaceContainerLow",
+            "surfaceContainer",
+            "surfaceContainerHigh",
+            "surfaceContainerHighest",
+            "surfaceBright",
+        )
+
+    private fun escapeKotlinString(raw: String): String = raw.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun hexToKotlinLong(hex: String): String {
+        val clean = hex.removePrefix("#").uppercase()
+        require(clean.length == 6 && clean.all { it in '0'..'9' || it in 'A'..'F' }) {
+            "Invalid 6-digit hex color: $hex"
+        }
+        return "0xFF$clean"
+    }
+
+    private fun hexAlphaToKotlinLong(hex: String): String {
+        val clean = hex.removePrefix("#").uppercase()
+        require(
+            (clean.length == 6 || clean.length == 8) &&
+                clean.all { it in '0'..'9' || it in 'A'..'F' },
+        ) {
+            "Invalid hex color: $hex"
+        }
+        return if (clean.length == 6) {
+            "0xFF$clean"
+        } else {
+            // CSS #RRGGBBAA -> Android ARGB 0xAARRGGBB
+            "0x${clean.substring(6, 8)}${clean.substring(0, 6)}"
+        }
+    }
+
+    private fun formatDp(value: Number): String {
+        val d = value.toDouble()
+        return if (d == d.toLong().toDouble()) "${d.toLong()}.dp" else "$d.dp"
+    }
+
+    private fun formatSp(value: Number): String {
+        val d = value.toDouble()
+        return if (d == d.toLong().toDouble()) "${d.toLong()}.sp" else "$d.sp"
+    }
+
+    private fun formatFloat(value: Number): String {
+        val d = value.toDouble()
+        return "${d}f"
+    }
+
+    private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
+    private val validDesktopHeaderStyles =
+        setOf("STANDARD", "GEOMETRIC_STEPPED", "RULE", "GLASS", "TERMINAL_BAR", "LCARS_ELBOW", "FLAT", "EDITORIAL")
+    private val validDesktopCornerStyles = setOf("ROUNDED", "SHARP", "PILL", "QUIET")
+    private val validDesktopTextTransforms = setOf("UPPERCASE", "NONE", "LOWERCASE")
+    private val validDesktopDockAlignments = setOf("LEFT", "CENTER", "RIGHT")
+    private val validDesktopAccentBands = setOf("PRIMARY", "SECONDARY")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendDesktopShadow(
+        indent: String,
+        fieldName: String,
+        shadow: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        val enabled =
+            requireNotNull(shadow["enabled"] as? Boolean) {
+                "Missing boolean '$ownerLabel.$fieldName.enabled' in canonical-tokens.json"
+            }
+        val offsetX =
+            formatDp(
+                requireNotNull(shadow["offsetXDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.offsetXDp' in canonical-tokens.json"
+                },
+            )
+        val offsetY =
+            formatDp(
+                requireNotNull(shadow["offsetYDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.offsetYDp' in canonical-tokens.json"
+                },
+            )
+        val blurRadius =
+            formatDp(
+                requireNotNull(shadow["blurRadiusDp"] as? Number) {
+                    "Missing number '$ownerLabel.$fieldName.blurRadiusDp' in canonical-tokens.json"
+                },
+            )
+        val colorHex =
+            requireNotNull(shadow["color"] as? String) {
+                "Missing string '$ownerLabel.$fieldName.color' in canonical-tokens.json"
+            }
+        appendLine("$indent$fieldName = DesktopShadowSpec(")
+        appendLine("$indent    enabled = $enabled,")
+        appendLine("$indent    offsetX = $offsetX,")
+        appendLine("$indent    offsetY = $offsetY,")
+        appendLine("$indent    blurRadius = $blurRadius,")
+        appendLine("$indent    color = Color(${hexAlphaToKotlinLong(colorHex)}),")
+        appendLine("$indent),")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendDesktopAdaptation(
+        indent: String,
+        da: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        val wc =
+            requireNotNull(da["windowChrome"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.windowChrome' in canonical-tokens.json"
+            }
+        val mb =
+            requireNotNull(da["menuBar"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.menuBar' in canonical-tokens.json"
+            }
+        val tb =
+            requireNotNull(da["taskbar"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.taskbar' in canonical-tokens.json"
+            }
+        val ch =
+            requireNotNull(da["cameraHud"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.cameraHud' in canonical-tokens.json"
+            }
+        val sw =
+            requireNotNull(da["sweep"] as? Map<String, Any?>) {
+                "Missing '$ownerLabel.sweep' in canonical-tokens.json"
+            }
+
+        val headerStyle = wc["headerStyle"] as? String
+        require(headerStyle in validDesktopHeaderStyles) {
+            "Invalid '$ownerLabel.windowChrome.headerStyle'='$headerStyle'"
+        }
+        val cornerStyle = wc["cornerStyle"] as? String
+        require(cornerStyle in validDesktopCornerStyles) {
+            "Invalid '$ownerLabel.windowChrome.cornerStyle'='$cornerStyle'"
+        }
+        val textTransform = mb["textTransform"] as? String
+        require(textTransform in validDesktopTextTransforms) {
+            "Invalid '$ownerLabel.menuBar.textTransform'='$textTransform'"
+        }
+        val dockAlignment = tb["dockAlignment"] as? String
+        require(dockAlignment in validDesktopDockAlignments) {
+            "Invalid '$ownerLabel.taskbar.dockAlignment'='$dockAlignment'"
+        }
+        val accentBand = sw["accentBand"] as? String
+        require(accentBand in validDesktopAccentBands) {
+            "Invalid '$ownerLabel.sweep.accentBand'='$accentBand'"
+        }
+
+        appendLine("${indent}windowChrome = DesktopWindowChromeTokens(")
+        appendLine("$indent    titleBarHeight = ${formatDp(wc["titleBarHeightDp"] as Number)},")
+        appendLine("$indent    headerStyle = DesktopHeaderStyle.$headerStyle,")
+        appendLine("$indent    cornerStyle = DesktopCornerStyle.$cornerStyle,")
+        appendLine("$indent    panelRadius = ${formatDp(wc["panelRadiusDp"] as Number)},")
+        appendLine("$indent    controlRadius = ${formatDp(wc["controlRadiusDp"] as Number)},")
+        appendLine("$indent    borderWidth = ${formatDp(wc["borderWidthDp"] as Number)},")
+        appendDesktopShadow("$indent    ", "shadow", wc["shadow"] as Map<String, Any?>, "$ownerLabel.windowChrome")
+        appendLine("$indent),")
+        appendLine("${indent}menuBar = DesktopMenuBarTokens(")
+        appendLine("$indent    height = ${formatDp(mb["heightDp"] as Number)},")
+        appendLine("$indent    fontSize = ${formatSp(mb["fontSizeSp"] as Number)},")
+        appendLine("$indent    letterSpacingEm = ${formatFloat(mb["letterSpacingEm"] as Number)},")
+        appendLine("$indent    textTransform = DesktopTextTransform.$textTransform,")
+        appendLine("$indent    dropdownRadius = ${formatDp(mb["dropdownRadiusDp"] as Number)},")
+        appendDesktopShadow(
+            "$indent    ",
+            "dropdownShadow",
+            mb["dropdownShadow"] as Map<String, Any?>,
+            "$ownerLabel.menuBar",
+        )
+        appendLine("$indent),")
+        appendLine("${indent}taskbar = DesktopTaskbarTokens(")
+        appendLine("$indent    height = ${formatDp(tb["heightDp"] as Number)},")
+        appendLine("$indent    buttonRadius = ${formatDp(tb["buttonRadiusDp"] as Number)},")
+        appendLine("$indent    dockAlignment = DesktopDockAlignment.$dockAlignment,")
+        appendLine("$indent    quickChatBorderRadius = ${formatDp(tb["quickChatBorderRadiusDp"] as Number)},")
+        appendLine("$indent),")
+        appendLine("${indent}cameraHud = DesktopAdaptationCameraHudTokens(")
+        appendLine("$indent    panelRadius = ${formatDp(ch["panelRadiusDp"] as Number)},")
+        appendLine("$indent    buttonRadius = ${formatDp(ch["buttonRadiusDp"] as Number)},")
+        appendDesktopShadow("$indent    ", "shadow", ch["shadow"] as Map<String, Any?>, "$ownerLabel.cameraHud")
+        appendLine("$indent),")
+        appendLine("${indent}sweep = DesktopSweepTokens(")
+        appendLine("$indent    elbowWidth = ${formatDp(sw["elbowWidthDp"] as Number)},")
+        appendLine("$indent    titleCapRadius = ${formatDp(sw["titleCapRadiusDp"] as Number)},")
+        appendLine("$indent    accentBand = DesktopAccentBand.$accentBand,")
+        appendLine("$indent    showElbowBar = ${sw["showElbowBar"] as Boolean},")
+        appendLine("$indent),")
+    }
+
+    private val validFontTokens =
+        setOf(
+            "ANTONIO",
+            "NUNITO_SANS",
+            "JOST",
+            "SOURCE_SERIF_4",
+            "SHARE_TECH_MONO",
+            "JETBRAINS_MONO",
+            "INTER",
+            "OPEN_SANS",
+            "ROBOTO",
+            "SANS_SERIF",
+            "SERIF",
+            "MONOSPACE",
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    fun render(
+        snapshotFile: File,
+        onWarning: (String) -> Unit = {},
+    ): Map<String, String> {
+        val parsed = JsonSlurper().parse(snapshotFile) as Map<String, Any?>
+        val rawSchemaVersion = parsed["schemaVersion"]
+        val schemaVersion =
+            when (rawSchemaVersion) {
+                is Int -> rawSchemaVersion
+                is Long -> rawSchemaVersion.toInt()
+                else -> null
+            }
+        require(schemaVersion == 6) {
+            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 6). " +
+                "Re-export canonical-tokens.json using linkpoint-design/scripts/export-android-tokens.mjs " +
+                "(schema v6)."
+        }
+        val defaultDesktopAdaptation =
+            requireNotNull(parsed["desktopAdaptation"] as? Map<String, Any?>) {
+                "Missing required top-level 'desktopAdaptation' block in canonical-tokens.json (schema v6)."
+            }
+        val layouts = parsed["layouts"] as List<Map<String, Any?>>
+        val palettes = parsed["palettes"] as List<Map<String, Any?>>
+        val layoutAliases = parsed["layoutAliases"] as Map<String, String>
+        val paletteAliases = parsed["paletteAliases"] as Map<String, String>
+
+        return mapOf(
+            "GeneratedCanonicalLayoutPacks.kt" to
+                renderLayoutPacks(layouts, layoutAliases, defaultDesktopAdaptation, onWarning),
+            "GeneratedCanonicalPalettes.kt" to renderPalettes(palettes, paletteAliases),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderLayoutPacks(
+        layouts: List<Map<String, Any?>>,
+        aliases: Map<String, String>,
+        defaultDesktopAdaptation: Map<String, Any?>,
+        onWarning: (String) -> Unit,
+    ): String = buildString {
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine("import androidx.compose.ui.graphics.Color")
+        appendLine("import androidx.compose.ui.unit.dp")
+        appendLine("import androidx.compose.ui.unit.sp")
+        appendLine()
+        appendLine("/** Immutable canonical layout packs generated from linkpoint-design layouts.js. */")
+        appendLine("object CanonicalLayoutPacks {")
+        appendLine("    val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation(")
+        appendDesktopAdaptation("        ", defaultDesktopAdaptation, "desktopAdaptation")
+        appendLine("    )")
+        appendLine()
+        for (layout in layouts) {
+            val constName = layout["constName"] as String
+            val androidKey = escapeKotlinString(layout["androidKey"] as String)
+            val name = escapeKotlinString(layout["name"] as String)
+            val subtitle = escapeKotlinString(layout["subtitle"] as String)
+            val rawNavChrome = layout["navChrome"] as String
+            val remappedNavChrome = navChromeAliases[rawNavChrome]
+            if (remappedNavChrome != null) {
+                onWarning(
+                    "[generateDesignTokens] Layout '$constName' (androidKey='$androidKey') uses legacy " +
+                        "navChrome alias '$rawNavChrome'; remapping to '$remappedNavChrome'. " +
+                        "Re-export canonical-tokens.json from linkpoint-design to remove this warning.",
+                )
+            }
+            val navChrome = remappedNavChrome ?: rawNavChrome
+            val cornerSmall = formatDp(layout["cornerSmallDp"] as Number)
+            val cornerMedium = formatDp(layout["cornerMediumDp"] as Number)
+            val cornerLarge = formatDp(layout["cornerLargeDp"] as Number)
+            val navRadius = layout["navIndicatorRadiusDp"] as Map<String, Any?>
+            val navTopStart = formatDp(navRadius["topStart"] as Number)
+            val navTopEnd = formatDp(navRadius["topEnd"] as Number)
+            val navBottomEnd = formatDp(navRadius["bottomEnd"] as Number)
+            val navBottomStart = formatDp(navRadius["bottomStart"] as Number)
+            val borderWidth = formatDp(layout["borderWidthDp"] as Number)
+            val useVoidBackground = layout["useVoidBackground"] as Boolean
+            val uppercaseHeaders = layout["uppercaseHeaders"] as Boolean
+            val displayFontToken = layout["displayFontToken"] as? String
+            require(!displayFontToken.isNullOrBlank()) {
+                "Missing required 'displayFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validFontTokens.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs and re-export canonical-tokens.json."
+            }
+            require(displayFontToken in validFontTokens) {
+                "Invalid 'displayFontToken' '$displayFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validFontTokens.joinToString(", ")}."
+            }
+            val bodyFontToken = layout["bodyFontToken"] as? String
+            require(!bodyFontToken.isNullOrBlank()) {
+                "Missing required 'bodyFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validFontTokens.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs and re-export canonical-tokens.json."
+            }
+            require(bodyFontToken in validFontTokens) {
+                "Invalid 'bodyFontToken' '$bodyFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validFontTokens.joinToString(", ")}."
+            }
+            val spacingUnit = formatDp(layout["spacingUnitDp"] as Number)
+            val headerLetterSpacing = formatFloat(layout["headerLetterSpacing"] as Number)
+            val cornerProfile = layout["cornerProfile"] as String
+            val densityProfile = layout["densityProfile"] as String
+            val motionProfile = layout["motionProfile"] as String
+            val rawShadowPolicy = layout["shadowPolicy"] as? String
+            require(!rawShadowPolicy.isNullOrBlank()) {
+                "Missing required 'shadowPolicy' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validShadowPolicies.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs to emit 'shadowPolicy' from " +
+                    "docs/layout-variations.json and re-export canonical-tokens.json."
+            }
+            val shadowPolicy = rawShadowPolicy
+            require(shadowPolicy in validShadowPolicies) {
+                "Invalid 'shadowPolicy' '$shadowPolicy' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validShadowPolicies.joinToString(", ")} " +
+                    "(uppercased from linkpoint-design/docs/layout-variations.json)."
+            }
+            val look = layout["look"] as Map<String, Any?>
+            val lookHead = look["head"] as String
+            val lookCard = look["card"] as String
+            val lookSeg = look["seg"] as String
+            val lookChips = look["chips"] as Boolean
+            val lookGap = formatDp(look["gapDp"] as Number)
+            val lookMeasure = (look["measureDp"] as? Number)?.let { formatDp(it) }
+
+            appendLine("    val $constName = LayoutPack(")
+            appendLine("        key = \"$androidKey\",")
+            appendLine("        name = \"$name\",")
+            appendLine("        subtitle = \"$subtitle\",")
+            appendLine("        navChrome = NavChrome.$navChrome,")
+            appendLine("        cornerSmall = $cornerSmall,")
+            appendLine("        cornerMedium = $cornerMedium,")
+            appendLine("        cornerLarge = $cornerLarge,")
+            appendLine("        navIndicatorRadius = NavIndicatorRadius(")
+            appendLine("            topStart = $navTopStart,")
+            appendLine("            topEnd = $navTopEnd,")
+            appendLine("            bottomEnd = $navBottomEnd,")
+            appendLine("            bottomStart = $navBottomStart,")
+            appendLine("        ),")
+            appendLine("        borderWidth = $borderWidth,")
+            appendLine("        useVoidBackground = $useVoidBackground,")
+            appendLine("        uppercaseHeaders = $uppercaseHeaders,")
+            appendLine("        displayFontFamily = PackFontRegistry.$displayFontToken,")
+            appendLine("        bodyFontFamily = PackFontRegistry.$bodyFontToken,")
+            appendLine("        spacingUnit = $spacingUnit,")
+            appendLine("        headerLetterSpacing = $headerLetterSpacing,")
+            appendLine("        cornerProfile = CornerProfile.$cornerProfile,")
+            appendLine("        densityProfile = DensityProfile.$densityProfile,")
+            appendLine("        motionProfile = MotionProfile.$motionProfile,")
+            appendLine("        shadowPolicy = ShadowPolicy.$shadowPolicy,")
+            appendLine("        look = LayoutLook(")
+            appendLine("            head = HeadStyle.$lookHead,")
+            appendLine("            card = CardStyle.$lookCard,")
+            appendLine("            seg = SegStyle.$lookSeg,")
+            appendLine("            chips = $lookChips,")
+            appendLine("            gap = $lookGap,")
+            if (lookMeasure != null) {
+                appendLine("            measure = $lookMeasure,")
+            }
+            appendLine("        ),")
+            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            appendLine("    )")
+            appendLine()
+        }
+        appendLine("    val ALL: List<LayoutPack> = listOf(")
+        for (layout in layouts) {
+            appendLine("        ${layout["constName"]},")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val CANONICAL_KEYS: Set<String> = ALL.map { it.key }.toSet()")
+        appendLine()
+        appendLine("    val ALIASES: Map<String, String> = mapOf(")
+        for ((alias, target) in aliases) {
+            appendLine("        \"${escapeKotlinString(alias)}\" to \"${escapeKotlinString(target)}\",")
+        }
+        appendLine("    )")
+        appendLine("}")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendPaletteEffects(effects: Map<String, Any?>) {
+        val shadows = effects["shadows"] as Map<String, Any?>
+        appendLine("            effects = PaletteEffects(")
+        appendLine("                shadows = ShadowEffect(")
+        appendLine("                    enabled = ${shadows["enabled"] as Boolean},")
+        appendLine("                    elevation = ${formatFloat(shadows["elevation"] as Number)},")
+        appendLine("                    blur = ${formatFloat(shadows["blur"] as Number)},")
+        appendLine("                    color = ${hexAlphaToKotlinLong(shadows["color"] as String)},")
+        appendLine("                ),")
+        val blur = effects["blur"] as? Map<String, Any?>
+        if (blur != null) {
+            appendLine("                blur = BlurEffect(")
+            appendLine("                    enabled = ${blur["enabled"] as Boolean},")
+            appendLine("                    radius = ${formatFloat(blur["radius"] as Number)},")
+            appendLine("                ),")
+        }
+        val gradients = effects["gradients"] as? Map<String, Any?>
+        if (gradients != null) {
+            val stops = gradients["stops"] as List<Map<String, Any?>>
+            appendLine("                gradients = GradientEffect(")
+            appendLine("                    enabled = ${gradients["enabled"] as Boolean},")
+            appendLine("                    angle = ${formatFloat(gradients["angle"] as Number)},")
+            appendLine("                    stops = listOf(")
+            for (stop in stops) {
+                appendLine(
+                    "                        GradientStop(" +
+                        "offset = ${formatFloat(stop["offset"] as Number)}, " +
+                        "color = ${hexToKotlinLong(stop["color"] as String)}),",
+                )
+            }
+            appendLine("                    ),")
+            appendLine("                ),")
+        }
+        val metallic = effects["metallic"] as? Map<String, Any?>
+        if (metallic != null) {
+            val grad = metallic["gradient"] as Map<String, String>
+            appendLine("                metallic = MetallicEffect(")
+            appendLine("                    enabled = ${metallic["enabled"] as Boolean},")
+            appendLine("                    variant = MetallicVariant.${metallic["variant"] as String},")
+            appendLine("                    gradient = MetallicGradient(")
+            appendLine("                        base = ${hexToKotlinLong(grad.getValue("base"))},")
+            appendLine("                        highlight = ${hexToKotlinLong(grad.getValue("highlight"))},")
+            appendLine("                        shadow = ${hexToKotlinLong(grad.getValue("shadow"))},")
+            appendLine("                        shimmer = ${hexToKotlinLong(grad.getValue("shimmer"))},")
+            appendLine("                    ),")
+            appendLine("                    intensity = ${formatFloat(metallic["intensity"] as Number)},")
+            appendLine("                ),")
+        }
+        val overlays = effects["overlays"] as? Map<String, Any?>
+        if (overlays != null) {
+            appendLine("                overlays = OverlayEffect(")
+            appendLine("                    enabled = ${overlays["enabled"] as Boolean},")
+            appendLine("                    color = ${hexToKotlinLong(overlays["color"] as String)},")
+            appendLine("                    opacity = ${formatFloat(overlays["opacity"] as Number)},")
+            appendLine("                    blendMode = \"${escapeKotlinString(overlays["blendMode"] as String)}\",")
+            appendLine("                ),")
+        }
+        val shimmer = effects["shimmer"] as? Map<String, Any?>
+        if (shimmer != null) {
+            appendLine("                shimmer = ShimmerEffect(")
+            appendLine("                    enabled = ${shimmer["enabled"] as Boolean},")
+            appendLine("                    speed = ${formatFloat(shimmer["speed"] as Number)},")
+            appendLine("                    intensity = ${formatFloat(shimmer["intensity"] as Number)},")
+            appendLine("                    angle = ${formatFloat(shimmer["angle"] as Number)},")
+            appendLine("                ),")
+        }
+        appendLine("            ),")
+    }
+
+    private fun paletteFactoryName(androidKey: String): String {
+        val pascal =
+            androidKey
+                .split(Regex("[^A-Za-z0-9]+"))
+                .filter { it.isNotEmpty() }
+                .joinToString("") { part ->
+                    part.replaceFirstChar { ch -> ch.uppercaseChar() }
+                }
+        require(pascal.isNotEmpty()) { "Cannot derive palette factory name from '$androidKey'" }
+        return "palette$pascal"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderPalettes(
+        palettes: List<Map<String, Any?>>,
+        aliases: Map<String, String>,
+    ): String = buildString {
+        val factoryNames = LinkedHashMap<String, String>(palettes.size)
+        val seenFactoryNames = HashSet<String>(palettes.size)
+        for (palette in palettes) {
+            val rawKey = palette["androidKey"] as String
+            val fnName = paletteFactoryName(rawKey)
+            require(seenFactoryNames.add(fnName)) {
+                "Duplicate palette factory name '$fnName' for key '$rawKey'"
+            }
+            factoryNames[rawKey] = fnName
+        }
+
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine("import androidx.compose.ui.graphics.Color")
+        appendLine("import androidx.compose.ui.unit.dp")
+        appendLine("import androidx.compose.ui.unit.sp")
+        appendLine()
+        appendLine("/** Immutable canonical colour palettes generated from linkpoint-design palettes.js. */")
+        appendLine("object CanonicalPalettes {")
+        appendLine("    val ALL: List<PaletteDef> = listOf(")
+        for (palette in palettes) {
+            val rawKey = palette["androidKey"] as String
+            appendLine("        ${factoryNames.getValue(rawKey)}(),")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val CANONICAL_KEYS: Set<String> = ALL.map { it.key }.toSet()")
+        appendLine()
+        appendLine("    val ALIASES: Map<String, String> = mapOf(")
+        for ((alias, target) in aliases) {
+            appendLine("        \"${escapeKotlinString(alias)}\" to \"${escapeKotlinString(target)}\",")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val FAMILIES: Map<String, PaletteFamily> = mapOf(")
+        for (palette in palettes) {
+            val androidKey = escapeKotlinString(palette["androidKey"] as String)
+            val family = palette["family"] as String
+            appendLine("        \"$androidKey\" to PaletteFamily.$family,")
+        }
+        appendLine("    )")
+        appendLine("}")
+
+        for (palette in palettes) {
+            val rawKey = palette["androidKey"] as String
+            val fnName = factoryNames.getValue(rawKey)
+            val androidKey = escapeKotlinString(rawKey)
+            val name = escapeKotlinString(palette["name"] as String)
+            val light = palette["light"] as Boolean
+            val note = escapeKotlinString(palette["note"] as String)
+            val colors = palette["colors"] as Map<String, String>
+            val surfaceTokens = palette["surfaceTokens"] as Map<String, String>
+            val effects = palette["effects"] as? Map<String, Any?>
+            val paletteDesktopAdaptation =
+                requireNotNull(palette["desktopAdaptation"] as? Map<String, Any?>) {
+                    "Missing required 'desktopAdaptation' block on palette '$androidKey' in canonical-tokens.json."
+                }
+
+            appendLine()
+            appendLine("private fun $fnName(): PaletteDef =")
+            appendLine("        PaletteDef(")
+            appendLine("            key = \"$androidKey\",")
+            appendLine("            name = \"$name\",")
+            appendLine("            light = $light,")
+            appendLine("            note = \"$note\",")
+            appendLine("            c = mapOf(")
+            for (token in baseColorOrder) {
+                val hex =
+                    requireNotNull(colors[token]) {
+                        "Missing color token '$token' in palette '$androidKey'"
+                    }
+                appendLine("                \"$token\" to ${hexToKotlinLong(hex)},")
+            }
+            appendLine("            ),")
+            for (surfaceToken in surfaceTokenOrder) {
+                val hex = surfaceTokens[surfaceToken]
+                val expr = if (hex != null) hexToKotlinLong(hex) else "null"
+                appendLine("            $surfaceToken = $expr,")
+            }
+            if (effects != null) {
+                appendPaletteEffects(effects)
+            }
+            appendLine("            desktopAdaptation = DesktopAdaptation(")
+            appendDesktopAdaptation("                ", paletteDesktopAdaptation, "palettes.$androidKey.desktopAdaptation")
+            appendLine("            ),")
+            appendLine("        )")
+        }
+    }
+}
+
+object IconRegistryCodegen {
+    data class ParsedIcon(
+        val key: String,
+        val semanticRole: String,
+        val objectName: String,
+        val propertyName: String,
+        val materialFamily: String,
+        val materialName: String,
+        val mirrorInRtl: Boolean,
+        val autoMirrored: Boolean,
+    )
+
+    private val roleObjectNames =
+        mapOf(
+            "action" to "Action",
+            "avatar" to "Avatar",
+            "communication" to "Comms",
+            "inventory" to "Inventory",
+            "layout" to "Layout",
+            "media" to "Media",
+            "navigation" to "Nav",
+            "status" to "Status",
+            "system" to "System",
+            "world" to "World",
+        )
+
+    private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
+
+    private fun toPascalCase(slug: String): String = slug
+        .split('_')
+        .filter { it.isNotEmpty() }
+        .joinToString("") { part ->
+            part.replaceFirstChar { ch -> ch.uppercaseChar() }
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    fun validateAndParse(iconRegistryFile: File): List<ParsedIcon> {
+        if (!iconRegistryFile.isFile) {
+            throw GradleException(
+                "Missing icon registry snapshot '${iconRegistryFile.path}'.",
+            )
+        }
+        val parsed =
+            JsonSlurper().parse(iconRegistryFile) as? Map<String, Any?>
+                ?: throw GradleException(
+                    "Invalid JSON root in '${iconRegistryFile.path}' (expected object).",
+                )
+        val rawSchemaVersion = parsed["schemaVersion"]
+        val schemaVersion =
+            when (rawSchemaVersion) {
+                is Int -> rawSchemaVersion
+                is Long -> rawSchemaVersion.toInt()
+                else -> null
+            }
+        if (schemaVersion != 1) {
+            throw GradleException(
+                "Unsupported icon-registry.v1.json schemaVersion '$rawSchemaVersion' (expected 1).",
+            )
+        }
+        val rawIcons =
+            parsed["icons"] as? List<Map<String, Any?>>
+                ?: throw GradleException(
+                    "Missing or invalid 'icons' array in icon-registry.v1.json.",
+                )
+        if (rawIcons.isEmpty()) {
+            throw GradleException("icon-registry.v1.json 'icons' array must not be empty.")
+        }
+
+        val errors = mutableListOf<String>()
+        val seenKeys = mutableSetOf<String>()
+        val seenProperties = mutableMapOf<Pair<String, String>, String>()
+        val result = mutableListOf<ParsedIcon>()
+
+        for ((index, entry) in rawIcons.withIndex()) {
+            val key = (entry["key"] as? String)?.trim().orEmpty()
+            if (key.isEmpty() || '.' !in key) {
+                errors += "icons[$index]: missing or malformed 'key' ('$key')"
+                continue
+            }
+            if (!seenKeys.add(key)) {
+                errors += "icons[$index]: duplicate icon key '$key'"
+                continue
+            }
+            val role = (entry["semanticRole"] as? String)?.trim().orEmpty()
+            val objectName = roleObjectNames[role]
+            if (objectName == null) {
+                errors += "icons[$index] ('$key'): unknown semanticRole '$role' (allowed: ${roleObjectNames.keys.sorted()})"
+                continue
+            }
+            val slug = key.substringAfter('.')
+            val propertyName = toPascalCase(slug)
+            if (propertyName.isEmpty() || !propertyName[0].isLetter()) {
+                errors += "icons[$index] ('$key'): derived Kotlin property name '$propertyName' is invalid"
+                continue
+            }
+            val priorKey = seenProperties.put(objectName to propertyName, key)
+            if (priorKey != null) {
+                errors += "icons[$index] ('$key'): collides with '$priorKey' at LinkpointIcons.$objectName.$propertyName"
+                continue
+            }
+
+            val strokeGuidance = entry["strokeGuidance"] as? Map<String, Any?>
+            val mirrorInRtl = strokeGuidance?.get("mirrorInRtl") as? Boolean
+            if (mirrorInRtl == null) {
+                errors += "icons[$index] ('$key'): missing boolean strokeGuidance.mirrorInRtl"
+                continue
+            }
+
+            val androidMaterial = entry["androidMaterial"] as? Map<String, Any?>
+            val materialFamily = (androidMaterial?.get("family") as? String)?.trim().orEmpty()
+            val materialName = (androidMaterial?.get("name") as? String)?.trim().orEmpty()
+            val autoMirrored = androidMaterial?.get("autoMirrored") as? Boolean
+            if (materialFamily !in allowedFamilies) {
+                errors += "icons[$index] ('$key'): unsupported androidMaterial.family '$materialFamily' (allowed: $allowedFamilies)"
+                continue
+            }
+            if (materialName.isEmpty() || !materialName[0].isLetter()) {
+                errors += "icons[$index] ('$key'): missing or invalid androidMaterial.name '$materialName'"
+                continue
+            }
+            if (autoMirrored == null) {
+                errors += "icons[$index] ('$key'): missing boolean androidMaterial.autoMirrored"
+                continue
+            }
+            if (mirrorInRtl && (!autoMirrored || materialFamily != "AutoMirrored.Filled")) {
+                errors +=
+                    "icons[$index] ('$key'): strokeGuidance.mirrorInRtl=true requires " +
+                    "androidMaterial.family='AutoMirrored.Filled' and autoMirrored=true " +
+                    "(got family='$materialFamily', autoMirrored=$autoMirrored, name='$materialName')"
+                continue
+            }
+            if (!mirrorInRtl && (autoMirrored || materialFamily == "AutoMirrored.Filled")) {
+                errors +=
+                    "icons[$index] ('$key'): strokeGuidance.mirrorInRtl=false conflicts with " +
+                    "androidMaterial.family='$materialFamily', autoMirrored=$autoMirrored"
+                continue
+            }
+
+            result +=
+                ParsedIcon(
+                    key = key,
+                    semanticRole = role,
+                    objectName = objectName,
+                    propertyName = propertyName,
+                    materialFamily = materialFamily,
+                    materialName = materialName,
+                    mirrorInRtl = mirrorInRtl,
+                    autoMirrored = autoMirrored,
+                )
+        }
+
+        if (errors.isNotEmpty()) {
+            throw GradleException(
+                "icon-registry.v1.json validation failed:\n" + errors.joinToString("\n") { " - $it" },
+            )
+        }
+        return result
+    }
+
+    fun render(iconRegistryFile: File): String {
+        val icons = validateAndParse(iconRegistryFile)
+        val imports = sortedSetOf<String>()
+        imports += "androidx.compose.material.icons.Icons"
+        imports += "androidx.compose.ui.graphics.vector.ImageVector"
+        for (icon in icons) {
+            val importPkg =
+                if (icon.materialFamily == "AutoMirrored.Filled") {
+                    "androidx.compose.material.icons.automirrored.filled"
+                } else {
+                    "androidx.compose.material.icons.filled"
+                }
+            imports += "$importPkg.${icon.materialName}"
+        }
+
+        val grouped =
+            icons
+                .groupBy { it.objectName }
+                .toSortedMap()
+
+        return buildString {
+            appendLine(
+                "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                    "app/src/main/design-tokens/icon-registry.v1.json.",
+            )
+            appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+            appendLine("package app.linkpoint.viewer.theme")
+            appendLine()
+            for (imp in imports) {
+                appendLine("import $imp")
+            }
+            appendLine()
+            appendLine(
+                "/** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */",
+            )
+            appendLine("object LinkpointIcons {")
+            appendLine("    const val ICON_COUNT: Int = ${icons.size}")
+            appendLine()
+            val groupEntries = grouped.entries.toList()
+            for ((groupIndex, entry) in groupEntries.withIndex()) {
+                val (objectName, groupIcons) = entry
+                appendLine("    object $objectName {")
+                for (icon in groupIcons.sortedBy { it.propertyName }) {
+                    appendLine("        val ${icon.propertyName}: ImageVector")
+                    appendLine("            get() = Icons.${icon.materialFamily}.${icon.materialName}")
+                }
+                appendLine("    }")
+                if (groupIndex < groupEntries.lastIndex) {
+                    appendLine()
+                }
+            }
+            appendLine("}")
+        }
+    }
+}
+
+abstract class GenerateDesignTokensTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val snapshotFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconRegistryFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val layoutPacksOutputFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val palettesOutputFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val iconsOutputFile: RegularFileProperty
+
+    @TaskAction
+    fun generate() {
+        val rendered =
+            DesignTokenCodegen.render(snapshotFile.get().asFile) { warning ->
+                logger.warn(warning)
+            }
+        val layoutOut = layoutPacksOutputFile.get().asFile
+        layoutOut.parentFile?.mkdirs()
+        layoutOut.writeText(rendered.getValue("GeneratedCanonicalLayoutPacks.kt"), Charsets.UTF_8)
+        val palettesOut = palettesOutputFile.get().asFile
+        palettesOut.parentFile?.mkdirs()
+        palettesOut.writeText(rendered.getValue("GeneratedCanonicalPalettes.kt"), Charsets.UTF_8)
+        val iconsOut = iconsOutputFile.get().asFile
+        iconsOut.parentFile?.mkdirs()
+        iconsOut.writeText(IconRegistryCodegen.render(iconRegistryFile.get().asFile), Charsets.UTF_8)
+    }
+}
+
+@CacheableTask
+abstract class VerifyDesignTokensParityTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val snapshotFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val skinContractsFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconRegistryFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val layoutPacksFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val palettesFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsFile: RegularFileProperty
+
+    @get:Input
+    @get:Optional
+    abstract val upstreamDesignRepoDir: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val verifyUpstreamRemote: Property<Boolean>
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val canonicalSnapshot = snapshotFile.get().asFile
+        val expected =
+            DesignTokenCodegen.render(canonicalSnapshot) { warning ->
+                logger.warn(warning)
+            }
+        val expectedIcons = IconRegistryCodegen.render(iconRegistryFile.get().asFile)
+        val pairs =
+            listOf(
+                Triple(
+                    "GeneratedCanonicalLayoutPacks.kt",
+                    layoutPacksFile.get().asFile,
+                    expected.getValue("GeneratedCanonicalLayoutPacks.kt"),
+                ),
+                Triple(
+                    "GeneratedCanonicalPalettes.kt",
+                    palettesFile.get().asFile,
+                    expected.getValue("GeneratedCanonicalPalettes.kt"),
+                ),
+                Triple(
+                    "LinkpointIcons.kt",
+                    iconsFile.get().asFile,
+                    expectedIcons,
+                ),
+            )
+        val drifted = mutableListOf<String>()
+        for ((fileName, actualFile, expectedContent) in pairs) {
+            if (!actualFile.isFile) {
+                drifted += "$fileName (missing)"
+            } else if (actualFile.readText(Charsets.UTF_8) != expectedContent) {
+                drifted += "$fileName (content differs from design-tokens snapshot)"
+            }
+        }
+        if (drifted.isNotEmpty()) {
+            throw GradleException(
+                "Generated design token Kotlin catalogs are out of sync with app/src/main/design-tokens/:\n" +
+                    drifted.joinToString("\n") { " - $it" } +
+                    "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
+            )
+        }
+        val upstreamDir =
+            upstreamDesignRepoDir.orNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(::File)
+        SkinContractsVerifier.verify(
+            skinContractsFile = skinContractsFile.get().asFile,
+            canonicalTokensFile = canonicalSnapshot,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyUpstreamRemote.getOrElse(false),
+        )
+        val outFile = reportFile.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText("OK\n", Charsets.UTF_8)
+    }
+}

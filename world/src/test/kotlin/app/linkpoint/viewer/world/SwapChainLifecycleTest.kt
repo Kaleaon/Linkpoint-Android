@@ -1422,6 +1422,86 @@ class SwapChainLifecycleTest {
     }
 
     @Test
+    fun `destroyFilamentRendererBounded gates video recorder teardown on initial flush health`() {
+        // 1. Healthy backend: video recorder destroys normally inside destroySceneResources after initial flush.
+        val healthyEvents = mutableListOf<String>()
+        val healthyCompleted = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = {
+                healthyEvents += "flush"
+                true
+            },
+            hasAnySwapChain = { false },
+            onInitialFlushTimeout = { healthyEvents += "initialTimeout" },
+            onPostSwapChainFlushTimeout = { healthyEvents += "postTimeout" },
+            destroySceneResources = {
+                healthyEvents += "videoRecorder.destroy(abandonSwapChain=false)"
+                healthyEvents += "destroySceneResources"
+            },
+            abandonResourcesCpuOnly = {
+                healthyEvents += "videoRecorder.destroy(abandonSwapChain=true)"
+                healthyEvents += "abandonResourcesCpuOnly"
+            },
+            destroyAllSwapChains = { healthyEvents += "destroyAllSwapChains" },
+            abandonAllSwapChains = { healthyEvents += "abandonAllSwapChains" },
+            releaseScratchBuffers = { healthyEvents += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { healthyEvents += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> healthyEvents += "abandon:$stage" },
+        )
+        assertTrue(healthyCompleted)
+        assertEquals(
+            listOf(
+                "flush",
+                "videoRecorder.destroy(abandonSwapChain=false)",
+                "destroySceneResources",
+                "destroyAllSwapChains",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            healthyEvents,
+        )
+
+        // 2. Stalled backend: video recorder runs abandon mode inside abandonResourcesCpuOnly without native destroy.
+        val stalledEvents = mutableListOf<String>()
+        val stalledCompleted = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = {
+                stalledEvents += "flush"
+                false
+            },
+            hasAnySwapChain = { true },
+            onInitialFlushTimeout = { stalledEvents += "initialTimeout" },
+            onPostSwapChainFlushTimeout = { stalledEvents += "postTimeout" },
+            destroySceneResources = {
+                stalledEvents += "videoRecorder.destroy(abandonSwapChain=false)"
+                stalledEvents += "destroySceneResources"
+            },
+            abandonResourcesCpuOnly = {
+                stalledEvents += "videoRecorder.destroy(abandonSwapChain=true)"
+                stalledEvents += "abandonResourcesCpuOnly"
+            },
+            destroyAllSwapChains = { stalledEvents += "destroyAllSwapChains" },
+            abandonAllSwapChains = { stalledEvents += "abandonAllSwapChains" },
+            releaseScratchBuffers = { stalledEvents += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { stalledEvents += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> stalledEvents += "abandon:$stage" },
+        )
+        assertFalse(stalledCompleted)
+        assertEquals(
+            listOf(
+                "flush",
+                "initialTimeout",
+                "videoRecorder.destroy(abandonSwapChain=true)",
+                "abandonResourcesCpuOnly",
+                "abandonAllSwapChains",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            stalledEvents,
+        )
+    }
+
+    @Test
     fun `software GLES defers SwapChain creation until surfaceChanged caps dimensions`() {
         assertTrue(
             "Software OpenGL ES must defer SwapChain creation until surfaceChanged checks fixed-size cap",
