@@ -554,6 +554,68 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue(elevatedChrome.shadow.blurRadius > 0.dp)
     }
 
+    @Test
+    fun artDecoFloaterRendersSteppedFrameAndRuleDividerAcrossDecoStandardAndGlassPalettes() {
+        val palettesToVerify = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.byKey("aero"),
+        )
+        var currentPalette by mutableStateOf(palettesToVerify.first())
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "art_deco_chat",
+                        title = "Chat",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Art Deco Body", modifier = Modifier.testTag("art_deco_body_text"))
+                    }
+                }
+            }
+        }
+
+        for (palette in palettesToVerify) {
+            composeRule.runOnIdle { currentPalette = palette }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertTrue("${palette.key} + RULE_RAIL must resolve isGeometricStepped", chrome.isGeometricStepped)
+            assertFalse("${palette.key} + RULE_RAIL must not resolve isGlassChrome", chrome.isGlassChrome)
+            assertEquals(RectangleShape, chrome.shape)
+            assertEquals(RectangleShape, chrome.actionButtonShape)
+
+            val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_chat").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_chat").assertIsDisplayed()
+            for (tag in listOf("floater_shade_art_deco_chat", "floater_minimise_art_deco_chat", "floater_close_art_deco_chat")) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+            }
+        }
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

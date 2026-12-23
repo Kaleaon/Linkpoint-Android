@@ -3062,6 +3062,7 @@ fun ThemedHudChip(
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
+    shape: Shape? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3072,7 +3073,7 @@ fun ThemedHudChip(
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
-    val shape: Shape = resolvedLook.chipShape
+    val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val (fg, baseBg) = hudChipColors(
         active = isActive,
         accent = accent,
@@ -3232,7 +3233,7 @@ fun ThemedHudChip(
                     if (skeuomorphChipElevation > 0.dp) {
                         Modifier.shadow(
                             elevation = skeuomorphChipElevation,
-                            shape = shape,
+                            shape = resolvedShape,
                             clip = false,
                         )
                     } else {
@@ -3260,7 +3261,7 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
                 .then(semanticsModifier)
@@ -3271,17 +3272,17 @@ fun ThemedHudChip(
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
                 .then(skinSurfaceModifier)
-                .clip(shape)
+                .clip(resolvedShape)
                 .then(
                     if (effectiveBg != Color.Transparent) {
-                        Modifier.background(effectiveBg, shape)
+                        Modifier.background(effectiveBg, resolvedShape)
                     } else {
                         Modifier
                     },
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                        Modifier.border(chipBorderPolicy.modifierBorder, resolvedShape)
                     } else {
                         Modifier
                     },
