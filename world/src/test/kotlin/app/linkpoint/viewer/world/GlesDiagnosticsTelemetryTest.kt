@@ -364,14 +364,14 @@ class GlesDiagnosticsTelemetryTest {
             auroraSkyActive = false,
         )
         assertEquals("OpenGL ES 2.0", initial.backendLabel)
-        assertFalse(initial.postProcessingEnabled)
+        assertEquals(false, initial.postProcessingEnabled)
         assertEquals("DIRECT", initial.toneMapping)
-        assertFalse(initial.bloomEnabled)
-        assertEquals(0f, initial.bloomStrength, 1e-6f)
+        assertEquals(false, initial.bloomEnabled)
+        assertEquals(0f, initial.bloomStrength!!, 1e-6f)
         assertEquals(0, initial.bloomLevels)
-        assertFalse(initial.godRaysActive)
-        assertEquals(0f, initial.godRaysStrength, 1e-6f)
-        assertFalse(initial.refractionPassActive)
+        assertEquals(false, initial.godRaysActive)
+        assertEquals(0f, initial.godRaysStrength!!, 1e-6f)
+        assertEquals(false, initial.refractionPassActive)
 
         // Broken FBO / ES 2.0 / missing POST_BLOOM / RGBA8 fallback: usePostComposite = false
         snapshot.update(
@@ -391,14 +391,14 @@ class GlesDiagnosticsTelemetryTest {
             auroraSkyActive = true,
         )
         assertEquals("OpenGL ES 3.0", fallback.backendLabel)
-        assertFalse(fallback.postProcessingEnabled)
+        assertEquals(false, fallback.postProcessingEnabled)
         assertEquals("DIRECT", fallback.toneMapping)
-        assertFalse(fallback.bloomEnabled)
-        assertEquals(0f, fallback.bloomStrength, 1e-6f)
+        assertEquals(false, fallback.bloomEnabled)
+        assertEquals(0f, fallback.bloomStrength!!, 1e-6f)
         assertEquals(0, fallback.bloomLevels)
-        assertFalse(fallback.godRaysActive)
-        assertEquals(0f, fallback.godRaysStrength, 1e-6f)
-        assertFalse(fallback.refractionPassActive)
+        assertEquals(false, fallback.godRaysActive)
+        assertEquals(0f, fallback.godRaysStrength!!, 1e-6f)
+        assertEquals(false, fallback.refractionPassActive)
     }
 
     @Test
@@ -423,14 +423,14 @@ class GlesDiagnosticsTelemetryTest {
                 maxRenderScalePercent = 100,
                 auroraSkyActive = true,
             )
-            assertTrue(telemetry.postProcessingEnabled)
+            assertEquals(true, telemetry.postProcessingEnabled)
             assertEquals(FilamentRenderPolicy.toneMappingLabel(curve), telemetry.toneMapping)
-            assertFalse(telemetry.bloomEnabled)
-            assertEquals(0f, telemetry.bloomStrength, 1e-6f)
+            assertEquals(false, telemetry.bloomEnabled)
+            assertEquals(0f, telemetry.bloomStrength!!, 1e-6f)
             assertEquals(0, telemetry.bloomLevels)
-            assertTrue(telemetry.godRaysActive)
-            assertEquals(0.35f, telemetry.godRaysStrength, 1e-6f)
-            assertTrue(telemetry.refractionPassActive)
+            assertEquals(true, telemetry.godRaysActive)
+            assertEquals(0.35f, telemetry.godRaysStrength!!, 1e-6f)
+            assertEquals(true, telemetry.refractionPassActive)
         }
 
         // Bloom + composite actually executed: bloomLevels = 1, applied strength preserved
@@ -450,10 +450,10 @@ class GlesDiagnosticsTelemetryTest {
             maxRenderScalePercent = 100,
             auroraSkyActive = true,
         )
-        assertTrue(bloomTelemetry.postProcessingEnabled)
+        assertEquals(true, bloomTelemetry.postProcessingEnabled)
         assertEquals("AGX_PUNCHY", bloomTelemetry.toneMapping)
-        assertTrue(bloomTelemetry.bloomEnabled)
-        assertEquals(0.42f, bloomTelemetry.bloomStrength, 1e-6f)
+        assertEquals(true, bloomTelemetry.bloomEnabled)
+        assertEquals(0.42f, bloomTelemetry.bloomStrength!!, 1e-6f)
         assertEquals(1, bloomTelemetry.bloomLevels)
     }
 
@@ -703,5 +703,146 @@ class GlesDiagnosticsTelemetryTest {
         assertEquals(0L, waterPrims.estimatedGeometryBytes)
         waterPrims.resetAfterContextLoss()
         assertEquals(0L, waterPrims.estimatedGeometryBytes)
+    }
+
+    @Test
+    fun postBloomTargetBytesAccountsForSsaoAndSsrAcrossFormatsAndRelease() {
+        val fullW = 1920
+        val fullH = 1080
+        val fullPixels = fullW.toLong() * fullH.toLong()
+        val halfPixels = (fullW / 2).toLong() * (fullH / 2).toLong()
+        val baseSceneBytes = fullPixels * (8L + 3L)
+
+        // 2 half-res RGBA8 SSAO targets (4 Bpp each) + 1 half-res RGBA16F SSR target (8 Bpp)
+        val expectedWithRgba16fSsr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 8L
+        assertEquals(
+            expectedWithRgba16fSsr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel,
+            ),
+        )
+
+        // Fallback SSR target on RGBA8 (4 Bpp) instead of RGBA16F (8 Bpp)
+        val expectedWithRgba8Ssr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 4L
+        assertEquals(
+            expectedWithRgba8Ssr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel,
+            ),
+        )
+
+        // Shedding SSAO & SSR drops their target bytes back to baseSceneBytes
+        assertEquals(
+            baseSceneBytes,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 0,
+                hasSsrTarget = false,
+                ssrBytesPerPixel = 0,
+            ),
+        )
+
+        // Verify live GlesPostBloomPass.allocatedTargetBytes tracks ssaoTexA/B, ssrTex, and ssrBytesPerPixel
+        val pass = GlesPostBloomPass(isEs3 = true)
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+        setField("fboWidth", fullW)
+        setField("fboHeight", fullH)
+        setField("sceneColorTex", 11)
+        setField("sceneDepthTex", 12)
+        setField("sceneDepthBytesPerPixel", 3)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+        setField("ssaoTexA", 21)
+        setField("ssaoTexB", 22)
+        setField("ssrTex", 31)
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel)
+        assertEquals(expectedWithRgba16fSsr, pass.allocatedTargetBytes)
+
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel)
+        assertEquals(expectedWithRgba8Ssr, pass.allocatedTargetBytes)
+
+        setField("ssaoTexA", 0)
+        setField("ssaoTexB", 0)
+        setField("ssrTex", 0)
+        setField("ssrBytesPerPixel", 0)
+        assertEquals(baseSceneBytes, pass.allocatedTargetBytes)
+    }
+
+    @Test
+    fun worldFrameTraceEmitsUnifiedNestedSectionsWhenEnabledAndZeroCallsWhenDisabled() {
+        val prevBridge = app.linkpoint.core.diagnostics.CoreTrace.bridge
+        val events = mutableListOf<String>()
+        var tracingEnabled = true
+        try {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = object : app.linkpoint.core.diagnostics.TraceBridge {
+                override fun isEnabled(): Boolean = tracingEnabled
+                override fun beginSection(label: String) {
+                    events += "begin:$label"
+                }
+
+                override fun endSection() {
+                    events += "end"
+                }
+            }
+
+            val result = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
+                    // render body
+                }
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
+                    "swapped"
+                }
+            }
+            assertEquals("swapped", result)
+            assertEquals(
+                listOf(
+                    "begin:Linkpoint.Frame",
+                    "begin:Linkpoint.Render",
+                    "end",
+                    "begin:Linkpoint.Swap",
+                    "begin:Linkpoint.GpuSubmitSwap",
+                    "end",
+                    "end",
+                    "end",
+                ),
+                events,
+            )
+
+            events.clear()
+            tracingEnabled = false
+            val disabledResult = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {}
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit { "ok" }
+            }
+            assertEquals("ok", disabledResult)
+            assertTrue("Expected zero trace events when tracing is disabled, got $events", events.isEmpty())
+        } finally {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = prevBridge
+        }
     }
 }

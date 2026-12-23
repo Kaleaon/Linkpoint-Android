@@ -636,9 +636,11 @@ private fun InventoryOrganizeDialogsHost(
 
         // Empty Trash Confirmation Dialog
         if (confirmEmptyTrash && trashId != null) {
+            val trashDescendantCount = inv.trashDescendantCount()
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_trash),
                 onDismissRequest = { confirmEmptyTrash = false },
+                modifier = Modifier.testTag("inventory_empty_trash_dialog"),
                 confirmButton = {
                     ThemedButton(
                         colors = ButtonDefaults.buttonColors(
@@ -657,7 +659,17 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_all_folders_and))
+                Text(
+                    if (trashDescendantCount > 0) {
+                        pluralStringResource(
+                            R.plurals.inventory_trash_empty_confirm_count,
+                            trashDescendantCount,
+                            trashDescendantCount,
+                        )
+                    } else {
+                        stringResource(R.string.social_info_permanently_delete_all_folders_and)
+                    },
+                )
             }
         }
 

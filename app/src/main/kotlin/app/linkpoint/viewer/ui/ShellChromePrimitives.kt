@@ -47,6 +47,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -158,12 +159,14 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
@@ -198,6 +201,15 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  * - [WorldScreen] renders full-bleed underneath the floating capsules.
  * - Non-World scrollable screens apply bottom (and top/start) content padding so scrollable lists
  *   pass visibly beneath translucent glass capsules without clipping first/last items or composers.
+ *
+ * Inset consumption contract for floating shells:
+ * - Shells that measure chrome inside safe-area padding (such as [OrbitalHudShell]) publish
+ *   chrome-only insets and leave [WindowInsets] unconsumed.
+ * - Shells that measure chrome outside safe-area padding (such as [LiquidGlassShell]) publish
+ *   total measured chrome-plus-safe-area depth and must consume only the covered
+ *   [safeAreaChromeInsets] edges (never `End`, [WindowInsets.ime], or edges with `0.dp` inset)
+ *   on their destination content layer so downstream consumers combining `WindowInsets.safeDrawing`
+ *   or [safeBottomBarPadding] with [LocalShellOverlayInsets] never double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
@@ -1516,6 +1528,14 @@ private fun DecoratedChromeSurface(
         resolveSheetShaderBottomCornerRadius(pack = pack, shape = shape) == 0.dp -> 0.dp
         else -> null
     }
+    val resolvedCornerRadii = when {
+        isRectangularEdgeChrome -> SurfaceCornerRadii.Zero
+
+        cornerRadius == null && bottomCornerRadius == null && shape is CornerBasedShape ->
+            resolveSheetShaderCornerRadii(pack = pack, shape = shape)
+
+        else -> null
+    }
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -1529,6 +1549,7 @@ private fun DecoratedChromeSurface(
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
+                    cornerRadii = resolvedCornerRadii,
                 )
         } else {
             Modifier
@@ -2526,6 +2547,7 @@ internal fun ShellTabSurface(
     }
 }
 
+internal val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**
@@ -2533,6 +2555,16 @@ internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
  * Metro collapses the top eyebrow [ShellHeaderRow] and slims its pivot/app bars to `48.dp`.
  */
 internal fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
+
+/**
+ * Resolves the minimum height of Metro's [ShellHeaderRow]: `48.dp` on compact phones to trim
+ * non-World fixed chrome while preserving `48.dp` touch targets, and `toolbarHeight` on wide
+ * viewports to preserve the `64.dp` Metro header contract.
+ */
+internal fun resolveMetroCompactHeaderMinHeight(
+    isWide: Boolean,
+    toolbarHeight: Dp,
+): Dp = if (isWide) toolbarHeight else METRO_COMPACT_HEADER_MIN_HEIGHT
 
 /**
  * Resolves the minimum height of `shell_metro_appbar`: `48.dp` on compact phones to keep total
@@ -2546,12 +2578,12 @@ internal fun resolveMetroCompactAppBarMinHeight(
 
 internal fun resolveMetroCompactPivotContentPadding(
     spacingUnit: Dp,
-    compactWorldMode: Boolean,
+    compactPhoneMode: Boolean,
 ): PaddingValues = PaddingValues(
     start = spacingUnit.coerceIn(12.dp, 16.dp),
     end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
     top = 0.dp,
-    bottom = if (compactWorldMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+    bottom = if (compactPhoneMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
 )
 
 @Composable
@@ -2559,14 +2591,14 @@ internal fun MetroCompactPivotTab(
     dest: NavDestination,
     active: Boolean,
     badgeCount: Int,
-    compactWorldMode: Boolean,
+    compactPhoneMode: Boolean,
     navShape: Shape,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val verticalPadding = if (compactWorldMode) {
+    val verticalPadding = if (compactPhoneMode) {
         PaddingValues(vertical = 2.dp)
     } else {
         PaddingValues(top = 2.dp, bottom = 4.dp)
@@ -2583,7 +2615,7 @@ internal fun MetroCompactPivotTab(
             )
             .padding(verticalPadding)
             .testTag("nav_tab_${dest.testTagKey}"),
-        verticalArrangement = if (compactWorldMode) Arrangement.Center else Arrangement.Bottom,
+        verticalArrangement = if (compactPhoneMode) Arrangement.Center else Arrangement.Bottom,
     ) {
         Row(
             verticalAlignment = Alignment.Top,
@@ -2591,26 +2623,26 @@ internal fun MetroCompactPivotTab(
         ) {
             Text(
                 text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                style = if (compactWorldMode) {
+                style = if (compactPhoneMode) {
                     MaterialTheme.typography.titleLarge
                 } else {
                     MaterialTheme.typography.headlineLarge
                 },
                 fontWeight = FontWeight.Light,
-                letterSpacing = if (compactWorldMode) (-0.25).sp else (-0.5).sp,
+                letterSpacing = if (compactPhoneMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
             )
             LinkpointBadge(
                 count = badgeCount,
                 tag = "nav_badge_${dest.testTagKey}",
-                modifier = Modifier.padding(top = if (compactWorldMode) 2.dp else 4.dp),
+                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else 4.dp),
             )
         }
-        Spacer(Modifier.height(if (compactWorldMode) 2.dp else 3.dp))
+        Spacer(Modifier.height(if (compactPhoneMode) 2.dp else 3.dp))
         Box(
             modifier = Modifier
-                .width(if (active) (if (compactWorldMode) 36.dp else 44.dp) else 0.dp)
+                .width(if (active) (if (compactPhoneMode) 36.dp else 44.dp) else 0.dp)
                 .height(3.dp)
                 .background(if (active) cs.primary else Color.Transparent),
         )
