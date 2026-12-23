@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Todos os papéis.</string>
     <string name="group_filter_roles_cd">Filtrar membros por papel.</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
+    <string name="group_insignia_choose">Escolher</string>
+    <string name="group_insignia_clear">Limpar</string>
+    <string name="group_insignia_manual_uuid_hide">Ocultar UUID de textura manual</string>
+    <string name="group_insignia_manual_uuid_show">Inserir UUID de textura manualmente</string>
+    <string name="group_insignia_not_set">Nenhuma insígnia selecionada</string>
+    <string name="group_insignia_picker_title">Escolher insígnia do grupo</string>
+    <string name="group_insignia_title">Insígnia do grupo</string>
     <string name="group_invite_candidates_empty">Escolha um amigo, avatar próximo, ou procure pelo nome.</string>
     <string name="group_invite_failed">Falha ao enviar o convite do grupo.</string>
     <string name="group_invite_role_everyone">Todo mundo.</string>

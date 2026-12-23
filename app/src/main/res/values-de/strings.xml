@@ -573,6 +573,13 @@
     <string name="group_filter_role_all">Alle Rollen</string>
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
     <string name="group_filter_roles_state_active">Gefiltert nach %1$s</string>
+    <string name="group_insignia_choose">Auswählen</string>
+    <string name="group_insignia_clear">Entfernen</string>
+    <string name="group_insignia_manual_uuid_hide">Manuelle Textur-UUID ausblenden</string>
+    <string name="group_insignia_manual_uuid_show">Textur-UUID manuell eingeben</string>
+    <string name="group_insignia_not_set">Kein Wappen ausgewählt</string>
+    <string name="group_insignia_picker_title">Gruppenwappen auswählen</string>
+    <string name="group_insignia_title">Gruppenwappen</string>
     <string name="group_invite_candidates_empty">Wählen sie einen freund, einen nahe gelegenen avatar, oder suchen sie nach namen.</string>
     <string name="group_invite_failed">Gruppeneinladung konnte nicht gesendet werden.</string>
     <string name="group_invite_role_everyone">Jedermann</string>

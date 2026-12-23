@@ -601,6 +601,13 @@
     <string name="group_filter_role_all">Все роли</string>
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
     <string name="group_filter_roles_state_active">Фильтр: %1$s</string>
+    <string name="group_insignia_choose">Выбрать</string>
+    <string name="group_insignia_clear">Очистить</string>
+    <string name="group_insignia_manual_uuid_hide">Скрыть ручной ввод UUID текстуры</string>
+    <string name="group_insignia_manual_uuid_show">Ввести UUID текстуры вручную</string>
+    <string name="group_insignia_not_set">Эмблема не выбрана</string>
+    <string name="group_insignia_picker_title">Выбор эмблемы группы</string>
+    <string name="group_insignia_title">Эмблема группы</string>
     <string name="group_invite_candidates_empty">Выберите друга, аватара рядом или найдите по имени.</string>
     <string name="group_invite_failed">Не удалось отправить приглашение в группу.</string>
     <string name="group_invite_role_everyone">Все</string>
