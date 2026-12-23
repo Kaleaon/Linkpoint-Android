@@ -182,18 +182,77 @@ object VoiceCallNotifications {
     fun buildIncomingChannelSettingsIntent(
         packageName: String,
         revision: Int = DEFAULT_INCOMING_CALL_CHANNEL_REVISION,
+        isVipCaller: Boolean = false,
     ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        putExtra(Settings.EXTRA_CHANNEL_ID, incomingCallChannelId(revision))
+        putExtra(Settings.EXTRA_CHANNEL_ID, incomingCallChannelId(revision, isVipCaller = isVipCaller))
     }
 
     fun buildMissedChannelSettingsIntent(
         packageName: String,
         revision: Int = DEFAULT_MISSED_CALL_CHANNEL_REVISION,
+        isVipCaller: Boolean = false,
     ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        putExtra(Settings.EXTRA_CHANNEL_ID, missedCallChannelId(revision))
+        putExtra(Settings.EXTRA_CHANNEL_ID, missedCallChannelId(revision, isVipCaller = isVipCaller))
     }
+
+    /**
+     * Returns `true` when Android's live incoming voice call `NotificationChannel` (standard or VIP)
+     * currently has Override Do Not Disturb enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun canIncomingCallChannelBypassDnd(
+        context: Context,
+        revision: Int? = null,
+        isVipCaller: Boolean = true,
+    ): Boolean = runCatching {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
+        val resolvedRevision = (
+            revision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
+                .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            ).coerceAtLeast(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val channel = nm.getNotificationChannel(incomingCallChannelId(resolvedRevision, isVipCaller = isVipCaller))
+            ?: return@runCatching false
+        channel.canBypassDnd()
+    }.getOrDefault(false)
+
+    /**
+     * Returns `true` when Android's live missed voice call `NotificationChannel` (standard or VIP)
+     * currently has Override Do Not Disturb enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun canMissedCallChannelBypassDnd(
+        context: Context,
+        revision: Int? = null,
+        isVipCaller: Boolean = true,
+    ): Boolean = runCatching {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
+        val resolvedRevision = (
+            revision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
+                .getOrDefault(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+            ).coerceAtLeast(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        val channel = nm.getNotificationChannel(missedCallChannelId(resolvedRevision, isVipCaller = isVipCaller))
+            ?: return@runCatching false
+        channel.canBypassDnd()
+    }.getOrDefault(false)
+
+    /**
+     * Returns `true` when the active VIP incoming voice call channel is not blocked
+     * (`importance != IMPORTANCE_NONE`) and has user-approved Override Do Not Disturb enabled
+     * (`canBypassDnd() == true`).
+     */
+    fun canVipIncomingCallChannelAlertUnderDnd(
+        context: Context,
+        revision: Int? = null,
+    ): Boolean = runCatching {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
+        val resolvedRevision = (
+            revision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
+                .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            ).coerceAtLeast(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val channel = nm.getNotificationChannel(incomingCallChannelId(resolvedRevision, isVipCaller = true))
+            ?: return@runCatching false
+        channel.importance != NotificationManager.IMPORTANCE_NONE && channel.canBypassDnd()
+    }.getOrDefault(false)
 
     fun ensureChannels(
         context: Context,
@@ -240,12 +299,13 @@ object VoiceCallNotifications {
             priorChannel = existingIncoming,
             preserveExistingSound = existingIncoming != null,
         )
+        val vipIncomingPrior = existingVipIncoming ?: existingIncoming
         val vipIncoming = createIncomingCallChannel(
             localized = localized,
             channelId = vipIncomingChannelId,
             toneUri = resolvedToneUri,
-            priorChannel = existingVipIncoming,
-            preserveExistingSound = existingVipIncoming != null,
+            priorChannel = vipIncomingPrior,
+            preserveExistingSound = vipIncomingPrior != null,
             isVipChannel = true,
         )
         val active = NotificationChannel(
@@ -264,12 +324,13 @@ object VoiceCallNotifications {
             priorChannel = existingMissed,
             preserveExistingSound = existingMissed != null,
         )
+        val vipMissedPrior = existingVipMissed ?: existingMissed
         val vipMissed = createMissedCallChannel(
             localized = localized,
             channelId = vipMissedChannelId,
             toneUri = resolvedMissedToneUri,
-            priorChannel = existingVipMissed,
-            preserveExistingSound = existingVipMissed != null,
+            priorChannel = vipMissedPrior,
+            preserveExistingSound = vipMissedPrior != null,
             isVipChannel = true,
         )
         registerVoiceCallChannels(
@@ -314,7 +375,7 @@ object VoiceCallNotifications {
         val priorChannel = runCatching {
             nm.getNotificationChannel(priorId) ?: nm.getNotificationChannel(LEGACY_CHANNEL_MISSED_CALL)
         }.getOrNull()
-        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull()
+        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull() ?: priorChannel
         val nextId = rotateMissedCallChannel(
             previousRevision = previousRevision,
             nextRevision = newRevision,
@@ -358,9 +419,9 @@ object VoiceCallNotifications {
     }
 
     /**
-     * Returns `true` when the active missed voice call `NotificationChannel` at [revision]
-     * already matches the expected notification sound for [expectedToneUri] (or when OS channel
-     * inspection is unavailable).
+     * Returns `true` when all existing active missed voice call `NotificationChannel`s (standard
+     * and VIP) at [revision] already match the expected notification sound for [expectedToneUri]
+     * (or when OS channel inspection is unavailable / neither channel exists yet).
      */
     fun currentMissedCallChannelSoundMatches(
         context: Context,
@@ -368,13 +429,18 @@ object VoiceCallNotifications {
         expectedToneUri: String?,
     ): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
-        val channelId = missedCallChannelId(revision)
-        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
-        return MediaAudioHostBridge.channelSoundMatches(
-            existingSound = existing.sound,
-            expectedToneUri = expectedToneUri,
-            resolveSound = { uri -> resolveMissedCallSoundUri(context, uri) },
-        )
+        val channels = listOf(
+            missedCallChannelId(revision, isVipCaller = false),
+            missedCallChannelId(revision, isVipCaller = true),
+        ).mapNotNull { id -> runCatching { nm.getNotificationChannel(id) }.getOrNull() }
+        if (channels.isEmpty()) return true
+        return channels.all { existing ->
+            MediaAudioHostBridge.channelSoundMatches(
+                existingSound = existing.sound,
+                expectedToneUri = expectedToneUri,
+                resolveSound = { uri -> resolveMissedCallSoundUri(context, uri) },
+            )
+        }
     }
 
     /**
@@ -396,7 +462,7 @@ object VoiceCallNotifications {
         val priorVipId = incomingCallChannelId(previousRevision, isVipCaller = true)
         val nextVipChannelId = incomingCallChannelId(newRevision, isVipCaller = true)
         val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
-        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull()
+        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull() ?: priorChannel
         val nextId = rotateIncomingCallChannel(
             previousRevision = previousRevision,
             nextRevision = newRevision,
@@ -439,9 +505,9 @@ object VoiceCallNotifications {
     }
 
     /**
-     * Returns `true` when the active incoming voice call `NotificationChannel` at [revision]
-     * already matches the expected ringtone sound for [expectedToneUri] (or when OS channel
-     * inspection is unavailable).
+     * Returns `true` when all existing active incoming voice call `NotificationChannel`s (standard
+     * and VIP) at [revision] already match the expected ringtone sound for [expectedToneUri]
+     * (or when OS channel inspection is unavailable / neither channel exists yet).
      */
     fun currentIncomingCallChannelSoundMatches(
         context: Context,
@@ -449,13 +515,18 @@ object VoiceCallNotifications {
         expectedToneUri: String?,
     ): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
-        val channelId = incomingCallChannelId(revision)
-        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
-        return MediaAudioHostBridge.channelSoundMatches(
-            existingSound = existing.sound,
-            expectedToneUri = expectedToneUri,
-            resolveSound = { uri -> resolveIncomingRingtoneSoundUri(context, uri) },
-        )
+        val channels = listOf(
+            incomingCallChannelId(revision, isVipCaller = false),
+            incomingCallChannelId(revision, isVipCaller = true),
+        ).mapNotNull { id -> runCatching { nm.getNotificationChannel(id) }.getOrNull() }
+        if (channels.isEmpty()) return true
+        return channels.all { existing ->
+            MediaAudioHostBridge.channelSoundMatches(
+                existingSound = existing.sound,
+                expectedToneUri = expectedToneUri,
+                resolveSound = { uri -> resolveIncomingRingtoneSoundUri(context, uri) },
+            )
+        }
     }
 
     private fun createIncomingCallChannel(
@@ -495,9 +566,6 @@ object VoiceCallNotifications {
             } else {
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                if (isVipChannel) {
-                    setBypassDnd(true)
-                }
             }
             if (preserveExistingSound && priorChannel != null) {
                 setSound(priorChannel.sound, priorChannel.audioAttributes)
@@ -559,9 +627,6 @@ object VoiceCallNotifications {
                 setShowBadge(priorChannel.canShowBadge())
             } else {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                if (isVipChannel) {
-                    setBypassDnd(true)
-                }
             }
             if (preserveExistingSound && priorChannel != null) {
                 setSound(priorChannel.sound, priorChannel.audioAttributes)

@@ -233,9 +233,9 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
-    /** Region X dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region X dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeX: Float = DEFAULT_REGION_SIZE_METERS,
-    /** Region Y dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region Y dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeY: Float = DEFAULT_REGION_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
@@ -260,6 +260,20 @@ data class RegionInfo(
     companion object {
         /** Standard Second Life / OpenSim region edge length in metres. */
         const val DEFAULT_REGION_SIZE_METERS: Float = 256f
+        const val DEFAULT_SIZE_METERS: Float = DEFAULT_REGION_SIZE_METERS
+        const val MIN_SIZE_METERS: Float = 256f
+        const val MAX_SIZE_METERS: Float = 8192f
+
+        /**
+         * Sanitize an optional simulator-reported region dimension (in metres).
+         * Returns `null` when absent or non-positive/non-finite so callers fall back to
+         * [DEFAULT_REGION_SIZE_METERS] (256m), and clamps positive finite values to
+         * [MIN_SIZE_METERS]..[MAX_SIZE_METERS].
+         */
+        fun sanitizeSizeMeters(raw: Float?): Float? {
+            if (raw == null || !raw.isFinite() || raw <= 0f) return null
+            return raw.coerceIn(MIN_SIZE_METERS, MAX_SIZE_METERS)
+        }
     }
 }
 
@@ -2405,6 +2419,7 @@ data class OutfitsInventorySnapshot(
     val cofLoaded: Boolean = false,
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+    val linkTargetRevision: Long = 0L,
 ) {
     val loadedFolderIds: Set<UUID>
         get() = buildSet {
@@ -4059,6 +4074,55 @@ data class BulkInventoryResult(
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0
     val hasFailures: Boolean get() = failed > 0
+}
+
+/** Input item for a batched inventory copy into a single target folder. */
+data class InventoryCopyBatchRequest(
+    val itemId: UUID,
+    val newName: String = "",
+)
+
+/** Per-item outcome of a batched inventory copy operation. */
+data class InventoryCopyBatchOutcome(
+    val sourceItemId: UUID,
+    val copiedItemId: UUID? = null,
+    val error: Exception? = null,
+) {
+    val succeeded: Boolean get() = copiedItemId != null && error == null
+}
+
+/** Aggregated result of a batched inventory copy operation. */
+data class InventoryCopyBatchResult(
+    val outcomes: List<InventoryCopyBatchOutcome>,
+) {
+    val succeededCount: Int get() = outcomes.count { it.succeeded }
+    val failedCount: Int get() = outcomes.count { !it.succeeded }
+}
+
+/** Input item for a batched inventory link creation into a single target folder. */
+data class InventoryLinkBatchRequest(
+    val targetId: UUID,
+    val invType: Int,
+    val name: String,
+    val description: String = "",
+    val assetType: Int = 24,
+)
+
+/** Per-item outcome of a batched inventory link creation operation. */
+data class InventoryLinkBatchOutcome(
+    val request: InventoryLinkBatchRequest,
+    val linkId: UUID? = null,
+    val error: Exception? = null,
+) {
+    val succeeded: Boolean get() = linkId != null && error == null
+}
+
+/** Aggregated result of a batched inventory link creation operation. */
+data class InventoryLinkBatchResult(
+    val outcomes: List<InventoryLinkBatchOutcome>,
+) {
+    val succeededCount: Int get() = outcomes.count { it.succeeded }
+    val failedCount: Int get() = outcomes.count { !it.succeeded }
 }
 
 /** Official Second Life group power bitmasks (`roles_constants.h`). */
@@ -7658,6 +7722,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"

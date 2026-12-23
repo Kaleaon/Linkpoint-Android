@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,43 @@ import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
+private val WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT: Dp = 20.dp
+
+/**
+ * Fixed vertical chrome budget passed from [WinampClassicShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `PLAYLIST` header label and, when compact landscape
+ * mode merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal
+ * divider, and two extra `Column` gaps.
+ */
+@Immutable
+internal data class WinampRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveWinampRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): WinampRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        WinampRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        WinampRailChromeBudget(
+            baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
 
 /**
  * Shows the decorative grooved Winamp titlebar only on wide, non-world viewports with sufficient
@@ -124,6 +162,12 @@ internal fun WinampClassicShell(
         isDesktopMode = state.isDesktopMode,
     )
     val showStartRail = compactPolicy.useStartRail && !state.isDesktopMode
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railBudget = resolveWinampRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Row(
         modifier = Modifier
@@ -144,9 +188,11 @@ internal fun WinampClassicShell(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                baseHeaderHeight = 42.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -209,7 +255,7 @@ internal fun WinampClassicShell(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                 .testTag("shell_winamp_titlebar"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             WinampGripLines(
                                 color = cs.primary.copy(alpha = 0.55f),
@@ -229,7 +275,7 @@ internal fun WinampClassicShell(
                             )
                             Row(
                                 modifier = Modifier.clearAndSetSemantics {},
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 listOf("-", "^", "x").forEach { glyph ->
                                     Box(
@@ -320,7 +366,7 @@ internal fun WinampClassicShell(
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             DesktopMenuButtonsRow(
                                 desktopChrome = state.desktopChrome,
@@ -463,7 +509,7 @@ private fun WinampTransportTabButton(
                     .padding(top = 4.dp)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
             ) {
                 ShellBadgedTabIcon(
                     destination = destination,
@@ -490,7 +536,7 @@ private fun WinampTransportTabButton(
                     .padding(top = 6.dp)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ShellBadgedTabIcon(
                     destination = destination,
@@ -580,7 +626,7 @@ internal fun Win95ClassicShell(
                             .padding(horizontal = 6.dp, vertical = if (isCompressed) 2.dp else 6.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         ShellBadgedTabIcon(
                             destination = dest,
@@ -668,7 +714,7 @@ internal fun Win95ClassicShell(
                                     )
                                     .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -801,7 +847,7 @@ internal fun Win95ClassicShell(
                                             .padding(horizontal = 6.dp, vertical = 4.dp)
                                             .testTag("win95_start_button"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Nav.TilesGrid,
@@ -843,7 +889,7 @@ internal fun Win95ClassicShell(
                                     Row(
                                         modifier = tabModifier,
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         ShellBadgedTabIcon(
                                             destination = dest,
@@ -1382,7 +1428,7 @@ internal fun FrutigerAeroShell(
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -1439,7 +1485,17 @@ internal fun FrutigerAeroShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (compactPolicy.useStartRail) {
+                        Modifier.consumeWindowInsets(
+                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             containerColor = cs.background,
             topBar = {
                 ShellTopBarFrame(
@@ -1548,7 +1604,7 @@ internal fun FrutigerAeroShell(
                                 .padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -1683,7 +1739,7 @@ internal fun PspXmbShell(
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1716,7 +1772,7 @@ internal fun PspXmbShell(
                             Column(
                                 modifier = itemModifier,
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1808,7 +1864,7 @@ internal fun PspXmbShell(
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                                                 ) {
                                                     Text(
                                                         text = localizedTabLabel(dest),
@@ -1846,7 +1902,7 @@ internal fun PspXmbShell(
                                                 .fillMaxWidth()
                                                 .padding(top = 2.dp, bottom = 4.dp)
                                                 .testTag("shell_psp_xmb_dot_axis"),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             NavDestination.COMPACT_PIVOT_ITEMS.forEach { dest ->
@@ -2096,7 +2152,7 @@ internal fun MacAquaShell(
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 if (active) {
                                     Box(
@@ -2129,7 +2185,7 @@ internal fun MacAquaShell(
                             Column(
                                 modifier = itemModifier,
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -2253,7 +2309,7 @@ internal fun MacAquaShell(
                                     .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,

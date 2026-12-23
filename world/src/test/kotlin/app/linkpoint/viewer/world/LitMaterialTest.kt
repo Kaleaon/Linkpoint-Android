@@ -1189,9 +1189,29 @@ class LitMaterialTest {
             assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
         }
 
-        val allLitNames = depthWritingPostLightingBlending.keys + transparentLitPolicies.keys
+        val lowTierConstrainedLitPostLightingBlending = mapOf(
+            "prim_lit_low.mat" to "transparent",
+            "prim_lit_mask_low.mat" to "transparent",
+            "terrain_low.mat" to "transparent",
+        )
+
+        for ((name, expectedPostBlend) in lowTierConstrainedLitPostLightingBlending) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertNotEquals("$name must write depth", false, parsed.depthWrite)
+            assertEquals("$name (CONSTRAINED low-tier) must omit screenspace reflections", "default", parsed.reflections)
+            assertFalse("$name (CONSTRAINED low-tier) must omit specularAntiAliasing", parsed.specularAntiAliasing)
+            assertNull("$name (CONSTRAINED low-tier) must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+            assertFalse("$name (CONSTRAINED low-tier) must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
+            assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
+        }
+
+        val allLitNames = depthWritingPostLightingBlending.keys +
+            transparentLitPolicies.keys +
+            lowTierConstrainedLitPostLightingBlending.keys
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
-        assertTrue("Expected at least 7 lit materials in materials/", allMatFiles.size >= allLitNames.size)
+        assertTrue("Expected at least ${allLitNames.size} lit materials in materials/", allMatFiles.size >= allLitNames.size)
         for (file in allMatFiles) {
             if (file.name in allLitNames) continue
             val parsed = MatFileParser.parse(mat(file.name))

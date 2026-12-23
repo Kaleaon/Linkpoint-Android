@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +28,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 
 /** Computes a clamped `0f..1f` share ratio for a cached grid entry relative to total reclaimable grid bytes. */
 internal fun computeCachedGridShareRatio(
@@ -55,10 +56,18 @@ internal fun SharedCachePurgeActionRow(
     clearAllGridsTestTag: String = "settings_cache_clear_all",
 ) {
     val cs = MaterialTheme.colorScheme
-    val destructiveColors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error)
-    val destructiveBorder = BorderStroke(
-        1.dp,
-        if (enabled) cs.error else cs.error.copy(alpha = 0.38f),
+    val look = LocalLinkpointLook.current
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val destructiveColors = calibrateThemedButtonColors(
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+        variant = ThemedButtonVariant.OUTLINED,
+        look = look,
+        colorScheme = cs,
+        stateTokens = stateTokens,
+    )
+    val destructiveBorder = look.borderStroke(
+        color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
+        width = look.controlBorderWidth,
     )
     Row(
         modifier = modifier.fillMaxWidth(),

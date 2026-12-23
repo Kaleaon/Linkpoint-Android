@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
@@ -159,10 +160,7 @@ internal fun resolveDesktopCameraHudBorder(
 ): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
     null
 } else {
-    BorderStroke(
-        width = layout.borderWidth.coerceAtLeast(1.dp),
-        color = outlineColor,
-    )
+    LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
 }
 
 /**
@@ -174,6 +172,16 @@ internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
     DESKTOP_CAMERA_HUD_WIDTH,
     16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2,
 )
+
+/**
+ * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [DesktopAdaptationCameraHudTokens] while preserving chamfer handling for [CardStyle.CHAMFER]
+ * and strict `0.dp` sharp corners when [DesktopAdaptationCameraHudTokens.buttonRadius] is `<= 0.dp`.
+ */
+internal fun resolveDesktopCameraHudButtonShape(
+    layout: LayoutPack,
+    cameraHud: DesktopAdaptationCameraHudTokens,
+): CornerBasedShape = layout.cameraHudButtonShape(cameraHud)
 
 /**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
@@ -199,7 +207,11 @@ internal fun DesktopCameraHud(
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
     )
-    val buttonShape: Shape = hudChrome.buttonShape
+    val buttonShape: Shape = if (isBevel) {
+        hudChrome.buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
@@ -439,6 +451,17 @@ internal fun DesktopCameraHudTaskbarToggle(
     testTag: String = "desktop_taskbar_cam_hud_toggle",
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val buttonShape = if (isBevel) {
+        LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = look.desktopAdaptation,
+            isBevel = true,
+        ).buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
@@ -448,6 +471,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         icon = LinkpointIcons.Media.Video,
         selected = visible,
         contentDescription = toggleCd,
+        shape = buttonShape,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(

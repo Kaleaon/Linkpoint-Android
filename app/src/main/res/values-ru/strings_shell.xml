@@ -480,6 +480,8 @@
     <string name="offline_build_shape_sphere">Сфера</string>
     <string name="offline_build_shape_torus">Тор</string>
     <string name="offline_build_studio_alpha">Альфа</string>
+    <string name="offline_build_studio_blank_texture">Пустая</string>
+    <string name="offline_build_studio_clear_texture">Очистить</string>
     <string name="offline_build_studio_create_prim">Создать прим</string>
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
@@ -492,6 +494,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
+    <string name="offline_build_studio_texture_label">Текстура: %1$s</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_build_studio_viewport_cd">3D-окно автономной студии строительства</string>
     <string name="offline_build_studio_viewport_fallback_body">3D-предпросмотр приостановлен или недоступен на этом устройстве. Числовые элементы управления объектом, текстурой и выравниванием полностью активны.</string>
@@ -826,6 +829,7 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="persistent_map_mini_footer">Север сверху · дальность %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
@@ -1413,7 +1417,8 @@
     <string name="shell_desktop_shortcut_build_move">Переместить</string>
     <string name="shell_desktop_shortcut_build_rotate">Повернуть</string>
     <string name="shell_desktop_shortcut_build_stretch">Растянуть</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить боковую панель</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
@@ -2064,6 +2069,7 @@
         <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
         <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Недостаточно свободного места (требуется %1$s, доступно %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -2123,6 +2129,7 @@
     <string name="split_detail_label_distance">Дистанция</string>
     <string name="split_detail_label_flags">Флаги</string>
     <string name="split_detail_label_folders">Папки</string>
+    <string name="split_detail_label_heading">Курс</string>
     <string name="split_detail_label_items">Предметы</string>
     <string name="split_detail_label_nearby_objects">Объекты рядом</string>
     <string name="split_detail_label_position">Позиция</string>

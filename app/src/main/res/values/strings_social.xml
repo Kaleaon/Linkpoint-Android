@@ -809,6 +809,8 @@
     <string name="social_display_name_format_display_only">Display Name only</string>
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_display_name_format_title">Display Name Format</string>
+    <string name="social_group_notice_meta_from">From %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · From %2$s</string>
     <string name="social_group_tab_bans">Bans</string>
     <string name="social_group_tab_land_and_money">Land &amp; Money</string>
     <string name="social_group_tab_members">Members</string>
@@ -1583,6 +1585,10 @@
     <string name="social_voice_captions_error_recognizer_busy">On-device speech recognizer is busy.</string>
     <string name="social_voice_captions_error_unavailable">Live captions temporarily unavailable.</string>
     <string name="social_voice_captions_hide_cd">Hide live captions</string>
+    <string name="social_voice_captions_layout_bar">Bar Only</string>
+    <string name="social_voice_captions_layout_both">Both</string>
+    <string name="social_voice_captions_layout_cd">Caption layout: %1$s. Double-tap to switch.</string>
+    <string name="social_voice_captions_layout_spatial">Spatial</string>
     <string name="social_voice_captions_listening">Listening for remote voice…</string>
     <string name="social_voice_captions_model_download_confirm">Download</string>
     <string name="social_voice_captions_model_download_dismiss">Dismiss</string>
@@ -1600,6 +1606,7 @@
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
     <string name="social_voice_captions_saved">Transcript saved</string>
+    <string name="social_voice_captions_speaker_redacted">Speaker</string>
     <string name="social_voice_captions_spoken_language_auto">App Default</string>
     <string name="social_voice_captions_spoken_language_chip">Spoken: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Spoken Language</string>

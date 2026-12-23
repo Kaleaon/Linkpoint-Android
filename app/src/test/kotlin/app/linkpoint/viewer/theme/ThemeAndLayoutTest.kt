@@ -1308,6 +1308,16 @@ class ThemeAndLayoutTest {
         assertTrue(standard.menuItemVerticalPadding < comfortable.menuItemVerticalPadding)
         assertTrue(compact.rowVerticalPadding < standard.rowVerticalPadding)
         assertTrue(standard.rowVerticalPadding < comfortable.rowVerticalPadding)
+        assertTrue(compact.microSpacing < standard.microSpacing)
+        assertTrue(standard.microSpacing < comfortable.microSpacing)
+        assertTrue(compact.compactSpacing < standard.compactSpacing)
+        assertTrue(standard.compactSpacing < comfortable.compactSpacing)
+        assertTrue(compact.microSpacing < compact.compactSpacing)
+        assertTrue(compact.compactSpacing < compact.listSpacing)
+        assertTrue(standard.microSpacing < standard.compactSpacing)
+        assertTrue(standard.compactSpacing < standard.listSpacing)
+        assertTrue(comfortable.microSpacing < comfortable.compactSpacing)
+        assertTrue(comfortable.compactSpacing < comfortable.listSpacing)
         assertTrue(compact.listSpacing < standard.listSpacing)
         assertTrue(standard.listSpacing < comfortable.listSpacing)
         assertTrue(compact.screenPadding < standard.screenPadding)
@@ -1333,7 +1343,8 @@ class ThemeAndLayoutTest {
             )
             if (pack.navChrome != NavChrome.SWISS_GRID &&
                 pack.navChrome != NavChrome.FRUTIGER_AERO &&
-                pack.navChrome != NavChrome.BOTTOM_TERMINAL
+                pack.navChrome != NavChrome.BOTTOM_TERMINAL &&
+                !(pack.densityProfile == DensityProfile.COMPACT && pack.look.gap > 0.dp)
             ) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",
@@ -2110,6 +2121,30 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                }
+
+                LayoutPacks.RULE_RAIL.key -> {
+                    val expectedArtDeco = requireNotNull(Palettes.byKey("deco").desktopAdaptation)
+                    assertEquals(
+                        "RULE_RAIL layout must match canonical Art Deco desktopAdaptation",
+                        expectedArtDeco,
+                        pack.desktopAdaptation,
+                    )
+                    assertEquals(
+                        "RULE_RAIL layout must set windowChrome.headerStyle to GEOMETRIC_STEPPED",
+                        DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(DesktopCornerStyle.SHARP, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(0.18f, pack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
                 LayoutPacks.PRESS.key -> {

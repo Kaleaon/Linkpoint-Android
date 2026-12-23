@@ -24,10 +24,14 @@ import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,8 +40,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class StudioPlanRezzerTest {
 
@@ -61,7 +69,7 @@ class StudioPlanRezzerTest {
         override val scene = SceneStore()
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
-        val callLog = ArrayList<String>()
+        val callLog: MutableList<String> = Collections.synchronizedList(ArrayList())
         val detailedEvents = ArrayList<String>()
         val sentTransforms = ArrayList<Pair<Long, Vec3?>>()
         val sentFlagCalls = ArrayList<Pair<Long, StudioPlanFlags>>()
@@ -75,18 +83,24 @@ class StudioPlanRezzerTest {
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
         var uploadFeePerMaterial: Int = 10
+        var onQuoteTexture: (suspend (String) -> Unit)? = null
+        var onQuoteMaterial: (suspend (String) -> Unit)? = null
+        var onUploadTexture: (suspend (String, ByteArray) -> Unit)? = null
+        var onUploadMaterial: (suspend (String, ByteArray) -> Unit)? = null
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
         var echoCreateSelected: Boolean = true
         var rezTargetOverride: Vec3? = null
         private var rezCount = 0
+        private val uploadSeq = AtomicInteger(0)
 
         override suspend fun requestTextureUploadQuote(
             name: String,
             description: String,
         ): AssetUploadQuote {
             callLog += "quote:$name"
+            onQuoteTexture?.invoke(name)
             return AssetUploadQuote(
                 assetType = "texture",
                 inventoryType = "texture",
@@ -108,8 +122,10 @@ class StudioPlanRezzerTest {
             quote: AssetUploadQuote?,
         ): UploadedAssetResult {
             callLog += "upload:$name"
+            onUploadTexture?.invoke(name, imageBytes)
+            val seq = uploadSeq.incrementAndGet()
             return UploadedAssetResult(
-                assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-${String.format("%012d", callLog.size)}"),
+                assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-${String.format("%012d", seq)}"),
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
@@ -120,6 +136,7 @@ class StudioPlanRezzerTest {
             description: String,
         ): AssetUploadQuote {
             callLog += "quoteMat:$name"
+            onQuoteMaterial?.invoke(name)
             return AssetUploadQuote(
                 assetType = "material",
                 inventoryType = "material",
@@ -141,8 +158,10 @@ class StudioPlanRezzerTest {
             quote: AssetUploadQuote?,
         ): UploadedAssetResult {
             callLog += "uploadMat:$name"
+            onUploadMaterial?.invoke(name, gltfMaterialBytes)
+            val seq = uploadSeq.incrementAndGet()
             return UploadedAssetResult(
-                assetId = UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-${String.format("%012d", callLog.size)}"),
+                assetId = UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-${String.format("%012d", seq)}"),
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
@@ -154,10 +173,13 @@ class StudioPlanRezzerTest {
             return true
         }
 
+        val sentLightImages = ArrayList<Pair<Long, LightImageParams?>>()
+        var flushMaterialUpdatesResult: Boolean = true
+
         override suspend fun flushMaterialUpdates(): Boolean {
             callLog += "matFlush"
             flushedMaterialBatches += 1
-            return true
+            return flushMaterialUpdatesResult
         }
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
@@ -261,6 +283,7 @@ class StudioPlanRezzerTest {
 
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {
             callLog += "lightImage:$localId"
+            sentLightImages += localId to params
         }
 
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
@@ -852,13 +875,51 @@ class StudioPlanRezzerTest {
         assertEquals(10, quoteSummary.totalUploadPrice)
         assertEquals(listOf(unuploadedLocalId), quoteSummary.missingPayloadIds)
 
+        // Missing payload + upload requested fails closed: no upload fee, no prim,
+        // and the resolvable texture is not promoted/consumed either.
         val outcome = coordinator.rezPlan(
             plan = plan,
             uploadLocalTextures = true,
             prequotedUploads = quoteSummary.quotesByLocalId,
         )
-        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
-        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertEquals(emptyList<Long>(), failed.localIds)
+        assertEquals(
+            StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                missingTextureIds = listOf(unuploadedLocalId),
+                missingMaterialIds = emptyList(),
+            ),
+            failed.failureReason,
+        )
+        assertTrue(
+            "Expected no upload or rez calls, got ${session.callLog}",
+            session.callLog.none { it.startsWith("upload:") || it.startsWith("rezPrim:") },
+        )
+        assertTrue(session.sentTextureEntries.isEmpty())
+        assertNotNull(session.localTextures.get(registered.id))
+
+        // Same plan without the unresolvable face uploads, promotes, and rezzes.
+        val resolvablePlan = plan.copy(
+            prims = listOf(
+                plan.prims.single().copy(
+                    textures = TextureEntry(
+                        default = FaceAppearance(registered.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            2 to FaceAppearance(registered.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val retryOutcome = coordinator.rezPlan(
+            plan = resolvablePlan,
+            uploadLocalTextures = true,
+            prequotedUploads = quoteSummary.quotesByLocalId,
+        )
+        assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        val completed = retryOutcome as StudioPlanRezOutcome.Completed
         assertEquals(1, completed.uploadedTexturesCount)
         assertEquals(1, session.sentTextureEntries.size)
 
@@ -893,6 +954,63 @@ class StudioPlanRezzerTest {
         val (_, sentTe) = session.sentTextureEntries.single()
         assertFalse(LocalTextureRegistry.containsSyntheticUuid(sentTe))
         assertEquals(Llsd.NIL_UUID, sentTe.default.textureId)
+    }
+
+    @Test
+    fun missingBundledMaterialPayloadFailsClosedBeforeUploadOrRez() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val matId = UUID.fromString("12345678-1111-4222-8333-555555555555")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-missing-mat", projectName = "Missing Material"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Altar",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            assets = mapOf(
+                matId to PfsBundledAsset(
+                    id = matId,
+                    extension = "gltf",
+                    bytes = ByteArray(0),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session)
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(listOf(matId), quote.missingMaterialPayloadIds)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertEquals(
+            StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                missingTextureIds = emptyList(),
+                missingMaterialIds = listOf(matId),
+            ),
+            failed.failureReason,
+        )
+        assertTrue(
+            "Expected no upload or rez calls, got ${session.callLog}",
+            session.callLog.none {
+                it.startsWith("upload:") || it.startsWith("uploadMat:") || it.startsWith("rezPrim:")
+            },
+        )
+
+        // Explicit opt-out still rezzes (sanitized), it is the user's choice.
+        val optOutOutcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $optOutOutcome", optOutOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (optOutOutcome as StudioPlanRezOutcome.Completed).rezzedCount)
     }
 
     @Test
@@ -1479,9 +1597,20 @@ class StudioPlanRezzerTest {
         }
         val firstOutcome = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Interrupted, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
-        assertEquals(2, coordinator.loadManifest(project)?.prims?.size)
+        val manifestAfterDisconnect = coordinator.loadManifest(project)
+        assertEquals(2, manifestAfterDisconnect?.prims?.size)
+        assertTrue(
+            "Prim 1 completed property apply before disconnect",
+            manifestAfterDisconnect?.prims?.get(1L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
+        assertEquals(
+            "Prim 2 disconnected before applyPrimProperties so lastSyncedPropertyHash must remain empty",
+            "",
+            manifestAfterDisconnect?.prims?.get(2L)?.lastSyncedPropertyHash,
+        )
 
-        // Reconnect and retry -> already-rezzed prims 1 and 2 are skipped; only prim 3 is rezzed, then all 3 linked.
+        // Reconnect and retry -> prim 1 is skipped, prim 2 is updated in place (properties applied),
+        // only prim 3 is rezzed, then all 3 are linked.
         session.onRezPrim = null
         session.state.value = ConnectionState.CONNECTED
         val rezCallsBeforeResume = session.callLog.count { it.startsWith("rezPrim:") }
@@ -1491,10 +1620,16 @@ class StudioPlanRezzerTest {
         assertTrue("Expected Completed, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
         val completed = resumeOutcome as StudioPlanRezOutcome.Completed
         assertEquals(1, completed.rezzedCount)
-        assertEquals(2, completed.skippedCount)
+        assertEquals(1, completed.updatedCount)
+        assertEquals(1, completed.skippedCount)
         assertTrue(completed.linked)
         assertEquals(3, session.callLog.count { it.startsWith("rezPrim:") })
+        assertTrue(session.callLog.any { it == "rename:1002:Left" })
         assertEquals(listOf(listOf(1001L, 1002L, 1003L)), session.sentLinkCalls)
+        assertTrue(
+            "Prim 2 should now have a populated lastSyncedPropertyHash",
+            coordinator.loadManifest(project)?.prims?.get(2L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
     }
 
     @Test
@@ -1559,6 +1694,383 @@ class StudioPlanRezzerTest {
         assertTrue(manifestStore.listForAccount("agni_other").isEmpty())
         assertEquals(1, manifestStore.listForAccount("agni_builder").size)
         val _ = tempDir.deleteRecursively()
+    }
+
+    private class RecordingManifestStore(
+        private val delegate: StudioBuildSyncManifestStore,
+    ) : StudioBuildSyncManifestStore by delegate {
+        val saveThreads: MutableList<String> = Collections.synchronizedList(ArrayList())
+        val savedManifests: MutableList<StudioBuildSyncManifest> = Collections.synchronizedList(ArrayList())
+
+        override fun save(manifest: StudioBuildSyncManifest) {
+            saveThreads += Thread.currentThread().name
+            savedManifests += manifest
+            delegate.save(manifest)
+        }
+    }
+
+    private fun buildMultiAssetProject(
+        projectId: String,
+        textureCount: Int,
+        materialCount: Int,
+    ): Triple<PrimforgeProject, List<UUID>, List<UUID>> {
+        val texIds = (0 until textureCount).map { idx ->
+            UUID.fromString("10000000-0000-4000-8000-${String.format("%012d", idx + 1)}")
+        }
+        val matIds = (0 until materialCount).map { idx ->
+            UUID.fromString("20000000-0000-4000-8000-${String.format("%012d", idx + 1)}")
+        }
+        val assets = LinkedHashMap<UUID, PfsBundledAsset>()
+        for ((idx, texId) in texIds.withIndex()) {
+            assets[texId] = PfsBundledAsset(
+                id = texId,
+                extension = "j2k",
+                bytes = byteArrayOf(1, 2, 3, (idx + 1).toByte()),
+                kind = PfsAssetKind.TEXTURE,
+            )
+        }
+        val pbrMaterials = LinkedHashMap<UUID, GltfMaterial>()
+        for ((idx, matId) in matIds.withIndex()) {
+            val baseTex = texIds.getOrNull(idx)
+            pbrMaterials[matId] = GltfMaterial(
+                textures = if (baseTex != null) mapOf(TextureSlot.BASE_COLOR to baseTex) else emptyMap(),
+                metallicFactor = 0.5f,
+                roughnessFactor = 0.4f,
+            )
+        }
+        val faces = LinkedHashMap<Int, FaceAppearance>()
+        for ((idx, texId) in texIds.withIndex()) {
+            faces[idx] = FaceAppearance(
+                textureId = texId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            )
+        }
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "MultiAssetRoot",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 0L,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = texIds.firstOrNull() ?: FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = faces,
+            ),
+            materialIds = matIds,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = projectId, projectName = "Multi-Asset Build"),
+            prims = listOf(prim),
+            assets = assets,
+            pbrMaterials = pbrMaterials,
+        )
+        return Triple(project, texIds, matIds)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun quoteAndUploadRunBoundedParallelRespectingConcurrencyLimitAndPhaseBarrier() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val recordingStore = RecordingManifestStore(InMemoryStudioBuildSyncManifestStore())
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = recordingStore,
+            accountScope = "agni_builder",
+        )
+        val (project, texIds, matIds) = buildMultiAssetProject(
+            projectId = "proj-bounded-parallel",
+            textureCount = 8,
+            materialCount = 4,
+        )
+
+        val quoteInFlight = AtomicInteger(0)
+        val maxQuoteInFlight = AtomicInteger(0)
+        session.onQuoteTexture = {
+            val cur = quoteInFlight.incrementAndGet()
+            maxQuoteInFlight.accumulateAndGet(cur, ::maxOf)
+            try {
+                delay(100L)
+            } finally {
+                quoteInFlight.decrementAndGet()
+            }
+        }
+        session.onQuoteMaterial = {
+            val cur = quoteInFlight.incrementAndGet()
+            maxQuoteInFlight.accumulateAndGet(cur, ::maxOf)
+            try {
+                delay(100L)
+            } finally {
+                quoteInFlight.decrementAndGet()
+            }
+        }
+
+        val quoteStart = testScheduler.currentTime
+        val quoteSummary = coordinator.quoteAssetUploads(project)
+        val quoteElapsed = testScheduler.currentTime - quoteStart
+
+        assertEquals(8, quoteSummary.quotesByLocalId.size)
+        assertEquals(4, quoteSummary.materialQuotesByLocalId.size)
+        assertEquals(texIds, quoteSummary.quotesByLocalId.keys.toList())
+        assertEquals(matIds, quoteSummary.materialQuotesByLocalId.keys.toList())
+        assertEquals(120, quoteSummary.totalUploadPrice)
+        assertEquals(4, maxQuoteInFlight.get())
+        // 12 quotes at concurrency 4 -> 3 waves * 100ms = 300ms (vs 1200ms sequential).
+        assertEquals(300L, quoteElapsed)
+
+        val uploadInFlight = AtomicInteger(0)
+        val maxUploadInFlight = AtomicInteger(0)
+        val completedTextures = AtomicInteger(0)
+        val materialSawAllTexturesCompleted = Collections.synchronizedList(ArrayList<Boolean>())
+        val uploadedMaterialJson = Collections.synchronizedList(ArrayList<String>())
+
+        session.onUploadTexture = { _, _ ->
+            val cur = uploadInFlight.incrementAndGet()
+            maxUploadInFlight.accumulateAndGet(cur, ::maxOf)
+            try {
+                delay(100L)
+                completedTextures.incrementAndGet()
+            } finally {
+                uploadInFlight.decrementAndGet()
+            }
+        }
+        session.onUploadMaterial = { _, bytes ->
+            val cur = uploadInFlight.incrementAndGet()
+            maxUploadInFlight.accumulateAndGet(cur, ::maxOf)
+            materialSawAllTexturesCompleted += (completedTextures.get() == 8)
+            uploadedMaterialJson += bytes.decodeToString()
+            try {
+                delay(100L)
+            } finally {
+                uploadInFlight.decrementAndGet()
+            }
+        }
+
+        val progressEvents = ArrayList<StudioPlanRezProgress>()
+        val uploadStart = testScheduler.currentTime
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quoteSummary.quotesByLocalId,
+            prequotedMaterialUploads = quoteSummary.materialQuotesByLocalId,
+            onProgress = { progressEvents += it },
+        )
+        val uploadElapsed = testScheduler.currentTime - uploadStart
+
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(8, completed.uploadedTexturesCount)
+        assertEquals(4, completed.uploadedMaterialsCount)
+        assertEquals(1, completed.rezzedCount)
+        assertEquals(4, maxUploadInFlight.get())
+        // Phase 1 (8 / 4 = 200ms) + Phase 2 (4 / 4 = 100ms) = 300ms (vs 1200ms sequential).
+        assertEquals(300L, uploadElapsed)
+        // Strict Phase 1 -> Phase 2 barrier: every material upload saw all 8 textures completed.
+        assertEquals(4, materialSawAllTexturesCompleted.size)
+        assertTrue(materialSawAllTexturesCompleted.all { it })
+        // Promoted texture UUIDs were rewritten into uploaded glTF material bytes.
+        val manifest = coordinator.loadManifest(project)!!
+        val promotedTextures = manifest.promotedTextureUuids()
+        assertEquals(8, promotedTextures.size)
+        assertEquals(4, manifest.promotedMaterialUuids().size)
+        for (idx in 0 until 4) {
+            val expectedServerTex = promotedTextures.getValue(texIds[idx]).toString()
+            assertTrue(
+                "Expected promoted texture UUID $expectedServerTex in uploaded material payload",
+                uploadedMaterialJson.any { it.contains(expectedServerTex) },
+            )
+        }
+        // Coalesced manifest saves: 1 after Phase 1 + 1 after Phase 2 + 1 for the single prim = 3 (not 13).
+        assertEquals(3, recordingStore.savedManifests.size)
+        // Monotonic progress steps across concurrent uploads.
+        assertTrue(progressEvents.isNotEmpty())
+        for (i in 1 until progressEvents.size) {
+            assertTrue(
+                "Progress step regressed at index $i: ${progressEvents[i - 1].currentStep} -> ${progressEvents[i].currentStep}",
+                progressEvents[i].currentStep >= progressEvents[i - 1].currentStep,
+            )
+            assertTrue(
+                "Uploaded texture count regressed at index $i",
+                progressEvents[i].uploadedTexturesCount >= progressEvents[i - 1].uploadedTexturesCount,
+            )
+            assertTrue(
+                "Uploaded material count regressed at index $i",
+                progressEvents[i].uploadedMaterialsCount >= progressEvents[i - 1].uploadedMaterialsCount,
+            )
+        }
+    }
+
+    @Test
+    fun midPhaseFailurePersistsAlreadyPromotedAssetsOnIoAndRetrySkipsThem() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val recordingStore = RecordingManifestStore(InMemoryStudioBuildSyncManifestStore())
+        val fakeMainExecutor = Executors.newSingleThreadExecutor { Thread(it, "test-main-failure") }
+        val fakeMainDispatcher = fakeMainExecutor.asCoroutineDispatcher()
+        try {
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                manifestStore = recordingStore,
+                accountScope = "agni_builder",
+            )
+            val (project, _, _) = buildMultiAssetProject(
+                projectId = "proj-mid-failure",
+                textureCount = 6,
+                materialCount = 0,
+            )
+
+            val uploadedNamesFirstRun = Collections.synchronizedList(ArrayList<String>())
+            session.onUploadTexture = { name, bytes ->
+                val ordinal = bytes.last().toInt()
+                if (ordinal == 3) {
+                    delay(50L)
+                    throw IOException("Simulated capability 503 on $name")
+                } else if (ordinal == 1 || ordinal == 2) {
+                    delay(10L)
+                    uploadedNamesFirstRun += name
+                } else {
+                    delay(200L)
+                    uploadedNamesFirstRun += name
+                }
+            }
+
+            val failedOutcome = withContext(fakeMainDispatcher) {
+                coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+            }
+            assertTrue("Expected Failed, got $failedOutcome", failedOutcome is StudioPlanRezOutcome.Failed)
+
+            // Manifest flush in finally must have persisted Tex-1 and Tex-2 off the caller thread.
+            assertTrue("Expected at least one manifest save on failure", recordingStore.saveThreads.isNotEmpty())
+            assertTrue(
+                "Manifest save must never run on caller's Main thread: ${recordingStore.saveThreads}",
+                recordingStore.saveThreads.none { it == "test-main-failure" },
+            )
+            val savedAfterFailure = coordinator.loadManifest(project)
+            assertNotNull(savedAfterFailure)
+            val promotedBeforeRetry = savedAfterFailure!!.promotedTextureUuids()
+            assertTrue("Expected >= 2 promoted textures persisted, got ${promotedBeforeRetry.size}", promotedBeforeRetry.size >= 2)
+
+            // Retry with healthy session -> already-promoted textures must be skipped (zero duplicate uploads).
+            val uploadedNamesRetry = Collections.synchronizedList(ArrayList<String>())
+            session.onUploadTexture = { name, _ ->
+                uploadedNamesRetry += name
+            }
+            val retryOutcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+            assertTrue("Expected Completed on retry, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+            val completed = retryOutcome as StudioPlanRezOutcome.Completed
+            assertEquals(6 - promotedBeforeRetry.size, completed.uploadedTexturesCount)
+            assertEquals(6 - promotedBeforeRetry.size, uploadedNamesRetry.size)
+            assertEquals(6, coordinator.loadManifest(project)!!.promotedTextureUuids().size)
+        } finally {
+            fakeMainDispatcher.close()
+            fakeMainExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun midPhaseCancellationPersistsAlreadyPromotedAssetsOnIoAndRetrySkipsThem() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val recordingStore = RecordingManifestStore(InMemoryStudioBuildSyncManifestStore())
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = recordingStore,
+            accountScope = "agni_builder",
+        )
+        val (project, _, _) = buildMultiAssetProject(
+            projectId = "proj-mid-cancel",
+            textureCount = 6,
+            materialCount = 0,
+        )
+
+        val twoSucceeded = CompletableDeferred<Unit>()
+        val succeededCount = AtomicInteger(0)
+        val holdOthers = CompletableDeferred<Unit>()
+        session.onUploadTexture = { _, bytes ->
+            val ordinal = bytes.last().toInt()
+            if (ordinal == 1 || ordinal == 2) {
+                if (succeededCount.incrementAndGet() == 2) {
+                    twoSucceeded.complete(Unit)
+                }
+            } else {
+                holdOthers.await()
+            }
+        }
+
+        val outcomeDeferred = CompletableDeferred<StudioPlanRezOutcome>()
+        val job: Job = launch {
+            outcomeDeferred.complete(
+                coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true),
+            )
+        }
+        twoSucceeded.await()
+        // Wait briefly so Tex-1 and Tex-2 finish recording into promotedTextureMap before cancellation.
+        delay(20L)
+        job.cancel()
+        val cancelledOutcome = outcomeDeferred.await()
+        assertTrue("Expected Cancelled, got $cancelledOutcome", cancelledOutcome is StudioPlanRezOutcome.Cancelled)
+
+        val savedAfterCancel = coordinator.loadManifest(project)
+        assertNotNull("Expected manifest saved in finally on cancellation", savedAfterCancel)
+        val promotedCount = savedAfterCancel!!.promotedTextureUuids().size
+        assertTrue("Expected at least 2 promoted textures saved, got $promotedCount", promotedCount >= 2)
+
+        // Retry completes remaining textures without re-uploading already-promoted ones.
+        session.onUploadTexture = null
+        val retryOutcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(6 - promotedCount, (retryOutcome as StudioPlanRezOutcome.Completed).uploadedTexturesCount)
+        assertEquals(6, coordinator.loadManifest(project)!!.promotedTextureUuids().size)
+    }
+
+    @Test
+    fun fileManifestStoreSaveNeverRunsOnCallerMainDispatcher() = runTest {
+        val tempDir = Files.createTempDirectory("sync-manifest-io-dispatcher-test").toFile()
+        val fakeMainExecutor = Executors.newSingleThreadExecutor { Thread(it, "test-main-ui-thread") }
+        val fakeMainDispatcher = fakeMainExecutor.asCoroutineDispatcher()
+        try {
+            val fileStore = FileStudioBuildSyncManifestStore(tempDir)
+            val recordingStore = RecordingManifestStore(fileStore)
+            val session = FakeStudioPlanRezSession()
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                manifestStore = recordingStore,
+                accountScope = "agni_builder",
+            )
+            val (project, _, _) = buildMultiAssetProject(
+                projectId = "proj-io-dispatcher",
+                textureCount = 4,
+                materialCount = 2,
+            )
+
+            val outcome = withContext(fakeMainDispatcher) {
+                coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+            }
+            assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+            // 1 save after Phase 1 + 1 save after Phase 2 + 1 save for the single prim = 3 saves.
+            assertEquals(3, recordingStore.saveThreads.size)
+            assertTrue(
+                "FileStudioBuildSyncManifestStore.save ran on simulated Main thread: ${recordingStore.saveThreads}",
+                recordingStore.saveThreads.none { it == "test-main-ui-thread" },
+            )
+            val reloaded = coordinator.loadManifest(project)
+            assertNotNull(reloaded)
+            assertEquals(4, reloaded!!.promotedTextureUuids().size)
+            assertEquals(2, reloaded.promotedMaterialUuids().size)
+        } finally {
+            fakeMainDispatcher.close()
+            fakeMainExecutor.shutdownNow()
+            val _ = tempDir.deleteRecursively()
+        }
     }
 
     @Test
@@ -1743,6 +2255,196 @@ class StudioPlanRezzerTest {
         assertFalse(
             "Deferred physics/temporary flags must not run after disconnect",
             session.detailedEvents.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun fileManifestStoreIsolatesShared128CharPrefixesAndRejectsMismatchedIdentities() {
+        val tempDir = Files.createTempDirectory("sync-manifest-hash-test").toFile()
+        try {
+            val store = FileStudioBuildSyncManifestStore(tempDir)
+            val sharedPrefix = "a".repeat(130)
+            val accountA = "${sharedPrefix}_account_alpha"
+            val accountB = "${sharedPrefix}_account_beta"
+            val projectA = "${sharedPrefix}_project_one"
+            val projectB = "${sharedPrefix}_project_two"
+            val regionA = "${sharedPrefix}_region_north"
+            val regionB = "${sharedPrefix}_region_south"
+
+            val manifest1 = StudioBuildSyncManifest(
+                accountScope = accountA,
+                projectId = projectA,
+                projectName = "Alpha One North",
+                regionId = regionA,
+            )
+            val manifest2 = StudioBuildSyncManifest(
+                accountScope = accountA,
+                projectId = projectB,
+                projectName = "Alpha Two South",
+                regionId = regionB,
+            )
+            val manifest3 = StudioBuildSyncManifest(
+                accountScope = accountB,
+                projectId = projectA,
+                projectName = "Beta One North",
+                regionId = regionA,
+            )
+            store.save(manifest1)
+            store.save(manifest2)
+            store.save(manifest3)
+
+            assertEquals("Alpha One North", store.load(accountA, projectA, regionA)?.projectName)
+            assertEquals("Alpha Two South", store.load(accountA, projectB, regionB)?.projectName)
+            assertEquals("Beta One North", store.load(accountB, projectA, regionA)?.projectName)
+            assertEquals(2, store.listForAccount(accountA).size)
+            assertEquals(1, store.listForAccount(accountB).size)
+
+            // Plant a manifest with mismatched identity inside accountA's hashed directory.
+            val accountADir = java.io.File(tempDir, FileStudioBuildSyncManifestStore.hashKey(accountA))
+            val forgedFile = java.io.File(
+                accountADir,
+                "${FileStudioBuildSyncManifestStore.hashKey("proj-forged")}__${FileStudioBuildSyncManifestStore.hashKey("region-forged")}.json",
+            )
+            forgedFile.writeText(
+                """{"schemaVersion":1,"accountScope":"wrong_account","projectId":"wrong_project","projectName":"Forged","regionId":"wrong_region"}""",
+                Charsets.UTF_8,
+            )
+            assertEquals(null, store.load(accountA, "proj-forged", "region-forged"))
+            assertFalse(store.listForAccount(accountA).any { it.projectName == "Forged" })
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun multiRootProjectLinksEachRootOnlyWithOwnChildrenAndResumesUnlinkedLinksets() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_multiroot",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-multi-root", projectName = "Compound"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Root A", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+                LocalScenePrim(localId = 2L, name = "Child A1", x = 129f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 3L, name = "Root B", x = 132f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+                LocalScenePrim(localId = 4L, name = "Child B1", x = 133f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 5L, name = "Child B2", x = 134f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 6L, name = "Standalone C", x = 136f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+            ),
+        )
+
+        val first = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
+        val completed = first as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(
+            listOf(
+                listOf(1001L, 1002L),
+                listOf(1003L, 1004L, 1005L),
+            ),
+            session.sentLinkCalls,
+        )
+
+        // Resume run with zero newly rezzed prims while live children still have parentId = 0L
+        // (simulating prior disconnect before linking) must still link both unlinked linksets.
+        session.sentLinkCalls.clear()
+        val resumeUnlinked = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $resumeUnlinked", resumeUnlinked is StudioPlanRezOutcome.Completed)
+        val resumedCompleted = resumeUnlinked as StudioPlanRezOutcome.Completed
+        assertEquals(0, resumedCompleted.rezzedCount)
+        assertTrue("Resume must link unlinked linksets even with 0 newly rezzed prims", resumedCompleted.linked)
+        assertEquals(
+            listOf(
+                listOf(1001L, 1002L),
+                listOf(1003L, 1004L, 1005L),
+            ),
+            session.sentLinkCalls,
+        )
+
+        // Once children report parentId == rootLiveId in SceneStore, re-running skips linking.
+        session.emitSimObject(localId = 1002L, fullId = session.scene.get(1002L)!!.fullId!!, parent = 1001L)
+        session.emitSimObject(localId = 1004L, fullId = session.scene.get(1004L)!!.fullId!!, parent = 1003L)
+        session.emitSimObject(localId = 1005L, fullId = session.scene.get(1005L)!!.fullId!!, parent = 1003L)
+        session.sentLinkCalls.clear()
+        val alreadyLinked = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $alreadyLinked", alreadyLinked is StudioPlanRezOutcome.Completed)
+        assertFalse((alreadyLinked as StudioPlanRezOutcome.Completed).linked)
+        assertTrue(session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun inPlaceUpdateClearsRemovedProjectorAndPbrMaterialAndChecksFlushResult() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_clear_props",
+        )
+        val spotlightTex = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val matId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val initialPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Lamp",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            lightImage = LightImageParams(texture = spotlightTex, fov = 1.2f, focus = 0f, ambiance = 0f),
+            materialIds = listOf(matId),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-clear-props", projectName = "Lamp"),
+            prims = listOf(initialPrim),
+        )
+
+        // First run with flushMaterialUpdates() returning false must NOT persist lastSyncedPropertyHash.
+        session.flushMaterialUpdatesResult = false
+        val failedFlushOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $failedFlushOutcome", failedFlushOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            "Failed material flush must leave lastSyncedPropertyHash empty so next run retries",
+            "",
+            coordinator.loadManifest(project)?.prims?.get(1L)?.lastSyncedPropertyHash,
+        )
+
+        // Retry with flushMaterialUpdates() returning true applies properties in place and records synced hash.
+        session.flushMaterialUpdatesResult = true
+        val retryOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (retryOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertTrue(
+            "Successful material flush should record lastSyncedPropertyHash",
+            coordinator.loadManifest(project)?.prims?.get(1L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
+
+        // Now remove the projector and clear face 0's PBR material to NIL_UUID.
+        session.sentLightImages.clear()
+        session.appliedFaceMaterials.clear()
+        val clearedProject = project.copy(
+            prims = listOf(
+                initialPrim.copy(
+                    lightImage = null,
+                    materialIds = listOf(app.linkpoint.core.llsd.Llsd.NIL_UUID),
+                ),
+            ),
+        )
+        val clearOutcome = coordinator.rezOrReconcileProject(clearedProject)
+        assertTrue("Expected Completed, got $clearOutcome", clearOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (clearOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertTrue(
+            "Expected updateObjectLightImage(1001, null) to clear removed projector; got ${session.sentLightImages}",
+            session.sentLightImages.any { it.first == 1001L && it.second == null },
+        )
+        assertTrue(
+            "Expected queueFaceMaterialApply(..., 0, NIL_UUID) to clear removed PBR material; got ${session.appliedFaceMaterials}",
+            session.appliedFaceMaterials.any { it.second == 0 && it.third == app.linkpoint.core.llsd.Llsd.NIL_UUID },
         )
     }
 
