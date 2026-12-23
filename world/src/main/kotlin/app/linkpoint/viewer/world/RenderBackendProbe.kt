@@ -759,6 +759,10 @@ object RenderBackendProbe {
         is RenderFallbackReason.GlesVersionTooLow -> "OpenGL ES ${reason.major}.${reason.minor} too low"
     }
 
+    /** Extract a short sanitized detail string from a Vulkan initialization [Throwable]. */
+    internal fun extractVulkanFallbackDetail(error: Throwable): String = sanitizeVulkanFallbackDetail(error.message)
+        .ifEmpty { sanitizeVulkanFallbackDetail(error::class.java.simpleName) }
+
     /**
      * Returns `true` when [stackTrace] or [message] from an `ApplicationExitInfo`
      * `REASON_CRASH_NATIVE` record indicates a Filament Vulkan backend native crash.
@@ -901,6 +905,50 @@ object RenderBackendProbe {
                 detail = detail,
             )
         }
+    }
+
+    /**
+     * Persist a sanitized [VulkanAutoFallbackLatchCategory.INIT_FAILURE] latch in [prefs] only
+     * when [filamentApiPreference] is [FilamentGraphicsApi.AUTO]. Explicit
+     * [FilamentGraphicsApi.VULKAN] failures leave the Auto-mode latch untouched.
+     */
+    fun recordVulkanInitFailureAutoFallback(
+        prefs: RenderBackendPrefs,
+        filamentApiPreference: FilamentGraphicsApi,
+        error: Throwable,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(),
+    ) {
+        if (filamentApiPreference != FilamentGraphicsApi.AUTO) return
+        recordVulkanAutoFallback(
+            prefs = prefs,
+            currentFingerprint = currentFingerprint,
+            currentAppVersion = currentAppVersion,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = extractVulkanFallbackDetail(error),
+        )
+    }
+
+    /**
+     * Context-backed convenience overload of [recordVulkanInitFailureAutoFallback] that persists
+     * sanitized [VulkanAutoFallbackLatchCategory.INIT_FAILURE] metadata only in
+     * [FilamentGraphicsApi.AUTO] mode.
+     */
+    fun recordVulkanInitFailureAutoFallback(
+        context: Context,
+        filamentApiPreference: FilamentGraphicsApi,
+        error: Throwable,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(context),
+    ) {
+        if (filamentApiPreference != FilamentGraphicsApi.AUTO) return
+        recordVulkanAutoFallback(
+            context = context,
+            currentFingerprint = currentFingerprint,
+            currentAppVersion = currentAppVersion,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = extractVulkanFallbackDetail(error),
+        )
     }
 
     /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback and its reason metadata. */

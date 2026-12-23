@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -786,6 +788,7 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
     val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
     val sectorLabel = stringResource(activeSector.labelRes)
     val sectorLabelUpper = sectorLabel.uppercase(Locale.getDefault())
@@ -832,16 +835,16 @@ internal fun StargateCommandShell(
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 }
                 Text(
                     text = stringResource(R.string.shell_design_pack_sgc),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
-                    color = cs.primary,
+                    color = stargateColors.labelColor,
                 )
-                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
@@ -930,7 +933,7 @@ internal fun StargateCommandShell(
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
         }
 
         ShellScaffoldFrame(
@@ -973,7 +976,7 @@ internal fun StargateCommandShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.sp,
-                                    color = cs.primary,
+                                    color = stargateColors.labelColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -990,7 +993,7 @@ internal fun StargateCommandShell(
                     }
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f)) },
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider) },
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -1000,7 +1003,7 @@ internal fun StargateCommandShell(
                                 chevronSectorSubtitle,
                             ),
                             titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
+                            titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
                             modifier = Modifier.padding(
@@ -1021,7 +1024,7 @@ internal fun StargateCommandShell(
                     shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_stargate_dock"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -1104,6 +1107,31 @@ private fun StargateChevronLockBar(
     )
 }
 
+@Immutable
+internal data class StargateChevronStripColors(
+    val active: Color,
+    val engaged: Color,
+    val idle: Color,
+)
+
+internal fun resolveStargateChevronStripColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): StargateChevronStripColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
+    val idle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateChevronStripColors(
+        active = tactical.chevronActive,
+        engaged = tactical.chevronIdle,
+        idle = idle,
+    )
+}
+
 @Composable
 internal fun StargateChevronStrip(
     activeSector: StargateChevronSector,
@@ -1112,6 +1140,7 @@ internal fun StargateChevronStrip(
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = cs.surfaceContainerLow)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(
@@ -1130,9 +1159,9 @@ internal fun StargateChevronStrip(
     }
     val chevronColors = List(StargateChevronSector.CHEVRON_COUNT) { index ->
         val targetColor = when {
-            index == activeChevron -> cs.primary
-            index < activeChevron -> cs.secondary.copy(alpha = 0.7f)
-            else -> cs.outlineVariant.copy(alpha = 0.45f)
+            index == activeChevron -> stripColors.active
+            index < activeChevron -> stripColors.engaged
+            else -> stripColors.idle
         }
         val animatedColor by animateColorAsState(
             targetValue = targetColor,
