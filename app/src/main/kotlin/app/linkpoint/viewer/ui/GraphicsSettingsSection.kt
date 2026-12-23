@@ -1233,25 +1233,24 @@ internal fun GraphicsSettingsPanel(
                 } else {
                     stringResource(xrStatus.runtimeKind.labelRes)
                 }
+                val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
+                val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
-                    summary = if (stereoPreview) {
-                        stringResource(
-                            R.string.settings_graphics_openxr_stereo_summary_active,
-                            xrRuntimeLabel,
-                            LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.settings_graphics_openxr_stereo_summary_off,
-                            xrRuntimeLabel,
-                        )
-                    },
-                    checked = stereoPreview,
+                    summary = stereoPreviewSummaryText(
+                        summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
+                        xrRuntimeLabel = xrRuntimeLabel,
+                        xrIpdMm = xrIpdMm,
+                    ),
+                    checked = effectiveStereoPreview,
+                    enabled = controlCap.stereoPreviewEnabled,
                     onCheckedChange = { host.setStereoPreviewEnabled(it) },
+                    titleAccessory = stereoBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_stereo_toggle"),
                 )
-                if (stereoPreview) {
+                if (effectiveStereoPreview) {
                     ThemedLabeledSlider(
                         label = stringResource(R.string.settings_graphics_ipd_label),
                         value = xrIpdMm,
@@ -1579,6 +1578,36 @@ private fun predictivePreloadSummaryText(
 
     PredictivePreloadSummaryKey.DISABLED -> stringResource(
         R.string.settings_graphics_predictive_preload_summary_off,
+    )
+}
+
+@Composable
+private fun stereoPreviewSummaryText(
+    summaryKey: StereoPreviewSummaryKey,
+    xrRuntimeLabel: String,
+    xrIpdMm: Float,
+): String = when (summaryKey) {
+    StereoPreviewSummaryKey.BATTERY_SAVER -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_battery_saver,
+    )
+
+    StereoPreviewSummaryKey.THERMAL_THROTTLING -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_thermal,
+    )
+
+    StereoPreviewSummaryKey.CONSTRAINED_TIER -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_constrained,
+    )
+
+    StereoPreviewSummaryKey.ENABLED -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_active,
+        xrRuntimeLabel,
+        LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
+    )
+
+    StereoPreviewSummaryKey.DISABLED -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_off,
+        xrRuntimeLabel,
     )
 }
 

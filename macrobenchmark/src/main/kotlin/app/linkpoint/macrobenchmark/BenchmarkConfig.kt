@@ -756,18 +756,44 @@ internal object BenchmarkConfig {
 
     /**
      * Delivers a single-top benchmark teleport intent to `MainActivity` so
-     * `teleport-churn` workloads exercise cross-region asset/cache turnover.
+     * `teleport-churn` workloads exercise cross-region asset/cache turnover,
+     * failing immediately if `am start` reports an error or if [waitForTransition]
+     * does not observe the region switch and initial asset streaming in time.
      */
-    fun triggerBenchmarkTeleport(device: UiDevice, regionName: String) {
+    fun triggerBenchmarkTeleport(
+        device: UiDevice,
+        regionName: String,
+        waitForTransition: (() -> Boolean)? = null,
+    ) {
         val escapedRegion = regionName.replace("\"", "\\\"")
-        val _ = runCatching {
+        val output = try {
             device.executeShellCommand(
                 "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
                     "-f 0x20000000 " +
                     "--es $EXTRA_BENCHMARK_TELEPORT_REGION \"$escapedRegion\"",
+            ).trim()
+        } catch (t: Throwable) {
+            throw AssertionError(
+                "Failed to dispatch benchmark teleport intent to region '$regionName' " +
+                    "(${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
+                t,
+            )
+        }
+        if (output.contains("Error:", ignoreCase = true) ||
+            output.contains("Exception", ignoreCase = true)
+        ) {
+            throw AssertionError(
+                "Benchmark teleport intent for region '$regionName' failed via am start: $output " +
+                    "(${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
             )
         }
         device.waitForIdle()
+        if (waitForTransition != null && !waitForTransition()) {
+            throw AssertionError(
+                "Timed out waiting for benchmark teleport transition and initial asset streaming " +
+                    "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
+            )
+        }
     }
 
     /**

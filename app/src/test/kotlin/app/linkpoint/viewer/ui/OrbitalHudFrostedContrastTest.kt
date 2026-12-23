@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -13,6 +14,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +28,8 @@ class OrbitalHudFrostedContrastTest {
     private companion object {
         const val ORBITAL_GLASS_ALPHA = 0.82f
         const val ORBITAL_GLASS_REFRACTION = 0.95f
+        const val LOGIN_CARD_GLASS_ALPHA = 0.84f
+        const val LOGIN_CARD_GLASS_REFRACTION = 1.0f
         const val ORBITAL_CHIP_GLASS_ALPHA = 0.74f
         const val ORBITAL_CHIP_GLASS_REFRACTION = 0.80f
         const val CONTRAST_EPSILON = 0.01
@@ -234,6 +238,171 @@ class OrbitalHudFrostedContrastTest {
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
                 )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalLoginBeaconColor_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf("stargate_atlantis", "noir", "liquid_glass")
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val opaqueCardSurface = look.cardSurface.copy(alpha = 1f)
+
+            val singleArgOpaque = resolveOrbitalLoginBeaconColor(scheme)
+            val explicitOpaque = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = false,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            assertEquals(
+                "${palette.key} single-arg resolveOrbitalLoginBeaconColor must match glassEnabled=false",
+                singleArgOpaque,
+                explicitOpaque,
+            )
+            assertMinContrast(
+                "${palette.key} opaque login beacon vs cardSurface",
+                singleArgOpaque,
+                opaqueCardSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val frostedBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = true,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            val envelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                alpha = LOGIN_CARD_GLASS_ALPHA,
+                refractionStrength = LOGIN_CARD_GLASS_REFRACTION,
+            )
+            assertEquals(4, envelope.size)
+            assertMinContrast(
+                "${palette.key} frosted login beacon vs opaque cardSurface",
+                frostedBeacon,
+                opaqueCardSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            envelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} frosted login beacon vs envelope[$idx]",
+                    frostedBeacon,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalSnackbarStyle_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf(
+            "retro_os",
+            "metro_zune",
+            "liquid_glass_dark",
+            "liquid_glass",
+            "metro_magenta",
+            "lcars_picard",
+            "aurora",
+        )
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val style = resolveLinkpointSnackbarStyle(look, scheme)
+
+            val opaqueContainer = style.containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            assertEquals(4, envelope.size)
+
+            // Opaque inverseSurface contrast
+            assertMinContrast(
+                "${palette.key} snackbar message vs opaque inverseSurface",
+                style.contentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "${palette.key} snackbar action vs opaque inverseSurface",
+                style.actionContentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Frosted composite envelope contrast
+            envelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} snackbar message vs frosted envelope[$idx]",
+                    style.contentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} snackbar action vs frosted envelope[$idx]",
+                    style.actionContentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // Border contrast (when present) against opaque container and frosted envelope
+            val borderColor = (style.border?.brush as? SolidColor)?.value
+            if (borderColor != null) {
+                assertMinContrast(
+                    "${palette.key} snackbar border vs opaque inverseSurface",
+                    borderColor,
+                    style.containerColor,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                envelope.forEachIndexed { idx, bg ->
+                    assertMinContrast(
+                        "${palette.key} snackbar border vs frosted envelope[$idx]",
+                        borderColor,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             if (palette.key in auditRegressionPalettes) {
