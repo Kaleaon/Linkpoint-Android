@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Mostrar siempre a los amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Borrar todo</string>
     <string name="avatar_render_settings_clear_all_confirm">Borrar todo</string>
-    <string name="avatar_render_settings_clear_all_message">¿Eliminar las %1$d anulaciones de renderizado por residente guardadas para esta red?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">¿Eliminar %1$d excepción de renderizado por residente guardada para esta cuadrícula?</item>
+        <item quantity="many">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+        <item quantity="other">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">¿Borrar todas las anulaciones de renderizado de avatares?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Prueba con otro nombre, UUID o filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">No hay residentes coincidentes</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Ajustes de renderizado de avatares</string>
     <string name="avatar_render_settings_open_button_with_count">Ajustes de renderizado de avatares (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Buscar nombre de residente o UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Actualizado hace %1$d días</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Actualizado hace %1$d día</item>
+        <item quantity="many">Actualizado hace %1$d días</item>
+        <item quantity="other">Actualizado hace %1$d días</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Actualizado la semana pasada</string>
     <string name="avatar_render_settings_updated_on">Actualizado el %1$s</string>
     <string name="avatar_render_settings_updated_today">Actualizado hoy</string>

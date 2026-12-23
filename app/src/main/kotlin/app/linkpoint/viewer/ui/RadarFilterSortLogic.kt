@@ -314,6 +314,41 @@ internal fun resolveStargateRadarTickColors(
     )
 }
 
+@Immutable
+internal data class CyberpunkRadarColors(
+    val crosshair: Color,
+    val perimeter: Color,
+    val cardinalTick: Color,
+    val diagonalTick: Color,
+    val whisperRing: Color,
+    val chatRing: Color,
+    val shoutRing: Color,
+)
+
+internal fun resolveCyberpunkRadarColors(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    okColor: Color,
+    radarSurfaceColor: Color,
+): CyberpunkRadarColors {
+    val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
+    fun resolveStroke(tint: Color, preferredAlpha: Float): Color = ColorContrast.ensureMinContrast(
+        fg = ColorContrast.compositeOver(tint.copy(alpha = preferredAlpha), opaqueSurface),
+        bg = opaqueSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return CyberpunkRadarColors(
+        crosshair = resolveStroke(primary, 0.45f),
+        perimeter = resolveStroke(primary, 0.55f),
+        cardinalTick = resolveStroke(primary, 1f),
+        diagonalTick = resolveStroke(secondary, 0.75f),
+        whisperRing = resolveStroke(primary, 0.65f),
+        chatRing = resolveStroke(okColor, 0.55f),
+        shoutRing = resolveStroke(tertiary, 0.45f),
+    )
+}
+
 internal fun DrawScope.drawRadarTacticalPerimeter(
     navChrome: NavChrome,
     scopeCenter: Offset,
@@ -324,6 +359,8 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     reticleStroke: Color,
     reticleHalo: Color,
     specularHighlight: Color,
+    radarSurfaceColor: Color,
+    cyberpunkRadarColors: CyberpunkRadarColors? = null,
 ) {
     when (navChrome) {
         NavChrome.PIP_BOY -> {
@@ -430,8 +467,13 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
         NavChrome.CYBERPUNK -> drawCyberpunkRadarPerimeter(
             scopeCenter = scopeCenter,
             shoutRadius = shoutRadius,
-            primary = primary,
-            secondary = secondary,
+            colors = cyberpunkRadarColors ?: resolveCyberpunkRadarColors(
+                primary = primary,
+                secondary = secondary,
+                tertiary = primary,
+                okColor = primary,
+                radarSurfaceColor = radarSurfaceColor,
+            ),
         )
 
         NavChrome.TOP_PIVOT -> drawTopPivotRadarTicks(
@@ -448,16 +490,14 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
 private fun DrawScope.drawCyberpunkRadarPerimeter(
     scopeCenter: Offset,
     shoutRadius: Float,
-    primary: Color,
-    secondary: Color,
+    colors: CyberpunkRadarColors,
 ) {
     // Octagonal chamfered wireframe perimeter aligned to shoutRadius (zero Path allocations)
-    val octColor = primary.copy(alpha = 0.55f)
     for (i in 0 until 8) {
         val a0 = (22.5 + i * 45.0) * PI / 180.0
         val a1 = (22.5 + ((i + 1) % 8) * 45.0) * PI / 180.0
         drawLine(
-            color = octColor,
+            color = colors.perimeter,
             start = Offset(
                 scopeCenter.x + cos(a0).toFloat() * shoutRadius,
                 scopeCenter.y + sin(a0).toFloat() * shoutRadius,
@@ -478,7 +518,7 @@ private fun DrawScope.drawCyberpunkRadarPerimeter(
         val cosA = cos(angleRad).toFloat()
         val sinA = sin(angleRad).toFloat()
         drawLine(
-            color = if (isCardinal) primary else secondary.copy(alpha = 0.75f),
+            color = if (isCardinal) colors.cardinalTick else colors.diagonalTick,
             start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
             end = Offset(scopeCenter.x + cosA * outerR, scopeCenter.y + sinA * outerR),
             strokeWidth = if (isCardinal) 2.2f else 1.4f,

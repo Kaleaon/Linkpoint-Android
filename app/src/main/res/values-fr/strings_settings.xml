@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Toujours afficher les amis normalement</string>
     <string name="avatar_render_settings_clear_all">Tout effacer</string>
     <string name="avatar_render_settings_clear_all_confirm">Tout effacer</string>
-    <string name="avatar_render_settings_clear_all_message">Supprimer les %1$d exceptions de rendu par résident enregistrées pour cette grille ?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Supprimer %1$d exception de rendu par résident enregistrée pour cette grille ?</item>
+        <item quantity="many">Supprimer les %1$d exceptions de rendu par résident enregistrées pour cette grille ?</item>
+        <item quantity="other">Supprimer les %1$d exceptions de rendu par résident enregistrées pour cette grille ?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Effacer toutes les exceptions de rendu d\'avatar ?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Essayez un autre nom, UUID ou filtre.</string>
     <string name="avatar_render_settings_empty_filtered_title">Aucun résident correspondant</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Paramètres de rendu d\'avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Paramètres de rendu d\'avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Rechercher un nom de résident ou un UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Mis à jour il y a %1$d jours</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Mis à jour il y a %1$d jour</item>
+        <item quantity="many">Mis à jour il y a %1$d jours</item>
+        <item quantity="other">Mis à jour il y a %1$d jours</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Mis à jour la semaine dernière</string>
     <string name="avatar_render_settings_updated_on">Mis à jour le %1$s</string>
     <string name="avatar_render_settings_updated_today">Mis à jour aujourd\'hui</string>

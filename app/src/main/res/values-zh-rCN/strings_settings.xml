@@ -24,7 +24,9 @@
     <string name="avatar_render_settings_always_show_friends_title">始终正常显示好友</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>
     <string name="avatar_render_settings_clear_all_confirm">全部清除</string>
-    <string name="avatar_render_settings_clear_all_message">要移除此网格中已保存的全部 %1$d 条居民渲染覆盖设置吗？</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="other">确定要移除此网格中已保存的全部 %1$d 项居民渲染覆盖设置吗？</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">清除所有化身渲染覆盖设置？</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">请尝试其他名称、UUID 或筛选条件。</string>
     <string name="avatar_render_settings_empty_filtered_title">没有匹配的居民</string>
@@ -39,7 +41,9 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">%1$d 天前更新</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="other">%1$d 天前更新</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">上周更新</string>
     <string name="avatar_render_settings_updated_on">更新于 %1$s</string>
     <string name="avatar_render_settings_updated_today">今天更新</string>
