@@ -368,7 +368,7 @@ internal fun InventoryActionBottomSheet(
                                         ),
                                     )
                                 },
-                                leadingContent = { Icon(LinkpointIcons.Action.CodeScript, contentDescription = null) },
+                                leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .audioClickable(role = Role.Button) { onOpenScript(item) }
