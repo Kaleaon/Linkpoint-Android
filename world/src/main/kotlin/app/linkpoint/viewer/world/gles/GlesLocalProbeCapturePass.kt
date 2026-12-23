@@ -19,6 +19,7 @@ import kotlin.math.sqrt
  * `GL_RGBA8` main scene fallback.
  */
 internal data class GlesReflectionCaptureOutputMode(
+    val wantHdrColorTarget: Boolean,
     val toneMapEnabled: Float,
     val directToneMap: Boolean,
     val linearOutput: Boolean,
@@ -26,15 +27,18 @@ internal data class GlesReflectionCaptureOutputMode(
 
 internal object GlesReflectionCaptureColorPolicy {
     private val LINEAR_CAPTURE = GlesReflectionCaptureOutputMode(
+        wantHdrColorTarget = true,
         toneMapEnabled = 0f,
         directToneMap = false,
         linearOutput = true,
     )
 
     /**
-     * Resolve the capture color-space flags for an ES 3.0 reflection pass. Always emits linear
-     * radiance (`toneMapEnabled = 0f`, `directToneMap = false`, `linearOutput = true`) regardless
-     * of whether the main scene is direct-tone-mapping into `GL_RGBA8`.
+     * Resolve the capture color-space flags for an ES 3.0 reflection pass. Always requests a
+     * linear HDR target (`wantHdrColorTarget = true`, falling back automatically to `GL_RGBA8`
+     * when floating-point FBO completeness fails) and emits linear radiance (`toneMapEnabled = 0f`,
+     * `directToneMap = false`, `linearOutput = true`) regardless of whether the main scene is
+     * direct-tone-mapping into `GL_RGBA8`.
      */
     fun resolveCaptureOutputMode(
         @Suppress("UNUSED_PARAMETER") mainSceneDirectToneMap: Boolean,
