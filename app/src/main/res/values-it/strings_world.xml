@@ -2428,6 +2428,10 @@
     <string name="world_live_face_paused_thermal">Fotocamera volto live in pausa per surriscaldamento del dispositivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_lsl_script_editor_close">Chiudi editor script</string>
     <string name="world_lsl_script_editor_close_search">Chiudi Trova e sostituisci</string>
+    <string name="world_lsl_script_editor_dictate_listening">In ascolto per la dettatura dello script…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">In ascolto… (voce spaziale disattivata)</string>
+    <string name="world_lsl_script_editor_dictate_start">Avvia dettatura vocale</string>
+    <string name="world_lsl_script_editor_dictate_stop">Interrompi dettatura vocale</string>
     <string name="world_lsl_script_editor_discard_body">Le modifiche a \"%1$s\" non sono ancora state salvate e compilate. Chiudendo ora verranno scartate.</string>
     <string name="world_lsl_script_editor_discard_confirm">Scarta</string>
     <string name="world_lsl_script_editor_discard_keep">Continua a modificare</string>
@@ -2444,10 +2448,22 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Controllo sintassi locale: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">Nessun problema</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemi</item>
+        <item quantity="other">%1$d problemi</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>
     <string name="world_lsl_script_editor_loading">Caricamento sorgente script…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">%1$d problema di sintassi locale rilevato</item>
+        <item quantity="many">%1$d problemi di sintassi locali rilevati</item>
+        <item quantity="other">%1$d problemi di sintassi locali rilevati</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Maiuscole/minuscole</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2467,6 +2483,7 @@
     <string name="world_lsl_script_editor_running">In esecuzione</string>
     <string name="world_lsl_script_editor_save_compile">Salva e compila</string>
     <string name="world_lsl_script_editor_saving">Salvataggio…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Firma parametri: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua non è supportato in questa regione</string>
     <string name="world_lsl_script_editor_snippets">Inserisci frammento</string>
@@ -2492,6 +2509,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Annulla</string>
     <string name="world_lsl_script_editor_unsaved_changes">Modifiche non salvate</string>
+    <string name="world_lsl_script_editor_upload_anyway">Carica comunque</string>
     <string name="world_lsl_source_code_cd">Codice sorgente script LSL</string>
     <string name="world_map_action_pan_east">Sposta a est</string>
     <string name="world_map_action_pan_north">Sposta a nord</string>

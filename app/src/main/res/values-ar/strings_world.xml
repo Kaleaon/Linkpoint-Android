@@ -2701,6 +2701,10 @@
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
+    <string name="world_lsl_script_editor_dictate_listening">جارٍ الاستماع لإملاء النص البرمجي…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">جارٍ الاستماع… (تم كتم الصوت المكاني)</string>
+    <string name="world_lsl_script_editor_dictate_start">بدء الإملاء الصوتي</string>
+    <string name="world_lsl_script_editor_dictate_stop">إيقاف الإملاء الصوتي</string>
     <string name="world_lsl_script_editor_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" وترجمتها بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="world_lsl_script_editor_discard_confirm">تجاهل</string>
     <string name="world_lsl_script_editor_discard_keep">استمر بالتحرير</string>
@@ -2717,10 +2721,28 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">فحص الصياغة المحلي: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">لا توجد مشكلات</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="zero">%1$d مشكلة</item>
+        <item quantity="one">مشكلة واحدة (%1$d)</item>
+        <item quantity="two">مشكلتان (%1$d)</item>
+        <item quantity="few">%1$d مشكلات</item>
+        <item quantity="many">%1$d مشكلة</item>
+        <item quantity="other">%1$d مشكلة</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. لم يتغير النص البرمجي النشط على الخادم.</string>
     <string name="world_lsl_script_editor_load_error_fallback">رسّخ تحميل الأصول</string>
     <string name="world_lsl_script_editor_load_error_title">لا يمكن تحميل مصدر السيناريو</string>
     <string name="world_lsl_script_editor_loading">مصدر الكتابة…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="zero">تم العثور على %1$d مشكلة صياغة محلية</item>
+        <item quantity="one">تم العثور على مشكلة صياغة محلية واحدة (%1$d)</item>
+        <item quantity="two">تم العثور على مشكلتي صياغة محليتين (%1$d)</item>
+        <item quantity="few">تم العثور على %1$d مشكلات صياغة محلية</item>
+        <item quantity="many">تم العثور على %1$d مشكلة صياغة محلية</item>
+        <item quantity="other">تم العثور على %1$d مشكلة صياغة محلية</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">مطابقة حالة الأحرف</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2740,6 +2762,7 @@
     <string name="world_lsl_script_editor_running">تشغيل</string>
     <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
     <string name="world_lsl_script_editor_saving">إنقاذ…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">توقيع المعاملات: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
     <string name="world_lsl_script_editor_snippets">إدراج مقتطف</string>
@@ -2768,6 +2791,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">تراجع</string>
     <string name="world_lsl_script_editor_unsaved_changes">التغييرات غير المنسَّقة</string>
+    <string name="world_lsl_script_editor_upload_anyway">الرفع على أي حال</string>
     <string name="world_lsl_source_code_cd">الشيفرة المصدرية لنص LSL البرمجي</string>
     <string name="world_map_action_pan_east">شرقا</string>
     <string name="world_map_action_pan_north">شمالا</string>
