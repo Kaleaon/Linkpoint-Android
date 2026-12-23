@@ -257,6 +257,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -968,79 +969,6 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun layoutInvariantCheckerCatchesEllipsisVerticalHeightOverflowWhileAllowingHorizontalEllipsis() {
-        val syntheticEntry = CatalogScreenEntry(
-            id = "synthetic_ellipsis_vertical_overflow",
-            displayName = "Synthetic Ellipsis Vertical Overflow",
-            tier = "tooling",
-            composableName = "SyntheticEllipsisVerticalOverflow",
-            primaryRootTag = "synthetic_ellipsis_root",
-            content = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("synthetic_ellipsis_root"),
-                ) {
-                    Text(
-                        text = "Line one\nLine two\nLine three\nLine four\nLine five",
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .width(200.dp)
-                            .height(14.dp)
-                            .testTag("vertical_overflow_ellipsis_text"),
-                    )
-                    Text(
-                        text = "Single-line horizontal ellipsis label that truncates cleanly",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .width(64.dp)
-                            .testTag("horizontal_only_ellipsis_text"),
-                    )
-                }
-            },
-        )
-        val config = FormFactorMatrixConfig(
-            name = "synthetic_ellipsis_vertical_360dp",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 800f,
-        )
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            CatalogScreenRegistry.MatrixScreenHost(
-                host = app.host,
-                entry = syntheticEntry,
-                config = config,
-            )
-        }
-        advanceDeterministicFrames()
-
-        val violations = CatalogScreenRegistry.collectInvariantViolations(
-            composeRule = composeRule,
-            entry = syntheticEntry,
-            config = config,
-        )
-        assertTrue(
-            "Expected TEXT_VISUAL_OVERFLOW on vertical_overflow_ellipsis_text; got:\n" +
-                violations.joinToString("\n") { it.formatMessage() },
-            violations.any {
-                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
-                    it.nodeDescriptor.contains("vertical_overflow_ellipsis_text")
-            },
-        )
-        assertFalse(
-            "Did not expect TEXT_VISUAL_OVERFLOW on horizontal_only_ellipsis_text; got:\n" +
-                violations.joinToString("\n") { it.formatMessage() },
-            violations.any {
-                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
-                    it.nodeDescriptor.contains("horizontal_only_ellipsis_text")
-            },
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
     fun syntheticMidWordWrapIsDetectedWhileCleanWrapHyphensAndTechnicalTokensPass() {
         val syntheticEntry = CatalogScreenEntry(
             id = "synthetic_mid_word_wrap",
@@ -1127,6 +1055,79 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 },
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesEllipsisVerticalHeightOverflowWhileAllowingHorizontalEllipsis() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_ellipsis_vertical_overflow",
+            displayName = "Synthetic Ellipsis Vertical Overflow",
+            tier = "tooling",
+            composableName = "SyntheticEllipsisVerticalOverflow",
+            primaryRootTag = "synthetic_ellipsis_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_ellipsis_root"),
+                ) {
+                    Text(
+                        text = "Line one\nLine two\nLine three\nLine four\nLine five",
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(200.dp)
+                            .height(14.dp)
+                            .testTag("vertical_overflow_ellipsis_text"),
+                    )
+                    Text(
+                        text = "Single-line horizontal ellipsis label that truncates cleanly",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(64.dp)
+                            .testTag("horizontal_only_ellipsis_text"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_ellipsis_vertical_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected TEXT_VISUAL_OVERFLOW on vertical_overflow_ellipsis_text; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("vertical_overflow_ellipsis_text")
+            },
+        )
+        assertFalse(
+            "Did not expect TEXT_VISUAL_OVERFLOW on horizontal_only_ellipsis_text; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("horizontal_only_ellipsis_text")
+            },
+        )
     }
 
     @Test
@@ -1419,6 +1420,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1434,6 +1436,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1449,6 +1452,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
