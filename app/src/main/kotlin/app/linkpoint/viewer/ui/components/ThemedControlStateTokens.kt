@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
@@ -488,9 +490,21 @@ internal data class ThemedTabRowStyle(
     val dividerColor: Color,
     val dividerThickness: Dp,
     val indicatorShape: Shape,
+    val showDivider: Boolean = true,
 )
 
 internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+    if (look.look.seg == SegStyle.PIVOT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = Color.Transparent,
+            dividerThickness = 0.dp,
+            indicatorShape = RectangleShape,
+            showDivider = false,
+        )
+    }
     val containerColor = look.sectionSurface
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,

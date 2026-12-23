@@ -1122,6 +1122,7 @@ private fun LocalChatComposerSection(
     onSlashStatusAnnouncement: (String) -> Unit,
     onSlashErrorAnnouncement: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
@@ -1346,13 +1347,14 @@ private fun LocalChatComposerSection(
                 return@Composer
             }
         }
-        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
+        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
                 onCommandErrorChange(
                     validateSlashCommandError(
                         raw = outgoingText,
                         range = range,
                         commandLineEnabled = chatBarCommandLineEnabled,
+                        context = context,
                     ),
                 )
             }

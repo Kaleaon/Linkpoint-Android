@@ -1096,7 +1096,7 @@ internal fun PipBoyInventoryInspectorPane(
                         } else {
                             null
                         }
-                        typeValue = InventoryActionLogic.assetTypeLabel(inv, item)
+                        typeValue = InventoryActionLogic.assetTypeLabel(inv, item, ctx)
                         stateValue = when {
                             wornEntry != null -> stringResource(
                                 R.string.inventory_pipboy_state_worn,

@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,23 +83,25 @@ internal fun InventoryActionSheetHeader(
                     Modifier.linkpointHeading()
                 },
             )
+            val context = LocalContext.current
             val meta = when (target) {
                 is InventoryTarget.Folder -> {
+                    val breadcrumb = inv.folderBreadcrumb(target.folder.id)
                     if (inv.isLibraryFolder(target.folder.id)) {
-                        "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                        stringResource(R.string.inventory_folder_meta_library_readonly, breadcrumb)
                     } else if (caps.isProtectedSystemFolder) {
-                        "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                        stringResource(R.string.inventory_folder_meta_system, breadcrumb)
                     } else if (caps.isUserProtectedFolder) {
-                        "${stringResource(R.string.inventory_protected_badge)} · ${inv.folderBreadcrumb(target.folder.id)}"
+                        "${stringResource(R.string.inventory_protected_badge)} · $breadcrumb"
                     } else {
-                        "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                        stringResource(R.string.inventory_folder_meta_folder, breadcrumb)
                     }
                 }
 
                 is InventoryTarget.Item -> {
                     val resolvedItem = inv.resolveItem(target.item)
                     val wt = wornWearableType ?: inv.resolveWearableType(target.item)
-                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item, context)
                     val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
                     if (wt != null) {
                         "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"

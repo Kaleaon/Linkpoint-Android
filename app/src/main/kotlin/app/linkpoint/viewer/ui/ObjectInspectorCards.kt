@@ -501,7 +501,7 @@ private fun ObjectInspectorScriptsCard(
             ) {
                 ThemedStatusBadge(
                     label = statusLabel,
-                    icon = LinkpointIcons.Inventory.LslScript,
+                    icon = LinkpointIcons.Action.CodeScript,
                     tone = if (isScripted) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
                     modifier = Modifier.testTag("object_inspector_script_badge"),
                 )
