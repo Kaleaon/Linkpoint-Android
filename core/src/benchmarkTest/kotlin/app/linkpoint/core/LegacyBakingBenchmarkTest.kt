@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kEncoder
@@ -518,12 +519,21 @@ class LegacyBakingBenchmarkTest {
         // settle before timed samples are collected.
         val _ = runBakeCycle(circuitCode = 90)
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         for (sampleIdx in 0 until sampleCount) {
             val (parallelColdMs, warmMs) = runBakeCycle(circuitCode = 99 + sampleIdx)
+            blackhole.consume(parallelColdMs)
+            blackhole.consume(warmMs)
             coldLatenciesMs[sampleIdx] = parallelColdMs
             coldSpeedups[sampleIdx] = sequentialMs / parallelColdMs
             warmLatenciesMs[sampleIdx] = warmMs
         }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume legacy bake results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordSamples(
             suite = "LegacyBakingBenchmarkTest",

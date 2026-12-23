@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -9,25 +10,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.width
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -77,7 +72,6 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.flow.MutableStateFlow
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -126,10 +120,6 @@ object CatalogScreenRegistry {
     const val HOST_ROOT_TAG_PREFIX = "catalog_matrix_screen_root_"
     const val TABLETOP_TOP_PANE_TAG = "catalog_tabletop_top_pane"
     const val TABLETOP_BOTTOM_PANE_TAG = "catalog_tabletop_bottom_pane"
-    private const val OVERFLOW_TOLERANCE_DP = 1.5f
-    private const val VERTICAL_CLIP_TOLERANCE_DP = 2.0f
-    private const val MIN_TOUCH_TARGET_DP = 48.0f
-    private const val TOUCH_TARGET_TOLERANCE_DP = 0.5f
 
     private const val FIXTURE_BASE_EPOCH_MS = 1_700_000_000_000L
     private val FIXTURE_SELF_ID: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
@@ -1116,70 +1106,80 @@ object CatalogScreenRegistry {
                         .testTag("$HOST_ROOT_TAG_PREFIX${entry.id}"),
                 ) {
                     val splitDestination = entry.splitDestination
+                    val activeSplitMode = when {
+                        !config.useSplitHost || splitDestination == null -> SplitCockpitMode.NONE
+
+                        config.postureKind == DevicePostureKind.BOOK -> SplitCockpitMode.BOOK
+
+                        config.postureKind == DevicePostureKind.TABLETOP -> SplitCockpitMode.TABLETOP
+
+                        config.postureKind == DevicePostureKind.FLAT &&
+                            resolveNonWorldSplitMode(
+                                availWidthDp = config.viewportWidthDp,
+                                posture = posture,
+                                availHeightDp = config.viewportHeightDp,
+                            ) == SplitCockpitMode.WIDE_HORIZONTAL -> SplitCockpitMode.WIDE_HORIZONTAL
+
+                        else -> SplitCockpitMode.NONE
+                    }
+                    val wrapWithShellChrome = config.useShellChrome && entry.id != "login"
+
                     val screenBody: @Composable () -> Unit = {
                         when {
-                            config.useSplitHost &&
-                                config.postureKind == DevicePostureKind.BOOK &&
-                                splitDestination != null -> {
-                                NonWorldSplitHost(
-                                    host = host,
-                                    destination = splitDestination,
-                                    splitMode = SplitCockpitMode.BOOK,
-                                    posture = posture,
-                                    containerOriginInWindow = Offset.Zero,
-                                    containerWidthPx = viewportWidthPx.toFloat(),
-                                    containerHeightPx = viewportHeightPx.toFloat(),
-                                    paneMode = PersistentSidePaneMode.BOTH,
-                                    onCyclePaneMode = {},
-                                    onSelectPaneMode = {},
-                                ) {
-                                    entry.content(host)
+                            activeSplitMode != SplitCockpitMode.NONE && splitDestination != null -> {
+                                if (wrapWithShellChrome) {
+                                    var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .onGloballyPositioned { coords ->
+                                                containerOriginInWindow = coords.positionInWindow()
+                                            },
+                                    ) {
+                                        NonWorldSplitHost(
+                                            host = host,
+                                            destination = splitDestination,
+                                            splitMode = activeSplitMode,
+                                            posture = posture,
+                                            containerOriginInWindow = containerOriginInWindow,
+                                            containerWidthPx = constraints.maxWidth.toFloat(),
+                                            containerHeightPx = constraints.maxHeight.toFloat(),
+                                            paneMode = PersistentSidePaneMode.BOTH,
+                                            onCyclePaneMode = {},
+                                            onSelectPaneMode = {},
+                                            sidePaneVisible = if (activeSplitMode == SplitCockpitMode.TABLETOP) {
+                                                config.sidePaneVisible
+                                            } else {
+                                                true
+                                            },
+                                        ) {
+                                            entry.content(host)
+                                        }
+                                    }
+                                } else {
+                                    NonWorldSplitHost(
+                                        host = host,
+                                        destination = splitDestination,
+                                        splitMode = activeSplitMode,
+                                        posture = posture,
+                                        containerOriginInWindow = Offset.Zero,
+                                        containerWidthPx = viewportWidthPx.toFloat(),
+                                        containerHeightPx = viewportHeightPx.toFloat(),
+                                        paneMode = PersistentSidePaneMode.BOTH,
+                                        onCyclePaneMode = {},
+                                        onSelectPaneMode = {},
+                                        sidePaneVisible = if (activeSplitMode == SplitCockpitMode.TABLETOP) {
+                                            config.sidePaneVisible
+                                        } else {
+                                            true
+                                        },
+                                    ) {
+                                        entry.content(host)
+                                    }
                                 }
                             }
 
-                            config.useSplitHost &&
-                                config.postureKind == DevicePostureKind.TABLETOP &&
-                                splitDestination != null -> {
-                                NonWorldSplitHost(
-                                    host = host,
-                                    destination = splitDestination,
-                                    splitMode = SplitCockpitMode.TABLETOP,
-                                    posture = posture,
-                                    containerOriginInWindow = Offset.Zero,
-                                    containerWidthPx = viewportWidthPx.toFloat(),
-                                    containerHeightPx = viewportHeightPx.toFloat(),
-                                    paneMode = PersistentSidePaneMode.BOTH,
-                                    onCyclePaneMode = {},
-                                    onSelectPaneMode = {},
-                                    sidePaneVisible = config.sidePaneVisible,
-                                ) {
-                                    entry.content(host)
-                                }
-                            }
-
-                            config.useSplitHost &&
-                                config.postureKind == DevicePostureKind.FLAT &&
-                                resolveNonWorldSplitMode(
-                                    availWidthDp = config.viewportWidthDp,
-                                    posture = posture,
-                                    availHeightDp = config.viewportHeightDp,
-                                ) == SplitCockpitMode.WIDE_HORIZONTAL &&
-                                splitDestination != null -> {
-                                NonWorldSplitHost(
-                                    host = host,
-                                    destination = splitDestination,
-                                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                                    posture = posture,
-                                    containerOriginInWindow = Offset.Zero,
-                                    containerWidthPx = viewportWidthPx.toFloat(),
-                                    containerHeightPx = viewportHeightPx.toFloat(),
-                                    paneMode = PersistentSidePaneMode.BOTH,
-                                    onCyclePaneMode = {},
-                                    onSelectPaneMode = {},
-                                ) {
-                                    entry.content(host)
-                                }
-                            }
+                            wrapWithShellChrome -> entry.content(host)
 
                             else -> Surface(
                                 modifier = Modifier.fillMaxSize(),
@@ -1190,10 +1190,10 @@ object CatalogScreenRegistry {
                         }
                     }
 
-                    if (config.useShellChrome && entry.id != "login") {
+                    if (wrapWithShellChrome) {
                         val layout = LocalLinkpointLayout.current
                         val look = LocalLinkpointLook.current
-                        val selectedDestination = entry.splitDestination ?: NavDestination.WORLD
+                        val selectedDestination = splitDestination ?: NavDestination.WORLD
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,
                             state = ShellChromeState(
@@ -1225,409 +1225,29 @@ object CatalogScreenRegistry {
     }
 
     /**
+     * Evaluates structured layout invariants for a single matrix cell via [LayoutInvariantChecker].
+     */
+    fun collectInvariantViolations(
+        composeRule: ComposeContentTestRule,
+        entry: CatalogScreenEntry,
+        config: FormFactorMatrixConfig,
+    ): List<LayoutInvariantViolation> = LayoutInvariantChecker.collectViolations(
+        composeRule = composeRule,
+        entry = entry,
+        config = config,
+    )
+
+    /**
      * Evaluates baseline layout invariants for a single matrix cell, returning a list of failure
-     * messages (empty when all invariants pass).
+     * messages (empty when all invariants pass). Delegates to [LayoutInvariantChecker].
      */
     fun collectInvariantFailures(
         composeRule: ComposeContentTestRule,
         entry: CatalogScreenEntry,
         config: FormFactorMatrixConfig,
-    ): List<String> {
-        val failures = mutableListOf<String>()
-        val cellLabel = "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
-            "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
-            "posture=${config.postureKind}, fontScale=${config.fontScale}x]"
-
-        val hostTag = "$HOST_ROOT_TAG_PREFIX${entry.id}"
-        val hostNodes = composeRule.onAllNodesWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNodes()
-        if (hostNodes.isEmpty()) {
-            failures += "$cellLabel: missing host root node '$hostTag'"
-            return failures
-        }
-        val hostBounds = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        if (hostBounds.width.value <= 0f || hostBounds.height.value <= 0f) {
-            failures += "$cellLabel: host root has zero bounds ($hostBounds)"
-        }
-        if (hostBounds.left.value < -1.5f || hostBounds.right.value > config.viewportWidthDp + 1.5f) {
-            failures += "$cellLabel: host root horizontally overflows viewport " +
-                "(bounds=$hostBounds, viewportWidthDp=${config.viewportWidthDp})"
-        }
-
-        val primaryNodes = composeRule
-            .onAllNodesWithTag(entry.primaryRootTag, useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        if (primaryNodes.isEmpty()) {
-            failures += "$cellLabel: primary root tag '${entry.primaryRootTag}' not found in semantics tree"
-        } else {
-            val primaryBounds = composeRule
-                .onAllNodesWithTag(entry.primaryRootTag, useUnmergedTree = true)
-                .onFirst()
-                .getUnclippedBoundsInRoot()
-            if (primaryBounds.width.value <= 0f || primaryBounds.height.value <= 0f) {
-                failures += "$cellLabel: primary root '${entry.primaryRootTag}' has zero bounds ($primaryBounds)"
-            }
-            if (primaryBounds.left.value < -1.5f || primaryBounds.right.value > config.viewportWidthDp + 1.5f) {
-                failures += "$cellLabel: primary root '${entry.primaryRootTag}' horizontally overflows viewport " +
-                    "(bounds=$primaryBounds, viewportWidthDp=${config.viewportWidthDp})"
-            }
-        }
-
-        for (controlTag in entry.primaryControlTags) {
-            val controlNodes = composeRule
-                .onAllNodesWithTag(controlTag, useUnmergedTree = true)
-                .fetchSemanticsNodes()
-            if (controlNodes.isEmpty()) {
-                failures += "$cellLabel: primary control tag '$controlTag' not found in semantics tree"
-            } else {
-                val controlBounds = composeRule
-                    .onAllNodesWithTag(controlTag, useUnmergedTree = true)
-                    .onFirst()
-                    .getUnclippedBoundsInRoot()
-                if (controlBounds.width.value <= 0f || controlBounds.height.value <= 0f) {
-                    failures += "$cellLabel: primary control '$controlTag' has zero bounds ($controlBounds)"
-                }
-                if (controlBounds.left.value < -1.5f || controlBounds.right.value > config.viewportWidthDp + 1.5f) {
-                    failures += "$cellLabel: primary control '$controlTag' horizontally overflows viewport " +
-                        "(bounds=$controlBounds, viewportWidthDp=${config.viewportWidthDp})"
-                }
-            }
-        }
-
-        val usesSplit = config.useSplitHost && entry.splitDestination != null
-        if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
-            verifyBookHingeInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
-        } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
-            verifyTabletopHingeInvariants(
-                composeRule = composeRule,
-                cellLabel = cellLabel,
-                viewportHeightDp = config.viewportHeightDp,
-                sidePaneVisible = config.sidePaneVisible,
-                failures = failures,
-            )
-        } else if (usesSplit && config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && config.viewportHeightDp >= COMPACT_HEIGHT_MIN_DP) {
-            verifyWideSplitInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
-        } else if (config.postureKind == DevicePostureKind.FLAT && config.viewportHeightDp < COMPACT_HEIGHT_MIN_DP) {
-            val toggleRailNodes = composeRule
-                .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
-                .fetchSemanticsNodes()
-            if (toggleRailNodes.isNotEmpty()) {
-                failures += "$cellLabel: compact-height landscape phone unexpectedly mounted 'non_world_side_pane_toggle'"
-            }
-        }
-
-        val hostNode = hostNodes.first()
-        val pxPerDp = if (hostBounds.width.value > 0f && hostNode.size.width > 0) {
-            hostNode.size.width / hostBounds.width.value
-        } else {
-            1f
-        }
-        collectSemanticsTreeInvariantFailures(
-            node = hostNode,
-            cellLabel = cellLabel,
-            config = config,
-            pxPerDp = pxPerDp,
-            inHorizontalScroll = false,
-            inVerticalScroll = false,
-            inPannableViewport = false,
-            hasSatisfiedClickableAncestor = false,
-            failures = failures,
-        )
-
-        return failures
-    }
-
-    private fun collectSemanticsTreeInvariantFailures(
-        node: SemanticsNode,
-        cellLabel: String,
-        config: FormFactorMatrixConfig,
-        pxPerDp: Float,
-        inHorizontalScroll: Boolean,
-        inVerticalScroll: Boolean,
-        inPannableViewport: Boolean,
-        hasSatisfiedClickableAncestor: Boolean,
-        failures: MutableList<String>,
-    ) {
-        val nodeConfig = node.config
-        val nodeTag = nodeConfig.getOrNull(SemanticsProperties.TestTag)
-        val isPannable = inPannableViewport ||
-            (nodeTag != null && nodeTag.startsWith("map_tile_"))
-        val hasHScroll = inHorizontalScroll ||
-            isPannable ||
-            nodeConfig.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
-        val hasVScroll = inVerticalScroll ||
-            isPannable ||
-            nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
-            nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
-
-        val widthDp = node.size.width / pxPerDp
-        val heightDp = node.size.height / pxPerDp
-        val layoutWidthDp = node.layoutInfo.width / pxPerDp
-        val layoutHeightDp = node.layoutInfo.height / pxPerDp
-        val effectiveTouchWidthDp = maxOf(widthDp, layoutWidthDp)
-        val effectiveTouchHeightDp = maxOf(heightDp, layoutHeightDp)
-        val isClickable = nodeConfig.contains(SemanticsActions.OnClick)
-        val role = nodeConfig.getOrNull(SemanticsProperties.Role)
-        val isInteractiveRole = role == Role.Button ||
-            role == Role.Checkbox ||
-            role == Role.RadioButton ||
-            role == Role.Switch ||
-            role == Role.Tab
-        val isInlineTextLink = node.parent?.config?.getOrNull(SemanticsProperties.Text) != null &&
-            role == null &&
-            nodeTag == null
-        val isInteractive = (isClickable || isInteractiveRole) &&
-            !isInlineTextLink &&
-            !nodeConfig.contains(SemanticsProperties.Disabled)
-        val meetsMinTouchTarget = effectiveTouchWidthDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP &&
-            effectiveTouchHeightDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP
-
-        val visibleBounds = node.boundsInRoot
-        val isVisible = widthDp > 0f && heightDp > 0f &&
-            visibleBounds.width > 0f && visibleBounds.height > 0f
-
-        if (isVisible && node.parent != null) {
-            val unclippedLeftDp = node.positionInRoot.x / pxPerDp
-            val unclippedTopDp = node.positionInRoot.y / pxPerDp
-            val unclippedRightDp = unclippedLeftDp + widthDp
-            val unclippedBottomDp = unclippedTopDp + heightDp
-
-            if (!hasHScroll) {
-                if (unclippedLeftDp < -OVERFLOW_TOLERANCE_DP ||
-                    unclippedRightDp > config.viewportWidthDp + OVERFLOW_TOLERANCE_DP
-                ) {
-                    failures += "$cellLabel: child horizontal overflow on ${describeSemanticsNode(node)} " +
-                        "(unclipped=[${formatDp(unclippedLeftDp)}..${formatDp(unclippedRightDp)}]dp, " +
-                        "viewportWidth=${config.viewportWidthDp.toInt()}dp)"
-                }
-            }
-
-            val isLeafOrContentControl = node.children.isEmpty() ||
-                isInteractive ||
-                nodeConfig.getOrNull(SemanticsProperties.Text) != null ||
-                nodeConfig.getOrNull(SemanticsProperties.EditableText) != null
-            if (!hasVScroll && isLeafOrContentControl) {
-                val visibleTopDp = visibleBounds.top / pxPerDp
-                val visibleBottomDp = visibleBounds.bottom / pxPerDp
-                val clippedTopDp = (visibleTopDp - unclippedTopDp).coerceAtLeast(0f)
-                val clippedBottomDp = (unclippedBottomDp - visibleBottomDp).coerceAtLeast(0f)
-                if (unclippedTopDp < -OVERFLOW_TOLERANCE_DP ||
-                    unclippedBottomDp > config.viewportHeightDp + OVERFLOW_TOLERANCE_DP ||
-                    clippedTopDp > VERTICAL_CLIP_TOLERANCE_DP ||
-                    clippedBottomDp > VERTICAL_CLIP_TOLERANCE_DP
-                ) {
-                    failures += "$cellLabel: vertical clipping on non-scrollable ${describeSemanticsNode(node)} " +
-                        "(unclipped=[${formatDp(unclippedTopDp)}..${formatDp(unclippedBottomDp)}]dp, " +
-                        "visible=[${formatDp(visibleTopDp)}..${formatDp(visibleBottomDp)}]dp, " +
-                        "viewportHeight=${config.viewportHeightDp.toInt()}dp)"
-                }
-            }
-
-            if (isInteractive && !hasSatisfiedClickableAncestor && !meetsMinTouchTarget) {
-                failures += "$cellLabel: interactive node smaller than 48dp on ${describeSemanticsNode(node)} " +
-                    "(touchSize=${formatDp(effectiveTouchWidthDp)}x${formatDp(effectiveTouchHeightDp)}dp, min=48x48dp)"
-            }
-        }
-
-        val childHasSatisfiedClickableAncestor = hasSatisfiedClickableAncestor ||
-            (isInteractive && meetsMinTouchTarget)
-        for (child in node.children) {
-            collectSemanticsTreeInvariantFailures(
-                node = child,
-                cellLabel = cellLabel,
-                config = config,
-                pxPerDp = pxPerDp,
-                inHorizontalScroll = hasHScroll,
-                inVerticalScroll = hasVScroll,
-                inPannableViewport = isPannable,
-                hasSatisfiedClickableAncestor = childHasSatisfiedClickableAncestor,
-                failures = failures,
-            )
-        }
-    }
-
-    private fun describeSemanticsNode(node: SemanticsNode): String {
-        val cfg = node.config
-        val tag = cfg.getOrNull(SemanticsProperties.TestTag)
-        if (!tag.isNullOrBlank()) return "tag='$tag'"
-        val desc = cfg.getOrNull(SemanticsProperties.ContentDescription)
-            ?.joinToString(separator = ", ")
-            ?.trim()
-        if (!desc.isNullOrBlank()) return "desc='$desc'"
-        val text = cfg.getOrNull(SemanticsProperties.Text)
-            ?.joinToString(separator = " ") { it.text }
-            ?.trim()
-        if (!text.isNullOrBlank()) return "text='${text.take(40)}'"
-        val childDesc = node.children
-            .firstNotNullOfOrNull { child ->
-                child.config.getOrNull(SemanticsProperties.TestTag)?.takeIf { it.isNotBlank() }
-                    ?: child.config.getOrNull(SemanticsProperties.ContentDescription)
-                        ?.joinToString(", ")?.trim()?.takeIf { it.isNotBlank() }
-                    ?: child.config.getOrNull(SemanticsProperties.Text)
-                        ?.joinToString(" ") { it.text }?.trim()?.takeIf { it.isNotBlank() }
-            }
-        var ancestor = node.parent
-        var ancestorTag: String? = null
-        while (ancestor != null && ancestorTag == null) {
-            ancestorTag = ancestor.config.getOrNull(SemanticsProperties.TestTag)?.takeIf { it.isNotBlank() }
-            ancestor = ancestor.parent
-        }
-        val role = cfg.getOrNull(SemanticsProperties.Role)
-        val details = buildList {
-            if (!childDesc.isNullOrBlank()) add("child='${childDesc.take(40)}'")
-            if (!ancestorTag.isNullOrBlank()) add("ancestor='$ancestorTag'")
-        }.joinToString(", ")
-        val suffix = if (details.isNotEmpty()) " ($details)" else ""
-        if (role != null) return "role=$role#id=${node.id}$suffix"
-        return "node#${node.id}$suffix"
-    }
-
-    private fun formatDp(value: Float): String = String.format(Locale.US, "%.1f", value)
-
-    private fun verifyBookHingeInvariants(
-        composeRule: ComposeContentTestRule,
-        cellLabel: String,
-        viewportWidthDp: Float,
-        failures: MutableList<String>,
-    ) {
-        val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
-        if (hingeNodes.isEmpty()) {
-            failures += "$cellLabel: BOOK posture missing 'posture_hinge_spacer'"
-            return
-        }
-        val primaryBounds = composeRule
-            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val hingeBounds = composeRule
-            .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val secondaryBounds = composeRule
-            .onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        if (hingeBounds.width.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
-            failures += "$cellLabel: BOOK hinge spacer narrower than minimum crease gap ($hingeBounds)"
-        }
-        if (primaryBounds.right.value > hingeBounds.left.value + 1.5f) {
-            failures += "$cellLabel: BOOK primary pane intersects hinge " +
-                "(primary=$primaryBounds, hinge=$hingeBounds)"
-        }
-        if (secondaryBounds.left.value < hingeBounds.right.value - 1.5f) {
-            failures += "$cellLabel: BOOK secondary pane intersects hinge " +
-                "(secondary=$secondaryBounds, hinge=$hingeBounds)"
-        }
-        if (secondaryBounds.right.value > viewportWidthDp + 1.5f) {
-            failures += "$cellLabel: BOOK secondary pane overflows viewport " +
-                "(secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)"
-        }
-    }
-
-    private fun verifyTabletopHingeInvariants(
-        composeRule: ComposeContentTestRule,
-        cellLabel: String,
-        viewportHeightDp: Float,
-        sidePaneVisible: Boolean,
-        failures: MutableList<String>,
-    ) {
-        val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
-        if (hingeNodes.isEmpty()) {
-            failures += "$cellLabel: TABLETOP posture missing 'posture_hinge_spacer'"
-            return
-        }
-        val primaryBounds = composeRule
-            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val hingeBounds = composeRule
-            .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        if (hingeBounds.height.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
-            failures += "$cellLabel: TABLETOP hinge spacer shorter than minimum crease gap ($hingeBounds)"
-        }
-        if (primaryBounds.height.value <= 0f) {
-            failures += "$cellLabel: TABLETOP primary pane has zero height ($primaryBounds)"
-        }
-        if (primaryBounds.bottom.value > hingeBounds.top.value + 1.5f) {
-            failures += "$cellLabel: TABLETOP primary pane intersects hinge " +
-                "(primary=$primaryBounds, hinge=$hingeBounds)"
-        }
-
-        val toggleNodes = composeRule
-            .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        if (toggleNodes.isEmpty()) {
-            failures += "$cellLabel: TABLETOP posture missing 'non_world_side_pane_toggle'"
-            return
-        }
-        val toggleBounds = composeRule
-            .onNodeWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        if (toggleBounds.height.value < 48f - 1f) {
-            failures += "$cellLabel: TABLETOP toggle bar shorter than 48dp minimum ($toggleBounds)"
-        }
-        if (toggleBounds.top.value < hingeBounds.bottom.value - 1.5f) {
-            failures += "$cellLabel: TABLETOP toggle bar intersects hinge " +
-                "(toggle=$toggleBounds, hinge=$hingeBounds)"
-        }
-        if (toggleBounds.bottom.value > viewportHeightDp + 1.5f) {
-            failures += "$cellLabel: TABLETOP toggle bar overflows viewport " +
-                "(toggle=$toggleBounds, viewportHeightDp=$viewportHeightDp)"
-        }
-
-        val secondaryNodes = composeRule
-            .onAllNodesWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        if (sidePaneVisible) {
-            if (secondaryNodes.isEmpty()) {
-                failures += "$cellLabel: expanded TABLETOP posture missing 'non_world_split_secondary_pane'"
-                return
-            }
-            val secondaryBounds = composeRule
-                .onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
-                .getUnclippedBoundsInRoot()
-            if (secondaryBounds.height.value <= 0f) {
-                failures += "$cellLabel: TABLETOP secondary pane has zero height ($secondaryBounds)"
-            }
-            if (secondaryBounds.top.value < hingeBounds.bottom.value - 1.5f) {
-                failures += "$cellLabel: TABLETOP secondary pane intersects hinge " +
-                    "(secondary=$secondaryBounds, hinge=$hingeBounds)"
-            }
-            if (secondaryBounds.bottom.value > toggleBounds.top.value + 1.5f) {
-                failures += "$cellLabel: TABLETOP secondary pane overlaps toggle bar " +
-                    "(secondary=$secondaryBounds, toggle=$toggleBounds)"
-            }
-            if (secondaryBounds.bottom.value > viewportHeightDp + 1.5f) {
-                failures += "$cellLabel: TABLETOP secondary pane overflows viewport " +
-                    "(secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)"
-            }
-        } else if (secondaryNodes.isNotEmpty()) {
-            failures += "$cellLabel: collapsed TABLETOP posture unexpectedly rendered 'non_world_split_secondary_pane'"
-        }
-    }
-
-    private fun verifyWideSplitInvariants(
-        composeRule: ComposeContentTestRule,
-        cellLabel: String,
-        viewportWidthDp: Float,
-        failures: MutableList<String>,
-    ) {
-        val primaryBounds = composeRule
-            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val secondaryBounds = composeRule
-            .onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        if (primaryBounds.width.value <= 0f || secondaryBounds.width.value <= 0f) {
-            failures += "$cellLabel: wide split panes have zero width " +
-                "(primary=$primaryBounds, secondary=$secondaryBounds)"
-        }
-        if (primaryBounds.right.value > secondaryBounds.left.value + 2.5f) {
-            failures += "$cellLabel: wide split panes overlap " +
-                "(primary=$primaryBounds, secondary=$secondaryBounds)"
-        }
-        if (secondaryBounds.right.value > viewportWidthDp + 1.5f) {
-            failures += "$cellLabel: wide split secondary pane overflows viewport " +
-                "(secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)"
-        }
-    }
+    ): List<String> = collectInvariantViolations(
+        composeRule = composeRule,
+        entry = entry,
+        config = config,
+    ).map { it.formatMessage() }
 }

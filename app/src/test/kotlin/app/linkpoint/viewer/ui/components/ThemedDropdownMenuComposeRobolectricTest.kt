@@ -40,7 +40,6 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -100,8 +99,8 @@ class ThemedDropdownMenuComposeRobolectricTest {
             val style = requireNotNull(capturedStyles[packKey]) { "Missing style for $packKey" }
 
             assertEquals("shape mismatch for $packKey", look.panelShape, style.shape)
-            assertEquals("containerColor mismatch for $packKey", look.panelSurface, style.containerColor)
-            assertEquals("border mismatch for $packKey", look.panelBorder, style.border)
+            assertEquals("containerColor mismatch for $packKey", look.viewportOverlaySurface, style.containerColor)
+            assertEquals("border mismatch for $packKey", look.panelBorder ?: look.viewportOverlayBorder, style.border)
             assertEquals("tonalElevation must be 0.dp for $packKey", 0.dp, style.tonalElevation)
             val expectedShadow = if (look.elevatedChrome) {
                 if (look.cardElevation > 0.dp) look.cardElevation else 4.dp
@@ -111,10 +110,13 @@ class ThemedDropdownMenuComposeRobolectricTest {
             assertEquals("shadowElevation mismatch for $packKey", expectedShadow, style.shadowElevation)
         }
 
-        // Sharp flat pack: 0dp shadow, no border, sharp RectangleShape.
+        // Sharp flat pack: 0dp shadow, elevated viewport overlay surface, contrast-verified viewport overlay border, sharp RectangleShape.
+        val metroLook = requireNotNull(capturedLooks["metro"])
         val metroStyle = requireNotNull(capturedStyles["metro"])
         assertEquals(RectangleShape, metroStyle.shape)
-        assertNull(metroStyle.border)
+        assertEquals(metroLook.viewportOverlaySurface, metroStyle.containerColor)
+        assertNotNull(metroStyle.border)
+        assertEquals(metroLook.viewportOverlayBorder, metroStyle.border)
         assertEquals(0.dp, metroStyle.shadowElevation)
 
         // Sharp framed pack: 0dp shadow, contrast-verified border, sharp RectangleShape.
