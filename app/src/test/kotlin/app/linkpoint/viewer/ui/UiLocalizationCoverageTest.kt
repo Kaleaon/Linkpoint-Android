@@ -2886,8 +2886,7 @@ class UiLocalizationCoverageTest {
         assertTrue(findHardcodedElvisFallbackViolations("GoodElvis.kt", goodElvisSource).isEmpty())
     }
 
-    private val arabicScriptCharRegex = Regex("""[\u0600-\u06FF]""")
-    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$\s*(?:%\d+\$[sdfoxegac]|\d+)""")
+    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
     private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
 
@@ -2930,11 +2929,9 @@ class UiLocalizationCoverageTest {
                     violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
-            if (arabicScriptCharRegex.find(text) != null) {
-                for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
-                    if (!isRangeEnclosedInLriPdi(text, match.range)) {
-                        violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
-                    }
+            for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
         }
@@ -3000,9 +2997,11 @@ class UiLocalizationCoverageTest {
                 "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
                 "unicode_arrow" to "ترجمة تلقائية → %1\$s",
                 "unisolated_linden" to "الرسوم: L\$%1\$d",
+                "unisolated_bare_linden" to "دفع L\$",
                 "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
                 "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
                 "unisolated_signed_digit" to "تمديد +45 ثانية",
+                "unisolated_latin_signed_digit" to "+2.00 m",
             ),
             localizedPlurals = mapOf(
                 "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
@@ -3011,9 +3010,11 @@ class UiLocalizationCoverageTest {
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
 
         val syntheticGood = findArabicRtlBidiViolations(
@@ -3021,9 +3022,11 @@ class UiLocalizationCoverageTest {
             localizedStrings = mapOf(
                 "flipped_arrow" to "ترجمة تلقائية: %1\$s ← %2\$s",
                 "isolated_linden" to "الرسوم: \u2066L\$%1\$d\u2069",
+                "isolated_bare_linden" to "دفع \u2066L\$\u2069",
                 "isolated_signed_linden" to "تم بلوغ الحد اليومي (\u2066+L\$ %1\$d\u2069 إضافي)",
                 "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
                 "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
+                "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
             ),
             localizedPlurals = mapOf(
                 "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
@@ -3614,6 +3617,7 @@ class UiLocalizationCoverageTest {
         val buildStudioSrc =
             listOf(
                 "BuildStudioSheet.kt",
+                "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
             ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
