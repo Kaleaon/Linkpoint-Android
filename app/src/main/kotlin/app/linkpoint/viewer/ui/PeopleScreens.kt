@@ -68,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -138,6 +139,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -149,6 +151,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -507,30 +510,43 @@ internal fun PeopleSubScreenFilterStrip(
     val adaptiveScroll = rememberShouldScrollCompactNavBar()
     var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val isPivot = look.look.seg == SegStyle.PIVOT
 
-    val trackColor = cs.surfaceContainerLow
-    val trackBorder = BorderStroke(
-        width = look.controlBorderWidth,
-        color = cs.outlineVariant.copy(alpha = 0.45f),
-    )
+    val trackColor = if (isPivot) Color.Transparent else cs.surfaceContainerLow
+    val trackBorder = if (isPivot) {
+        null
+    } else {
+        BorderStroke(
+            width = look.controlBorderWidth,
+            color = cs.outlineVariant.copy(alpha = 0.45f),
+        )
+    }
     val selectedBg = cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
-    val selectedFg = ColorContrast.ensureMinContrast(
-        fg = cs.primary,
-        bg = selectedBg,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val selectedFg = if (isPivot) {
+        look.segActiveContent
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = cs.primary,
+            bg = selectedBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
     val selectedBorderColor = ColorContrast.ensureMinContrast(
         fg = cs.primary.copy(alpha = 0.55f).compositeOver(trackColor),
         bg = trackColor,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
-    val inactiveFg = ColorContrast.ensureMinContrast(
-        fg = cs.onSurfaceVariant,
-        bg = trackColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val trackShape = look.segShape
-    val segmentShape = look.segShape
+    val inactiveFg = if (isPivot) {
+        look.segInactiveContent
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = cs.onSurfaceVariant,
+            bg = trackColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val trackShape = if (isPivot) RectangleShape else look.segShape
+    val segmentShape = if (isPivot) RectangleShape else look.segShape
 
     ThemedSurface(
         modifier = modifier
@@ -555,34 +571,36 @@ internal fun PeopleSubScreenFilterStrip(
                     measuredWidthDp = with(density) { size.width.toDp() }
                 },
         ) {
-            val useScroll = entries.size > 3 ||
+            val useScroll = isPivot ||
+                entries.size > 3 ||
                 adaptiveScroll ||
                 (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
             val scrollState = rememberScrollState()
+            val rowInnerPadding = if (isPivot) 0.dp else 2.dp
             val rowModifier = if (useScroll) {
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(scrollState)
                     .selectableGroup()
-                    .padding(2.dp)
+                    .padding(rowInnerPadding)
             } else {
                 Modifier
                     .fillMaxWidth()
                     .selectableGroup()
-                    .padding(2.dp)
+                    .padding(rowInnerPadding)
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->
                     val selected = entry.id == activeSubId
                     val rawLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
-                    val displayLabel = if (look.uppercaseLabels) {
-                        rawLabel.uppercase(currentLocale)
-                    } else {
-                        rawLabel
+                    val displayLabel = when {
+                        isPivot -> rawLabel.lowercase(currentLocale)
+                        look.uppercaseLabels -> rawLabel.uppercase(currentLocale)
+                        else -> rawLabel
                     }
                     val interactionSource = remember { MutableInteractionSource() }
                     val itemBaseModifier = if (useScroll) {
@@ -595,9 +613,20 @@ internal fun PeopleSubScreenFilterStrip(
                             .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                     }
                     val activeModifier = if (selected) {
-                        Modifier
-                            .background(selectedBg, segmentShape)
-                            .border(BorderStroke(1.dp, selectedBorderColor), segmentShape)
+                        if (isPivot) {
+                            Modifier.drawBehind {
+                                val barPx = 2.dp.toPx()
+                                drawRect(
+                                    color = selectedFg,
+                                    topLeft = Offset(0f, size.height - barPx),
+                                    size = Size(size.width, barPx),
+                                )
+                            }
+                        } else {
+                            Modifier
+                                .background(selectedBg, segmentShape)
+                                .border(BorderStroke(1.dp, selectedBorderColor), segmentShape)
+                        }
                     } else {
                         Modifier
                     }
@@ -3708,11 +3737,10 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
-            LazyColumn(
+            ResponsiveLazyColumn(
                 state = objectListState,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("radar_object_list"),
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
@@ -4130,11 +4158,10 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
-            LazyColumn(
+            ResponsiveLazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
