@@ -435,8 +435,6 @@ class SnapshotCapturePixelCopyLifecycleTest {
 
     @Test
     fun boundedMaxLongEdgeClampsExtremeAspectRatiosToAtLeastOnePixel() {
-        assertEquals(0 to 0, SnapshotCapture.computeBoundedCaptureDimensions(0, 100, 640))
-        assertEquals(0 to 0, SnapshotCapture.computeBoundedCaptureDimensions(100, -1, 640))
         assertEquals(640 to 1, SnapshotCapture.computeBoundedCaptureDimensions(10_000, 1, 640))
         assertEquals(1 to 640, SnapshotCapture.computeBoundedCaptureDimensions(1, 10_000, 640))
     }

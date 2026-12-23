@@ -2173,22 +2173,17 @@ object SnapshotCapture {
         return cleaned.ifBlank { "Linkpoint_${timestamp()}" }
     }
 
-    /**
-     * Computes aspect-preserving capture dimensions bounded by [maxLongEdgePx] along the longest
-     * edge without upscaling. Each scaled axis is clamped to at least 1 px.
-     */
     internal fun computeBoundedCaptureDimensions(
         srcW: Int,
         srcH: Int,
         maxLongEdgePx: Int,
     ): Pair<Int, Int> {
-        if (srcW <= 0 || srcH <= 0) return 0 to 0
         if (maxLongEdgePx <= 0) return srcW to srcH
         val longEdge = maxOf(srcW, srcH)
         if (longEdge <= maxLongEdgePx) return srcW to srcH
         val scale = maxLongEdgePx.toDouble() / longEdge.toDouble()
-        val dstW = (srcW.toDouble() * scale).roundToInt().coerceIn(1, maxLongEdgePx)
-        val dstH = (srcH.toDouble() * scale).roundToInt().coerceIn(1, maxLongEdgePx)
+        val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
+        val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
         return dstW to dstH
     }
 
@@ -2241,7 +2236,6 @@ object SnapshotCapture {
     ): Bitmap? {
         if (srcW <= 0 || srcH <= 0 || !isSurfaceValid) return null
         val (copyW, copyH) = computeBoundedCaptureDimensions(srcW, srcH, maxLongEdgePx)
-        if (copyW <= 0 || copyH <= 0) return null
         val bmp = if (preferredColorSpace != null) {
             createBitmap(copyW, copyH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
         } else {

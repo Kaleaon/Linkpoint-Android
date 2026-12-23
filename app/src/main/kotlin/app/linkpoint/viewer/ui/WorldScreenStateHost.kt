@@ -1697,7 +1697,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     DisposableEffect(ctx) {
         val trimCallbacks = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (mapTrimMemoryLevel(level, this@SyncRendererSettingsAndFlows.deviceTier) != null) {
+                if (mapTrimMemoryLevel(level, deviceTier) != null) {
                     clearHudLoupeSession()
                 }
             }
