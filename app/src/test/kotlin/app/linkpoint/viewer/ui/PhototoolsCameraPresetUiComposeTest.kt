@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -225,5 +227,74 @@ class PhototoolsCameraPresetUiComposeTest {
         composeRule.waitForIdle()
         assertEquals(1, host.cameraRails.value.size)
         assertEquals(2, host.cameraRails.value.single().keyframes.size)
+    }
+
+    @Test
+    fun proceduralPresetEnablesPreviewRecordAndSaveWithZeroBookmarks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        for (existing in host.cameraBookmarks.value) {
+            host.removeCameraBookmark(existing.name)
+        }
+        for (existing in host.cameraRails.value) {
+            host.removeCameraRail(existing.id)
+        }
+
+        val rig = CameraRig().apply {
+            yaw = 0.5f
+            pitch = 0.2f
+            distance = 4.0f
+        }
+        var previewedRail: CameraRail? = null
+        var recordedRail: CameraRail? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = rig,
+                    videoRecordingSupported = true,
+                    onPreviewCameraRail = { previewedRail = it },
+                    onRecordCameraRail = { recordedRail = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+
+        // With zero bookmarks and no preset selected, Preview, Record, and Save are disabled.
+        composeRule.onNodeWithTag("phototools_rail_preview").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_rail_record").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().assertIsNotEnabled()
+
+        // Selecting 360° Orbit enables Preview, Record, and Save immediately with zero bookmarks.
+        composeRule.onNodeWithTag("phototools_rail_preset_orbit_360").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("phototools_rail_preview").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("phototools_rail_record").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().assertIsEnabled()
+
+        // Switch direction to CCW and trigger Preview -> Stop -> Record -> Save.
+        composeRule.onNodeWithTag("phototools_rail_direction_ccw").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("phototools_rail_preview").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(8, previewedRail?.keyframes?.size)
+        composeRule.onNodeWithTag("phototools_rail_stop").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_rail_stop").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("phototools_rail_record").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(8, recordedRail?.keyframes?.size)
+        assertTrue(recordedRail?.recordOnPlay == true)
+
+        composeRule.onNodeWithTag("phototools_rail_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, host.cameraRails.value.size)
+        assertEquals(8, host.cameraRails.value.single().keyframes.size)
     }
 }

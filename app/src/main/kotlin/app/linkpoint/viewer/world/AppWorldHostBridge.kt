@@ -142,7 +142,10 @@ object AppWorldHostBridge {
         WorldStringKey.ENUM_V_SYNC_MODE_STRICT_SUMMARY -> R.string.enum_v_sync_mode_strict_summary
         WorldStringKey.ENUM_VIDEO_RESOLUTION_FHD_1080P -> R.string.enum_video_resolution_fhd_1080p
         WorldStringKey.ENUM_VIDEO_RESOLUTION_HD_720P -> R.string.enum_video_resolution_hd_720p
+        WorldStringKey.ENUM_VIDEO_RESOLUTION_PORTRAIT_4_5 -> R.string.enum_video_resolution_portrait_4_5
         WorldStringKey.ENUM_VIDEO_RESOLUTION_SD_480P -> R.string.enum_video_resolution_sd_480p
+        WorldStringKey.ENUM_VIDEO_RESOLUTION_SQUARE_1_1 -> R.string.enum_video_resolution_square_1_1
+        WorldStringKey.ENUM_VIDEO_RESOLUTION_VERTICAL_9_16 -> R.string.enum_video_resolution_vertical_9_16
         WorldStringKey.FILAMENT_API_AUTO_NAME -> R.string.filament_api_auto_name
         WorldStringKey.FILAMENT_API_AUTO_SUBTITLE -> R.string.filament_api_auto_subtitle
         WorldStringKey.FILAMENT_API_OPENGL_ES_NAME -> R.string.filament_api_opengl_es_name

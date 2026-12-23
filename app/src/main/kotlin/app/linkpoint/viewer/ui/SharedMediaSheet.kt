@@ -1746,6 +1746,7 @@ fun SharedMediaSheet(
                     Text(
                         text = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -1766,6 +1767,7 @@ fun SharedMediaSheet(
                     Text(
                         text = stringResource(R.string.world_shared_media_action_details),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -1787,6 +1789,7 @@ fun SharedMediaSheet(
                         Text(
                             text = stringResource(R.string.world_shared_media_action_focus),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
@@ -1809,6 +1812,7 @@ fun SharedMediaSheet(
                         Text(
                             text = stringResource(R.string.world_shared_media_action_open_external),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
