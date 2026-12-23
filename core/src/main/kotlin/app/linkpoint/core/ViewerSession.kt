@@ -5739,6 +5739,7 @@ class ViewerSession(
     private data class PendingDeRez(
         val destFolderId: UUID?,
         val destFolderType: Int,
+        val refreshLocalFolder: Boolean = true,
     )
     private data class PendingNoCopyRez(
         val itemId: UUID,
@@ -9975,11 +9976,12 @@ class ViewerSession(
                 if (!m.success) {
                     val actionLabel = when (pending?.destFolderType) {
                         14 -> "move object to Trash"
+                        16 -> "return object"
                         6 -> "take object"
                         else -> "derez object"
                     }
                     system("Could not $actionLabel: simulator rejected the request.")
-                } else {
+                } else if (pending?.refreshLocalFolder != false) {
                     val folderType = pending?.destFolderType ?: 6
                     val target = pending?.destFolderId
                         ?: _inventory.value.personalSystemFolderId(folderType)
@@ -17081,7 +17083,20 @@ class ViewerSession(
     fun returnObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "return") ?: return
+        val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
+        val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
+            ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
+        val refreshLocalFolder = ownerId == null || ownerId == agentId
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = lostAndFoundFolder,
+            destFolderType = 16,
+            refreshLocalFolder = refreshLocalFolder,
+        )
+        if (refreshLocalFolder && lostAndFoundFolder != null) {
+            markInventoryFolderStale(lostAndFoundFolder)
+        }
         circuit!!.send(
             Messages.deRezObject(
                 agentId = agentId,
@@ -17090,6 +17105,7 @@ class ViewerSession(
                 destination = Messages.DEST_RETURN_TO_OWNER,
                 destFolderId = UUID(0, 0),
                 groupId = activeGroup,
+                transactionId = txId,
             ),
         )
     }
