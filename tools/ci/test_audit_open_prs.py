@@ -5952,6 +5952,51 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         self.assertIn("- **Canonical PR**: #415", comment_420)
         self.assertIn("- **Other duplicate sibling(s)**: #410", comment_420)
 
+    def test_viable_duplicate_is_preferred_over_conflicting_or_empty_older_pr(self) -> None:
+        files = ("app/A.kt", "app/B.kt")
+        # Model the old conflicting branch and newer rebased duplicate from Stitch.
+        old = make_pr(number=410, title="Fix rail", changed_files=files, mergeable="CONFLICTING", merge_state_status="DIRTY")
+        replacement = make_pr(number=415, title="Fix rail (Replaces #410)", changed_files=files)
+        dup_map = audit.detect_duplicate_prs([old, replacement])
+        self.assertEqual(dup_map[410].canonical_pr_number, 415)
+        self.assertNotIn(415, dup_map)
+
+        # A known empty old branch must not shadow a non-empty sibling with the same title.
+        empty = make_pr(number=410, title="Fix rail", changed_files=())
+        replacement = make_pr(number=415, title="Fix rail", changed_files=files)
+        self.assertEqual(audit.detect_duplicate_prs([empty, replacement])[410].canonical_pr_number, 415)
+
+        # Single-PR audits use lightweight sibling candidates; the result must
+        # agree with a full sweep when mergeability and file lists agree.
+        candidate = audit.DuplicatePrCandidate(
+            number=410,
+            title=old.title,
+            base_ref_name=old.base_ref_name,
+            is_draft=False,
+            in_merge_queue=False,
+            changed_files=files,
+            files_complete=True,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        self.assertEqual(audit.detect_duplicate_prs([candidate, replacement])[410].canonical_pr_number, 415)
+
+        # Selecting a canonical PR does not make failing checks or requests for changes mergeable.
+        blocked = make_pr(
+            number=415,
+            title="Fix rail",
+            changed_files=files,
+            review_decision="CHANGES_REQUESTED",
+            check_contexts=(),
+        )
+        decision = audit.classify_pr(
+            blocked,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        self.assertFalse(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+
     def test_duplicate_suppresses_branch_updates_dependabot_rebase_and_disables_auto_merge(self) -> None:
         now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
         dup_info = audit.DuplicatePrInfo(

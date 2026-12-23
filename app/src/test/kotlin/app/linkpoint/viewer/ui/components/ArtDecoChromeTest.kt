@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,7 +8,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
@@ -32,10 +37,12 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.SettingsThemeStyle
+import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -340,16 +347,151 @@ class ArtDecoChromeTest {
                 expected,
                 resolved.statusDotShape,
             )
-            val expectedHudShape = when {
-                LookResolver.usesWireframeHudChrome(pack) || pack.look.card == CardStyle.CHAMFER -> resolved.badgeShape
-                pack.look.card == CardStyle.RULE -> resolved.statusDotShape
-                else -> CircleShape
-            }
+            val expectedHudShape = LookResolver.hudStatusIndicatorShapeFor(pack)
             assertEquals(
-                "Pack ${pack.key} hudStatusIndicatorShape must match wireframe/chamfer badgeShape, rule statusDotShape, or CircleShape",
+                "Pack ${pack.key} hudStatusIndicatorShape must match LookResolver.hudStatusIndicatorShapeFor",
                 expectedHudShape,
                 resolved.hudStatusIndicatorShape,
             )
         }
+    }
+
+    @Test
+    fun artDecoHudSurfaceBorderPolicySuppressesDefaultBorderAndPreservesExplicitOverride() {
+        assertEquals(
+            SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
+            LookResolver.toolPanelChromeFor(LayoutPacks.RULE_RAIL).surfaceCornerFrame,
+        )
+
+        val decoPalette = Palettes.byKey("deco")
+        val inkPalette = Palettes.byKey("ink")
+        for (palette in listOf(decoPalette, inkPalette)) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val look = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            val styleBorder = look.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
+            val fallbackBorder = BorderStroke(1.dp, cs.outline)
+            val semanticOverride = BorderStroke(1.5.dp, cs.error)
+
+            val defaultPolicy = resolveHudSurfaceBorderPolicy(
+                pack = LayoutPacks.RULE_RAIL,
+                styleBorder = styleBorder,
+                fallbackBorder = fallbackBorder,
+                borderOverride = null,
+            )
+            assertNull(
+                "${palette.key} RULE_RAIL HUD surface must suppress default Surface border so artDecoSteppedFrame owns perimeter",
+                defaultPolicy.surfaceBorder,
+            )
+            assertNull(defaultPolicy.rimBorderColor)
+
+            val overridePolicy = resolveHudSurfaceBorderPolicy(
+                pack = LayoutPacks.RULE_RAIL,
+                styleBorder = styleBorder,
+                fallbackBorder = fallbackBorder,
+                borderOverride = semanticOverride,
+            )
+            assertEquals(
+                "${palette.key} RULE_RAIL HUD surface must preserve explicit semantic borderOverride",
+                semanticOverride,
+                overridePolicy.surfaceBorder,
+            )
+        }
+    }
+
+    @Test
+    fun resolveArtDecoMetallicStyleScalesSubtleAlphaProportionallyForTranslucentFallbackAccent() {
+        val attenuatedAccent = Color(0xFFD4AF37).copy(alpha = 0.40f)
+        val normal = resolveArtDecoMetallicStyle(
+            metallic = Palettes.byKey("deco").effects?.metallic,
+            fallbackAccent = attenuatedAccent,
+            reducedMotion = false,
+            highContrast = false,
+            isFocused = false,
+        )
+        assertEquals(attenuatedAccent, normal.solidColor)
+        assertEquals(0.40f * 0.55f, normal.subtleColor.alpha, 0.001f)
+
+        val highContrast = resolveArtDecoMetallicStyle(
+            metallic = Palettes.byKey("deco").effects?.metallic,
+            fallbackAccent = attenuatedAccent,
+            reducedMotion = false,
+            highContrast = true,
+            isFocused = false,
+        )
+        assertEquals(attenuatedAccent, highContrast.subtleColor)
+    }
+
+    @Test
+    fun artDecoThemedHudSurfaceRendersAcrossDecoAndNonMetallicPalettesWithAndWithoutBorderOverride() {
+        var activePaletteKey by mutableStateOf("deco")
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedHudSurface(
+                        modifier = Modifier.testTag("art_deco_hud_default"),
+                    ) {
+                        Text(
+                            text = "HUD Telemetry ($activePaletteKey)",
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                    ThemedHudSurface(
+                        borderOverride = BorderStroke(1.5.dp, Color(0xFFB00020)),
+                        modifier = Modifier.testTag("art_deco_hud_override"),
+                    ) {
+                        Text(
+                            text = "HUD Override ($activePaletteKey)",
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .artDecoSteppedFrame(drawOuterPerimeter = false)
+                            .padding(8.dp)
+                            .testTag("art_deco_brackets_only"),
+                    ) {
+                        Text("Brackets Only ($activePaletteKey)")
+                    }
+                }
+            }
+        }
+        for (paletteKey in listOf("deco", "ink")) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("art_deco_hud_default").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("art_deco_hud_override").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("art_deco_brackets_only").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun artDecoWorldChatBarRendersCleanlyUnderRuleRail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = focusRequester,
+                    onOpenFullChat = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_input")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
     }
 }
