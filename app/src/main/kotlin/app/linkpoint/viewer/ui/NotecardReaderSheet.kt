@@ -19,14 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
@@ -64,6 +58,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -122,20 +117,20 @@ internal object NotecardReaderLogic {
     }
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
-        0 -> Icons.Filled.Image
+        0 -> LinkpointIcons.Inventory.Texture
         1 -> Icons.Filled.MusicNote
         2 -> Icons.Filled.ContactPage
         3 -> Icons.Filled.Place
-        5, 13 -> Icons.Filled.Checkroom
-        6, 49 -> Icons.Filled.Inventory2
-        7 -> Icons.Filled.Description
-        8 -> Icons.Filled.Folder
-        10, 11 -> Icons.Filled.Code
+        5, 13 -> LinkpointIcons.Avatar.Outfit
+        6, 49 -> LinkpointIcons.Inventory.Object
+        7 -> LinkpointIcons.Inventory.Notecard
+        8 -> LinkpointIcons.Inventory.Folder
+        10, 11 -> LinkpointIcons.Inventory.LslScript
         20 -> Icons.Filled.Animation
         21 -> Icons.Filled.RecordVoiceOver
         56 -> Icons.Filled.WbSunny
         57 -> Icons.Filled.Palette
-        else -> Icons.Filled.Inventory2
+        else -> LinkpointIcons.Inventory.Object
     }
 
     @StringRes

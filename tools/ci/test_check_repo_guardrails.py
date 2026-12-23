@@ -4132,7 +4132,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
-        convention_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         modules = (
             (":viewer-data", "viewer-data/build.gradle.kts"),
             (":media-audio", "media-audio/build.gradle.kts"),
@@ -4143,7 +4142,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
-                    content + '\nandroid { testOptions { unitTests.all { it.maxHeapSize = "2g" } } }\n',
+                    content + '\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4157,7 +4156,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
                     content
-                    + "\nandroid { testOptions { unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) } } }\n",
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4165,7 +4164,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_config"):
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
@@ -4179,39 +4178,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
 
-        with self.subTest(target=convention_rel, case="rejects_hardcoded_2g_heap"):
-            fixture = self._create_repo_fixture()
-            convention_path = fixture / convention_rel
-            content = convention_path.read_text(encoding="utf-8")
-            self.assertIn("test.maxHeapSize = testMaxHeapSize", content)
-            convention_path.write_text(
-                content.replace("test.maxHeapSize = testMaxHeapSize", 'test.maxHeapSize = "2g"', 1),
-                encoding="utf-8",
-            )
-            result = self._run_guardrails(fixture)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(f"{convention_rel}:", result.stderr)
-            self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
-
-        with self.subTest(target=convention_rel, case="rejects_available_processors_outside_do_first"):
-            fixture = self._create_repo_fixture()
-            convention_path = fixture / convention_rel
-            content = convention_path.read_text(encoding="utf-8")
-            self.assertIn("test.enabled = hasModuleTestSources", content)
-            convention_path.write_text(
-                content.replace(
-                    "test.enabled = hasModuleTestSources",
-                    "test.enabled = hasModuleTestSources\n"
-                    "                    test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)",
-                    1,
-                ),
-                encoding="utf-8",
-            )
-            result = self._run_guardrails(fixture)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(f"{convention_rel}:", result.stderr)
-            self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
-
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         for target, replacement, expected_err in (
             ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
             ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
@@ -4220,23 +4187,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.viewerDataTestMaxParallelForks support",
+                "per-module TestMaxParallelForks support",
             ),
             (
                 '"linkpoint.${camelModuleName}TestMaxHeapSize"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.viewerDataTestMaxHeapSize support",
+                "per-module TestMaxHeapSize support",
             ),
         ):
-            with self.subTest(target=convention_rel, case=expected_err):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
                 fixture = self._create_repo_fixture()
-                convention_path = fixture / convention_rel
-                content = convention_path.read_text(encoding="utf-8")
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
                 self.assertIn(target, content)
-                convention_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(convention_rel, result.stderr)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:

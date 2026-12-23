@@ -2001,6 +2001,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Descarga incompleta: se obtuvieron %1$d de %2$d bytes</item>
         <item quantity="other">Descarga incompleta: se obtuvieron %1$d de %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">No hay suficiente espacio libre (se necesitan %1$s, %2$s disponibles)</string>
     <string name="shell_update_downloading_indeterminate">Descargar Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Actualización de descarga</string>

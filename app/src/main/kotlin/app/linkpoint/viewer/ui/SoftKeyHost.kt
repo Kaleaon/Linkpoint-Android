@@ -34,6 +34,8 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +54,7 @@ data class SoftKeyAction(
     val label: String,
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
+    val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     val onInvoke: () -> Unit = {},
 )
 
@@ -235,33 +238,31 @@ fun RegisterSoftKeys(
     val currentLeft by rememberUpdatedState(left)
     val currentCenter by rememberUpdatedState(center)
     val currentRight by rememberUpdatedState(right)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
+
+    fun wrapAction(
+        action: SoftKeyAction,
+        latestProvider: () -> SoftKeyAction?,
+    ): SoftKeyAction = SoftKeyAction(
+        label = action.label,
+        enabled = action.enabled,
+        legendOnly = action.legendOnly,
+        sound = action.sound,
+        onInvoke = {
+            val latest = latestProvider() ?: return@SoftKeyAction
+            val cue = latest.sound
+            if (cue != null) {
+                currentPerformUiAudio(cue)
+            }
+            latest.onInvoke()
+        },
+    )
 
     fun buildEntry(): SoftKeyEntry = SoftKeyEntry(
         id = entryId,
-        left = currentLeft?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentLeft?.onInvoke?.invoke() },
-            )
-        },
-        center = currentCenter?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentCenter?.onInvoke?.invoke() },
-            )
-        },
-        right = currentRight?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentRight?.onInvoke?.invoke() },
-            )
-        },
+        left = currentLeft?.let { action -> wrapAction(action) { currentLeft } },
+        center = currentCenter?.let { action -> wrapAction(action) { currentCenter } },
+        right = currentRight?.let { action -> wrapAction(action) { currentRight } },
     )
 
     DisposableEffect(registry, entryId, enabled) {
