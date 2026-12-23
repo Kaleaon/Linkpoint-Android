@@ -13310,17 +13310,39 @@ class WorldRenderer(
         )
         view.isShadowingEnabled = enabled
         val powerPolicy = currentPowerLoadPolicy()
-        val effectiveWaterShadowPolicy = powerPolicy.copy(
+        val effectiveSecondaryShadowPolicy = powerPolicy.copy(
             gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
         )
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
             deviceTier = deviceTier,
             batterySaver = effectiveBatterySaver,
-            powerPolicy = effectiveWaterShadowPolicy,
+            powerPolicy = effectiveSecondaryShadowPolicy,
         )
         environmentRenderer.setWaterReceiveShadows(waterShadows)
         waterPrimRenderer.setWaterReceiveShadows(waterShadows)
+        val probeShadows = FilamentRenderPolicy.shouldUseLocalProbeShadows(
+            sunShadowsActive = enabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveSecondaryShadowPolicy,
+        )
+        val _ = localProbeCapturePass.setShadowingEnabled(
+            enabled = probeShadows,
+            onBeforeInvalidate = {
+                materials.unbindLocalBoxProbeToWhiteCubemap()
+                detachLocalProbeFromIbl()
+            },
+        )
+        val mirrorShadows = FilamentRenderPolicy.shouldUsePlanarMirrorShadows(
+            sunShadowsActive = enabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveSecondaryShadowPolicy,
+        )
+        if (planarMirrorPass.setShadowingEnabled(mirrorShadows)) {
+            planarMirrorTargetValid = false
+        }
         val l = FloatArray(3)
         val u = FloatArray(3)
         camera.getLeftVector(l)
@@ -14852,6 +14874,16 @@ class WorldRenderer(
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             view.isShadowingEnabled = false
+            val _ = localProbeCapturePass.setShadowingEnabled(
+                enabled = false,
+                onBeforeInvalidate = {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
+                    detachLocalProbeFromIbl()
+                },
+            )
+            if (planarMirrorPass.setShadowingEnabled(false)) {
+                planarMirrorTargetValid = false
+            }
             sunShadowsDirty = true
             stats = stats.copy(sunShadowsActive = false)
             runAggressiveOffscreenPassTeardown(
