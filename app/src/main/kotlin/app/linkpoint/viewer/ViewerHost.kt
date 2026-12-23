@@ -8417,7 +8417,11 @@ class ViewerHost(
                         gridKey = grid.key,
                     ),
                 )
-                val result = LoginClient.login(capabilityHttp, req)
+                val result = LoginClient.login(
+                    capabilityHttp,
+                    req,
+                    endpointPolicy = activeEndpointPolicy.get(),
+                )
                 if (remember) {
                     result.mfaHash?.let { prefs.saveMfaHash(grid.key, name, it) }
                 } else {
@@ -14756,6 +14760,7 @@ class ViewerHost(
             customLabel,
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            endpointPolicy = probePolicy,
         )
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
