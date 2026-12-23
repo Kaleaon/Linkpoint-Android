@@ -978,7 +978,7 @@ internal class WorldScreenState(
         }
     }
 
-    fun haltWorldInputs() {
+    fun haltWorldInputs(cancelActiveTouchGestures: Boolean = true) {
         fwdStepJob?.cancel()
         fwdStepJob = null
         strafeStepJob?.cancel()
@@ -995,6 +995,9 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+        if (cancelActiveTouchGestures) {
+            renderer.cancelActiveTouchGestures()
+        }
     }
 
     fun setTouchFirePressedWithHaptic(pressed: Boolean) {
