@@ -1061,7 +1061,8 @@ internal fun Main(
             isShiftPressed = keyEvent.isShiftPressed,
             isAltPressed = keyEvent.isAltPressed,
             textInputFocused = host.worldInput.textInputFocused,
-            hasOpenModal = hasOpenModal,
+            hasOpenModal = hasOpenModalState.value,
+            hasOpenWorldOverlay = host.worldInput.overlayOpen,
             isPersistentRadarMapVisible = persistentRadarMapVisible,
             floaters = buildDesktopFloatersFromLayout(host.layoutState.value),
             isDesktopFloatersMode = isDesktopFloatersMode(),
@@ -1563,6 +1564,9 @@ internal fun Main(
                             dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
                         onPreviewShortcutKeyEvent = handleShellPreviewKeyEvent,
+                        isTextInputFocused = { host.worldInput.textInputFocused },
+                        hasOpenModal = { hasOpenModalState.value },
+                        hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
@@ -6967,13 +6971,18 @@ internal fun dispatchRootPreviewKeyEvent(
     performUiAudio: (UiInteractionSound) -> Unit,
     onCyclePersistentPane: () -> Unit,
     onDispatchDesktopMenuAction: (DesktopMenuAction) -> Unit,
+    hasOpenWorldOverlay: Boolean = false,
 ): Boolean {
+    val hasBlockingOverlay = hasBlockingShortcutOverlay(
+        hasOpenShellModal = hasOpenModal,
+        hasOpenWorldOverlay = hasOpenWorldOverlay,
+    )
     if (shouldCyclePersistentPaneOnKeyEvent(
             key = key,
             type = type,
             isCtrlPressed = isCtrlPressed,
             textInputFocused = textInputFocused,
-            hasOpenModal = hasOpenModal,
+            hasOpenModal = hasBlockingOverlay,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
         )
     ) {
@@ -6988,7 +6997,7 @@ internal fun dispatchRootPreviewKeyEvent(
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
         textInputFocused = textInputFocused,
-        hasOpenModal = hasOpenModal,
+        hasOpenModal = hasBlockingOverlay,
     )
     if (desktopShortcut != null) {
         resolveDesktopMenuActionSound(
