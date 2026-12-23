@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
+import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -1479,27 +1480,41 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, pipBoy),
         )
 
-        // Terminal: canonical 1.dp borders, 4.dp track/checkbox corners, 2.dp slider thumb corners
+        // Terminal: canonical 1.dp borders, 4.dp track/checkbox/radio corners, 2.dp slider thumb
+        // corners, 4.dp segmented slider block corners, and 9.dp look.gap list spacing.
         assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.checkboxShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.checkboxShape)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.radioShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.radioShape)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
         assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedTerminal.sliderTrackStyle)
+        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(9.dp, LookResolver.densityTokensFor(terminal).listSpacing)
+        assertEquals(9.dp, resolvedTerminal.listSpacing)
         assertEquals(
             "1dp wireframes, 4dp corners, monospace telemetry, command bar",
             terminal.subtitle,
         )
 
-        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners
+        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners,
+        // CircleShape radio ring, 0.dp sharp segmented slider blocks, and 10.dp list spacing.
         assertEquals(1.5.dp, resolvedPipBoy.controlBorderWidth)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.controlTrackShape)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.checkboxShape)
+        assertEquals(CircleShape, LookResolver.radioShapeFor(pipBoy))
+        assertEquals(CircleShape, resolvedPipBoy.radioShape)
         assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedPipBoy.sliderTrackStyle)
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
+        assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
+        assertEquals(10.dp, resolvedPipBoy.listSpacing)
     }
 
     @Test
@@ -1594,7 +1609,8 @@ class LookTokenAndControlContractTest {
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
-        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(9.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.PIP_BOY))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
         assertEquals(11.dp, LookResolver.listSpacingFor(LayoutPacks.FRUTIGER_AERO))
@@ -2113,8 +2129,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.tileSurface)
                 assertEquals(
-                    "$tag panelSurface must match surfaceContainerLow@0.86f",
-                    scheme.surfaceContainerLow.copy(alpha = 0.86f),
+                    "$tag panelSurface must match surfaceContainerLow@HUD_OVERLAY_SURFACE_ALPHA",
+                    scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                     softLook.panelSurface,
                 )
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
@@ -2152,7 +2168,7 @@ class LookTokenAndControlContractTest {
 
                 assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
-                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ HUD_OVERLAY_SURFACE_ALPHA)", scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA), softLook.panelSurface)
                 assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
@@ -3077,6 +3093,10 @@ class LookTokenAndControlContractTest {
         assertEquals(resolved.cardBorder, previewCardBorder(resolved, scheme, pack))
         assertEquals(1.dp, previewCardBorder(resolved, scheme, pack)?.width)
         assertEquals(0.dp, previewCardTopRuleWidth(resolved))
+        assertEquals(RoundedCornerShape(4.dp), resolved.radioShape)
+        assertEquals(9.dp, resolved.densityTokens.listSpacing)
+        assertEquals(9.dp, resolved.listSpacing)
+        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3084,6 +3104,11 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
         )
         assertEquals(PreviewCardChrome.CRT_TERMINAL, pipBoyResolved.previewCardChrome)
+        assertEquals(CircleShape, pipBoyResolved.radioShape)
+        assertEquals(10.dp, pipBoyResolved.densityTokens.listSpacing)
+        assertEquals(10.dp, pipBoyResolved.listSpacing)
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
+        assertEquals(1.5.dp, pipBoyResolved.controlBorderWidth)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -3638,6 +3663,52 @@ class LookTokenAndControlContractTest {
 
         // Production byKey() retains its safe fallback to ALL.first() ("ink") for unknown keys.
         assertEquals(Palettes.ALL.first().key, Palettes.byKey("neon_cyber").key)
+    }
+
+    @Test
+    fun cyberpunkAndThemedControlRobolectricTestsUseResolvablePaletteKeys() {
+        val guardedTestFiles = listOf(
+            "src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkShellTelemetryAndChromeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/AvatarComplexityXRayComposeRobolectricTest.kt",
+        )
+        val directCallPattern = Regex("""Palettes\.(?:byKey|requireByKey)\(\s*"([^"]+)"\s*\)""")
+        val paletteKeyListPattern = Regex("""paletteKeys\s*=\s*listOf\(([^)]+)\)""")
+        val quotedStringPattern = Regex(""""([^"]+)"""")
+
+        for (relPath in guardedTestFiles) {
+            val source = readAppSource(relPath)
+            val discoveredKeys = mutableListOf<String>()
+
+            var directMatch = directCallPattern.find(source)
+            while (directMatch != null) {
+                discoveredKeys += directMatch.groupValues[1]
+                directMatch = directMatch.next()
+            }
+
+            var listMatch = paletteKeyListPattern.find(source)
+            while (listMatch != null) {
+                val listBody = listMatch.groupValues[1]
+                var keyMatch = quotedStringPattern.find(listBody)
+                while (keyMatch != null) {
+                    discoveredKeys += keyMatch.groupValues[1]
+                    keyMatch = keyMatch.next()
+                }
+                listMatch = listMatch.next()
+            }
+
+            assertTrue(
+                "Expected at least one literal palette key in $relPath",
+                discoveredKeys.isNotEmpty(),
+            )
+            for (key in discoveredKeys) {
+                assertNotNull(
+                    "Palette key '$key' in $relPath must resolve to a registered canonical palette or alias",
+                    Palettes.resolveKey(key),
+                )
+            }
+        }
     }
 
     @Test

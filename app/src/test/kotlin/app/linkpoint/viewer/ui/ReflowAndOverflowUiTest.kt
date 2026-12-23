@@ -111,9 +111,11 @@ class ReflowAndOverflowUiTest {
     @Test
     fun peopleScreensEliminateHorizontalScrollActionTraps() {
         val src = uiFile("PeopleScreens.kt")
-        assertFalse(
-            "PeopleScreens.kt should not use horizontalScroll strips for friend/radar actions",
-            src.contains(".horizontalScroll("),
+        assertEquals(
+            "PeopleScreens.kt may only use horizontalScroll for its segmented subscreen filter strip, " +
+                "not for friend/radar action strips",
+            1,
+            src.split(".horizontalScroll(").size - 1,
         )
         assertTrue(src.contains("ThemedFlowActionRow("))
         assertTrue(src.contains("friend_more_"))
@@ -172,7 +174,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 14 verified horizontalScroll sites under
+        // Explicit allowlist of the 17 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
@@ -186,6 +188,10 @@ class ReflowAndOverflowUiTest {
             "DesktopFloatersHost.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
+            // 2: Offline hub inventory filter strip & folder breadcrumb trail
+            "OfflineInventoryTab.kt" to 2,
+            // 1: Segmented people subscreen filter strip
+            "PeopleScreens.kt" to 1,
             // 3: Pip-Boy inventory terminal horizontal strips
             "PipBoyInventoryTerminal.kt" to 3,
             // 3: Shared adaptive compact nav bar primitives
@@ -208,7 +214,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 14 documented non-chip horizontalScroll sites are permitted under ui/. " +
+            "Only the 17 documented non-chip horizontalScroll sites are permitted under ui/. " +
                 "Migrate chip/button strips to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -288,7 +294,7 @@ class ReflowAndOverflowUiTest {
         // New maxLines = 1 button labels must specify overflow = TextOverflow.Ellipsis.
         val allowlist: Map<String, Int> = linkedMapOf(
             // Pre-existing single-line button labels outside this migration scope
-            "ChatScreen.kt" to 2,
+            "ChatScreen.kt" to 1,
             "DesktopCameraHud.kt" to 1,
             "HopItineraryHudPill.kt" to 4,
             "HopItineraryPanel.kt" to 1,

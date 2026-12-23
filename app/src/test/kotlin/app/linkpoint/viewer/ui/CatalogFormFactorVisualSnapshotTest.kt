@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.PaletteDef
+import app.linkpoint.viewer.theme.Palettes
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,16 +36,27 @@ import java.util.TimeZone
  */
 object CatalogVisualSnapshotSpec {
     const val BUCKET_COMPACT_PHONE_360DP = "compact_phone_360dp"
+    const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compact_phone_360dp_light"
     const val BUCKET_FOLDABLE_BOOK_600DP = "foldable_book_600dp"
     const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
     const val BUCKET_TABLET_1024DP = "tablet_1024dp"
 
     const val BUCKET_FONT_SCALE_1_5X = "font_scale_1.5x"
+    const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
     const val BUCKET_DENSITY_COMPACT = "density_compact"
-    const val BUCKET_DENSITY_COMFORTABLE = "density_comfortable"
+    const val BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X = "foldable_book_font_scale_1.5x"
+    const val BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X = "foldable_tabletop_font_scale_1.5x"
+    const val BUCKET_TABLET_DENSITY_COMPACT = "tablet_density_compact"
 
     /**
-     * The four required form-factor and posture buckets captured for every canonical screen in
+     * Verified light palette from [Palettes.ALL] used for the 23-screen light-theme catalog sweep.
+     */
+    val LIGHT_CATALOG_PALETTE: PaletteDef = Palettes.byKey("material_design").also {
+        require(it.light) { "Expected 'material_design' palette to be a light palette" }
+    }
+
+    /**
+     * The four required dark form-factor and posture buckets captured for every canonical screen in
      * [CatalogScreenRegistry.ENTRIES].
      */
     val REQUIRED_FORM_FACTOR_BUCKETS: List<String> = listOf(
@@ -54,8 +67,21 @@ object CatalogVisualSnapshotSpec {
     )
 
     /**
-     * Representative core and tooling screens verified under `1.5x` font scale and
-     * [DensityProfile.COMPACT] / [DensityProfile.COMFORTABLE] density profiles.
+     * Required light-palette buckets captured for every canonical screen in
+     * [CatalogScreenRegistry.ENTRIES].
+     */
+    val REQUIRED_LIGHT_BUCKETS: List<String> = listOf(
+        BUCKET_COMPACT_PHONE_360DP_LIGHT,
+    )
+
+    /**
+     * All buckets that must cover every canonical screen in [CatalogScreenRegistry.ENTRIES].
+     */
+    val ALL_FULL_CATALOG_BUCKETS: List<String> = REQUIRED_FORM_FACTOR_BUCKETS + REQUIRED_LIGHT_BUCKETS
+
+    /**
+     * Representative core and tooling screens verified under large font scales (`1.5x` and `2.0x`),
+     * foldable accessibility postures, and [DensityProfile.COMPACT] density profiles.
      */
     val REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS: List<String> = listOf(
         "chat",
@@ -67,8 +93,11 @@ object CatalogVisualSnapshotSpec {
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(
         BUCKET_FONT_SCALE_1_5X,
+        BUCKET_FONT_SCALE_2_0X,
         BUCKET_DENSITY_COMPACT,
-        BUCKET_DENSITY_COMFORTABLE,
+        BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X,
+        BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X,
+        BUCKET_TABLET_DENSITY_COMPACT,
     )
 
     fun snapshotFileName(screenId: String, bucket: String): String = "catalog_${screenId}_$bucket.png"
@@ -180,8 +209,30 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLightAll23CanonicalScreensSnapshots() {
+        val entries = CatalogScreenRegistry.ENTRIES
+        assertEquals("Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES", 23, entries.size)
+        captureCatalogEntries(
+            entries = entries,
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_LIGHT,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_LIGHT,
         )
     }
 
@@ -199,6 +250,7 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.BOOK,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_BOOK_600DP,
         )
@@ -218,6 +270,7 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.TABLETOP,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP,
         )
@@ -237,6 +290,7 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_1024DP,
         )
@@ -254,8 +308,27 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.5f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun representativeCoreScreensFontScale200PercentSnapshots() {
+        captureCatalogEntries(
+            entries = representativeEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
         )
     }
 
@@ -271,6 +344,7 @@ class CatalogFormFactorVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
                 densityProfile = DensityProfile.COMPACT,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_DENSITY_COMPACT,
@@ -278,20 +352,57 @@ class CatalogFormFactorVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun representativeCoreScreensComfortableDensitySnapshots() {
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun representativeCoreScreensFoldableBookFontScale150PercentSnapshots() {
         captureCatalogEntries(
             entries = representativeEntries(),
             config = FormFactorMatrixConfig(
-                name = CatalogVisualSnapshotSpec.BUCKET_DENSITY_COMFORTABLE,
-                viewportWidthDp = 360f,
+                name = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun representativeCoreScreensFoldableTabletopFontScale150PercentSnapshots() {
+        captureCatalogEntries(
+            entries = representativeEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X,
+                viewportWidthDp = 600f,
                 viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun representativeCoreScreensTabletCompactDensitySnapshots() {
+        captureCatalogEntries(
+            entries = representativeEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_DENSITY_COMPACT,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
-                useSplitHost = false,
-                densityProfile = DensityProfile.COMFORTABLE,
+                useSplitHost = true,
+                useShellChrome = true,
+                densityProfile = DensityProfile.COMPACT,
             ),
-            bucket = CatalogVisualSnapshotSpec.BUCKET_DENSITY_COMFORTABLE,
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_DENSITY_COMPACT,
         )
     }
 
