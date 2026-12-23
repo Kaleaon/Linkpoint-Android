@@ -8,6 +8,7 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -21,6 +22,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 
 /** Aggregated server fee quote for cross-grid `.oxp` asset uploads. */
@@ -62,7 +67,8 @@ sealed interface OxpImportOutcome {
         val restoredItemsCount: Int,
         val linked: Boolean,
         val localIds: List<Long>,
-        val skippedContentsCount: Int = 0,
+        val skippedItemsCount: Int = 0,
+        val skippedContentsCount: Int = skippedItemsCount,
         val skippedUnsupportedAssetsCount: Int = 0,
         val warnings: List<String> = emptyList(),
     ) : OxpImportOutcome
@@ -76,6 +82,7 @@ sealed interface OxpImportOutcome {
         val uploadedAssetsCount: Int,
         val restoredItemsCount: Int,
         val localIds: List<Long>,
+        val skippedItemsCount: Int = 0,
     ) : OxpImportOutcome
 
     data class Interrupted(
@@ -84,6 +91,7 @@ sealed interface OxpImportOutcome {
         val restoredItemsCount: Int,
         val localIds: List<Long>,
         val reason: String,
+        val skippedItemsCount: Int = 0,
     ) : OxpImportOutcome
 
     data class Failed(
@@ -92,6 +100,7 @@ sealed interface OxpImportOutcome {
         val restoredItemsCount: Int,
         val localIds: List<Long>,
         val cause: Throwable,
+        val skippedItemsCount: Int = 0,
     ) : OxpImportOutcome
 }
 
@@ -112,6 +121,7 @@ interface OxpImportSession {
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
     val scene: SceneStore
+    val inventory: StateFlow<InventoryState>
     val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>>
 
     suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote
@@ -164,6 +174,7 @@ class ViewerSessionOxpImportAdapter(
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
     override val scene: SceneStore get() = session.scene
+    override val inventory: StateFlow<InventoryState> get() = session.inventory
     override val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> get() = session.objectProperties
 
     override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = session.requestTextureUploadQuote(name = name, description = description)
@@ -401,7 +412,7 @@ class OxpImportCoordinator(
         var completedSteps = 0
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
-        var skippedContentsCount = 0
+        var skippedItemsCount = 0
         var skippedUnsupportedAssetsCount = 0
         val warnings = ArrayList<String>()
         val uploadedByOriginalId = LinkedHashMap<UUID, UploadedAssetResult>()
@@ -421,6 +432,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         reason = "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
+                        skippedItemsCount = skippedItemsCount,
                     )
                 }
                 val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
@@ -461,8 +473,8 @@ class OxpImportCoordinator(
                     -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
 
                     OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
-                        val rewrittenBytes = rewriteMaterialAssetBytes(asset.bytes, remappedAssetIds)
-                        session.uploadMaterialAsset(assetName, rewrittenBytes, uploadDesc, quote)
+                        val preparedBytes = rewriteMaterialAssetTextureUuids(asset.bytes, remappedAssetIds)
+                        session.uploadMaterialAsset(assetName, preparedBytes, uploadDesc, quote)
                     }
 
                     OxpArchiveCodec.ASSET_TYPE_SOUND,
@@ -519,6 +531,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         reason = "Disconnected after rezzing ${rezzedLocalIds.size} of ${archive.linkset.size} prims",
+                        skippedItemsCount = skippedItemsCount,
                     )
                 }
                 onProgress(
@@ -559,6 +572,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         reason = "Disconnected awaiting ObjectUpdate for ${prim.name}",
+                        skippedItemsCount = skippedItemsCount,
                     )
                 } else {
                     OxpImportOutcome.Failed(
@@ -567,6 +581,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         cause = IllegalStateException("Timed out awaiting ObjectUpdate for ${prim.name}"),
+                        skippedItemsCount = skippedItemsCount,
                     )
                 }
 
@@ -675,6 +690,7 @@ class OxpImportCoordinator(
                             restoredItemsCount = restoredItemsCount,
                             localIds = rezzedLocalIds.toList(),
                             reason = "Disconnected while restoring ${contentItem.name}",
+                            skippedItemsCount = skippedItemsCount,
                         )
                     }
                     onProgress(
@@ -691,35 +707,44 @@ class OxpImportCoordinator(
                             activeLabel = contentItem.name,
                         ),
                     )
-                    val uploaded = contentItem.assetId?.let { uploadedByOriginalId[it] }
-                        ?: uploadedByOriginalId[contentItem.itemId]
-                    if (
-                        uploaded != null &&
-                        uploaded.assetId != Llsd.NIL_UUID &&
-                        uploaded.inventoryItemId != Llsd.NIL_UUID
-                    ) {
-                        val owner = session.selfId ?: Llsd.NIL_UUID
-                        val invItem = InventoryItem(
-                            id = uploaded.inventoryItemId,
-                            parentId = uploaded.folderId,
-                            name = contentItem.name,
-                            assetType = contentItem.assetType,
-                            invType = contentItem.invType,
-                            description = contentItem.description,
-                            assetId = uploaded.assetId,
-                            flags = contentItem.flags.toInt(),
-                            creatorId = owner,
-                            ownerId = owner,
-                            baseMask = contentItem.permissions.baseMask,
-                            ownerMask = contentItem.permissions.ownerMask,
-                            groupMask = contentItem.permissions.groupMask,
-                            everyoneMask = contentItem.permissions.everyoneMask,
-                            nextOwnerMask = contentItem.permissions.nextOwnerMask,
-                        )
+                    val invItem = if (uploadBundledAssets) {
+                        val uploaded = contentItem.assetId?.let { uploadedByOriginalId[it] }
+                            ?: uploadedByOriginalId[contentItem.itemId]
+                        if (
+                            uploaded != null &&
+                            uploaded.assetId != Llsd.NIL_UUID &&
+                            uploaded.inventoryItemId != Llsd.NIL_UUID &&
+                            uploaded.folderId != Llsd.NIL_UUID
+                        ) {
+                            val owner = session.selfId ?: Llsd.NIL_UUID
+                            InventoryItem(
+                                id = uploaded.inventoryItemId,
+                                parentId = uploaded.folderId,
+                                name = contentItem.name,
+                                assetType = contentItem.assetType,
+                                invType = contentItem.invType,
+                                description = contentItem.description,
+                                assetId = uploaded.assetId,
+                                flags = contentItem.flags.toInt(),
+                                creatorId = owner,
+                                ownerId = owner,
+                                baseMask = contentItem.permissions.baseMask,
+                                ownerMask = contentItem.permissions.ownerMask,
+                                groupMask = contentItem.permissions.groupMask,
+                                everyoneMask = contentItem.permissions.everyoneMask,
+                                nextOwnerMask = contentItem.permissions.nextOwnerMask,
+                            )
+                        } else {
+                            null
+                        }
+                    } else {
+                        findRestorableAgentInventoryItem(session.inventory.value, contentItem)
+                    }
+                    if (invItem != null) {
                         session.copyInventoryToTask(assignedLocalId, invItem)
                         restoredItemsCount++
                     } else {
-                        skippedContentsCount++
+                        skippedItemsCount++
                     }
                     completedSteps++
                 }
@@ -736,6 +761,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         reason = "Disconnected before linking ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
                     )
                 }
                 onProgress(
@@ -770,6 +796,7 @@ class OxpImportCoordinator(
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
                         reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
                     )
                 }
                 session.updateObjectFlags(
@@ -787,7 +814,8 @@ class OxpImportCoordinator(
                 restoredItemsCount = restoredItemsCount,
                 linked = linked,
                 localIds = rezzedLocalIds.toList(),
-                skippedContentsCount = skippedContentsCount,
+                skippedItemsCount = skippedItemsCount,
+                skippedContentsCount = skippedItemsCount,
                 skippedUnsupportedAssetsCount = skippedUnsupportedAssetsCount,
                 warnings = warnings.toList(),
             )
@@ -797,6 +825,7 @@ class OxpImportCoordinator(
                 uploadedAssetsCount = uploadedAssetsCount,
                 restoredItemsCount = restoredItemsCount,
                 localIds = rezzedLocalIds.toList(),
+                skippedItemsCount = skippedItemsCount,
             )
         } catch (e: Exception) {
             if (session.state.value != ConnectionState.CONNECTED) {
@@ -806,6 +835,7 @@ class OxpImportCoordinator(
                     restoredItemsCount = restoredItemsCount,
                     localIds = rezzedLocalIds.toList(),
                     reason = e.message ?: "Connection lost",
+                    skippedItemsCount = skippedItemsCount,
                 )
             } else {
                 OxpImportOutcome.Failed(
@@ -814,6 +844,7 @@ class OxpImportCoordinator(
                     restoredItemsCount = restoredItemsCount,
                     localIds = rezzedLocalIds.toList(),
                     cause = e,
+                    skippedItemsCount = skippedItemsCount,
                 )
             }
         }
@@ -854,12 +885,12 @@ class OxpImportCoordinator(
         }
         .sortedWith(
             compareBy<OxpBundledAsset>(
-                { uploadSortPriority(it.assetType) },
+                { uploadOrderTier(it.assetType) },
                 { it.assetId.toString() },
             ),
         )
 
-    private fun uploadSortPriority(assetType: Int): Int = when (assetType) {
+    private fun uploadOrderTier(assetType: Int): Int = when (assetType) {
         OxpArchiveCodec.ASSET_TYPE_TEXTURE,
         OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
         OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
@@ -872,6 +903,29 @@ class OxpImportCoordinator(
         else -> 2
     }
 
+    private fun findRestorableAgentInventoryItem(
+        inventory: InventoryState,
+        contentItem: OxpInventoryItem,
+    ): InventoryItem? {
+        val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+        var fallbackMatch: InventoryItem? = null
+        for ((folderId, folderItems) in inventory.items) {
+            if (folderId == Llsd.NIL_UUID || inventory.isLibraryFolder(folderId)) continue
+            for (item in folderItems) {
+                if (item.id == Llsd.NIL_UUID || item.parentId == Llsd.NIL_UUID) continue
+                if (item.isLink || inventory.isLibraryItem(item) || inventory.isItemInTrash(item)) continue
+                if (item.assetId != targetAssetId) continue
+                if (item.assetType == contentItem.assetType) {
+                    return item
+                }
+                if (fallbackMatch == null) {
+                    fallbackMatch = item
+                }
+            }
+        }
+        return fallbackMatch
+    }
+
     private fun isUploadableOggSound(bytes: ByteArray): Boolean {
         val info = try {
             OggInfo.parse(bytes)
@@ -881,60 +935,6 @@ class OxpImportCoordinator(
         return info.sampleRate == 44_100 &&
             info.totalSamples > 0L &&
             info.durationSeconds <= 30.05f
-    }
-
-    private fun rewriteMaterialAssetBytes(
-        bytes: ByteArray,
-        remappedAssetIds: Map<UUID, UUID>,
-    ): ByteArray {
-        val envelope = try {
-            LlsdBinary.parse(bytes).value as? Map<*, *>
-        } catch (_: Exception) {
-            null
-        }
-        if (envelope != null) {
-            val version = envelope["version"] as? String
-            val type = envelope["type"] as? String
-            val data = envelope["data"] as? String
-            if (version in GltfMaterial.ACCEPTED_ASSET_VERSIONS && type == GltfMaterial.ASSET_TYPE && data != null) {
-                val parsed = try {
-                    GltfMaterial.parseGltf(data)
-                } catch (_: Exception) {
-                    return bytes
-                }
-                val rewritten = remapGltfMaterialTextures(parsed, remappedAssetIds)
-                return LlsdBinary.encode(
-                    mapOf(
-                        "version" to version,
-                        "type" to GltfMaterial.ASSET_TYPE,
-                        "data" to rewritten.toGltfJson(),
-                    ),
-                )
-            }
-        }
-        val parsedRaw = try {
-            GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
-        } catch (_: Exception) {
-            return bytes
-        }
-        return remapGltfMaterialTextures(parsedRaw, remappedAssetIds)
-            .toGltfJson()
-            .toByteArray(Charsets.UTF_8)
-    }
-
-    private fun remapGltfMaterialTextures(
-        material: GltfMaterial,
-        remappedAssetIds: Map<UUID, UUID>,
-    ): GltfMaterial {
-        if (remappedAssetIds.isEmpty()) return material
-        val remappedSlots = material.textures.mapValues { (_, texId) -> remappedAssetIds[texId] ?: texId }
-        val remappedSpec = material.specularTextureId?.let { remappedAssetIds[it] ?: it }
-        val remappedSpecColor = material.specularColorTextureId?.let { remappedAssetIds[it] ?: it }
-        return material.copy(
-            textures = remappedSlots,
-            specularTextureId = remappedSpec,
-            specularColorTextureId = remappedSpecColor,
-        )
     }
 
     private fun filterContentsForRestore(
@@ -1156,6 +1156,61 @@ class OxpImportCoordinator(
     companion object {
         const val MAX_LINKSET_PRIMS: Int = 255
     }
+}
+
+/**
+ * Rewrite embedded texture UUIDs inside a bundled glTF 2.0 PBR material asset (supporting both
+ * Second Life LLSD `{version, type, data}` envelopes and raw glTF 2.0 UTF-8 JSON) using
+ * [remappedAssetIds]. Unrecognized or unchanged payloads are returned unmodified.
+ */
+internal fun rewriteMaterialAssetTextureUuids(
+    bytes: ByteArray,
+    remappedAssetIds: Map<UUID, UUID>,
+): ByteArray {
+    if (remappedAssetIds.isEmpty() || bytes.isEmpty()) return bytes
+    val envelope = runCatching { LlsdBinary.parse(bytes).value as? Map<*, *> }.getOrNull()
+    val version = envelope?.get("version") as? String
+    val type = envelope?.get("type") as? String
+    val data = envelope?.get("data") as? String
+    if (version in GltfMaterial.ACCEPTED_ASSET_VERSIONS && type == GltfMaterial.ASSET_TYPE && data != null) {
+        val rewrittenData = rewriteGltfJsonTextureUuids(data, remappedAssetIds)
+        if (rewrittenData == data) return bytes
+        val updatedEnvelope = LinkedHashMap<String, Any?>(envelope.size)
+        for ((key, value) in envelope) {
+            if (key is String) {
+                updatedEnvelope[key] = value
+            }
+        }
+        updatedEnvelope["data"] = rewrittenData
+        return LlsdBinary.encode(updatedEnvelope)
+    }
+
+    val rawJson = bytes.toString(Charsets.UTF_8)
+    val rewrittenJson = rewriteGltfJsonTextureUuids(rawJson, remappedAssetIds)
+    return if (rewrittenJson == rawJson) bytes else rewrittenJson.toByteArray(Charsets.UTF_8)
+}
+
+private fun rewriteGltfJsonTextureUuids(
+    gltfJson: String,
+    remappedAssetIds: Map<UUID, UUID>,
+): String {
+    val root = runCatching { Json.parseToJsonElement(gltfJson) as? JsonObject }.getOrNull() ?: return gltfJson
+    val images = root["images"] as? JsonArray ?: return gltfJson
+    if (images.isEmpty()) return gltfJson
+
+    var changed = false
+    val rewrittenImages = images.map { element ->
+        val obj = element as? JsonObject ?: return@map element
+        val uriPrimitive = obj["uri"] as? JsonPrimitive ?: return@map element
+        if (!uriPrimitive.isString) return@map element
+        val parsedUuid = runCatching { UUID.fromString(uriPrimitive.content) }.getOrNull() ?: return@map element
+        val remapped = remappedAssetIds[parsedUuid] ?: return@map element
+        if (remapped == parsedUuid) return@map element
+        changed = true
+        JsonObject(obj.toMutableMap().apply { put("uri", JsonPrimitive(remapped.toString())) })
+    }
+    if (!changed) return gltfJson
+    return JsonObject(root.toMutableMap().apply { put("images", JsonArray(rewrittenImages)) }).toString()
 }
 
 /** Pure-Kotlin parcel preflight evaluator for Firestorm `.oxp` v2 linkset imports. */

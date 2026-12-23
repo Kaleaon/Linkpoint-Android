@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -100,15 +101,18 @@ fun ThemedDateTimePickerRow(
     timeTestTag: String = "time_picker_trigger",
 ) {
     val ctx = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val is24Hour = remember(ctx) { DateFormat.is24HourFormat(ctx) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
-    val formattedDate = remember(dateTime.toLocalDate()) {
-        formatPickerDateLabel(dateTime.toLocalDate())
+    val formattedDate = remember(dateTime.toLocalDate(), activeLocaleTags, activeLocale) {
+        formatPickerDateLabel(dateTime.toLocalDate(), locale = activeLocale)
     }
-    val formattedTime = remember(dateTime.toLocalTime(), is24Hour) {
-        formatPickerTimeLabel(dateTime.toLocalTime(), is24Hour)
+    val formattedTime = remember(dateTime.toLocalTime(), is24Hour, activeLocaleTags, activeLocale) {
+        formatPickerTimeLabel(dateTime.toLocalTime(), is24Hour, locale = activeLocale)
     }
 
     Row(
