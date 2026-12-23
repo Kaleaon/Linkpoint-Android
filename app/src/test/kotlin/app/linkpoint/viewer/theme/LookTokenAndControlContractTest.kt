@@ -4385,6 +4385,116 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun pressResolvesEditorialDesktopAdaptationAndGuardedFloaterChromeAcrossAll64Palettes() {
+        val pressPack = LayoutPacks.PRESS
+        val pressDa = pressPack.desktopAdaptation
+        assertEquals(DesktopHeaderStyle.EDITORIAL, pressDa.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.QUIET, pressDa.windowChrome.cornerStyle)
+        assertEquals(3.dp, pressDa.windowChrome.panelRadius)
+        assertEquals(2.dp, pressDa.windowChrome.controlRadius)
+        assertEquals(1.dp, pressDa.windowChrome.borderWidth)
+        assertEquals(DesktopTextTransform.NONE, pressDa.menuBar.textTransform)
+        assertEquals(0.08f, pressDa.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(3.dp, pressDa.menuBar.dropdownRadius)
+        assertEquals(2.dp, pressDa.taskbar.buttonRadius)
+        assertEquals(2.dp, pressDa.taskbar.quickChatBorderRadius)
+        assertEquals(3.dp, pressDa.cameraHud.panelRadius)
+        assertEquals(2.dp, pressDa.cameraHud.buttonRadius)
+        assertFalse("PRESS desktopAdaptation must disable sweep elbow bar", pressDa.sweep.showElbowBar)
+        assertTrue("LayoutPacks.ALL must expose overridden PRESS", pressPack in LayoutPacks.ALL)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pressPack)
+            val extra = buildLinkpointExtraColors(palette, pressPack, scheme)
+            for (paletteDesktopOverride in listOf(palette.desktopAdaptation, null)) {
+                val resolvedLook = LookResolver.resolve(
+                    layout = pressPack,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = paletteDesktopOverride,
+                )
+                val da = resolvedLook.desktopAdaptation
+                assertEquals("${palette.key} Press must retain editorial desktopAdaptation", pressDa, da)
+                assertEquals(DesktopHeaderStyle.EDITORIAL, da.windowChrome.headerStyle)
+                assertEquals(DesktopCornerStyle.QUIET, da.windowChrome.cornerStyle)
+                assertEquals(3.dp, da.windowChrome.panelRadius)
+                assertEquals(2.dp, da.windowChrome.controlRadius)
+                assertEquals(DesktopTextTransform.NONE, da.menuBar.textTransform)
+                assertEquals(0.08f, da.menuBar.letterSpacingEm, 0.0001f)
+                assertEquals(3.dp, da.menuBar.dropdownRadius)
+                assertEquals(2.dp, da.taskbar.buttonRadius)
+                assertEquals(2.dp, da.taskbar.quickChatBorderRadius)
+                assertEquals(3.dp, da.cameraHud.panelRadius)
+                assertEquals(2.dp, da.cameraHud.buttonRadius)
+                assertFalse("${palette.key} Press sweep.showElbowBar must remain false", da.sweep.showElbowBar)
+
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        val tag = "${palette.key}/press active=$isActive shaded=$isShaded"
+                        assertEquals("$tag headerStyle", DesktopHeaderStyle.EDITORIAL, chrome.headerStyle)
+                        assertEquals("$tag cornerStyle", DesktopCornerStyle.QUIET, chrome.cornerStyle)
+                        assertFalse("$tag must never resolve LCARS sweep desk", chrome.isSweepDesk)
+                        assertFalse("$tag must never resolve glass chrome", chrome.isGlassChrome)
+                        assertFalse("$tag must never show elbow bar", chrome.showElbowBar)
+                        assertFalse("$tag must never show elbow badge", chrome.elbowBadge.visible)
+                        assertEquals("$tag panelRadius", 3.dp, chrome.panelRadius)
+                        assertEquals("$tag controlRadius", 2.dp, chrome.controlRadius)
+                        assertEquals("$tag borderWidth", 1.dp, chrome.borderWidth)
+                        val expectedShape = RoundedCornerShape(if (isShaded) 2.25.dp else 3.dp)
+                        assertEquals("$tag quiet rounded shape", expectedShape, chrome.shape)
+                        assertEquals("$tag actionButtonShape", RoundedCornerShape(2.dp), chrome.actionButtonShape)
+
+                        assertMinContrast(
+                            "$tag titleBarForeground on titleBarBackground",
+                            chrome.titleBarForeground,
+                            chrome.titleBarBackground,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                        assertNotNull("$tag border must be present", borderColor)
+                        assertMinContrast(
+                            "$tag floater border on windowSurface",
+                            borderColor!!,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Guard direct resolveFloaterChrome fallback when a non-editorial DesktopAdaptation sets LCARS/GLASS or showElbowBar=true
+        val fallbackPalette = Palettes.byKey("material_design_dark")
+        val fallbackScheme = buildLinkpointColorScheme(fallbackPalette, pressPack)
+        val fallbackAdaptations = listOf(
+            CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+            LayoutPacks.LCARS.desktopAdaptation,
+            LayoutPacks.FRUTIGER_AERO.desktopAdaptation,
+        )
+        for (fallbackDa in fallbackAdaptations) {
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val guarded = LookResolver.resolveFloaterChrome(
+                        layout = pressPack,
+                        colorScheme = fallbackScheme,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        desktopAdaptation = fallbackDa,
+                    )
+                    assertEquals(DesktopHeaderStyle.EDITORIAL, guarded.headerStyle)
+                    assertEquals(DesktopCornerStyle.QUIET, guarded.cornerStyle)
+                    assertFalse(guarded.isSweepDesk)
+                    assertFalse(guarded.isGlassChrome)
+                    assertFalse(guarded.showElbowBar)
+                    assertFalse(guarded.elbowBadge.visible)
+                }
+            }
+        }
+    }
+
+    @Test
     fun stargateCommandFloaterChromeResolvesCutCornerShapesAndTacticalFrameFlag() {
         val scheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.STARGATE)
         val extra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.STARGATE, scheme)
