@@ -350,6 +350,28 @@
     <string name="notif_channel_event_reminders_name">Recordatorios de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Se eliminó %1$d prim</item>
+        <item quantity="many">Se eliminaron %1$d prims</item>
+        <item quantity="other">Se eliminaron %1$d prims</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Crear prim</string>
+    <string name="offline_build_edit_kind_delete">Eliminar prim</string>
+    <string name="offline_build_edit_kind_nudge">Ajuste fino</string>
+    <string name="offline_build_edit_kind_position">Posición</string>
+    <string name="offline_build_edit_kind_prim_params">Parámetros de forma</string>
+    <string name="offline_build_edit_kind_rotation">Rotación</string>
+    <string name="offline_build_edit_kind_scale">Escala</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Se rehízo %1$s (%2$d prim)</item>
+        <item quantity="many">Se rehízo %1$s (%2$d prims)</item>
+        <item quantity="other">Se rehízo %1$s (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Se deshizo %1$s (%2$d prim)</item>
+        <item quantity="many">Se deshizo %1$s (%2$d prims)</item>
+        <item quantity="other">Se deshizo %1$s (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Cubo</string>
     <string name="offline_build_shape_cylinder">Cilindro</string>
     <string name="offline_build_shape_prism">Prisma</string>
@@ -1109,6 +1131,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CÁM</string>
     <string name="shell_desktop_floater_open">Abrir</string>
+    <string name="shell_desktop_menu_build">Construir</string>
+    <string name="shell_desktop_menu_edit">Editar</string>
+    <string name="shell_desktop_menu_file">Archivo</string>
+    <string name="shell_desktop_menu_help">Ayuda</string>
+    <string name="shell_desktop_menu_view">Ver</string>
+    <string name="shell_desktop_menu_world">Mundo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat cercano…</string>
     <string name="shell_desktop_say_button">DECIR</string>
     <string name="shell_desktop_theme_studio">Estudio de temas</string>

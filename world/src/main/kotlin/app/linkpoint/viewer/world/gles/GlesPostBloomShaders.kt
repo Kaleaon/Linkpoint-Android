@@ -62,6 +62,17 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             uniform float uSsrEnabled;
             uniform float uSsrStrength;
             uniform float uSsrHdrTarget;
+            uniform vec4 uSplitWipeParams;
+            uniform int uRefToneMapper;
+            uniform float uRefGradeExposureEv;
+            uniform float uRefContrast;
+            uniform float uRefSaturation;
+            uniform vec2 uRefWhiteBalance;
+            uniform vec4 uRefShadowsBalance;
+            uniform vec4 uRefMidtonesBalance;
+            uniform vec4 uRefHighlightsBalance;
+            uniform vec4 uRefThreeWayRanges;
+            uniform vec4 uRefVignetteParams;
             ${d.outDecl}
 
             ${GlesShaderCatalog.acesFilmSnippet("            ")}
@@ -265,18 +276,47 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                 return clamp(mix(vec3(outLuma), contrasted, uSaturation), 0.0, 1.0);
             }
 
-            vec3 applyVignette(vec3 col, vec2 uv) {
-                if (uVignetteParams.w <= 0.5) return col;
+            vec3 applyRefCinematicGrade(vec3 hdr) {
+                float effectiveBaseExposure = (uHdrInput > 0.5) ? uExposure : 1.0;
+                vec3 col = max(hdr * effectiveBaseExposure * exp2(uRefGradeExposureEv + uAdaptiveExposureEv), vec3(0.0));
+                float temp = uRefWhiteBalance.x * 0.22;
+                float tint = uRefWhiteBalance.y * 0.18;
+                col *= vec3(1.0 + temp + tint * 0.5, 1.0 - tint, 1.0 - temp + tint * 0.5);
+                col = max(col, vec3(0.0));
+
+                float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                float sWeight = 1.0 - smoothstep(uRefThreeWayRanges.x, uRefThreeWayRanges.y, luma);
+                float hWeight = smoothstep(uRefThreeWayRanges.z, uRefThreeWayRanges.w, luma);
+                float mWeight = max(0.0, 1.0 - sWeight - hWeight);
+                vec3 sCol = col * uRefShadowsBalance.rgb + vec3(uRefShadowsBalance.w * 0.18);
+                vec3 mCol = col * uRefMidtonesBalance.rgb + vec3(uRefMidtonesBalance.w * 0.18);
+                vec3 hCol = col * uRefHighlightsBalance.rgb + vec3(uRefHighlightsBalance.w * 0.18);
+                col = max(sCol * sWeight + mCol * mWeight + hCol * hWeight, vec3(0.0));
+
+                vec3 mapped = (uHdrInput > 0.5)
+                    ? linearToSrgb(applyToneMap(col, uRefToneMapper))
+                    : linearToSrgb(clamp(col, 0.0, 1.0));
+                vec3 contrasted = clamp((mapped - vec3(0.5)) * uRefContrast + vec3(0.5), 0.0, 1.0);
+                float outLuma = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
+                return clamp(mix(vec3(outLuma), contrasted, uRefSaturation), 0.0, 1.0);
+            }
+
+            vec3 applyVignetteParams(vec3 col, vec2 uv, vec4 params) {
+                if (params.w <= 0.5) return col;
                 vec2 p = abs(uv * 2.0 - vec2(1.0));
-                float mid = clamp(uVignetteParams.x, 0.0, 1.0);
-                float roundness = clamp(uVignetteParams.y, 0.0, 1.0);
-                float feather = clamp(uVignetteParams.z, 0.05, 1.0);
+                float mid = clamp(params.x, 0.0, 1.0);
+                float roundness = clamp(params.y, 0.0, 1.0);
+                float feather = clamp(params.z, 0.05, 1.0);
                 float exponent = mix(6.0, 2.0, roundness);
                 float dist = pow(pow(max(p.x, 1e-4), exponent) + pow(max(p.y, 1e-4), exponent), 1.0 / exponent);
                 float inner = max(mid * 1.25 - feather * 0.55, 0.0);
                 float outer = max(inner + feather * 1.15, inner + 0.02);
                 float vig = 1.0 - smoothstep(inner, outer, dist);
                 return col * vig;
+            }
+
+            vec3 applyVignette(vec3 col, vec2 uv) {
+                return applyVignetteParams(col, uv, uVignetteParams);
             }
 
             void main() {
@@ -478,7 +518,9 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                             sceneCol = mix(sceneCol, ssrLinear, ssrAlpha);
                         }
                     }
-                    if (uDofEnabled > 0.5) {
+                    bool useRefLook = (uSplitWipeParams.x > 0.5) && (vUv.x < uSplitWipeParams.y);
+                    float effDofEnabled = useRefLook ? uSplitWipeParams.z : uDofEnabled;
+                    if (effDofEnabled > 0.5) {
                         float coc = computeCoc(vUv);
                         vec3 dofCol = ${d.texFn}(uDofTex, vUv).rgb;
                         sceneCol = mix(sceneCol, dofCol, smoothstep(0.06, 0.85, coc));
@@ -487,12 +529,18 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     if (uBloomStrength > 0.001) {
                         vec3 bloomCol = ${d.texFn}(uBloomTex, vUv).rgb;
                         hdr += bloomCol * (uBloomStrength * 0.55);
-                        if (uBloomLensFlare > 0.5) {
+                        float effLensFlare = useRefLook ? uSplitWipeParams.w : uBloomLensFlare;
+                        if (effLensFlare > 0.5) {
                             hdr += sampleLensFlare(vUv) * (uBloomStrength * 0.35);
                         }
                     }
-                    vec3 graded = applyCinematicGrade(hdr);
-                    ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
+                    if (useRefLook) {
+                        vec3 graded = applyRefCinematicGrade(hdr);
+                        ${d.outAssign} = vec4(applyVignetteParams(graded, vUv, uRefVignetteParams), 1.0);
+                    } else {
+                        vec3 graded = applyCinematicGrade(hdr);
+                        ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
+                    }
                 }
             }
         """.trimIndent(),
