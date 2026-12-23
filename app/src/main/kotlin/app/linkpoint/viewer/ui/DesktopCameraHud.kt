@@ -52,8 +52,8 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -408,39 +408,17 @@ internal fun DesktopCameraHudTaskbarToggle(
     modifier: Modifier = Modifier,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
 ) {
-    val layout = LocalLinkpointLayout.current
-    val performHaptic = rememberHapticPerformer()
-    val buttonShape = layout.cameraHudButtonShape()
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
-    ThemedChip(
+    ThemedHudChip(
+        label = label,
+        onClick = onToggle,
+        icon = Icons.Filled.Videocam,
         selected = visible,
-        onClick = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            onToggle()
-        },
-        shape = buttonShape,
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Videocam,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        },
+        contentDescription = toggleCd,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .semantics { contentDescription = toggleCd }
             .testTag(testTag),
     )
 }
