@@ -2734,6 +2734,23 @@
     <string name="world_lsl_script_editor_discard_keep">Continua a modificare</string>
     <string name="world_lsl_script_editor_discard_title">Scartare le modifiche non salvate?</string>
     <string name="world_lsl_script_editor_download_failed">Download non riuscito: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Carica da file…</string>
+    <string name="world_lsl_script_editor_file_load_binary">Il file sembra contenere dati binari e non può essere caricato come script.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Impossibile caricare il file: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">Il file non è un testo UTF-8 valido e non può essere caricato come script.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Impossibile aprire il file selezionato.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">Il file è troppo grande per essere caricato (massimo %1$d KiB).</string>
+    <string name="world_lsl_script_editor_file_loaded">Caricato %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">Azioni file</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Le modifiche a \"%1$s\" non sono ancora state salvate. Il caricamento di un file sostituirà il contenuto attuale dell\'editor (potrai comunque annullare).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Annulla</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Sostituisci</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Sostituire lo script non salvato?</string>
+    <string name="world_lsl_script_editor_file_save">Salva su file…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Impossibile salvare il file: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Impossibile aprire il file di destinazione in scrittura.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Salva LSL preelaborato…</string>
+    <string name="world_lsl_script_editor_file_saved">Salvato %1$s</string>
     <string name="world_lsl_script_editor_find_next">Corrispondenza successiva</string>
     <string name="world_lsl_script_editor_find_placeholder">Trova…</string>
     <string name="world_lsl_script_editor_find_prev">Corrispondenza precedente</string>
@@ -3279,6 +3296,9 @@
         <item quantity="other">Importazione fallita dopo %1$d prim: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Rilevato archivio Linkpoint legacy: i prim figli sembrano usare coordinate locali rispetto al genitore. Attiva il ripristino per comporre le trasformazioni rispetto al prim radice.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Compone posizioni e rotazioni dei prim figli rispetto al prim radice prima del rez.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Ripristina coordinate locali legacy</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creazione oggetti: Consentita</string>
@@ -3314,9 +3334,9 @@
     <string name="world_parcel_section_allowed_banned">Residenti consentiti e bannati</string>
     <string name="world_parcel_section_rights_flags">Diritti e flag particella</string>
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>
-    <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Err %4$s (%5$s att)</string>
+    <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Unione %4$s · Err %5$s (%6$s att)</string>
     <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: trame %1$s · maglie %2$s · mat. %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: trame %1$s · maglie %2$s · mat. %3$s · scult. %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s coda · %2$s att · %3$s GPU (%4$sMB) · %5$s err</string>
     <string name="world_perf_overlay_hide_cd">Nascondi sovrapposizione monitor prestazioni</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (med %3$s, max %4$s)</string>
@@ -4291,7 +4311,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tocca: Cammina · Tieni premuto: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s ogg.%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatar: %1$s · Acc.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Disegno: %1$s chiamate · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>

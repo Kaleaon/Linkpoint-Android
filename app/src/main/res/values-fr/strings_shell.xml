@@ -2001,6 +2001,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
         <item quantity="other">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Espace de stockage libre insuffisant (%1$s requis, %2$s disponibles)</string>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>
