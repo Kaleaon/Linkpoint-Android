@@ -829,6 +829,12 @@ object LookResolver {
     fun isSharpBevel(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BEVEL && (layout.cornerMedium == 0.dp || layout.cornerSmall == 0.dp)
 
     /**
+     * Returns true for sharp-cornered [CardStyle.BEVEL] resolved looks such as Retro OS / Win95
+     * and Winamp Classic (`look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP`).
+     */
+    fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
+
+    /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
      * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
      */
@@ -1790,7 +1796,11 @@ object LookResolver {
             dropdownRadius = menuBar.dropdownRadius,
             dropdownShape = dropdownShape,
             dropdownShadow = menuBar.dropdownShadow,
-            dropdownShadowElevation = resolveDesktopShadowElevation(menuBar.dropdownShadow),
+            dropdownShadowElevation = if (isSharpBevel) {
+                0.dp
+            } else {
+                resolveDesktopShadowElevation(menuBar.dropdownShadow)
+            },
         )
     }
 

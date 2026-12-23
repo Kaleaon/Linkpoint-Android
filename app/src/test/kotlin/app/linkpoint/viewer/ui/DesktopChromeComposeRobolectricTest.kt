@@ -80,6 +80,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
+import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import org.junit.Assert.assertEquals
@@ -2327,6 +2328,76 @@ class DesktopChromeComposeRobolectricTest {
 
         assertEquals(NavDestination.MORE, selectedDestination)
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+    }
+
+    @Test
+    fun win95SharpBevelDesktopChrome_resolvesSquareIndicatorsDropdownItemsAndTelemetryStrip() {
+        val win95Palette = Palettes.byKey("win95_classic")
+
+        fun resolveLook(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(win95Palette, pack)
+            val extra = buildLinkpointExtraColors(win95Palette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, win95Palette.effects, win95Palette.desktopAdaptation)
+        }
+
+        val win95Look = resolveLook(LayoutPacks.WIN95)
+        val winampLook = resolveLook(LayoutPacks.WINAMP)
+        val brutalistLook = resolveLook(LayoutPacks.BRUTALIST)
+        val polishedLook = resolveLook(LayoutPacks.POLISHED)
+        val skeuoLook = resolveLook(LayoutPacks.SKEUOMORPH)
+        val aeroLook = resolveLook(LayoutPacks.FRUTIGER_AERO)
+
+        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(winampLook))
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
+
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded packs
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+        assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+
+        // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
+        var desktopModeEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = win95Palette,
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = desktopModeEnabled,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Win95 Desktop Telemetry Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Compact / non-desktop mode omits desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
+        composeRule.runOnIdle { desktopModeEnabled = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_status_strip").assertDoesNotExist()
     }
 
     private fun readTextStyle(

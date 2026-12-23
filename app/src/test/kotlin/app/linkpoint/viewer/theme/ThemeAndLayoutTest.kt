@@ -2519,6 +2519,53 @@ class ThemeAndLayoutTest {
         }
     }
 
+    @Test
+    fun isSharpBevelResolvedLook_matchesSharpBevelPacksAndSuppressesDropdownShadowElevation() {
+        val win95Palette = Palettes.byKey("win95_classic")
+        val win95Adaptation = requireNotNull(win95Palette.desktopAdaptation)
+
+        fun resolveLook(pack: LayoutPack): ResolvedLook {
+            val cs = buildLinkpointColorScheme(win95Palette, pack)
+            val extra = buildLinkpointExtraColors(win95Palette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, win95Palette.effects, win95Adaptation)
+        }
+
+        assertTrue("WIN95 ResolvedLook must be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.WIN95)))
+        assertTrue("WINAMP ResolvedLook must be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.WINAMP)))
+        assertFalse("SKEUOMORPH ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.SKEUOMORPH)))
+        assertFalse("POLISHED ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.POLISHED)))
+        assertFalse("BRUTALIST ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.BRUTALIST)))
+        assertFalse("FRUTIGER_AERO ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.FRUTIGER_AERO)))
+
+        val sharpChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = win95Adaptation,
+            isSharpBevel = true,
+        )
+        assertEquals(
+            "Sharp bevel desktop dropdown must use RectangleShape",
+            RectangleShape,
+            sharpChrome.dropdownShape,
+        )
+        assertEquals(
+            "Sharp bevel desktop dropdown must suppress blurred shadow elevation to 0.dp",
+            0.dp,
+            sharpChrome.dropdownShadowElevation,
+        )
+
+        val roundedChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = win95Adaptation,
+            isSharpBevel = false,
+        )
+        assertTrue(
+            "Non-sharp-bevel desktop dropdown must retain RoundedCornerShape when dropdownRadius > 0",
+            roundedChrome.dropdownShape is RoundedCornerShape,
+        )
+        assertTrue(
+            "Non-sharp-bevel desktop dropdown must retain non-zero shadow elevation when dropdownShadow is enabled",
+            roundedChrome.dropdownShadowElevation > 0.dp,
+        )
+    }
+
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
         val ratio = ColorContrast.contrastRatio(fg, bg)
         assertTrue(

@@ -56,7 +56,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -417,7 +416,7 @@ internal fun DesktopMenuButtonsRow(
                     onDismissRequest = {
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
-                    shape = if (isSharpBevel) RectangleShape else menuBarChrome.dropdownShape,
+                    shape = menuBarChrome.dropdownShape,
                     containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
                     shadowElevation = menuBarChrome.dropdownShadowElevation,
                     modifier = Modifier
@@ -507,6 +506,7 @@ internal fun DesktopMenuButtonsRow(
                                     )
                                     item.action?.let(dispatchAction)
                                 },
+                                shape = menuBarChrome.dropdownShape,
                                 sound = itemSound,
                                 toggleSound = itemToggleSound,
                                 modifier = Modifier.testTag("desktop_menu_item_${item.id}"),
@@ -552,7 +552,7 @@ internal fun DesktopMenuTelemetryStrip(
     val regionColor = aeroColors?.headerTitleColor ?: cs.onSurface
     val secondaryTelemetryColor = aeroColors?.inactiveTabForeground ?: cs.onSurfaceVariant
 
-    val isSharpBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && look.cornerProfile == CornerProfile.SHARP
+    val isSharpBevel = LookResolver.isSharpBevel(look)
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,

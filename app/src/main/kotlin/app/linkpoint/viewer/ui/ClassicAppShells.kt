@@ -692,7 +692,11 @@ internal fun Win95ClassicShell(
                                     .background(cs.surface)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = if (state.isDesktopMode) {
+                                    Arrangement.spacedBy(listSpacing)
+                                } else {
+                                    Arrangement.SpaceBetween
+                                },
                             ) {
                                 if (state.isDesktopMode) {
                                     DesktopMenuButtonsRow(
@@ -701,14 +705,15 @@ internal fun Win95ClassicShell(
                                             .weight(1f)
                                             .heightIn(min = 28.dp),
                                     )
+                                    DesktopMenuTelemetryStrip(state = state)
                                 } else {
                                     Win95MenuBarStrip(
                                         state = state,
                                         itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                                         modifier = Modifier.weight(1f),
                                     )
+                                    HeaderActionIcons(state)
                                 }
-                                HeaderActionIcons(state)
                             }
                         }
                     }
