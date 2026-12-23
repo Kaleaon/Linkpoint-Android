@@ -199,7 +199,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         textColor = look.cardContentColor,
     )
 
-    layout.isSharpCorners -> ViewportHoverTooltipFrameStyle(
+    layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(),
         borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),

@@ -4,6 +4,10 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.PlanarMirrorMath
+import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import java.nio.Buffer
 
@@ -563,6 +567,12 @@ internal class GlesPlanarReflectionCullingState {
     val reflCamPos = FloatArray(3)
     var reflectionFrustumCuller: FrustumCuller? = null
         private set
+    var localProbeCullingVolume: LocalProbeCullingVolume? = null
+        private set
+    var planarMirrorFrustumCuller: FrustumCuller? = null
+        private set
+    var activePlanarMirror: ResolvedPlanarMirror? = null
+        private set
     val reflectionOnlyLocalIds = HashSet<Long>()
     val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
@@ -666,14 +676,73 @@ internal class GlesPlanarReflectionCullingState {
         return waterHeight - GlesWaterPlanarReflectionPass.WATER_CLIP_BIAS_METERS
     }
 
+    fun updateLocalProbeVolume(
+        eligible: Boolean,
+        probeLocalId: Long?,
+        probeCenter: Vec3?,
+        probeScale: Vec3?,
+        drawDistanceMeters: Float,
+    ) {
+        if (!eligible || probeLocalId == null || probeCenter == null || probeScale == null) {
+            localProbeCullingVolume = null
+            return
+        }
+        val next = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = probeLocalId,
+            center = probeCenter,
+            scale = probeScale,
+            drawDistanceMeters = drawDistanceMeters,
+        )
+        val prev = localProbeCullingVolume
+        if (prev == null || prev != next) {
+            localProbeCullingVolume = next
+        }
+    }
+
+    fun updatePlanarMirrorFrustum(
+        eligible: Boolean,
+        mirror: ResolvedPlanarMirror?,
+        pose: CameraPose,
+        fovDegrees: Float,
+        safeAspect: Float,
+        near: Float,
+        farDist: Float,
+    ) {
+        if (!eligible || mirror == null) {
+            activePlanarMirror = null
+            planarMirrorFrustumCuller = null
+            return
+        }
+        activePlanarMirror = mirror
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(
+            cameraPose = pose.copy(fovYDegrees = fovDegrees),
+            planePoint = mirror.planePoint,
+            planeNormal = mirror.planeNormal,
+        )
+        planarMirrorFrustumCuller = FrustumCuller.fromCamera(
+            pose = reflectedPose,
+            aspect = safeAspect,
+            near = near,
+            far = farDist,
+        )
+    }
+
     fun filterMainOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterDrawItemsForMainPass(opaque, reflectionOnlyLocalIds, mainOpaqueScratch)
 
     fun filterMainTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterDrawItemsForMainPass(transparent, reflectionOnlyLocalIds, mainTransparentScratch)
 
-    fun filterReflectionOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForReflectionPass(opaque, reflectionFrustumCuller, reflectionOnlyLocalIds, reflOpaqueScratch)
+    fun filterReflectionOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForReflectionPass(
+        opaque,
+        reflectionFrustumCuller,
+        if (localProbeCullingVolume == null && planarMirrorFrustumCuller == null) reflectionOnlyLocalIds else emptySet(),
+        reflOpaqueScratch,
+    )
 
     fun reset() {
         reflectionFrustumCuller = null
+        localProbeCullingVolume = null
+        planarMirrorFrustumCuller = null
+        activePlanarMirror = null
         cacheValid = false
         reflectionOnlyLocalIds.clear()
     }
