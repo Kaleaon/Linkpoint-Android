@@ -456,6 +456,8 @@
     <string name="hud_visibility_action_cluster_title">Aktionsgruppe</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Lokaler Chat-Eingabebereich und Schnellverlauf</string>
     <string name="hud_visibility_bottom_chat_bar_title">Untere Chatleiste</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Schnellleiste für Kameravoreinstellungen und Grafikwerte</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Inline-Kamera-/Grafikleiste</string>
     <string name="hud_visibility_minimap_summary">Schwebendes 3D-Regions-Minikarten-Overlay</string>
     <string name="hud_visibility_minimap_title">Minikarte</string>
     <string name="hud_visibility_movement_pad_summary">Bildschirm-Joystick oder Richtungstasten</string>
@@ -1386,6 +1388,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Daten fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
@@ -2057,6 +2060,7 @@
     <string name="world_cam_state_following">Folgt %1$s</string>
     <string name="world_cam_state_orbit">Freier Orbit aktiv</string>
     <string name="world_cam_state_pan">Kameraschwenk aktiv</string>
+    <string name="world_cam_toggle_inline_strip_action">Inline-Kamera-/Grafikleiste umschalten</string>
     <string name="world_chat_channel_label">Kanal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division durch null</string>
     <string name="world_chat_error_calc_expected_number">Eine Zahl wurde erwartet</string>
@@ -2479,6 +2483,7 @@
     <string name="world_hud_panel_title">Angelegte HUDs</string>
     <string name="world_hud_quick_chip">Schnell</string>
     <string name="world_hud_quick_prefs_restore_cd">Schnelleinstellungen und HUD-Sichtbarkeit öffnen</string>
+    <string name="world_hud_reattach_loading">Inventar wird geprüft…</string>
     <string name="world_hud_reattach_unavailable">Erneut anlegen nicht verfügbar (nicht im Inventar)</string>
     <string name="world_hud_recenter_xr_chip">XR zentrieren</string>
     <string name="world_hud_restore_chip">HUD zeigen</string>
@@ -3119,6 +3124,7 @@
     <string name="world_oxp_backup_deny_not_creator">Von anderem Bewohner erstellt</string>
     <string name="world_oxp_backup_deny_not_owner">Nicht in deinem Besitz</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Export gestoppt: %1$s überschreitet das Limit von %2$d MB pro Asset für dieses Gerät.</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
     <string name="world_oxp_backup_failed_downloads_detail">%1$d Assets und %2$d Inhaltselemente konnten nicht heruntergeladen werden.</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
@@ -3127,6 +3133,7 @@
     <string name="world_oxp_backup_interrupted_summary">Verbindung während des Exports getrennt (%1$d von %2$d Assets heruntergeladen).</string>
     <string name="world_oxp_backup_inventory_load_warning">Aufgabeninventar konnte nicht geladen werden für: %1$s. Einige Inhalte fehlen möglicherweise.</string>
     <string name="world_oxp_backup_item_permitted">Erlaubt</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Assets heruntergeladen).</string>
     <string name="world_oxp_backup_open_output_error">Zieldatei konnte nicht zum Schreiben geöffnet werden.</string>
     <string name="world_oxp_backup_phase_auditing">Prims prüfen: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Herunterladen %1$d/%2$d: %3$s</string>
@@ -3184,6 +3191,7 @@
     <string name="world_oxp_import_error_missing_manifest">Im Archiv fehlt ein LLSD-Manifest.</string>
     <string name="world_oxp_import_error_open_file">Ausgewähltes Archiv konnte nicht geöffnet werden.</string>
     <string name="world_oxp_import_error_safety_limit">Archiv überschreitet Sicherheitsgrenzen beim Entpacken.</string>
+    <string name="world_oxp_import_error_too_large">Archiv überschreitet das Limit von %1$d MB für dieses Gerät.</string>
     <string name="world_oxp_import_error_unsupported_version">Nicht unterstützte .oxp-Formatversion %1$d (max. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Geschätzte Upload-Gebühr:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Nicht berechnet</string>
@@ -3197,6 +3205,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Berechnet Positionen und Drehungen untergeordneter Prims vor dem Rezzen relativ zum Root-Prim.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Lokale Koordinaten älterer Archive wiederherstellen</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Das geladene Archiv wurde freigegeben, um Speicher zu sparen. Wähle die .oxp-Datei erneut aus, um fortzufahren.</string>
     <string name="world_oxp_import_parcel_label">Parzelle: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Objekterstellung: Erlaubt</string>
     <string name="world_oxp_import_permission_denied">Objekterstellung: Verweigert</string>

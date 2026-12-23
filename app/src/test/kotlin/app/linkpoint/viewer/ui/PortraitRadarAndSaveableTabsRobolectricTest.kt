@@ -3,8 +3,14 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -40,8 +46,11 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -608,5 +617,65 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
             "At 2.0x fontScale, radar_shape_legend must sit below radar_scope_frame without overlapping",
             !rectsOverlap(scopeBounds, shapeLegendBounds) && shapeLegendBounds.top >= scopeBounds.bottom,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun radarResidentMarkerBadgeAdaptsAcrossCyberpunkMetroAndPolished() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prevState = app.host.session.state.value
+        val prevPos = app.host.session.agentPosition.value
+        val prevNearby = app.host.session.nearby.value
+        try {
+            setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+            val residentId = UUID(0L, 9201L)
+            setSessionFlow(
+                app.host.session,
+                "_nearby",
+                listOf(
+                    NearbyAvatar(
+                        id = residentId,
+                        name = "Nyx Vance",
+                        x = 132,
+                        y = 128,
+                        z = 25,
+                        distance = 4.0,
+                    ),
+                ),
+            )
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+            var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+            var observedLook: ResolvedLook? = null
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                    observedLook = LocalLinkpointLook.current
+                    Box(Modifier.width(360.dp).height(640.dp)) {
+                        RadarScreen(app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("radar_row_$residentId").assertIsDisplayed()
+            assertTrue(observedLook?.badgeShape is CutCornerShape)
+
+            composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_row_$residentId").assertIsDisplayed()
+            assertEquals(RectangleShape, observedLook?.badgeShape)
+
+            composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_row_$residentId").assertIsDisplayed()
+            assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+        } finally {
+            setSessionFlow(app.host.session, "_state", prevState)
+            setSessionFlow(app.host.session, "_agentPosition", prevPos)
+            setSessionFlow(app.host.session, "_nearby", prevNearby)
+            app.host.subViews.reset()
+        }
     }
 }

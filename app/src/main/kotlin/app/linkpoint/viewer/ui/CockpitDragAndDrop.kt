@@ -2,9 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipDescription
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -548,11 +547,7 @@ internal fun CockpitDropZoneOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(accentColor.copy(alpha = if (accepted) 0.10f else 0.08f))
-            .border(
-                width = 2.dp,
-                color = accentColor.copy(alpha = 0.85f),
-                shape = look.panelShape,
-            )
+            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = 2.dp, shape = look.panelShape)
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -561,7 +556,7 @@ internal fun CockpitDropZoneOverlay(
             shape = look.chipShape,
             containerColor = chipColors.container,
             contentColor = chipColors.content,
-            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(color = accentColor.copy(alpha = 0.7f)),
             modifier = Modifier
                 .padding(top = 16.dp, start = 16.dp, end = 16.dp)
                 .testTag("${testTag}_chip"),
@@ -569,7 +564,7 @@ internal fun CockpitDropZoneOverlay(
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = if (accepted) icon else LinkpointIcons.Action.BlockBan,
