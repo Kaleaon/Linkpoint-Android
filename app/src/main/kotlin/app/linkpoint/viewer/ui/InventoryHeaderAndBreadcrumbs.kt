@@ -494,14 +494,6 @@ private fun InventoryHeaderToolbarActions(
         }
         if (tabContext.canEmptyTrash) {
             ThemedIconButton(
-                onClick = { confirmEmptyTrash = true },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_empty_trash"),
-            ) {
-                Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.social_info_empty_trash_2))
-            }
-            ThemedIconButton(
                 onClick = {
                     if (manualRefreshFolderId != null) {
                         triggerManualRefresh(manualRefreshFolderId)
