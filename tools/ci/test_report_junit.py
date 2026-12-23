@@ -555,6 +555,15 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
         self.assertIn("[report_junit] OK: validated", out.getvalue())
 
+        baseline_doc = report_junit.load_latency_baseline(committed_path)
+        assert baseline_doc is not None
+        metric_keys = set(baseline_doc["metrics"].keys())
+        for suite_prefix in ("OpenSimLiveSocialTest.", "OpenSimLiveTest.", "OpenSimLiveSessionTest."):
+            self.assertTrue(
+                any(k.startswith(suite_prefix) for k in metric_keys),
+                f"Expected opensim_live_latency_baseline.json to contain entries for {suite_prefix}",
+            )
+
         with tempfile.TemporaryDirectory() as tmp:
             minimal_path = os.path.join(tmp, "minimal_baseline.json")
             with open(minimal_path, "w", encoding="utf-8") as f:
