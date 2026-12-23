@@ -112,6 +112,130 @@ class OfflineBuildStudioRendererTest {
         )
         assertFalse(glesBackendPrefDecision.isFilamentSupported)
         assertEquals(RenderEngineBackend.OPENGL_ES, glesBackendPrefDecision.activeBackend)
+
+        val verifiedVulkanOk = vulkanOk.copy(gpuRenderer = "Adreno (TM) 740")
+        val initLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_DEVICE_LOST",
+        )
+        val unlatchedAutoDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = false,
+            vulkanRuntimeFallbackLatch = null,
+        )
+        assertTrue(unlatchedAutoDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, unlatchedAutoDecision.activeFilamentApi)
+        assertNull(unlatchedAutoDecision.fallbackReason)
+
+        val latchedInitDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(latchedInitDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, latchedInitDecision.activeFilamentApi)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed("VK_ERROR_DEVICE_LOST"),
+            latchedInitDecision.fallbackReason,
+        )
+
+        val explicitVulkanBypass = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(explicitVulkanBypass.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBypass.activeFilamentApi)
+        assertNull(explicitVulkanBypass.fallbackReason)
+    }
+
+    @Test
+    fun recordVulkanInitFailureAutoFallbackLatchesSanitizedDetailOnlyInAutoMode() {
+        val prefs = object : RenderBackendPrefs {
+            override var cachedGpuRenderer: String = ""
+            override var cachedGpuRendererFingerprint: String = ""
+            override var vulkanAutoFallbackFingerprint: String = ""
+            override var vulkanAutoFallbackAppVersion: String = ""
+            override var vulkanAutoFallbackReason: String = ""
+            override var vulkanAutoFallbackDetail: String = ""
+
+            override fun setVulkanAutoFallbackLatch(
+                fingerprint: String,
+                appVersion: String,
+                reason: String,
+                detail: String,
+            ) {
+                vulkanAutoFallbackFingerprint = fingerprint
+                vulkanAutoFallbackAppVersion = appVersion
+                vulkanAutoFallbackReason = reason
+                vulkanAutoFallbackDetail = detail
+            }
+
+            override fun clearVulkanAutoFallbackLatch() {
+                vulkanAutoFallbackFingerprint = ""
+                vulkanAutoFallbackAppVersion = ""
+                vulkanAutoFallbackReason = ""
+                vulkanAutoFallbackDetail = ""
+            }
+        }
+        val fp = "brand/device/device:14/UQ1A.240105.004/1:user/release-keys"
+        val appVer = "2.0.0:100"
+
+        // Explicit VULKAN must not write the Auto-mode latch.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        assertNull(RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer))
+
+        // AUTO writes sanitized INIT_FAILURE metadata.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER\tat /vendor/lib64/libvulkan.so\ninit"),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        val latch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer)
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "VK_ERROR_INCOMPATIBLE_DRIVER at [path] init",
+            ),
+            latch,
+        )
+
+        // Blank message falls back to exception class name.
+        prefs.clearVulkanAutoFallbackLatch()
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = UnsatisfiedLinkError("  \n\t "),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "UnsatisfiedLinkError",
+            ),
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer),
+        )
     }
 
     @Test
