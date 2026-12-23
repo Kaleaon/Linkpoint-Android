@@ -288,6 +288,8 @@
     <string name="more_asset_blacklist_subtitle">Inspect &amp; restore derendered objects &amp; avatars</string>
     <string name="more_asset_upload_label">Upload local assets</string>
     <string name="more_asset_upload_subtitle">Import textures, sounds &amp; animations</string>
+    <string name="more_avatar_render_settings_label">Avatar Render Settings</string>
+    <string name="more_avatar_render_settings_subtitle">Per-resident Always Render and JellyDoll exceptions</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>
