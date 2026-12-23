@@ -98,6 +98,11 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE
         },
+        val exemptMaxAvatarComplexityCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY
+        } else {
+            RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,

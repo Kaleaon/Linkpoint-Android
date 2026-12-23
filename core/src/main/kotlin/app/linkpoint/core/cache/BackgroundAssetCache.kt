@@ -508,10 +508,12 @@ class BackgroundAssetCacheEngine(
             val dirName = managed.dirName
             val cache = managed.cache
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, dirName, key)] }
-            cache.pendingRemover = { key ->
-                val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, dirName, key))
-                if (removed != null) {
-                    val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
+            cache.pendingRemover = { key, expectedDirGen ->
+                if (expectedDirGen == null || cache.dirGeneration() == expectedDirGen) {
+                    val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, dirName, key))
+                    if (removed != null) {
+                        val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
+                    }
                 }
             }
             cache.backgroundWriter = { key, data, ts, expectedDirGen ->

@@ -297,6 +297,24 @@ data class EstateSettingsState(
     val denyBots: Boolean get() = (estateFlags and RegionFlags.DENY_BOTS) != 0L
 }
 
+/** Reactive region Telehub state populated from incoming `TelehubInfo` (`Low 10`) replies. */
+data class TelehubState(
+    val objectId: UUID = UUID(0L, 0L),
+    val objectName: String = "",
+    val position: Vec3 = Vec3.ZERO,
+    val rotation: Quat = Quat.IDENTITY,
+    val spawnPoints: List<Vec3> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    /** True when the region currently has a connected Telehub object. */
+    val isConnected: Boolean get() = objectId.mostSignificantBits != 0L || objectId.leastSignificantBits != 0L
+
+    companion object {
+        /** Simulator limit on spawnpoints per Telehub (`MAX_SPAWNPOINTS_PER_TELEHUB`). */
+        const val MAX_SPAWNPOINTS = 16
+    }
+}
+
 /** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
 sealed class EstateOwnerReply {
     data class EstateUpdateInfo(
@@ -844,6 +862,37 @@ data class InventoryItem(
         const val PERM_COPY = 0x00008000L
         const val PERM_MOVE = 0x00080000L
         const val PERM_ALL = 0x7FFFFFFFL
+
+        /**
+         * True when [assetType] is a Second Life asset type that can be placed into an in-world
+         * prim's task inventory (`UpdateTaskInventory`). Excludes calling cards (`2`), folders/
+         * categories (`8`, `9`, `14`, `15`, `16`), simstate (`22`), inventory links (`24`, `25`),
+         * and unknown/negative types.
+         */
+        fun isTaskDroppableAssetType(assetType: Int): Boolean = when (assetType) {
+            0, // AT_TEXTURE
+            1, // AT_SOUND
+            3, // AT_LANDMARK
+            4, // AT_SCRIPT (legacy)
+            5, // AT_CLOTHING
+            6, // AT_OBJECT
+            7, // AT_NOTECARD
+            10, // AT_LSL_TEXT
+            11, // AT_LSL_BYTECODE
+            12, // AT_TEXTURE_TGA
+            13, // AT_BODYPART
+            17, // AT_SOUND_WAV
+            18, // AT_IMAGE_TGA
+            19, // AT_IMAGE_JPEG
+            20, // AT_ANIMATION
+            21, // AT_GESTURE
+            49, // AT_MESH
+            56, // AT_SETTINGS (EEP)
+            57, // AT_MATERIAL (PBR glTF)
+            -> true
+
+            else -> false
+        }
 
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
@@ -7591,6 +7640,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
