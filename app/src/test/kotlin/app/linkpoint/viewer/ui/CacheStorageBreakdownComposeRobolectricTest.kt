@@ -559,4 +559,82 @@ class CacheStorageBreakdownComposeRobolectricTest {
             host.cacheOverview.value = originalOverview
         }
     }
+
+    @Test
+    fun sharedStoragePanelRendersLocalizedLabelsForStagingCacheContributors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val stagingContributors = linkedMapOf(
+            AssetCacheManager.CONTRIBUTOR_UPDATE_APKS to 12L * mib,
+            AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS to 4L * mib,
+            AssetCacheManager.CONTRIBUTOR_UI_SOUNDS to 2L * mib,
+        )
+        val totalShared = stagingContributors.values.sum()
+        val testOverview = CacheOverview(
+            totalBytesUsed = 0L,
+            totalLimitBytes = 2048L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/cache/grids/agni",
+            buckets = CacheBucket.entries.map { bucket ->
+                BucketStats(
+                    bucket = bucket,
+                    bytesUsed = 0L,
+                    limitBytes = 256L * mib,
+                    entryCount = 0,
+                    hits = 0L,
+                    misses = 0L,
+                    enabled = true,
+                )
+            },
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = 0L,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 0L, isActive = true),
+            ),
+            activeGridBytesUsed = 0L,
+            sharedExternalBytesUsed = totalShared,
+            sharedExternalContributorBytes = stagingContributors,
+            sharedReclaimableExternalBytes = totalShared,
+            sharedPreservedExternalBytes = 0L,
+            clearAllReclaimableBytes = totalShared,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedLabels = mapOf(
+                AssetCacheManager.CONTRIBUTOR_UPDATE_APKS to app.getString(R.string.settings_cache_shared_update_apks_label),
+                AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS to app.getString(R.string.settings_cache_shared_exports_label),
+                AssetCacheManager.CONTRIBUTOR_UI_SOUNDS to app.getString(R.string.settings_cache_shared_ui_sounds_label),
+            )
+            for ((contributorId, bytes) in stagingContributors) {
+                val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
+                val _ = row.performScrollTo()
+                val _ = row.assertIsDisplayed()
+                val _ = composeRule.onNodeWithText(expectedLabels.getValue(contributorId)).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("settings_cache_shared_size_$contributorId")
+                    .assertTextContains(AssetCacheManager.formatBytes(bytes))
+            }
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
 }

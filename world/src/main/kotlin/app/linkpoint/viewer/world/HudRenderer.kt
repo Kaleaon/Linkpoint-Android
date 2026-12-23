@@ -398,6 +398,42 @@ class HudRenderer(
         }
     }
 
+    /** Active visible HUD face draw calls across all mounted HUD linksets. */
+    val activeDrawCalls: Int
+        get() {
+            if (destroyed || slots.isEmpty() || !host.canShowHuds()) return 0
+            var calls = 0
+            for (slot in slots.values) {
+                for (d in slot.members.values) {
+                    val faces = d.faces
+                    val hidden = d.appliedHidden
+                    for (i in faces.indices) {
+                        if (i < hidden.size && hidden[i]) continue
+                        calls++
+                    }
+                }
+            }
+            return calls
+        }
+
+    /** Total visible HUD triangles across all mounted HUD linksets. */
+    val activeTriangleCount: Int
+        get() {
+            if (destroyed || slots.isEmpty() || !host.canShowHuds()) return 0
+            var tris = 0
+            for (slot in slots.values) {
+                for (d in slot.members.values) {
+                    val faces = d.faces
+                    val hidden = d.appliedHidden
+                    for (i in faces.indices) {
+                        if (i < hidden.size && hidden[i]) continue
+                        tris += faces[i].indexCount / 3
+                    }
+                }
+            }
+            return tris
+        }
+
     /** Draw all visible HUDs over the world, inside the host's beginFrame/endFrame. */
     fun render(renderer: Renderer) {
         if (destroyed || slots.isEmpty() || !host.canShowHuds()) return
