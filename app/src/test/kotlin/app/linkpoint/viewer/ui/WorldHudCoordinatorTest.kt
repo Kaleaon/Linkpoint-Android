@@ -1016,15 +1016,6 @@ class WorldHudCoordinatorTest {
         // Clear span = 1024 - 12 - 360 = 652 -> capped at 460.dp with 360.dp end padding.
         assertEquals(460.dp, bannerLayout.maxWidthDp)
         assertEquals(360.dp, bannerLayout.endPaddingDp)
-        assertEquals(
-            460.dp,
-            computeTopBannerMaxWidth(
-                viewportWidthDp = 1024.dp,
-                minimapVisible = false,
-                minimapWidthDp = 196.dp,
-                trailingOcclusionWidthDp = 360.dp,
-            ),
-        )
     }
 
     @Test

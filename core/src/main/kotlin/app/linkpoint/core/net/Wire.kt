@@ -97,6 +97,9 @@ object Msg {
     val ViewerEffect = medium(17)
     val UseCircuitCode = low(3)
 
+    /** TelehubInfo: Low 10, Trusted, Unencoded (message_template.msg). Simulator reply with region Telehub object and up to 16 spawnpoints. */
+    val TelehubInfo = low(10)
+
     /** PlacesQuery: Low 29, NotTrusted, Zerocoded (message_template.msg). Query parcels owned by an agent or group. */
     val PlacesQuery = low(29)
 

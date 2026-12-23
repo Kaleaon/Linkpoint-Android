@@ -5654,4 +5654,205 @@ class InventoryActionLogicTest {
             ),
         )
     }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureKeepsDirectlySelectedFailedItems() {
+        val base = sampleState()
+        val itemA = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Failed Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val itemB = itemA.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000002"),
+            name = "Succeeded Item",
+        )
+        val state = base.copy(
+            items = base.items + mapOf(customFolderId to listOf(itemA, itemB)),
+            loaded = base.loaded + customFolderId,
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(itemA.id, itemB.id),
+        )
+
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(itemA.id),
+        )
+
+        assertTrue(next.isMultiSelectMode)
+        assertEquals(setOf(itemA.id), next.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureMapsSingleLevelAndNestedFolderDescendants() {
+        val base = sampleState()
+        val deepFolderId = UUID.fromString("64000000-0000-4000-8000-0000000000dd")
+        val directChildItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Direct Child",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val deepDescendantItem = directChildItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000012"),
+            parentId = deepFolderId,
+            name = "Deep Descendant",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                deepFolderId to InventoryFolder(deepFolderId, nestedCustomId, "Deepest", -1, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(directChildItem),
+                deepFolderId to listOf(deepDescendantItem),
+            ),
+            loaded = base.loaded + setOf(customFolderId, nestedCustomId, deepFolderId),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(customFolderId),
+        )
+
+        val singleLevel = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(directChildItem.id),
+        )
+        assertTrue(singleLevel.isMultiSelectMode)
+        assertEquals(setOf(customFolderId), singleLevel.selectedIds)
+
+        val nested = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(deepDescendantItem.id, directChildItem.id),
+        )
+        assertTrue(nested.isMultiSelectMode)
+        assertEquals(setOf(customFolderId), nested.selectedIds)
+        assertFalse(deepDescendantItem.id in nested.selectedIds)
+        assertFalse(directChildItem.id in nested.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureHandlesMixedItemAndFolderSelections() {
+        val base = sampleState()
+        val otherFolderId = UUID.fromString("64000000-0000-4000-8000-0000000000ee")
+        val directFailedItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000021"),
+            parentId = rootId,
+            name = "Direct Failed Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val directSucceededItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000022"),
+            name = "Direct Succeeded Item",
+        )
+        val nestedFailedItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000023"),
+            parentId = nestedCustomId,
+            name = "Nested Failed Item",
+        )
+        val otherFolderSucceededItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000024"),
+            parentId = otherFolderId,
+            name = "Other Folder Succeeded Item",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                otherFolderId to InventoryFolder(otherFolderId, rootId, "Other Folder", -1, 1),
+            ),
+            items = base.items + mapOf(
+                rootId to listOf(directFailedItem, directSucceededItem),
+                nestedCustomId to listOf(nestedFailedItem),
+                otherFolderId to listOf(otherFolderSucceededItem),
+            ),
+            loaded = base.loaded + setOf(rootId, customFolderId, nestedCustomId, otherFolderId),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(
+                directFailedItem.id,
+                directSucceededItem.id,
+                customFolderId,
+                otherFolderId,
+            ),
+        )
+
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(directFailedItem.id, nestedFailedItem.id),
+        )
+
+        assertTrue(next.isMultiSelectMode)
+        assertEquals(setOf(directFailedItem.id, customFolderId), next.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureExitsMultiSelectWhenUnmappedOrDeletedOrCyclic() {
+        val base = sampleState()
+        val movedItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000031"),
+            parentId = landmarksId,
+            name = "Moved Out Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val deletedItemId = UUID.fromString("64000000-0000-4000-8000-000000000032")
+        val cycleA = UUID.fromString("64000000-0000-4000-8000-0000000000c1")
+        val cycleB = UUID.fromString("64000000-0000-4000-8000-0000000000c2")
+        val cyclicItem = movedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000033"),
+            parentId = cycleA,
+            name = "Cyclic Folder Item",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cycleA to InventoryFolder(cycleA, cycleB, "Cycle A", -1, 1),
+                cycleB to InventoryFolder(cycleB, cycleA, "Cycle B", -1, 1),
+            ),
+            items = base.items + mapOf(
+                landmarksId to listOf(movedItem),
+                cycleA to listOf(cyclicItem),
+            ),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(customFolderId, deletedItemId),
+        )
+
+        // Item moved out of selected folder + deleted directly selected item + cyclic parentId all drop cleanly
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(movedItem.id, deletedItemId, cyclicItem.id),
+        )
+        assertFalse(next.isMultiSelectMode)
+        assertTrue(next.selectedIds.isEmpty())
+
+        // Non-multi-select state is preserved untouched
+        val nonMultiSelect = InventorySelectionState(isMultiSelectMode = false, selectedIds = emptySet())
+        assertEquals(
+            nonMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+                selectionState = nonMultiSelect,
+                state = state,
+                failedIds = setOf(movedItem.id),
+            ),
+        )
+    }
 }
