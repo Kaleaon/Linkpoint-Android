@@ -8484,6 +8484,7 @@ class ViewerSession(
                                 null,
                                 false,
                                 nowMs,
+                                ownerId = ownerUuid.takeIf { m.sourceType != 0 },
                             ),
                         )
                     }
@@ -8524,6 +8525,7 @@ class ViewerSession(
                         null,
                         false,
                         chatTimestampMs,
+                        ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
                     ),
                 )
             }
