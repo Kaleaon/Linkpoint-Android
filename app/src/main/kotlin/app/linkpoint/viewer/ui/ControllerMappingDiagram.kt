@@ -1003,7 +1003,7 @@ private fun PadNodeButton(
         else -> cs.onSurfaceVariant
     }
     val subColor = when {
-        pressed -> cs.onPrimary.copy(alpha = 0.92f)
+        pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
         isBound -> cs.onSurface
         else -> cs.onSurfaceVariant

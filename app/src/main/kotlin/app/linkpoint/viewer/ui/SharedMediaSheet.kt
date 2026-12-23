@@ -105,8 +105,6 @@ import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSource
-import app.linkpoint.core.audio.StreamUrlResolver
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -390,9 +388,8 @@ object SharedMediaLogic {
 
     /**
      * True when [url] may be launched in an external browser: the active probe must not have
-     * blocked the target, and [url] must satisfy [StreamUrlResolver.isPlayableHttpUrl] and
-     * [EndpointPolicy.isParcelMediaUrlAllowed] (credential-free, public host literal, and no
-     * cleartext `http://` to trusted Linden Lab grid hosts).
+     * blocked the target, and [url] must satisfy [ParcelMediaHttpGuard.isAllowedParcelMediaUrl]
+     * (credential-free, public host literal, and no cleartext `http://` to any HTTPS-only domain).
      */
     fun canOpenExternalUrl(
         url: String,
@@ -402,8 +399,7 @@ object SharedMediaLogic {
         if (isBlockedByGuard) return false
         val trimmed = url.trim()
         val ssrfAllowed = isHttpOrHttps(trimmed) &&
-            StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
-            EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+            ParcelMediaHttpGuard.isAllowedParcelMediaUrl(trimmed)
         if (!ssrfAllowed) return false
         val filterEval = domainFilterCheck?.invoke(trimmed)
         return filterEval == null || filterEval == MediaDomainEvaluation.ALLOWED
@@ -505,17 +501,16 @@ object SharedMediaLogic {
 
 /**
  * SSRF guard for Shared Media (MOAP) WebView loads, navigations, bounce-backs, and subresource
- * requests. Enforces `http://`/`https://` schemes, [StreamUrlResolver.isPlayableHttpUrl], and
- * [ParcelMediaHttpGuard.PublicOnlyDns] resolution so private, loopback, link-local, CGNAT, ULA,
- * and multicast targets cannot be reached from untrusted prim media.
+ * requests. Enforces `http://`/`https://` schemes, [ParcelMediaHttpGuard.isAllowedParcelMediaUrl],
+ * and [ParcelMediaHttpGuard.PublicOnlyDns] resolution so private, loopback, link-local, CGNAT, ULA,
+ * multicast, and cleartext HTTPS-only domain targets cannot be reached from untrusted prim media.
  */
 internal object SharedMediaWebViewGuard {
     internal val defaultPublicOnlyDns: Dns = ParcelMediaHttpGuard.PublicOnlyDns()
 
     /**
      * Fast, non-blocking syntactic check for main-thread navigation / load guards: allows
-     * `about:blank` or HTTP(S) URLs that pass [StreamUrlResolver.isPlayableHttpUrl] and
-     * [EndpointPolicy.isParcelMediaUrlAllowed].
+     * `about:blank` or HTTP(S) URLs that pass [ParcelMediaHttpGuard.isAllowedParcelMediaUrl].
      */
     fun isSyntacticallyAllowedNavigationUrl(
         url: String,
@@ -525,8 +520,7 @@ internal object SharedMediaWebViewGuard {
         if (trimmed.isEmpty()) return false
         if (SharedMediaLogic.isAboutBlank(trimmed)) return true
         val ssrfAllowed = SharedMediaLogic.isHttpOrHttps(trimmed) &&
-            StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
-            EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+            ParcelMediaHttpGuard.isAllowedParcelMediaUrl(trimmed)
         if (!ssrfAllowed) return false
         val filterEval = domainFilterCheck?.invoke(trimmed)
         return filterEval == null || filterEval == MediaDomainEvaluation.ALLOWED
@@ -545,8 +539,8 @@ internal object SharedMediaWebViewGuard {
     }
 
     /**
-     * Full SSRF check for HTTP(S) URLs: validates scheme, [StreamUrlResolver.isPlayableHttpUrl],
-     * [EndpointPolicy.isParcelMediaUrlAllowed], and DNS resolution via
+     * Full SSRF check for HTTP(S) URLs: validates scheme,
+     * [ParcelMediaHttpGuard.isAllowedParcelMediaUrl], and DNS resolution via
      * [ParcelMediaHttpGuard.PublicOnlyDns]. Must be called off the UI thread.
      */
     fun isAllowedPublicHttpUrl(
@@ -556,8 +550,7 @@ internal object SharedMediaWebViewGuard {
     ): Boolean {
         val trimmed = url.trim()
         if (!SharedMediaLogic.isHttpOrHttps(trimmed)) return false
-        if (!StreamUrlResolver.isPlayableHttpUrl(trimmed)) return false
-        if (!EndpointPolicy.isParcelMediaUrlAllowed(trimmed)) return false
+        if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(trimmed)) return false
         val filterEval = domainFilterCheck?.invoke(trimmed)
         if (filterEval != null && filterEval != MediaDomainEvaluation.ALLOWED) return false
         val host = trimmed.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() } ?: return false
@@ -632,8 +625,7 @@ internal object SharedMediaProber {
             return ProbeResult(contentType = null, plugin = MediaPlugin.WEB)
         }
         if (!SharedMediaLogic.isHttpOrHttps(trimmed) ||
-            !StreamUrlResolver.isPlayableHttpUrl(trimmed) ||
-            !EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+            !ParcelMediaHttpGuard.isAllowedParcelMediaUrl(trimmed)
         ) {
             return ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
         }

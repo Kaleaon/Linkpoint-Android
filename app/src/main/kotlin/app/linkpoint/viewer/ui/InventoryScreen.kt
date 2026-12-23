@@ -842,6 +842,8 @@ private fun ClassicInventoryBody(
                     onClearClipboard = onClearClipboard,
                     triggerManualRefresh = triggerManualRefresh,
                     triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
                 )
                 InventoryQuickRecentsHost(
                     host = host,

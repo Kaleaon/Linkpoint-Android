@@ -1612,6 +1612,7 @@ internal fun LiquidGlassShell(
                             titleColor = look.liquidGlassForeground,
                             titleFontWeight = FontWeight.SemiBold,
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
+                            subtitleColor = look.liquidGlassSecondaryForeground,
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 6.dp,
