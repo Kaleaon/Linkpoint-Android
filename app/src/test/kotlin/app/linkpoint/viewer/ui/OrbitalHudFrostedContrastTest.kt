@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -218,6 +220,101 @@ class OrbitalHudFrostedContrastTest {
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
                 )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalSnackbarStyle_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf(
+            "retro_os",
+            "metro_zune",
+            "liquid_glass_dark",
+            "liquid_glass",
+            "metro_magenta",
+            "lcars_picard",
+            "aurora",
+        )
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val style = resolveLinkpointSnackbarStyle(look, scheme)
+
+            val opaqueContainer = style.containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            assertEquals(4, envelope.size)
+
+            // Opaque inverseSurface contrast
+            assertMinContrast(
+                "${palette.key} snackbar message vs opaque inverseSurface",
+                style.contentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "${palette.key} snackbar action vs opaque inverseSurface",
+                style.actionContentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Frosted composite envelope contrast
+            envelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} snackbar message vs frosted envelope[$idx]",
+                    style.contentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} snackbar action vs frosted envelope[$idx]",
+                    style.actionContentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // Border contrast (when present) against opaque container and frosted envelope
+            val borderColor = (style.border?.brush as? SolidColor)?.value
+            if (borderColor != null) {
+                assertMinContrast(
+                    "${palette.key} snackbar border vs opaque inverseSurface",
+                    borderColor,
+                    style.containerColor,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                envelope.forEachIndexed { idx, bg ->
+                    assertMinContrast(
+                        "${palette.key} snackbar border vs frosted envelope[$idx]",
+                        borderColor,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             if (palette.key in auditRegressionPalettes) {
