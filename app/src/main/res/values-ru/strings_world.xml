@@ -3269,10 +3269,12 @@
     <string name="world_oxp_backup_deny_not_owner">Не принадлежит вам</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>
     <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Не удалось загрузить инвентарь задач для: %1$s. Часть содержимого может отсутствовать.</string>
     <string name="world_oxp_backup_item_permitted">Разрешено</string>
     <string name="world_oxp_backup_open_output_error">Не удалось открыть файл назначения для записи.</string>
     <string name="world_oxp_backup_phase_auditing">Проверка примов: %1$s</string>

@@ -3151,10 +3151,12 @@
     <string name="world_oxp_backup_deny_not_owner">No te pertenece</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso no compatible con la exportación .oxp</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Faltan %1$d recursos y %2$d elementos de contenido que no se pudieron descargar.</string>
     <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Incluir scripts, tarjetas, sonidos y animaciones permitidos</string>
     <string name="world_oxp_backup_include_contents_title">Incluir contenido del objeto</string>
     <string name="world_oxp_backup_interrupted_summary">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</string>
+    <string name="world_oxp_backup_inventory_load_warning">No se pudo cargar el inventario de tareas para: %1$s. Es posible que falten algunos contenidos.</string>
     <string name="world_oxp_backup_item_permitted">Permitido</string>
     <string name="world_oxp_backup_open_output_error">No se pudo abrir el archivo de destino para escribir.</string>
     <string name="world_oxp_backup_phase_auditing">Inspeccionando prims: %1$s</string>

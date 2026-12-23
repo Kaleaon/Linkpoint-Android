@@ -2936,10 +2936,12 @@
     <string name="world_oxp_backup_deny_not_owner">自分の所有物ではありません</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp エクスポート未対応のアセット種別です</string>
     <string name="world_oxp_backup_export_button">.oxp をエクスポート</string>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$d 件のアセットと %2$d 件のコンテンツのダウンロードに失敗しました。</string>
     <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">許可されたスクリプト、ノートカード、サウンド、アニメーションを同梱</string>
     <string name="world_oxp_backup_include_contents_title">オブジェクトの内容を含める</string>
     <string name="world_oxp_backup_interrupted_summary">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
+    <string name="world_oxp_backup_inventory_load_warning">次のタスクインベントリを読み込めませんでした: %1$s。一部のコンテンツが欠落している可能性があります。</string>
     <string name="world_oxp_backup_item_permitted">許可</string>
     <string name="world_oxp_backup_open_output_error">保存先ファイルを書き込み用に開けませんでした。</string>
     <string name="world_oxp_backup_phase_auditing">プリムを確認中: %1$s</string>

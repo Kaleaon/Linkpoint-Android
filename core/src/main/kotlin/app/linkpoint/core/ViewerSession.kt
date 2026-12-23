@@ -70,6 +70,9 @@ import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
@@ -31096,6 +31099,45 @@ class ViewerSession(
             }
         }
         return bytes
+    }
+
+    /**
+     * Resolve legacy Blinn-Phong [LegacyMaterial] definitions for `.oxp` backup export via the
+     * region's `RenderMaterials` capability URL verbatim (preserving cleartext HTTP on OpenSim).
+     */
+    suspend fun fetchLegacyMaterialsForExport(materialIds: List<UUID>): Map<UUID, LegacyMaterial> {
+        val uniqueIds = materialIds.asSequence()
+            .filter { it != FaceAppearance.NULL_ID }
+            .distinct()
+            .toList()
+        if (uniqueIds.isEmpty()) return emptyMap()
+        if (_state.value != ConnectionState.CONNECTED) return emptyMap()
+        val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return emptyMap()
+        val resolved = LinkedHashMap<UUID, LegacyMaterial>(uniqueIds.size)
+        for (batch in uniqueIds.chunked(LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE)) {
+            val decoded = try {
+                val body = LegacyMaterialCodec.encodeRequest(batch)
+                val resp = http.post(
+                    capUrl,
+                    body,
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (resp.ok && resp.body.isNotEmpty()) {
+                    LegacyMaterialCodec.decodeResponse(resp.body)
+                } else {
+                    emptyMap()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyMap()
+            }
+            resolved.putAll(decoded)
+        }
+        return resolved
     }
 
     /**

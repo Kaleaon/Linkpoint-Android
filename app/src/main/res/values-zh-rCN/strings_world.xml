@@ -2936,10 +2936,12 @@
     <string name="world_oxp_backup_deny_not_owner">不属于您</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">有 %1$d 项资产和 %2$d 项内容下载失败。</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
     <string name="world_oxp_backup_include_contents_summary">打包允许的脚本、记事卡、声音和动画</string>
     <string name="world_oxp_backup_include_contents_title">包含对象内容</string>
     <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
+    <string name="world_oxp_backup_inventory_load_warning">无法加载以下对象的任务库存：%1$s。部分内容可能缺失。</string>
     <string name="world_oxp_backup_item_permitted">允许</string>
     <string name="world_oxp_backup_open_output_error">无法打开目标文件进行写入。</string>
     <string name="world_oxp_backup_phase_auditing">正在检查图元：%1$s</string>
