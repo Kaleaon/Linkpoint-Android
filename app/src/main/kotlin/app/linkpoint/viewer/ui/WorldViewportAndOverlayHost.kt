@@ -7,13 +7,19 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,11 +28,56 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
+
+internal fun resolveWorldHudSafeDrawingSides(
+    shellOverlayInsets: PaddingValues,
+    layoutDirection: LayoutDirection,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    fun add(side: WindowInsetsSides) {
+        sides = sides?.plus(side) ?: side
+    }
+    if (shellOverlayInsets.calculateStartPadding(layoutDirection) <= 0.dp) {
+        add(WindowInsetsSides.Start)
+    }
+    if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
+        add(WindowInsetsSides.Top)
+    }
+    if (shellOverlayInsets.calculateEndPadding(layoutDirection) <= 0.dp) {
+        add(WindowInsetsSides.End)
+    }
+    if (shellOverlayInsets.calculateBottomPadding() <= 0.dp) {
+        add(WindowInsetsSides.Bottom)
+    }
+    return sides
+}
+
+@Composable
+internal fun Modifier.worldHudOverlayInsetPadding(shellOverlayInsets: PaddingValues): Modifier {
+    val safeDrawingSides = resolveWorldHudSafeDrawingSides(
+        shellOverlayInsets = shellOverlayInsets,
+        layoutDirection = LocalLayoutDirection.current,
+    )
+    return this
+        .then(
+            if (safeDrawingSides != null) {
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(safeDrawingSides))
+            } else {
+                Modifier
+            },
+        )
+        .padding(shellOverlayInsets)
+}
 
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(
@@ -34,9 +85,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
 ) {
     val shellOverlayInsets = LocalShellOverlayInsets.current
-    val hudInsetModifier = Modifier
-        .windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(shellOverlayInsets)
+    val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(shellOverlayInsets)
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
@@ -163,7 +212,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHorizontalInsetDp = extraHudPadH,
                 )
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
-                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
+                val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
+                    requestedMode = hudOverlayLayout.oneHandedMode,
+                    windowClass = hudWindowClass,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                )
+                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement, effectiveOneHandedMode)
                 val pick = selectedPick
                 val banner = quickTouchBanner
                 val dockedViewportHostActive = !zenMode &&
@@ -222,6 +276,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraTopPadding = extraHudPadTop,
                 )
 
+                // Outer BoxWithConstraints already applies WindowInsets.safeDrawing (which consumes
+                // WindowInsets.ime under edge-to-edge + adjustResize), so maxHeight already excludes
+                // the soft keyboard. Pass 0.dp to avoid double-subtracting the IME inset.
+                val unconsumedHudImeBottomInsetDp = 0.dp
+
                 val resolved2dClusterPlacements = solveActive2dClusterPlacements(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -231,6 +290,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -270,15 +331,16 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
                         layoutSettings = hudOverlayLayout,
                         activeDragGuide = active2dDragGuide,
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
@@ -291,21 +353,81 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = resolveActiveTopBanner(
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldHudTopOverlay(
+                    boxScope = this,
+                    metrics = metrics,
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeTopBanner = activeTopBanner,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldViewportFocusModeHintSlot(
+                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    activeTopBanner = activeTopBanner,
+                    hudFocused = composeHudFocused,
+                    hudTopClearance = hudTopClearance,
+                )
+                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+                val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
+                if (
+                    !zenMode &&
+                    !anyOverlayOpen &&
+                    !hudLoupeActive &&
+                    hudMacroStripVisible &&
+                    (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
+                ) {
+                    HudMacroStripOverlay(
+                        macros = hudTapMacros,
+                        canShowHuds = rlvaCanShowHud,
+                        recordModeEnabled = hudMacroRecordModeEnabled,
+                        onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
+                        onToggleRecordMode = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                        },
+                        onCollapse = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            host.setHudMacroStripVisible(false)
+                        },
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                bottom = stackedHudBottomClearance + 8.dp,
+                                start = 12.dp,
+                                end = 12.dp,
+                            ),
                     )
                 }
-                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                pendingMacroDraftHit?.let { draftHit ->
+                    val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
+                    val defaultLabel = remember(draftHit, hudOptionLabel) {
+                        val childObj = host.session.scene.get(draftHit.pick.localId)
+                        childObj?.fullId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: hudOptionLabel
+                    }
+                    HudTapMacroNameDialog(
+                        title = stringResource(R.string.world_hud_macro_pin_title),
+                        initialLabel = defaultLabel,
+                        hudLabel = hudOptionLabel.ifBlank { defaultLabel },
+                        confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+                        onConfirm = { label -> savePendingHudMacro(label) },
+                        onDismiss = { pendingMacroDraftHit = null },
+                    )
+                }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 val isDesktopViewport = isDesktopHudViewport(
@@ -410,6 +532,21 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
+            if (hudLoupeActive) {
+                HudPrecisionLoupeOverlay(
+                    snapshotBitmap = hudLoupeSnapshotBitmap,
+                    reticleX = hudLoupeX,
+                    reticleY = hudLoupeY,
+                    pinOnRelease = hudLoupePinOnRelease,
+                    onTogglePinOnRelease = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        hudLoupePinOnRelease = !hudLoupePinOnRelease
+                    },
+                    safeAreaInsets = WindowInsets.safeDrawing,
+                    shellOverlayInsets = shellOverlayInsets,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         WorldTheaterAndSnapshotOverlays()
     }

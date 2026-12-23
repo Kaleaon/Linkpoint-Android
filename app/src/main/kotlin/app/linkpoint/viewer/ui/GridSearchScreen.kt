@@ -64,6 +64,8 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -481,8 +483,9 @@ internal fun shouldStackGridSearchControls(
     measuredWidthDp: Dp?,
     fontScale: Float,
     supportsAdvancedFilters: Boolean,
+    largeTypeEnabled: Boolean = false,
 ): Boolean {
-    if (fontScale >= GRID_SEARCH_STACK_FONT_SCALE_THRESHOLD) return true
+    if (effectiveFontScale(fontScale, largeTypeEnabled) >= GRID_SEARCH_STACK_FONT_SCALE_THRESHOLD) return true
     val width = measuredWidthDp ?: return false
     val threshold = if (supportsAdvancedFilters) {
         GRID_SEARCH_ADVANCED_STACK_WIDTH_THRESHOLD_DP
@@ -595,7 +598,7 @@ private fun GridSearchScreenState.FilterControlsSection(
     var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
     val stackControls = shouldStackGridSearchControls(
         measuredWidthDp = measuredWidthDp,
-        fontScale = density.fontScale,
+        fontScale = currentEffectiveFontScale(),
         supportsAdvancedFilters = supportsAdvancedFilters,
     )
 

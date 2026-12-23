@@ -407,7 +407,6 @@ internal fun ProfileScreen(
             .fillMaxSize()
             .testTag("profile_screen"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -1469,7 +1468,7 @@ private fun ProfilePickRowCard(
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedExpandableRow owns its internal row padding
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedExpandableRow(

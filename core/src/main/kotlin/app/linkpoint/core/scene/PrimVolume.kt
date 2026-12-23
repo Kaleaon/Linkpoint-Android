@@ -450,7 +450,7 @@ object PrimVolume {
                 radius * s,
                 (t - 0.5f) * skew + shearX * radius * s + alternateOffset,
                 c, s, 0f, 0f, 0f, 1f,
-                tubeX * taperScale(taperX, t), tubeY * taperScale(taperY, t),
+                tubeX * (1f - kotlin.math.abs(skew)) * taperScale(taperX, t), tubeY * taperScale(taperY, t),
                 (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
             )
         }

@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +75,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -117,9 +120,11 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.DisplayNameFormat
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -151,9 +156,11 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -164,6 +171,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -192,7 +200,6 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -244,15 +251,37 @@ internal fun toggleMoreSectionCollapsed(
 
 /**
  * Computes the adaptive Metro (`NavChrome.TOP_PIVOT`) live tile column count from the available
- * container width:
- * - `< 600.dp` -> 2 columns (phone)
+ * container width and active [fontScale]:
+ * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
+ * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
  */
-internal fun metroMoreTileColumnsForWidth(availableWidth: Dp): Int = when {
+internal fun metroMoreTileColumnsForWidth(
+    availableWidth: Dp,
+    fontScale: Float = 1f,
+): Int = when {
+    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
     availableWidth >= 840.dp -> 4
     availableWidth >= 600.dp -> 3
     else -> 2
+}
+
+internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
+    cs.primary to cs.onPrimary,
+    cs.secondary to cs.onSecondary,
+    cs.tertiary to cs.onTertiary,
+    cs.primaryContainer to cs.onPrimaryContainer,
+)
+
+internal fun resolveMetroTileSubtitleColor(
+    contentColor: Color,
+    backgroundColor: Color,
+    alpha: Float = 0.88f,
+): Color {
+    val opaqueBg = backgroundColor.copy(alpha = 1f)
+    val dimmed = ColorContrast.compositeOver(contentColor.copy(alpha = alpha), opaqueBg)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
 /**
@@ -333,6 +362,12 @@ internal enum class MoreScreen(
         icon = Icons.Filled.Landscape,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    MY_LAND(
+        labelRes = R.string.more_my_land_label,
+        subtitleRes = R.string.more_my_land_subtitle,
+        icon = LinkpointIcons.Nav.WorldMap,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     GESTURES(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
@@ -367,6 +402,12 @@ internal enum class MoreScreen(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
         icon = Icons.Filled.VisibilityOff,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
+    AVATAR_RENDER_SETTINGS(
+        labelRes = R.string.more_avatar_render_settings_label,
+        subtitleRes = R.string.more_avatar_render_settings_subtitle,
+        icon = LinkpointIcons.Avatar.AccountCircle,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
@@ -547,11 +588,6 @@ fun MoreScreen(
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.TELEPORT -> {
-                        backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                    }
-
                     MoreScreen.DESTINATIONS -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -593,6 +629,9 @@ fun MoreScreen(
         val pendingOutbox by host.pendingOutboxItems.collectAsState()
         val region by host.session.region.collectAsStateWithLifecycle()
         val balance by host.session.balance.collectAsStateWithLifecycle()
+        val inventory by host.session.inventory.collectAsStateWithLifecycle()
+        val muteList by host.session.muteList.collectAsStateWithLifecycle()
+        val cacheOverview by host.cacheOverview.collectAsStateWithLifecycle()
         val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
         val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
         val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -614,8 +653,6 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
-
-                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
 
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
@@ -641,18 +678,15 @@ fun MoreScreen(
             glassEnabled = glassEnabled,
         )
         val tileSurfaceColor = hubChrome.tileSurfaceColor
-        val sectionSurfaceColor = look.sectionSurface
+        val sectionSurfaceColor = hubChrome.sectionSurfaceColor
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
         val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
-        val metroTileColors =
-            listOf(
-                cs.primary to cs.onPrimary,
-                cs.secondary to cs.onSecondary,
-                cs.tertiary to cs.onTertiary,
-                cs.primaryContainer to cs.onPrimaryContainer,
-            )
+        val metroTileColors = metroMoreTileColorPairs(cs)
+        val fontScale = currentEffectiveFontScale()
+        val cacheBytesUsed =
+            cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth =
@@ -661,7 +695,7 @@ fun MoreScreen(
                 } else {
                     maxWidth
                 }
-            val metroColumns = metroMoreTileColumnsForWidth(availableWidth)
+            val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
             val tileColumns = moreHubTileColumnsForWidth(availableWidth)
 
             ResponsiveLazyColumn(
@@ -736,6 +770,9 @@ fun MoreScreen(
                                                     unreadGroupNotices = unreadGroupNotices,
                                                     regionName = if (hideLocation) null else region?.name,
                                                     formattedBalance = formattedBalance,
+                                                    inventory = inventory,
+                                                    blockedCount = muteList.size,
+                                                    cacheBytesUsed = cacheBytesUsed,
                                                     onClick = { openItem(m) },
                                                 ),
                                             )
@@ -805,14 +842,24 @@ fun MoreScreen(
                                             0.dp
                                         }
                                     val sectionDecor =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
-                                            Modifier.skeuomorphRoundedBevel(
-                                                cornerRadius = layout.cornerMedium,
-                                                raised = true,
-                                                thickness = 1.5.dp,
-                                            )
-                                        } else {
-                                            Modifier
+                                        when {
+                                            isFrosted -> {
+                                                Modifier.themedLiquidGlass(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    alpha = 0.78f,
+                                                    refractionStrength = 0.85f,
+                                                )
+                                            }
+
+                                            navChrome == NavChrome.SKEUOMORPH -> {
+                                                Modifier.skeuomorphRoundedBevel(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    raised = true,
+                                                    thickness = 1.5.dp,
+                                                )
+                                            }
+
+                                            else -> Modifier
                                         }
                                     Surface(
                                         shape = sectionShape,
@@ -1136,14 +1183,14 @@ private fun MoreSubscreenContent(
 
         MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
+        MoreScreen.MY_LAND -> MyLandScreen(host)
+
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-        MoreScreen.TELEPORT -> {
-            LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                navigateBack()
-            }
-        }
+        MoreScreen.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
+        )
 
         MoreScreen.DESTINATIONS -> {
             LaunchedEffect(Unit) {
@@ -1160,6 +1207,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
+        MoreScreen.AVATAR_RENDER_SETTINGS -> AvatarRenderSettingsScreen(host)
+
         MoreScreen.CALENDAR -> CalendarScreen(host = host)
 
         MoreScreen.SETTINGS -> SettingsScreen(
@@ -1168,6 +1217,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 
         MoreScreen.CACHE -> CacheScreen(host)
@@ -1197,7 +1247,7 @@ private fun MoreSubscreenContent(
     }
 }
 
-private data class MetroMoreTileModel(
+internal data class MetroMoreTileModel(
     val testTag: String,
     val title: String,
     val subtitle: String,
@@ -1207,26 +1257,68 @@ private data class MetroMoreTileModel(
     val onClick: () -> Unit,
 )
 
+private fun resolveActiveOutfitName(inventory: InventoryState): String? {
+    val cofId = inventory.currentOutfitFolderId() ?: return null
+    val cofItems = inventory.items[cofId].orEmpty()
+    for (item in cofItems) {
+        val folderId = inventory.resolveLinkedFolderId(item) ?: continue
+        val name = inventory.folders[folderId]?.name?.trim()
+        if (!name.isNullOrEmpty()) return name
+    }
+    return null
+}
+
 @Composable
-private fun buildMetroMoreTileModel(
+internal fun buildMetroMoreTileModel(
     screen: MoreScreen,
     unreadNotifications: Int,
     unreadGroupNotices: Int,
     regionName: String?,
     formattedBalance: String,
+    inventory: InventoryState = InventoryState(),
+    blockedCount: Int = 0,
+    cacheBytesUsed: Long = 0L,
     onClick: () -> Unit,
 ): MetroMoreTileModel {
     val defaultSubtitle = stringResource(screen.subtitleRes)
+    val cofId = inventory.currentOutfitFolderId()
+    val wornItemCount = cofId?.let { id -> inventory.items[id]?.count { it.assetType != 25 } } ?: 0
+    val savedOutfitCount = inventory.personalSystemFolderId(48)?.let { inventory.children(it).size } ?: 0
+    val outfitsBadgeCount = if (savedOutfitCount > 0) savedOutfitCount else wornItemCount
+    val inventoryItemCount = inventory.totalLoadedItemCount()
     val subtitle =
         when (screen) {
             MoreScreen.TELEPORT -> regionName?.takeIf { it.isNotBlank() } ?: defaultSubtitle
+
             MoreScreen.TRANSACTIONS -> formattedBalance
+
+            MoreScreen.OUTFITS -> resolveActiveOutfitName(inventory)
+                ?: wornItemCount.takeIf { it > 0 }?.let {
+                    pluralStringResource(R.plurals.settings_outfits_hero_worn_count, it, it)
+                }
+                ?: defaultSubtitle
+
+            MoreScreen.BLOCKED -> blockedCount.takeIf { it > 0 }?.let {
+                pluralStringResource(R.plurals.social_radar_blocked_count, it, it)
+            } ?: defaultSubtitle
+
+            MoreScreen.CACHE -> cacheBytesUsed.takeIf { it > 0L }?.let {
+                AssetCacheManager.formatBytes(it)
+            } ?: defaultSubtitle
+
+            MoreScreen.INVENTORY -> inventoryItemCount.takeIf { it > 0 }?.let {
+                pluralStringResource(R.plurals.inventory_folder_item_count, it, it)
+            } ?: defaultSubtitle
+
             else -> defaultSubtitle
         }
     val (badgeCount, badgeTag) =
         when (screen) {
             MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
             MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
+            MoreScreen.OUTFITS -> outfitsBadgeCount to if (outfitsBadgeCount > 0) "more_item_outfits_badge" else null
+            MoreScreen.BLOCKED -> blockedCount to if (blockedCount > 0) "more_item_blocked_badge" else null
+            MoreScreen.INVENTORY -> inventoryItemCount to if (inventoryItemCount > 0) "more_item_inventory_badge" else null
             else -> 0 to null
         }
     return MetroMoreTileModel(
@@ -1254,7 +1346,9 @@ private fun MetroMoreTileGrid(
     ) {
         tiles.chunked(columns).forEachIndexed { rowIdx, rowItems ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 rowItems.forEachIndexed { colIdx, tile ->
@@ -1264,7 +1358,9 @@ private fun MetroMoreTileGrid(
                         tile = tile,
                         backgroundColor = liveBg,
                         contentColor = liveFg,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                     )
                 }
                 repeat(columns - rowItems.size) {
@@ -1340,7 +1436,10 @@ private fun MetroMoreLiveTile(
                 Text(
                     text = tile.subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.88f),
+                    color = resolveMetroTileSubtitleColor(
+                        contentColor = contentColor,
+                        backgroundColor = backgroundColor,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1588,7 +1687,7 @@ private fun MoreProfileCard(
             -> {
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1615,7 +1714,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.CRT_TERMINAL,
             -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
-            PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
+            PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
 
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
@@ -1629,11 +1728,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.STANDARD,
             -> null
         }
-    val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
-    } else {
-        hubChrome.profileAndTileBorder
-    }
+    val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
         shape = profileShape,
@@ -1650,9 +1745,6 @@ private fun MoreProfileCard(
             .testTag("more_item_my_profile"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
-            }
             Row(
                 modifier =
                 Modifier
@@ -1740,6 +1832,7 @@ private fun MoreProfileCard(
 internal data class MoreHubChromeConfig(
     val profileSurfaceColor: Color,
     val tileSurfaceColor: Color,
+    val sectionSurfaceColor: Color,
     val profileAndTileBorder: BorderStroke?,
     val sectionCardBorder: BorderStroke?,
     val useAeroProfileGloss: Boolean,
@@ -1767,7 +1860,7 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },
@@ -1775,6 +1868,11 @@ internal fun resolveMoreHubChromeConfig(
             isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
+        },
+        sectionSurfaceColor = when {
+            isFrosted -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
+            else -> look.sectionSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,

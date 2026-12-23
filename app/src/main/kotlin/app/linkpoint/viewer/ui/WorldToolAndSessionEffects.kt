@@ -144,15 +144,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             renderer.setGizmoCallbacks(null)
         }
     }
-    LaunchedEffect(worldSubView) {
-        when (worldSubView) {
-            "gfx" -> activeTool = ActiveWorldTool.QUICK_PREFS
-
-            "cam" -> if (activeTool == ActiveWorldTool.QUICK_PREFS) {
-                activeTool = ActiveWorldTool.NONE
-            }
-        }
-    }
     LaunchedEffect(activeTool) {
         if (previousActiveTool == ActiveWorldTool.PLACES && activeTool != ActiveWorldTool.PLACES) {
             host.closePlacesDrawer()
@@ -162,11 +153,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         }
         previousActiveTool = activeTool
         host.reportWorldTool(activeTool.name)
-        if (activeTool == ActiveWorldTool.NONE &&
-            host.subViews.activeSubView(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD) == "gfx"
-        ) {
-            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD, "cam")
-        }
     }
     LaunchedEffect(isSplitCockpitDocked) {
         if (isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER) {
@@ -195,8 +181,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
-    LaunchedEffect(deviceTier, batterySaver) {
-        val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+    LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        val clampedFormat = SnapshotCapture.clampFormatForDevice(
+            format = selectedSnapshotFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         if (clampedFormat != selectedSnapshotFormat) {
             selectedSnapshotFormat = clampedFormat
         }
@@ -244,11 +235,21 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             detachedSessionHuds = emptyList()
         }
     }
-    LaunchedEffect(renderer, hudOverlayLayout) {
+    LaunchedEffect(displayedHud) {
+        if (displayedHud == null && hudLowerOffsetActive) {
+            hudLowerOffsetActive = false
+        }
+    }
+    LaunchedEffect(renderer, hudOverlayLayout, hudLowerOffsetActive) {
+        val effectiveTopPadding = if (hudLowerOffsetActive) {
+            maxOf(hudOverlayLayout.topPadding, ONE_HANDED_LOWER_HUD_TOP_PADDING)
+        } else {
+            hudOverlayLayout.topPadding
+        }
         renderer.setGlobalHudLayout(
             globalScale = hudOverlayLayout.globalScale,
             paddingH = hudOverlayLayout.horizontalPadding,
-            paddingTop = hudOverlayLayout.topPadding,
+            paddingTop = effectiveTopPadding,
             paddingBottom = hudOverlayLayout.bottomPadding,
         )
         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()

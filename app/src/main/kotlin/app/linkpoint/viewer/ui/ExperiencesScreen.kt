@@ -208,7 +208,7 @@ internal fun ExperiencesScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

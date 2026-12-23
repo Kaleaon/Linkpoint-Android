@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -31,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
@@ -80,8 +84,6 @@ class SoundRadarOverlayComposeRobolectricTest {
                         hudTopClearance = 80.dp,
                         hudBottomClearance = 120.dp,
                         extraHudPadH = 12.dp,
-                        extraHudPadTop = 10.dp,
-                        extraHudPadBottom = 10.dp,
                     )
                 }
             }
@@ -91,8 +93,8 @@ class SoundRadarOverlayComposeRobolectricTest {
         val canvasNode = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
         val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
 
-        assertTrue("Ring stays below top HUD clearance", canvasBounds.top >= 90.dp)
-        assertTrue("Ring stays above bottom HUD clearance", canvasBounds.bottom <= 670.dp)
+        assertTrue("Ring stays below top HUD clearance", canvasBounds.top >= 80.dp)
+        assertTrue("Ring stays above bottom HUD clearance", canvasBounds.bottom <= 680.dp)
         assertTrue("Ring width is positive", canvasBounds.width >= 112.dp)
         assertTrue("Ring height matches width", canvasBounds.height == canvasBounds.width)
 
@@ -238,5 +240,131 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("void_viewport").performClick()
         assertEquals(1, standardClicks)
         assertEquals(1, voidClicks)
+    }
+
+    @Test
+    fun radarOverlayLandscapeAtMaxPaddingDoesNotDoubleApplyInsetsWithOrWithoutDockedDrawer() {
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land")
+        val containerWidth = 800.dp
+        val containerHeight = 360.dp
+        val hudTopClearance = 80.dp
+        val hudBottomClearance = 104.dp
+        val extraHudPadH = 24.dp // 30% max padding (0.30f * 80dp)
+        var trailingDrawerClearance by mutableStateOf(0.dp)
+        val blipsFlow = MutableStateFlow(emptyList<SoundRadarBlip>())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(containerWidth, containerHeight)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = hudTopClearance,
+                        hudBottomClearance = hudBottomClearance,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                    )
+                }
+            }
+        }
+
+        // Without a docked drawer: end inset preserves 8.dp + extraHudPadH (32.dp)
+        val noDrawerBounds = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        assertEquals(8f + 24f, noDrawerBounds.left.value, 0.5f)
+        assertEquals(hudTopClearance.value, noDrawerBounds.top.value, 0.5f)
+        assertEquals(hudBottomClearance.value, (containerHeight - noDrawerBounds.bottom).value, 0.5f)
+        assertEquals(
+            maxOf(8.dp + extraHudPadH, 0.dp).value,
+            (containerWidth - noDrawerBounds.right).value,
+            0.5f,
+        )
+
+        // With a docked drawer: end inset uses trailingDrawerClearance directly without re-adding 8.dp + extraHudPadH
+        composeRule.runOnIdle { trailingDrawerClearance = 280.dp }
+        composeRule.waitForIdle()
+        val dockedDrawerBounds = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        assertEquals(8f + 24f, dockedDrawerBounds.left.value, 0.5f)
+        assertEquals(hudTopClearance.value, dockedDrawerBounds.top.value, 0.5f)
+        assertEquals(hudBottomClearance.value, (containerHeight - dockedDrawerBounds.bottom).value, 0.5f)
+        assertEquals(
+            maxOf(8.dp + extraHudPadH, 280.dp).value,
+            (containerWidth - dockedDrawerBounds.right).value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun radarOverlayRendersCyberpunkOctagonalReticlePreservingPassthroughClearancesAndFootprint() {
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var viewportClicks = 0
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:cyberpunk",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Netrunner",
+                ),
+                SoundRadarBlip(
+                    id = "object:cyberpunk",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = (PI / 4.0).toFloat(),
+                    elevationRad = -(PI / 3.0).toFloat(),
+                    distanceMeters = 10f,
+                    intensity = 0.55f,
+                    label = "Drone",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("cyberpunk_underlying_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        extraHudPadH = 12.dp,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val cyberpunkBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Cyberpunk ring stays below top HUD clearance", cyberpunkBounds.top >= 80.dp)
+        assertTrue("Cyberpunk ring stays above bottom HUD clearance", cyberpunkBounds.bottom <= 680.dp)
+        assertTrue("Cyberpunk ring width is positive", cyberpunkBounds.width >= 112.dp)
+        assertEquals("Cyberpunk ring stays square", cyberpunkBounds.width, cyberpunkBounds.height)
+
+        val _ = composeRule.onNodeWithTag("cyberpunk_underlying_viewport").performClick()
+        assertEquals("Cyberpunk radar overlay must remain touch-passthrough", 1, viewportClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, cyberpunkBounds.width)
+        assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, cyberpunkBounds.height)
     }
 }

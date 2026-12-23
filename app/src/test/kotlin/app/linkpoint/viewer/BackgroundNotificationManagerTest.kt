@@ -921,7 +921,8 @@ class BackgroundNotificationManagerTest {
         val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         assertTrue(root.contains("host.chatTabTarget.collectAsState"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatScreen = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+            .joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm("))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
@@ -3393,9 +3394,22 @@ class BackgroundNotificationManagerTest {
         assertEquals(1, poster.postedConversations.size)
         val vipPosted = poster.postedConversations.values.single()
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipPosted.deliveryChannel)
-        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, vipPosted.baseChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipPosted.baseChannel)
         assertEquals("Partner VIP", vipPosted.title)
         assertEquals(listOf("Urgent check-in!"), vipPosted.inboxLines)
+
+        // OBJECT_IM from a VIP ID must NOT bypass DND or route to VIP_FRIEND_IM.
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 35L,
+                kind = ChatKind.OBJECT_IM,
+                fromId = vipId,
+                fromName = "VIP Vendor Box",
+                text = "Object delivery",
+                timestampMs = 3_500L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.size)
 
         // Once DND clears, non-VIP IMs deliver on PRIVATE_IM channel
         session.setPresenceFromOsDnd(app.linkpoint.core.tools.PresenceStatus.ONLINE)

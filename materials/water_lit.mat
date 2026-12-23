@@ -9,13 +9,12 @@
 material {
     name : water_lit,
     shadingModel : lit,
+    reflections : screenspace,
     blending : transparent,
     culling : none,
     depthWrite : false,
     depthCulling : true,
     specularAntiAliasing : true,
-    specularAmbientOcclusion : bentNormals,
-    multiBounceAmbientOcclusion : true,
     variantFilter : [ skinning, stereo, motionVectors ],
     requires : [ tangents ],
     variables : [

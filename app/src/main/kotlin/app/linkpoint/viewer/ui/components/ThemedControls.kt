@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,6 +166,73 @@ internal fun buildThemedButtonStateSemantics(
     }
 }
 
+@Immutable
+internal data class MacAquaButtonGelStyle(
+    val base: Color,
+    val highlight: Color,
+    val cornerRadius: Dp,
+)
+
+/**
+ * Resolves the Mac OS X Aqua liquid-gel capsule styling for an enabled filled [ThemedButton],
+ * mirroring [app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle] with luminance-safe highlight
+ * attenuation, grounding for light container bases (`relativeLuminance >= 0.45`), and pressed
+ * deepening feedback.
+ */
+internal fun resolveMacAquaButtonGelStyle(
+    containerColor: Color,
+    primary: Color,
+    scrim: Color,
+    specularHighlight: Color,
+    pressed: Boolean = false,
+    cornerRadius: Dp = 999.dp,
+): MacAquaButtonGelStyle {
+    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    val opaqueContainer = containerColor.copy(alpha = 1f)
+    val opaquePrimary = primary.copy(alpha = 1f)
+    val opaqueScrim = scrim.copy(alpha = 1f)
+    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
+    val isLightContainer = containerLuminance >= 0.45
+
+    val groundedBase = if (isLightContainer) {
+        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
+            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
+        } else {
+            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
+        }
+    } else {
+        opaqueContainer
+    }
+    val pressedBase = if (pressed) {
+        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
+    } else {
+        groundedBase
+    }
+    val resolvedBase = if (baseAlpha < 1f) {
+        pressedBase.copy(alpha = baseAlpha)
+    } else {
+        pressedBase
+    }
+
+    val baseHighlightAlpha = if (isLightContainer) {
+        specularHighlight.alpha * 0.50f
+    } else {
+        specularHighlight.alpha
+    }
+    val resolvedHighlightAlpha = if (pressed) {
+        baseHighlightAlpha * 0.60f
+    } else {
+        baseHighlightAlpha
+    }
+    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
+
+    return MacAquaButtonGelStyle(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+        cornerRadius = cornerRadius,
+    )
+}
+
 /**
  * Semantic look-driven button wrapper replacing raw Material 3 `Button`, `FilledTonalButton`,
  * `OutlinedButton`, and `TextButton` across screen files.
@@ -216,14 +284,20 @@ fun ThemedButton(
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+    val applyAquaButtonGel = !applyRetroBevel &&
+        enabled &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        (variant == ThemedButtonVariant.PRIMARY || variant == ThemedButtonVariant.TONAL) &&
+        resolvedColors.containerColor.alpha > 0f
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (isBevelButton) {
+    val isPressed = if (isBevelButton || applyAquaButtonGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
             enabled = enabled,
@@ -232,6 +306,18 @@ fun ThemedButton(
             stateTokens = stateTokens,
             glassEnabled = glassEnabled,
             callerBorder = border,
+        )
+    } else {
+        null
+    }
+    val aquaGelStyle = if (applyAquaButtonGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = resolvedColors.containerColor,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = isPressed,
+            cornerRadius = if (shape == null || shape == look.buttonShape) 999.dp else 0.dp,
         )
     } else {
         null
@@ -326,12 +412,17 @@ fun ThemedButton(
                 Modifier
             }
 
-            SurfaceTreatment.AQUA_PORCELAIN ->
+            SurfaceTreatment.AQUA_PORCELAIN -> if (aquaGelStyle != null) {
                 Modifier
                     .clip(resolvedShape)
-                    .macAquaPorcelainSurface(
-                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    .macAquaGel(
+                        base = aquaGelStyle.base,
+                        highlight = aquaGelStyle.highlight,
+                        cornerRadius = aquaGelStyle.cornerRadius,
                     )
+            } else {
+                Modifier
+            }
 
             SurfaceTreatment.STANDARD -> Modifier
         }
@@ -354,7 +445,24 @@ fun ThemedButton(
         onClick()
     }
 
-    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+    val effectiveColors = if (aquaGelStyle != null) {
+        val effectiveContentColor = if (colors == null) {
+            ColorContrast.bestOnColor(
+                container = aquaGelStyle.base.copy(alpha = 1f),
+                preferred = resolvedColors.contentColor,
+                alternate = cs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            resolvedColors.contentColor
+        }
+        resolvedColors.copy(
+            containerColor = Color.Transparent,
+            contentColor = effectiveContentColor,
+        )
+    } else {
+        resolvedColors
+    }
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
@@ -363,7 +471,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border ?: resolveThemedFilledButtonBorder(
                     enabled = enabled,
                     isRetroBevel = isRetroBevel,
@@ -380,7 +488,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border ?: resolveThemedFilledButtonBorder(
                     enabled = enabled,
                     isRetroBevel = isRetroBevel,
@@ -397,7 +505,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = outlinedBorderPolicy?.buttonBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -409,7 +517,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -509,8 +617,18 @@ fun ThemedTextField(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val retroBevel = look.retroControlBevel
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled
+    val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused = if (useFrostedGlass) {
+        interactionSource.collectIsFocusedAsState().value
+    } else {
+        false
+    }
     val resolvedSupportingText = resolveThemedTextFieldSupportingText(
         supportingText = supportingText,
         errorMessage = errorMessage,
@@ -522,20 +640,16 @@ fun ThemedTextField(
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .then(
-                when {
-                    retroBevel.enabled -> Modifier.sunkenWellBevel(
-                        thickness = retroBevel.thickness,
-                        doubleBevel = retroBevel.doubleBevel,
-                    )
-
-                    look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
-                        look = look,
-                        polarity = RetroBevelPolarity.SUNKEN,
-                        doubleBevel = false,
-                    )
-
-                    else -> Modifier
-                },
+                themedTextFieldChromeModifier(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                    resolvedShape = resolvedShape,
+                    useFrostedGlass = useFrostedGlass,
+                    enabled = enabled,
+                    isError = effectiveIsError,
+                    isFocused = isFocused,
+                ),
             ),
         enabled = enabled,
         readOnly = readOnly,
@@ -552,27 +666,121 @@ fun ThemedTextField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        shape = shape ?: look.inputShape,
-        colors = resolveThemedTextFieldColors(look, cs),
+        interactionSource = interactionSource,
+        shape = resolvedShape,
+        colors = resolveThemedTextFieldColors(
+            look = look,
+            colorScheme = cs,
+            useFrostedGlass = useFrostedGlass,
+            forceOpaqueContainer = isFrostedSurface && !glassEnabled,
+        ),
     )
+}
+
+@Composable
+private fun themedTextFieldChromeModifier(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    resolvedShape: Shape,
+    useFrostedGlass: Boolean,
+    enabled: Boolean,
+    isError: Boolean,
+    isFocused: Boolean,
+): Modifier {
+    val retroBevel = look.retroControlBevel
+    return when {
+        retroBevel.enabled -> Modifier.sunkenWellBevel(
+            thickness = retroBevel.thickness,
+            doubleBevel = retroBevel.doubleBevel,
+        )
+
+        look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
+            look = look,
+            polarity = RetroBevelPolarity.SUNKEN,
+            doubleBevel = false,
+        )
+
+        useFrostedGlass -> {
+            val layout = LocalLinkpointLayout.current
+            val lp = LocalLinkpoint.current
+            val baseContainer = when {
+                !enabled -> stateTokens.disabledContainerColor
+                isError -> stateTokens.errorContainerColor
+                else -> look.inputContainer
+            }
+            val frostedRimColor = when {
+                isError -> stateTokens.errorBorderColor
+
+                isFocused -> look.inputFocusedBorder
+
+                !enabled -> stateTokens.disabledBorderColor
+
+                else -> ColorContrast.ensureMinContrast(
+                    fg = look.inputUnfocusedBorder,
+                    bg = baseContainer.copy(alpha = 1f),
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
+            val frostedCornerRadius = if (resolvedShape == RectangleShape) {
+                0.dp
+            } else {
+                layout.cornerSmall.coerceAtLeast(10.dp)
+            }
+            Modifier.liquidGlassSurface(
+                tint = baseContainer.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+                accent = colorScheme.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = frostedCornerRadius,
+                isLight = lp.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedRimColor,
+                rimWidth = frostedRimWidth,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+        }
+
+        else -> Modifier
+    }
 }
 
 @Composable
 internal fun resolveThemedTextFieldColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
+    useFrostedGlass: Boolean = false,
+    forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
-    val suppressFlatOutline = look.retroControlBevel.enabled
+    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass
+    val focusedContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)
+        else -> look.inputContainer
+    }
+    val disabledContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> stateTokens.disabledContainerColor.copy(alpha = 1f)
+        else -> stateTokens.disabledContainerColor
+    }
+    val errorContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> stateTokens.errorContainerColor.copy(alpha = 1f)
+        else -> stateTokens.errorContainerColor
+    }
     return OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = look.inputContainer,
-        unfocusedContainerColor = look.inputContainer,
-        disabledContainerColor = stateTokens.disabledContainerColor,
-        errorContainerColor = stateTokens.errorContainerColor,
-        focusedBorderColor = look.inputFocusedBorder,
+        focusedContainerColor = focusedContainer,
+        unfocusedContainerColor = focusedContainer,
+        disabledContainerColor = disabledContainer,
+        errorContainerColor = errorContainer,
+        focusedBorderColor = if (useFrostedGlass) Color.Transparent else look.inputFocusedBorder,
         unfocusedBorderColor = if (suppressFlatOutline) Color.Transparent else look.inputUnfocusedBorder,
         disabledBorderColor = if (suppressFlatOutline) Color.Transparent else stateTokens.disabledBorderColor,
-        errorBorderColor = stateTokens.errorBorderColor,
+        errorBorderColor = if (useFrostedGlass) Color.Transparent else stateTokens.errorBorderColor,
         focusedTextColor = look.inputTextColor,
         unfocusedTextColor = look.inputTextColor,
         disabledTextColor = stateTokens.disabledTextColor,
@@ -628,8 +836,18 @@ fun ThemedTextField(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val retroBevel = look.retroControlBevel
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled
+    val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused = if (useFrostedGlass) {
+        interactionSource.collectIsFocusedAsState().value
+    } else {
+        false
+    }
     val resolvedSupportingText = resolveThemedTextFieldSupportingText(
         supportingText = supportingText,
         errorMessage = errorMessage,
@@ -641,20 +859,16 @@ fun ThemedTextField(
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .then(
-                when {
-                    retroBevel.enabled -> Modifier.sunkenWellBevel(
-                        thickness = retroBevel.thickness,
-                        doubleBevel = retroBevel.doubleBevel,
-                    )
-
-                    look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
-                        look = look,
-                        polarity = RetroBevelPolarity.SUNKEN,
-                        doubleBevel = false,
-                    )
-
-                    else -> Modifier
-                },
+                themedTextFieldChromeModifier(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                    resolvedShape = resolvedShape,
+                    useFrostedGlass = useFrostedGlass,
+                    enabled = enabled,
+                    isError = effectiveIsError,
+                    isFocused = isFocused,
+                ),
             ),
         enabled = enabled,
         readOnly = readOnly,
@@ -671,8 +885,14 @@ fun ThemedTextField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        shape = shape ?: look.inputShape,
-        colors = resolveThemedTextFieldColors(look, cs),
+        interactionSource = interactionSource,
+        shape = resolvedShape,
+        colors = resolveThemedTextFieldColors(
+            look = look,
+            colorScheme = cs,
+            useFrostedGlass = useFrostedGlass,
+            forceOpaqueContainer = isFrostedSurface && !glassEnabled,
+        ),
     )
 }
 
@@ -878,6 +1098,14 @@ fun ThemedChip(
 ) {
     val look = LocalLinkpointLook.current
     if (respectLookChips && !look.chipsEnabled) return
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled
+    val forceOpaqueContainer = isFrostedSurface && !glassEnabled
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val densityTokens = look.densityTokens
     val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
     val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
@@ -900,6 +1128,51 @@ fun ThemedChip(
         selectedOrChecked = selected == true,
         pressed = isPressed,
     )
+    val frostedChipModifier = if (useFrostedGlass && look.chipsEnabled) {
+        val baseChipContainer = when {
+            !enabled && selected == true -> stateTokens.chipDisabledSelectedContainerColor
+            !enabled -> stateTokens.chipDisabledContainerColor
+            selected == true -> look.chipActiveContainer
+            else -> look.chipInactiveContainer
+        }
+        val chipRimColor = when {
+            !enabled && selected == true -> stateTokens.chipDisabledSelectedBorderColor
+
+            !enabled -> stateTokens.chipDisabledBorderColor
+
+            selected == true -> look.chipActiveContainer
+
+            else -> ColorContrast.ensureMinContrast(
+                fg = look.chipBorderColor,
+                bg = baseChipContainer.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+        val frostedCornerRadius = if (resolvedShape == RectangleShape) {
+            0.dp
+        } else {
+            layout.cornerSmall.coerceAtLeast(10.dp)
+        }
+        val frostedAlpha = if (selected == true) 0.88f else 0.76f
+        Modifier
+            .clip(resolvedShape)
+            .liquidGlassSurface(
+                tint = baseChipContainer.copy(alpha = frostedAlpha),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = frostedCornerRadius,
+                isLight = lp.isLight,
+                refractionStrength = 0.85f,
+                glassEnabled = true,
+                borderColor = chipRimColor,
+                rimWidth = look.controlBorderWidth,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+    } else {
+        Modifier
+    }
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(interactionSource)
@@ -916,6 +1189,8 @@ fun ThemedChip(
                     doubleBevel = false,
                 )
 
+                useFrostedGlass -> frostedChipModifier
+
                 else -> Modifier
             },
         )
@@ -929,9 +1204,6 @@ fun ThemedChip(
             label()
         }
     }
-
-    val cs = MaterialTheme.colorScheme
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
 
     if (!look.chipsEnabled) {
         val hairlineTokens = resolveHairlineChipTabTokens(
@@ -979,8 +1251,10 @@ fun ThemedChip(
                     look = look,
                     colorScheme = cs,
                     stateTokens = stateTokens,
+                    useFrostedGlass = useFrostedGlass,
+                    forceOpaqueContainer = forceOpaqueContainer,
                 ),
-                border = if (isRetroBevel) {
+                border = if (isRetroBevel || useFrostedGlass) {
                     null
                 } else {
                     resolveThemedFilterChipBorder(
@@ -1010,8 +1284,10 @@ fun ThemedChip(
                     look = look,
                     colorScheme = cs,
                     stateTokens = stateTokens,
+                    useFrostedGlass = useFrostedGlass,
+                    forceOpaqueContainer = forceOpaqueContainer,
                 ),
-                border = if (isRetroBevel) {
+                border = if (isRetroBevel || useFrostedGlass) {
                     null
                 } else {
                     resolveThemedAssistChipBorder(
@@ -1032,22 +1308,44 @@ internal fun resolveThemedFilterChipColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    useFrostedGlass: Boolean = false,
+    forceOpaqueContainer: Boolean = false,
 ): SelectableChipColors {
     val disabledContentColor = if (selected) {
         stateTokens.chipDisabledSelectedContentColor
     } else {
         stateTokens.chipDisabledContentColor
     }
+    val inactiveContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
+        else -> look.chipInactiveContainer
+    }
+    val activeContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> look.chipActiveContainer.copy(alpha = 1f)
+        else -> look.chipActiveContainer
+    }
+    val disabledContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
+        else -> stateTokens.chipDisabledContainerColor
+    }
+    val disabledSelectedContainer = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> stateTokens.chipDisabledSelectedContainerColor.copy(alpha = 1f)
+        else -> stateTokens.chipDisabledSelectedContainerColor
+    }
     return FilterChipDefaults.filterChipColors(
-        containerColor = look.chipInactiveContainer,
+        containerColor = inactiveContainer,
         labelColor = look.chipInactiveContent,
         iconColor = look.chipInactiveContent,
-        disabledContainerColor = stateTokens.chipDisabledContainerColor,
+        disabledContainerColor = disabledContainer,
         disabledLabelColor = disabledContentColor,
         disabledLeadingIconColor = disabledContentColor,
         disabledTrailingIconColor = disabledContentColor,
-        selectedContainerColor = look.chipActiveContainer,
-        disabledSelectedContainerColor = stateTokens.chipDisabledSelectedContainerColor,
+        selectedContainerColor = activeContainer,
+        disabledSelectedContainerColor = disabledSelectedContainer,
         selectedLabelColor = look.chipActiveContent,
         selectedLeadingIconColor = look.chipActiveContent,
     )
@@ -1080,11 +1378,21 @@ internal fun resolveThemedAssistChipColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    useFrostedGlass: Boolean = false,
+    forceOpaqueContainer: Boolean = false,
 ): ChipColors = AssistChipDefaults.assistChipColors(
-    containerColor = look.chipInactiveContainer,
+    containerColor = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
+        else -> look.chipInactiveContainer
+    },
     labelColor = look.chipInactiveContent,
     leadingIconContentColor = look.chipInactiveContent,
-    disabledContainerColor = stateTokens.chipDisabledContainerColor,
+    disabledContainerColor = when {
+        useFrostedGlass -> Color.Transparent
+        forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
+        else -> stateTokens.chipDisabledContainerColor
+    },
     disabledLabelColor = stateTokens.chipDisabledContentColor,
     disabledLeadingIconContentColor = stateTokens.chipDisabledContentColor,
 )
@@ -1373,17 +1681,57 @@ fun ThemedTabRow(
     tabs: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled && containerColor != Color.Transparent
     val tabRowStyle = resolveThemedTabRowStyle(look)
-    val rowModifier = modifier.retroBevelChrome(
-        look = look,
-        polarity = RetroBevelPolarity.SUNKEN,
-        doubleBevel = false,
-    )
+    val effectiveContainerColor = when {
+        useFrostedGlass -> Color.Transparent
+        isFrostedSurface && !glassEnabled && containerColor != Color.Transparent -> containerColor.copy(alpha = 1f)
+        else -> containerColor
+    }
+    val frostedTabRowModifier = if (useFrostedGlass) {
+        Modifier.liquidGlassSurface(
+            tint = containerColor.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+            accent = cs.primary,
+            highlight = lp.specularHighlight,
+            cornerRadius = 0.dp,
+            isLight = lp.isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            glassEnabled = true,
+            borderColor = dividerColor,
+            rimWidth = tabRowStyle.dividerThickness,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+        )
+    } else {
+        Modifier
+    }
+    val rowModifier = modifier
+        .then(frostedTabRowModifier)
+        .retroBevelChrome(
+            look = look,
+            polarity = RetroBevelPolarity.SUNKEN,
+            doubleBevel = false,
+        )
+    val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass) {
+        {}
+    } else {
+        {
+            ThemedHorizontalDivider(
+                thickness = tabRowStyle.dividerThickness,
+                color = dividerColor,
+            )
+        }
+    }
     if (scrollable) {
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedTabIndex,
             modifier = rowModifier,
-            containerColor = containerColor,
+            containerColor = effectiveContainerColor,
             contentColor = contentColor,
             edgePadding = 0.dp,
             indicator = {
@@ -1394,19 +1742,14 @@ fun ThemedTabRow(
                     shape = indicatorShape,
                 )
             },
-            divider = {
-                ThemedHorizontalDivider(
-                    thickness = tabRowStyle.dividerThickness,
-                    color = dividerColor,
-                )
-            },
+            divider = tabRowDivider,
             tabs = tabs,
         )
     } else {
         PrimaryTabRow(
             selectedTabIndex = selectedTabIndex,
             modifier = rowModifier,
-            containerColor = containerColor,
+            containerColor = effectiveContainerColor,
             contentColor = contentColor,
             indicator = {
                 TabRowDefaults.PrimaryIndicator(
@@ -1416,12 +1759,7 @@ fun ThemedTabRow(
                     shape = indicatorShape,
                 )
             },
-            divider = {
-                ThemedHorizontalDivider(
-                    thickness = tabRowStyle.dividerThickness,
-                    color = dividerColor,
-                )
-            },
+            divider = tabRowDivider,
             tabs = tabs,
         )
     }
@@ -1574,7 +1912,11 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
+    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
+    val resolvedBorder = border
+        ?: (if (routeBorderColorToRule) null else borderColor?.let { look.borderStroke(it) })
+        ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -1583,7 +1925,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardTonalElevation
             } else {
@@ -1601,7 +1944,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardShadowElevation
             } else {
@@ -1702,16 +2046,34 @@ internal fun resolveThemedCardRuleStyle(
     accentBarColor: Color?,
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
 ): ThemedCardRuleStyle {
+    if (!useDefaultBorder || border != null) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val topWidth = look.cardTopRuleWidth
     val bottomWidth = look.cardBottomRuleWidth
+    if (topWidth <= 0.dp && bottomWidth <= 0.dp) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val contrastBg = when {
         containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
         containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
         else -> containerColor
     }
-    val resolvedRuleColor = accentBarColor
-        ?.takeIf { it != Color.Transparent }
+    val tintColor = accentBarColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+    val resolvedRuleColor = tintColor
         ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
@@ -1727,15 +2089,22 @@ internal fun resolveThemedCardContentPadding(
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
-    return if (look.look.card == CardStyle.RULE) {
-        PaddingValues(
+    return when (look.look.card) {
+        CardStyle.RULE -> PaddingValues(
             start = 2.dp,
             top = defaultPadding.calculateTopPadding(),
             end = 2.dp,
             bottom = defaultPadding.calculateBottomPadding(),
         )
-    } else {
-        defaultPadding
+
+        CardStyle.QUIET -> PaddingValues(
+            start = 0.dp,
+            top = 4.dp,
+            end = 0.dp,
+            bottom = defaultPadding.calculateBottomPadding(),
+        )
+
+        else -> defaultPadding
     }
 }
 
@@ -1922,6 +2291,9 @@ fun ThemedCard(
         accentBarColor = accentBarColor,
         containerColor = resolvedContainer,
         colorScheme = cs,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
     )
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
@@ -2283,29 +2655,31 @@ internal data class ThemedDropdownContainerStyle(
 )
 
 internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDropdownContainerStyle {
-    val shadowElevation = if (look.elevatedChrome) {
+    val shadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.ELEVATED) {
         if (look.cardElevation > 0.dp) look.cardElevation else DEFAULT_ELEVATED_DROPDOWN_SHADOW
     } else {
         0.dp
     }
-    val border = look.panelBorder ?: if (look.look.card == CardStyle.CAP) {
-        val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
-            look.cardAccentBarColor
+    val border = look.panelBorder
+        ?: look.viewportOverlayBorder
+        ?: if (look.look.card == CardStyle.CAP) {
+            val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
+                look.cardAccentBarColor
+            } else {
+                look.outlinedButtonBorder
+            }
+            val contrastBorderColor = ColorContrast.ensureMinContrast(
+                rawBorderColor,
+                look.viewportOverlaySurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, contrastBorderColor)
         } else {
-            look.outlinedButtonBorder
+            null
         }
-        val contrastBorderColor = ColorContrast.ensureMinContrast(
-            rawBorderColor,
-            look.panelSurface,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        BorderStroke(1.dp, contrastBorderColor)
-    } else {
-        null
-    }
     return ThemedDropdownContainerStyle(
         shape = look.panelShape,
-        containerColor = look.panelSurface,
+        containerColor = look.viewportOverlaySurface,
         tonalElevation = 0.dp,
         shadowElevation = shadowElevation,
         border = border,
@@ -2318,7 +2692,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     glassEnabled: Boolean,
-    containerColor: Color = look.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(look).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp? = null,
     border: BorderStroke? = null,
@@ -2392,7 +2766,7 @@ fun ThemedDropdownMenu(
     scrollState: ScrollState = rememberScrollState(),
     properties: PopupProperties = PopupProperties(focusable = true),
     shape: Shape = LocalLinkpointLook.current.panelShape,
-    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
     border: BorderStroke? = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).border,
@@ -2457,7 +2831,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     scrollState: ScrollState = rememberScrollState(),
     matchTextFieldWidth: Boolean = true,
     shape: Shape = LocalLinkpointLook.current.panelShape,
-    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
     border: BorderStroke? = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).border,

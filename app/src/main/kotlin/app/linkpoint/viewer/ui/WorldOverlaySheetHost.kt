@@ -423,124 +423,33 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
             if (!zenMode && !imeVisible) {
-                if (hudVisibility.showMovementPad || hud2dEditLayoutMode) {
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            movementPadWidthPx = 0
-                            movementPadHeightPx = 0
-                        }
-                    }
-                    Hud2dClusterSlotBox(
-                        clusterId = Hud2dClusterId.MOVEMENT_PAD,
-                        editMode = hud2dEditLayoutMode,
-                        viewportWidthDp = maxWidth,
-                        viewportHeightDp = maxHeight,
-                        layoutSettings = hudOverlayLayout,
-                        thumbstickPlacement = thumbstickPlacement,
-                        protectedTopEndBounds = protectedTopEndBounds,
-                        defaultAlignment = bottomSlots.movementPadAlignment,
-                        defaultModeModifier = Modifier.padding(
-                            start = 12.dp + extraHudPadH,
-                            end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
-                            } else {
-                                12.dp + extraHudPadH
-                            },
-                            top = 12.dp,
-                            bottom = hudBottomClearance,
-                        ),
-                        trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
-                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
-                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
-                        onCommitPosition = host::setHud2dClusterPosition,
-                        onResetClusterPosition = host::clearHud2dClusterPosition,
-                        onDragGuideChange = { active2dDragGuide = it },
-                    ) {
-                        if (hudVisibility.showMovementPad) {
-                            Box {
-                                WorldMovementPadOverlay(
-                                    host = host,
-                                    isConnected = isConnected,
-                                    bottomSlots = bottomSlots,
-                                    extraHudPadH = extraHudPadH,
-                                    trailingDrawerClearance = trailingDrawerClearance,
-                                    hudBottomClearance = hudBottomClearance,
-                                    hudEditLayoutMode = hudEditLayoutMode,
-                                    useExternalPlacement = true,
-                                    inputEnabled = !anyOverlayOpen,
-                                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
-                                    chatMiniFeedExpanded = chatMiniFeedExpanded,
-                                    movementPadRevealed = movementPadRevealed,
-                                    onMovementPadRevealedChange = { movementPadRevealed = it },
-                                    movementControlStyle = movementControlStyle,
-                                    camMode = camMode,
-                                    alwaysRun = alwaysRun,
-                                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                                    hapticsEnabled = hapticsEnabled,
-                                    joystickHorizontalMode = joystickHorizontalMode,
-                                    isNarrowActionStack = isNarrowActionStack,
-                                    isTabletViewport = isTabletViewport,
-                                    joystickDiameter = joystickDiameter,
-                                    dpadButtonSize = dpadButtonSize,
-                                    movementButtonSize = movementButtonSize,
-                                    movementSpacing = movementSpacing,
-                                    onTouchJoystickStateChange = { touchJoystickState = it },
-                                    onPulseForwardStep = ::pulseForwardStep,
-                                    onPulseTurnStep = ::pulseTurnStep,
-                                    onPulseStrafeStep = ::pulseStrafeStep,
-                                    fwdInteraction = fwdInteraction,
-                                    leftInteraction = leftInteraction,
-                                    rightInteraction = rightInteraction,
-                                    backInteraction = backInteraction,
-                                    onSizeChanged = { w, h ->
-                                        movementPadWidthPx = w
-                                        movementPadHeightPx = h
-                                    },
-                                )
-                            }
-                        } else {
-                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MOVEMENT_PAD)
-                        }
-                    }
-                }
-
-                // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
-                if (hudVisibility.showActionCluster || hud2dEditLayoutMode) {
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            actionClusterWidthPx = 0
-                            actionClusterHeightPx = 0
-                        }
-                    }
-                    Hud2dClusterSlotBox(
-                        clusterId = Hud2dClusterId.ACTION_CLUSTER,
-                        editMode = hud2dEditLayoutMode,
-                        viewportWidthDp = maxWidth,
-                        viewportHeightDp = maxHeight,
-                        layoutSettings = hudOverlayLayout,
-                        thumbstickPlacement = thumbstickPlacement,
-                        protectedTopEndBounds = protectedTopEndBounds,
-                        defaultAlignment = bottomSlots.camFlyAlignment,
-                        defaultModeModifier = Modifier.padding(
-                            start = 12.dp + extraHudPadH,
-                            end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
-                            } else {
-                                12.dp + extraHudPadH
-                            },
-                            top = 12.dp,
-                            bottom = hudBottomClearance,
-                        ),
-                        trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
-                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
-                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
-                        onCommitPosition = host::setHud2dClusterPosition,
-                        onResetClusterPosition = host::clearHud2dClusterPosition,
-                        onDragGuideChange = { active2dDragGuide = it },
+                if (isOneHandedActive) {
+                    val activeEdgeAlignment = bottomSlots.movementPadAlignment
+                    val activeHorizontalAlignment = bottomSlots.movementPadHorizontalAlignment
+                    Column(
+                        modifier = Modifier
+                            .align(activeEdgeAlignment)
+                            .padding(
+                                start = 12.dp + extraHudPadH,
+                                end = if (activeHorizontalAlignment == Alignment.End) {
+                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                } else {
+                                    12.dp + extraHudPadH
+                                },
+                                top = 12.dp,
+                                bottom = hudBottomClearance,
+                            )
+                            .testTag("world_one_handed_thumb_stack"),
+                        horizontalAlignment = activeHorizontalAlignment,
+                        verticalArrangement = Arrangement.spacedBy(HUD_SLOT_VERTICAL_GUTTER),
                     ) {
                         if (hudVisibility.showActionCluster) {
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    actionClusterWidthPx = 0
+                                    actionClusterHeightPx = 0
+                                }
+                            }
                             Box {
                                 WorldCamFlyActionCluster(
                                     host = host,
@@ -597,13 +506,320 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         actionClusterWidthPx = w
                                         actionClusterHeightPx = h
                                     },
+                                    hudLowerOffsetActive = hudLowerOffsetActive,
+                                    onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
                                 )
                             }
-                        } else {
-                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.ACTION_CLUSTER)
+                        }
+                        if (hudVisibility.showMovementPad) {
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    movementPadWidthPx = 0
+                                    movementPadHeightPx = 0
+                                }
+                            }
+                            Box {
+                                WorldMovementPadOverlay(
+                                    host = host,
+                                    isConnected = isConnected,
+                                    bottomSlots = bottomSlots,
+                                    extraHudPadH = extraHudPadH,
+                                    trailingDrawerClearance = trailingDrawerClearance,
+                                    hudBottomClearance = hudBottomClearance,
+                                    hudEditLayoutMode = hudEditLayoutMode,
+                                    useExternalPlacement = true,
+                                    inputEnabled = !anyOverlayOpen,
+                                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                                    chatMiniFeedExpanded = chatMiniFeedExpanded,
+                                    movementPadRevealed = movementPadRevealed,
+                                    onMovementPadRevealedChange = { movementPadRevealed = it },
+                                    movementControlStyle = movementControlStyle,
+                                    camMode = camMode,
+                                    alwaysRun = alwaysRun,
+                                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                                    hapticsEnabled = hapticsEnabled,
+                                    joystickHorizontalMode = joystickHorizontalMode,
+                                    isNarrowActionStack = isNarrowActionStack,
+                                    isTabletViewport = isTabletViewport,
+                                    joystickDiameter = joystickDiameter,
+                                    dpadButtonSize = dpadButtonSize,
+                                    movementButtonSize = movementButtonSize,
+                                    movementSpacing = movementSpacing,
+                                    onTouchJoystickStateChange = { touchJoystickState = it },
+                                    onPulseForwardStep = ::pulseForwardStep,
+                                    onPulseTurnStep = ::pulseTurnStep,
+                                    onPulseStrafeStep = ::pulseStrafeStep,
+                                    fwdInteraction = fwdInteraction,
+                                    leftInteraction = leftInteraction,
+                                    rightInteraction = rightInteraction,
+                                    backInteraction = backInteraction,
+                                    onSizeChanged = { w, h ->
+                                        movementPadWidthPx = w
+                                        movementPadHeightPx = h
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    if (hudVisibility.showMovementPad || hud2dEditLayoutMode) {
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                movementPadWidthPx = 0
+                                movementPadHeightPx = 0
+                            }
+                        }
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                            editMode = hud2dEditLayoutMode,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = hudOverlayLayout,
+                            thumbstickPlacement = thumbstickPlacement,
+                            protectedTopEndBounds = protectedTopEndBounds,
+                            defaultAlignment = bottomSlots.movementPadAlignment,
+                            defaultModeModifier = Modifier.padding(
+                                start = 12.dp + extraHudPadH,
+                                end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
+                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                } else {
+                                    12.dp + extraHudPadH
+                                },
+                                top = 12.dp,
+                                bottom = hudBottomClearance,
+                            ),
+                            trailingDrawerClearanceDp = trailingDrawerClearance,
+                            imeBottomInsetDp = metrics.imeBottomInsetDp,
+                            resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
+                            onCommitPosition = host::setHud2dClusterPosition,
+                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onDragGuideChange = { active2dDragGuide = it },
+                        ) {
+                            if (hudVisibility.showMovementPad) {
+                                Box {
+                                    WorldMovementPadOverlay(
+                                        host = host,
+                                        isConnected = isConnected,
+                                        bottomSlots = bottomSlots,
+                                        extraHudPadH = extraHudPadH,
+                                        trailingDrawerClearance = trailingDrawerClearance,
+                                        hudBottomClearance = hudBottomClearance,
+                                        hudEditLayoutMode = hudEditLayoutMode,
+                                        useExternalPlacement = true,
+                                        inputEnabled = !anyOverlayOpen,
+                                        hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                                        chatMiniFeedExpanded = chatMiniFeedExpanded,
+                                        movementPadRevealed = movementPadRevealed,
+                                        onMovementPadRevealedChange = { movementPadRevealed = it },
+                                        movementControlStyle = movementControlStyle,
+                                        camMode = camMode,
+                                        alwaysRun = alwaysRun,
+                                        rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                                        hapticsEnabled = hapticsEnabled,
+                                        joystickHorizontalMode = joystickHorizontalMode,
+                                        isNarrowActionStack = isNarrowActionStack,
+                                        isTabletViewport = isTabletViewport,
+                                        joystickDiameter = joystickDiameter,
+                                        dpadButtonSize = dpadButtonSize,
+                                        movementButtonSize = movementButtonSize,
+                                        movementSpacing = movementSpacing,
+                                        onTouchJoystickStateChange = { touchJoystickState = it },
+                                        onPulseForwardStep = ::pulseForwardStep,
+                                        onPulseTurnStep = ::pulseTurnStep,
+                                        onPulseStrafeStep = ::pulseStrafeStep,
+                                        fwdInteraction = fwdInteraction,
+                                        leftInteraction = leftInteraction,
+                                        rightInteraction = rightInteraction,
+                                        backInteraction = backInteraction,
+                                        onSizeChanged = { w, h ->
+                                            movementPadWidthPx = w
+                                            movementPadHeightPx = h
+                                        },
+                                    )
+                                }
+                            } else {
+                                Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MOVEMENT_PAD)
+                            }
+                        }
+                    }
+
+                    // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
+                    if (hudVisibility.showActionCluster || hud2dEditLayoutMode) {
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                actionClusterWidthPx = 0
+                                actionClusterHeightPx = 0
+                            }
+                        }
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                            editMode = hud2dEditLayoutMode,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = hudOverlayLayout,
+                            thumbstickPlacement = thumbstickPlacement,
+                            protectedTopEndBounds = protectedTopEndBounds,
+                            defaultAlignment = bottomSlots.camFlyAlignment,
+                            defaultModeModifier = Modifier.padding(
+                                start = 12.dp + extraHudPadH,
+                                end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                } else {
+                                    12.dp + extraHudPadH
+                                },
+                                top = 12.dp,
+                                bottom = hudBottomClearance,
+                            ),
+                            trailingDrawerClearanceDp = trailingDrawerClearance,
+                            imeBottomInsetDp = metrics.imeBottomInsetDp,
+                            resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
+                            onCommitPosition = host::setHud2dClusterPosition,
+                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onDragGuideChange = { active2dDragGuide = it },
+                        ) {
+                            if (hudVisibility.showActionCluster) {
+                                Box {
+                                    WorldCamFlyActionCluster(
+                                        host = host,
+                                        renderer = renderer,
+                                        bottomSlots = bottomSlots,
+                                        extraHudPadH = extraHudPadH,
+                                        trailingDrawerClearance = trailingDrawerClearance,
+                                        hudBottomClearance = hudBottomClearance,
+                                        useExternalPlacement = true,
+                                        inputEnabled = !anyOverlayOpen,
+                                        chatMiniFeedExpanded = chatMiniFeedExpanded,
+                                        displayedHud = displayedHud,
+                                        rlvaCanShowHud = rlvaCanShowHud,
+                                        hudPanExpanded = hudPanExpanded,
+                                        onHudPanExpandedChange = { hudPanExpanded = it },
+                                        hudEditLayoutMode = hudEditLayoutMode,
+                                        onHudEditLayoutModeChange = { next ->
+                                            if (next) exitHud2dEditLayoutMode()
+                                            hudEditLayoutMode = next
+                                        },
+                                        onHudScalePercentChange = { hudScalePercent = it },
+                                        isNarrowActionStack = isNarrowActionStack,
+                                        actionChipMinHeight = actionChipMinHeight,
+                                        actionSpacing = actionSpacing,
+                                        isSeated = isSeated,
+                                        isFlying = isFlying,
+                                        isConnected = isConnected,
+                                        isGroundSitting = isGroundSitting,
+                                        parcelAllowsFly = parcelAllowsFly,
+                                        rlvaCanFly = rlvaCanFly,
+                                        rlvaCanSitGround = rlvaCanSitGround,
+                                        rlvaCanUnsit = rlvaCanUnsit,
+                                        hapticsEnabled = hapticsEnabled,
+                                        scriptControls = scriptControls,
+                                        upInteraction = upInteraction,
+                                        downInteraction = downInteraction,
+                                        onPulseVerticalStep = ::pulseVerticalStep,
+                                        onCancelVerticalStep = {
+                                            upStepJob?.cancel()
+                                            stepUp = 0
+                                        },
+                                        camMode = camMode,
+                                        touchFirePressed = touchFirePressed,
+                                        onTouchFirePressedChange = { touchFirePressed = it },
+                                        camControlsExpanded = camControlsExpanded,
+                                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+                                        isCameraDecoupled = isCameraDecoupled,
+                                        localHoverHeight = localHoverHeight,
+                                        visibleHudIds = visibleHudIds,
+                                        wornHuds = wornHuds,
+                                        detachedSessionHuds = detachedSessionHuds,
+                                        onOpenHudMenu = { hudMenuOpen = true },
+                                        onSizeChanged = { w, h ->
+                                            actionClusterWidthPx = w
+                                            actionClusterHeightPx = h
+                                        },
+                                        hudLowerOffsetActive = hudLowerOffsetActive,
+                                        onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
+                                    )
+                                }
+                            } else {
+                                Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.ACTION_CLUSTER)
+                            }
                         }
                     }
                 }
+            }
+
+            if (shouldShowWorldInlineSubViewOverlay(
+                    zenMode = zenMode,
+                    isInPip = isInPip,
+                    imeVisible = imeVisible,
+                    anyOverlayOpen = anyOverlayOpen,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                    hasSelectedPick = pick != null,
+                    hasQuickTouchBanner = banner != null,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                )
+            ) {
+                val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = hudVisibility.showMovementPad,
+                    showActionCluster = hudVisibility.showActionCluster,
+                    hudOverlayLayout = hudOverlayLayout,
+                    isNarrowActionStack = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameter = joystickDiameter,
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    isCompactPhone = isCompactPhone,
+                    imeVisible = imeVisible,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    hasWornHud = displayedHud != null && rlvaCanShowHud,
+                    hudAdjustActive = hudEditLayoutMode,
+                    actionChipMinHeight = actionChipMinHeight,
+                    hudBottomClearance = bottomCenterClearance,
+                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
+                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
+                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                    extraHudPadH = extraHudPadH,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
+                val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
+                    baseBottomCenterPadding = baseInlineBottomPadding,
+                    isSeated = isSeated,
+                )
+                WorldInlineSubViewOverlayHost(
+                    host = host,
+                    worldSubView = worldSubView,
+                    camMode = camMode,
+                    onSnapFront = {
+                        renderer.cameraRig.snapToPreset(
+                            app.linkpoint.core.scene.CameraSnapPreset.FRONT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectOrbit = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.ORBIT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectMouselook = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.MOUSELOOK,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = 12.dp + extraHudPadH,
+                            end = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                            bottom = inlineBottomPadding,
+                        ),
+                )
             }
 
             if (!zenMode) {
@@ -708,7 +924,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         bottom = 6.dp + extraHudPadBottom,
                     ),
                     trailingDrawerClearanceDp = trailingDrawerClearance,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = metrics.imeBottomInsetDp,
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,
@@ -963,6 +1179,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 onOpenHudLayoutSettings = {
                                     activeTool = ActiveWorldTool.NONE
                                     onOpenHudLayoutSettings()
+                                },
+                                onOpenAvatarRenderSettings = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    onOpenMoreDestination(MoreScreen.AVATAR_RENDER_SETTINGS.name)
                                 },
                                 onEdit2dHudLayout = {
                                     activeTool = ActiveWorldTool.NONE
@@ -1739,6 +1959,20 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                             hudEditLayoutMode = true
                             hudMenuOpen = false
+                        },
+                        loupeModeEnabled = hudLoupeModeEnabled,
+                        macroRecordModeEnabled = hudMacroRecordModeEnabled,
+                        onToggleLoupeMode = {
+                            hudLoupeModeEnabled = !hudLoupeModeEnabled
+                            if (hudLoupeModeEnabled) {
+                                hudMenuOpen = false
+                            }
+                        },
+                        onToggleMacroRecordMode = {
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            if (hudMacroRecordModeEnabled) {
+                                hudMenuOpen = false
+                            }
                         },
                         onDismiss = { hudMenuOpen = false },
                     )

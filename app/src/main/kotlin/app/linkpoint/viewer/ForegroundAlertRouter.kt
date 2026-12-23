@@ -65,6 +65,7 @@ class ForegroundAlertRouter(
     private val shouldSpeakRadarPresence: (RadarPresenceEvent) -> Boolean = shouldPlayRadarPresenceSound,
     private val isAppInForeground: () -> Boolean = { true },
     private val isConversationOpenInBubble: (String) -> Boolean = { false },
+    private val isVipFriend: (UUID) -> Boolean = { false },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -139,7 +140,11 @@ class ForegroundAlertRouter(
                     if (entry.isHistorical) continue
                     if (entry.id <= lastSoundedChatId) continue
                     lastSoundedChatId = entry.id
-                    val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider())
+                    val classification = AlertEventClassifier.classifyChat(
+                        entry,
+                        keywordMatcher = keywordMatcherProvider(),
+                        isVipFriend = isVipFriend,
+                    )
                     val bubbleKey = if (entry.kind == ChatKind.IM) {
                         (entry.fromId ?: entry.sessionId)?.let(BackgroundNotificationManager::privateImKey)
                     } else {

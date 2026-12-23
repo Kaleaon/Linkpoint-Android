@@ -1109,6 +1109,14 @@ class UiLocalizationCoverageTest {
     private val arabicIdenticalPluralAllowlist = setOf(
         "chat_ai_digest_slurls_badge",
     )
+
+    // Russian plurals intentionally exempt from plural-inflection checks (for example invariant nouns or unit templates).
+    private val russianPluralInflectionAllowlist = emptySet<String>()
+    private val russianParentheticalPluralRegex = Regex("""\(ов\)""", RegexOption.IGNORE_CASE)
+    private val russianGenitivePluralAfterCountRegex = Regex(
+        """%1\${'$'}d\s+[\p{IsCyrillic}]{2,}(?:ов|ев|ей)(?![\p{IsCyrillic}])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val repeatedWordRegex = Regex(
         """(?<![\p{L}\p{N}_])([\p{L}\p{N}_]{2,})(?:[\s・.,،\-]+\1){1,}(?![\p{L}\p{N}_])""",
         RegexOption.IGNORE_CASE,
@@ -1337,10 +1345,44 @@ class UiLocalizationCoverageTest {
             if (localeDirName == "values-ar" &&
                 name !in arabicIdenticalPluralAllowlist &&
                 "plurals:$name" !in allowed &&
-                items.size >= 2 &&
-                items.values.map { it.trim() }.toSet().size == 1
+                items.size >= 2
             ) {
-                violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural] (\"${items.values.first()}\")"
+                val distinctForms = items.values.map { it.trim() }.toSet()
+                val oneForm = items["one"]?.trim()
+                val twoForm = items["two"]?.trim()
+                if (distinctForms.size == 1) {
+                    violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural] (\"${items.values.first()}\")"
+                } else if ("plurals:$name[two]" !in allowed &&
+                    oneForm != null &&
+                    twoForm != null &&
+                    oneForm == twoForm
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_dual] (\"$twoForm\")"
+                }
+            }
+            if (localeDirName == "values-ru" &&
+                name !in russianPluralInflectionAllowlist &&
+                "plurals:$name" !in allowed &&
+                items.size >= 2
+            ) {
+                val distinctForms = items.values.map { it.trim() }.toSet()
+                val oneForm = items["one"]?.trim()
+                val fewForm = items["few"]?.trim()
+                val parentheticalForm = items.values.firstOrNull { russianParentheticalPluralRegex.find(it) != null }
+                if (parentheticalForm != null) {
+                    violations += "$localeDirName/$fileName:plurals:$name [russian_parenthetical_plural] (\"$parentheticalForm\")"
+                } else if (distinctForms.size == 1 &&
+                    oneForm != null &&
+                    russianGenitivePluralAfterCountRegex.find(oneForm) != null
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name [russian_uninflected_genitive_plural] (\"$oneForm\")"
+                } else if (distinctForms.size > 1 &&
+                    oneForm != null &&
+                    fewForm != null &&
+                    oneForm == fewForm
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name [russian_collapsed_one_few] (\"$oneForm\")"
+                }
             }
             for ((quantity, text) in items) {
                 checkSemanticQualityForEntry(
@@ -2078,6 +2120,14 @@ class UiLocalizationCoverageTest {
                     "many" to "%1\$d قيود نشطة",
                     "other" to "%1\$d قيود نشطة",
                 ),
+                "bad_collapsed_dual" to mapOf(
+                    "zero" to "ملخص (%1\$d رسالة)",
+                    "one" to "ملخص (%1\$d رسالة)",
+                    "two" to "ملخص (%1\$d رسالة)",
+                    "few" to "ملخص (%1\$d رسائل)",
+                    "many" to "ملخص (%1\$d رسالة)",
+                    "other" to "ملخص (%1\$d رسالة)",
+                ),
                 "good_distinct" to mapOf(
                     "zero" to "لا توجد قيود نشطة (%1\$d)",
                     "one" to "قيد واحد نشط (%1\$d)",
@@ -2098,13 +2148,74 @@ class UiLocalizationCoverageTest {
             baseStrings = emptyMap(),
             basePlurals = mapOf(
                 "bad_collapsed" to "%1\$d active restrictions",
+                "bad_collapsed_dual" to "Catch-up (%1\$d messages)",
                 "good_distinct" to "%1\$d active restrictions",
                 "chat_ai_digest_slurls_badge" to "%1\$d SLURLs",
             ),
             allowlist = mapOf("global" to setOf("plurals:chat_ai_digest_slurls_badge")),
         )
-        assertEquals(1, arPluralViolations.size)
-        assertTrue("[collapsed_arabic_plural]" in arPluralViolations.first() && "bad_collapsed" in arPluralViolations.first())
+        assertEquals(2, arPluralViolations.size)
+        assertTrue(arPluralViolations.any { "[collapsed_arabic_plural]" in it && "bad_collapsed" in it })
+        assertTrue(arPluralViolations.any { "[collapsed_arabic_dual]" in it && "bad_collapsed_dual" in it })
+
+        // 3b. Russian plural inflection guards vs valid inflected, invariant, and allowlisted plurals
+        val ruPluralViolations = findSemanticQualityViolations(
+            localeDirName = "values-ru",
+            fileName = "strings_world.xml",
+            localizedStrings = emptyMap(),
+            localizedPlurals = mapOf(
+                "bad_parenthetical" to mapOf(
+                    "one" to "Плоские грани выровнены для %1\$d объект(ов)",
+                    "few" to "Плоские грани выровнены для %1\$d объект(ов)",
+                    "many" to "Плоские грани выровнены для %1\$d объект(ов)",
+                    "other" to "Плоские грани выровнены для %1\$d объект(ов)",
+                ),
+                "bad_genitive_all_identical" to mapOf(
+                    "one" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                    "few" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                    "many" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                    "other" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                ),
+                "bad_one_eq_few" to mapOf(
+                    "one" to "%1\$d / %2\$d байта",
+                    "few" to "%1\$d / %2\$d байта",
+                    "many" to "%1\$d / %2\$d байт",
+                    "other" to "%1\$d / %2\$d байт",
+                ),
+                "good_inflected" to mapOf(
+                    "one" to "Загрузка: %1\$d меш · %2\$d текстур",
+                    "few" to "Загрузка: %1\$d меша · %2\$d текстур",
+                    "many" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                    "other" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                ),
+                "good_invariant_photo" to mapOf(
+                    "one" to "%1\$d фото",
+                    "few" to "%1\$d фото",
+                    "many" to "%1\$d фото",
+                    "other" to "%1\$d фото",
+                ),
+                "good_allowlisted_ru" to mapOf(
+                    "one" to "%1\$d мешей",
+                    "few" to "%1\$d мешей",
+                    "many" to "%1\$d мешей",
+                    "other" to "%1\$d мешей",
+                ),
+            ),
+            baseStrings = emptyMap(),
+            basePlurals = mapOf(
+                "bad_parenthetical" to "Aligned planar faces across %1\$d objects",
+                "bad_genitive_all_identical" to "Loading: %1\$d meshes · %2\$d textures",
+                "bad_one_eq_few" to "%1\$d / %2\$d bytes",
+                "good_inflected" to "Loading: %1\$d meshes · %2\$d textures",
+                "good_invariant_photo" to "%1\$d photos",
+                "good_allowlisted_ru" to "%1\$d meshes",
+            ),
+            allowlist = mapOf("values-ru" to setOf("plurals:good_allowlisted_ru")),
+        )
+        assertEquals(3, ruPluralViolations.size)
+        assertTrue(ruPluralViolations.any { "[russian_parenthetical_plural]" in it && "bad_parenthetical" in it })
+        assertTrue(ruPluralViolations.any { "[russian_uninflected_genitive_plural]" in it && "bad_genitive_all_identical" in it })
+        assertTrue(ruPluralViolations.any { "[russian_collapsed_one_few]" in it && "bad_one_eq_few" in it })
 
         // 4. Diacritic-aware repetition-loop detection (catches vocalized Arabic loops, allows valid vocalization and Japanese dakuten)
         val arDiacriticViolations = findSemanticQualityViolations(
@@ -2143,6 +2254,84 @@ class UiLocalizationCoverageTest {
             allowlist = emptyMap(),
         )
         assertEquals(emptyList<String>(), jaDakutenViolations)
+    }
+
+    @Test
+    fun arabicAndRussianPluralsHaveValidInflectionAndPlaceholderParity() {
+        val resDir = resolveAppFile("src/main/res")
+        val baseDir = File(resDir, "values")
+        val xmlFiles = discoverBaseStringCatalogs(baseDir)
+        val allowlist = parseEnglishPassthroughAllowlist(
+            resolveAppFile("src/test/resources/localization/english_passthrough_allowlist.txt"),
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val positionalFormatRegex = Regex("""(?<!%)%(\d+)\$(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?([sdfoxegacSDX])""")
+
+        fun extractPlaceholders(text: String): Map<Int, String> {
+            val result = mutableMapOf<Int, String>()
+            for (match in generateSequence(positionalFormatRegex.find(text)) { it.next() }) {
+                result[match.groupValues[1].toInt()] = match.groupValues[2].lowercase()
+            }
+            return result
+        }
+
+        fun parsePlurals(xmlFile: File): Map<String, Map<String, String>> {
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val result = linkedMapOf<String, Map<String, String>>()
+            val nodes = doc.getElementsByTagName("plurals")
+            for (i in 0 until nodes.length) {
+                val elem = nodes.item(i) as Element
+                val name = elem.getAttribute("name")
+                val items = linkedMapOf<String, String>()
+                val itemNodes = elem.getElementsByTagName("item")
+                for (j in 0 until itemNodes.length) {
+                    val itemElem = itemNodes.item(j) as Element
+                    items[itemElem.getAttribute("quantity")] = itemElem.textContent.orEmpty()
+                }
+                result[name] = items
+            }
+            return result
+        }
+
+        val violations = mutableListOf<String>()
+        val placeholderMismatches = mutableListOf<String>()
+        for (fileName in xmlFiles) {
+            val basePlurals = parsePlurals(File(baseDir, fileName))
+            if (basePlurals.isEmpty()) continue
+            val baseOtherMap = basePlurals.mapValues { (_, items) -> items["other"] ?: items.values.firstOrNull().orEmpty() }
+            val basePlaceholders = baseOtherMap.mapValues { (_, text) -> extractPlaceholders(text) }
+            for (localeDirName in listOf("values-ar", "values-ru")) {
+                val locFile = File(File(resDir, localeDirName), fileName)
+                assertTrue("Expected $localeDirName/$fileName", locFile.isFile)
+                val locPlurals = parsePlurals(locFile)
+                violations += findSemanticQualityViolations(
+                    localeDirName = localeDirName,
+                    fileName = fileName,
+                    localizedStrings = emptyMap(),
+                    localizedPlurals = locPlurals,
+                    baseStrings = emptyMap(),
+                    basePlurals = baseOtherMap,
+                    allowlist = allowlist,
+                )
+                for ((name, items) in locPlurals) {
+                    val expected = basePlaceholders[name] ?: continue
+                    for ((quantity, text) in items) {
+                        val actual = extractPlaceholders(text)
+                        if (actual != expected) {
+                            placeholderMismatches += "$localeDirName/$fileName:plurals:$name[$quantity] expected=$expected actual=$actual"
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Arabic/Russian plural semantic violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Arabic/Russian plural placeholder mismatches:\n${placeholderMismatches.joinToString("\n")}",
+            placeholderMismatches.isEmpty(),
+        )
     }
 
     @Test
@@ -2886,8 +3075,7 @@ class UiLocalizationCoverageTest {
         assertTrue(findHardcodedElvisFallbackViolations("GoodElvis.kt", goodElvisSource).isEmpty())
     }
 
-    private val arabicScriptCharRegex = Regex("""[\u0600-\u06FF]""")
-    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$\s*(?:%\d+\$[sdfoxegac]|\d+)""")
+    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
     private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
 
@@ -2930,11 +3118,9 @@ class UiLocalizationCoverageTest {
                     violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
-            if (arabicScriptCharRegex.find(text) != null) {
-                for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
-                    if (!isRangeEnclosedInLriPdi(text, match.range)) {
-                        violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
-                    }
+            for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
         }
@@ -3000,9 +3186,11 @@ class UiLocalizationCoverageTest {
                 "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
                 "unicode_arrow" to "ترجمة تلقائية → %1\$s",
                 "unisolated_linden" to "الرسوم: L\$%1\$d",
+                "unisolated_bare_linden" to "دفع L\$",
                 "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
                 "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
                 "unisolated_signed_digit" to "تمديد +45 ثانية",
+                "unisolated_latin_signed_digit" to "+2.00 m",
             ),
             localizedPlurals = mapOf(
                 "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
@@ -3011,9 +3199,11 @@ class UiLocalizationCoverageTest {
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
 
         val syntheticGood = findArabicRtlBidiViolations(
@@ -3021,9 +3211,11 @@ class UiLocalizationCoverageTest {
             localizedStrings = mapOf(
                 "flipped_arrow" to "ترجمة تلقائية: %1\$s ← %2\$s",
                 "isolated_linden" to "الرسوم: \u2066L\$%1\$d\u2069",
+                "isolated_bare_linden" to "دفع \u2066L\$\u2069",
                 "isolated_signed_linden" to "تم بلوغ الحد اليومي (\u2066+L\$ %1\$d\u2069 إضافي)",
                 "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
                 "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
+                "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
             ),
             localizedPlurals = mapOf(
                 "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
@@ -3360,8 +3552,6 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_init_timeout",
                 "settings_estate_admin_terrain_xfer_download_packet_timeout",
                 "settings_estate_admin_terrain_xfer_download_size_exceeded",
-                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
-                "settings_estate_admin_terrain_xfer_invalid_file_size",
                 "settings_estate_admin_terrain_xfer_session_disconnected",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_download",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_upload",
@@ -3369,17 +3559,28 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_upload_packet_stalled",
                 "settings_estate_admin_terrain_xfer_upload_timeout",
             )
+            val requiredSettingsPlurals = setOf(
+                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+                "settings_estate_admin_terrain_xfer_invalid_file_size",
+            )
             val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
+            val settingsPluralKeys = mutableSetOf<String>()
             val settingsChildren = settingsDoc.documentElement.childNodes
             for (i in 0 until settingsChildren.length) {
                 val node = settingsChildren.item(i) as? Element ?: continue
-                if (node.tagName == "string") settingsStringKeys += node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> settingsStringKeys += node.getAttribute("name")
+                    "plurals" -> settingsPluralKeys += node.getAttribute("name")
+                }
             }
             for (key in requiredSettingsStrings - settingsStringKeys) {
                 missing += "$dirName/strings_settings.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredSettingsPlurals - settingsPluralKeys) {
+                missing += "$dirName/strings_settings.xml missing <plurals name=\"$key\">"
             }
 
             val requiredWorldStrings = setOf(
@@ -3614,6 +3815,7 @@ class UiLocalizationCoverageTest {
         val buildStudioSrc =
             listOf(
                 "BuildStudioSheet.kt",
+                "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
             ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
@@ -3731,6 +3933,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_frutiger_aero_glass_label,
             aeroCombo!!.localizedLabelResOrNull(),
         )
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "art_deco_gold" }
+        assertNotNull("Expected art_deco_gold in LayoutPacks.FEATURED_COMBOS", artDecoCombo)
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo!!.localizedLabelResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
+        )
         val pipBoyCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "pipboy_3000" }
         assertNull(pipBoyCombo.localizedLabelResOrNull())
 
@@ -3764,6 +3976,7 @@ class UiLocalizationCoverageTest {
             "values-zh-rCN",
         )
         val requiredAeroKeys = setOf(
+            "settings_theme_combo_art_deco_gold_label",
             "settings_theme_combo_frutiger_aero_glass_label",
             "settings_theme_pack_frutiger_aero_name",
             "settings_theme_pack_frutiger_aero_subtitle",
@@ -4057,5 +4270,53 @@ class UiLocalizationCoverageTest {
             "데모" in koWinampDeck!!,
         )
         assertEquals("WINAMP // LINKPOINT 데크", koWinampDeck)
+    }
+
+    @Test
+    fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
+        val valuesDir = resolveAppFile("src/main/res/values")
+        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+
+        // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
+        // while keeping standalone unit symbols like "Ease-In (s)" exempt.
+        val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
+        val countableNounRegex = Regex(
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val knownMultiCountExemptions = setOf(
+            "settings_outfits_appearance_xml_import_counts",
+        )
+
+        val violations = mutableListOf<String>()
+        for (fileName in allXmlFiles) {
+            val xmlFile = File(valuesDir, fileName)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName != "string") continue
+                val name = node.getAttribute("name")
+                val text = node.textContent ?: ""
+                if (pluralSuffixRegex.find(text) != null) {
+                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                }
+                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                    .split(',')
+                    .map { it.trim() }
+                if (ignoredChecks.any { it == "PluralsCandidate" } &&
+                    name !in knownMultiCountExemptions &&
+                    countableNounRegex.find(text) != null
+                ) {
+                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                }
+            }
+        }
+        assertTrue(
+            "Found variable-count <string> resources that should use <plurals>:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
     }
 }
