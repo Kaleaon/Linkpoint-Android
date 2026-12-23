@@ -1,10 +1,13 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -311,6 +314,276 @@ class OxpExportImportCoordinatorTest {
         assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
     }
 
+    @Test
+    fun `import applies remapped sculpt map and flags for sculpted prims and skips mesh sculpt records`() = runTest {
+        val sculptTexId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+        val meshAssetId = UUID.fromString("99999999-9999-9999-9999-999999999999")
+        val uploadedSculptTexId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        val sculptTypeWithFlags = 1 or 0x40 or 0x80 // SPHERE + INVERT + MIRROR
+
+        val archive = OxpArchive(
+            name = "Sculpted Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Sculpted Prim",
+                    sculpt = SculptInfo(assetId = sculptTexId, type = sculptTypeWithFlags),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Mesh Prim",
+                    sculpt = SculptInfo(assetId = meshAssetId, type = 5), // SculptKind.MESH
+                ),
+            ),
+            assets = mapOf(
+                sculptTexId to OxpBundledAsset(sculptTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SculptMap", "j2c", byteArrayOf(7, 8, 9)),
+            ),
+        )
+
+        val fakeImportSession = FakeOxpImportSession(
+            selfId = creatorId,
+            uploadedAssetIdOverrides = mapOf("SculptMap" to uploadedSculptTexId),
+        )
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        assertEquals(1, fakeImportSession.appliedSculpts.size)
+        val (localId, appliedSculpt) = fakeImportSession.appliedSculpts.single()
+        assertEquals(500L, localId)
+        assertEquals(SculptInfo(assetId = uploadedSculptTexId, type = sculptTypeWithFlags), appliedSculpt)
+    }
+
+    @Test
+    fun `cross-grid PBR import uploads textures before materials rewrites glTF texture UUIDs and applies uploaded material asset_id`() = runTest {
+        // Material UUIDs intentionally sort lexicographically BEFORE texture UUID to verify upload tier ordering.
+        val envelopeMatId = UUID.fromString("00000001-0000-0000-0000-000000000000")
+        val rawJsonMatId = UUID.fromString("00000002-0000-0000-0000-000000000000")
+        val baseTexId = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff")
+
+        val uploadedTexId = UUID.fromString("11111111-aaaa-bbbb-cccc-222222222222")
+        val uploadedEnvelopeMatId = UUID.fromString("33333333-aaaa-bbbb-cccc-444444444444")
+        val uploadedRawMatId = UUID.fromString("55555555-aaaa-bbbb-cccc-666666666666")
+
+        val originalGltfJson = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            metallicFactor = 0.25f,
+            roughnessFactor = 0.5f,
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+        ).toGltfJson()
+        val llsdEnvelopeBytes = LlsdBinary.encode(
+            mapOf(
+                "version" to "1.1",
+                "type" to GltfMaterial.ASSET_TYPE,
+                "data" to originalGltfJson,
+            ),
+        )
+
+        val archive = OxpArchive(
+            name = "PBR Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "PBR Cube",
+                    pbrMaterialIds = listOf(envelopeMatId, rawJsonMatId),
+                ),
+            ),
+            assets = mapOf(
+                envelopeMatId to OxpBundledAsset(envelopeMatId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "EnvelopeMat", "gltf", llsdEnvelopeBytes),
+                rawJsonMatId to OxpBundledAsset(rawJsonMatId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "RawJsonMat", "gltf", originalGltfJson.toByteArray(Charsets.UTF_8)),
+                baseTexId to OxpBundledAsset(baseTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "AlbedoTex", "j2c", byteArrayOf(1, 2, 3, 4)),
+            ),
+        )
+
+        val fakeImportSession = FakeOxpImportSession(
+            selfId = creatorId,
+            uploadedAssetIdOverrides = mapOf(
+                "AlbedoTex" to uploadedTexId,
+                "EnvelopeMat" to uploadedEnvelopeMatId,
+                "RawJsonMat" to uploadedRawMatId,
+            ),
+        )
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        assertTrue(outcome is OxpImportOutcome.Completed)
+
+        // Textures must upload before materials.
+        assertEquals(
+            listOf("texture:AlbedoTex", "material:EnvelopeMat", "material:RawJsonMat"),
+            fakeImportSession.uploadOrder,
+        )
+
+        // Both LLSD-enveloped and raw glTF JSON material uploads must reference the remapped texture UUID.
+        assertEquals(2, fakeImportSession.uploadedMaterialPayloads.size)
+        val uploadedEnvelopeBytes = fakeImportSession.uploadedMaterialPayloads.first { it.first == "EnvelopeMat" }.second
+        val parsedUploadedEnvelope = GltfMaterial.parseAsset(uploadedEnvelopeBytes)
+        assertEquals(uploadedTexId, parsedUploadedEnvelope.textures[TextureSlot.BASE_COLOR])
+
+        val uploadedRawBytes = fakeImportSession.uploadedMaterialPayloads.first { it.first == "RawJsonMat" }.second
+        val parsedUploadedRaw = GltfMaterial.parseGltf(uploadedRawBytes.toString(Charsets.UTF_8))
+        assertEquals(uploadedTexId, parsedUploadedRaw.textures[TextureSlot.BASE_COLOR])
+
+        // Phase 2 must apply uploaded base material asset IDs via applyFaceMaterial, never raw gltf_json overrides.
+        assertTrue(fakeImportSession.committedFaceMaterialEdits.isEmpty())
+        assertEquals(2, fakeImportSession.appliedFaceMaterials.size)
+        assertEquals(0, fakeImportSession.appliedFaceMaterials[0].second)
+        assertEquals(uploadedEnvelopeMatId, fakeImportSession.appliedFaceMaterials[0].third)
+        assertEquals(1, fakeImportSession.appliedFaceMaterials[1].second)
+        assertEquals(uploadedRawMatId, fakeImportSession.appliedFaceMaterials[1].third)
+    }
+
+    @Test
+    fun `same-grid import applies base PBR material directly and restores only verified non-library agent inventory items`() = runTest {
+        val personalFolderId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val libraryFolderId = UUID.randomUUID()
+
+        val validAssetId = UUID.randomUUID()
+        val libraryAssetId = UUID.randomUUID()
+        val nilParentAssetId = UUID.randomUUID()
+        val missingAssetId = UUID.randomUUID()
+        val sameGridMaterialId = UUID.randomUUID()
+        val sameGridSculptId = UUID.randomUUID()
+
+        val validInventoryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderId,
+            name = "Real Agent Script",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "Personal copy",
+            assetId = validAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+        val libraryInventoryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libraryFolderId,
+            name = "Library Script",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "Read-only library",
+            assetId = libraryAssetId,
+            creatorId = thirdPartyId,
+            ownerId = thirdPartyId,
+        )
+        val nilParentInventoryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = Llsd.NIL_UUID,
+            name = "Orphan Script",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "Invalid parent",
+            assetId = nilParentAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+
+        val inventoryState = InventoryState(
+            rootId = personalFolderId,
+            libraryRootId = libraryRootId,
+            libraryOwnerId = thirdPartyId,
+            folders = mapOf(
+                personalFolderId to InventoryFolder(id = personalFolderId, parentId = Llsd.NIL_UUID, name = "My Inventory", typeDefault = 8, version = 1),
+                libraryRootId to InventoryFolder(id = libraryRootId, parentId = Llsd.NIL_UUID, name = "Library", typeDefault = 8, version = 1),
+                libraryFolderId to InventoryFolder(id = libraryFolderId, parentId = libraryRootId, name = "Scripts", typeDefault = 10, version = 1),
+            ),
+            items = mapOf(
+                personalFolderId to listOf(validInventoryItem, nilParentInventoryItem),
+                libraryFolderId to listOf(libraryInventoryItem),
+            ),
+        )
+
+        val archive = OxpArchive(
+            name = "SameGrid Restore",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    sculpt = SculptInfo(assetId = sameGridSculptId, type = 2),
+                    pbrMaterialIds = listOf(sameGridMaterialId),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(), // stale task item UUID from export
+                            assetId = validAssetId,
+                            name = "Real Agent Script",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = libraryAssetId,
+                            name = "Library Script",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = nilParentAssetId,
+                            name = "Orphan Script",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = missingAssetId,
+                            name = "Missing Script",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val fakeImportSession = FakeOxpImportSession(
+            selfId = creatorId,
+            initialInventory = inventoryState,
+        )
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(0, completed.uploadedAssetsCount)
+        assertEquals(1, completed.restoredItemsCount)
+        assertEquals(3, completed.skippedItemsCount)
+
+        // Original sculpt and base PBR material UUIDs applied directly on same-grid restore.
+        assertEquals(listOf(500L to SculptInfo(sameGridSculptId, 2)), fakeImportSession.appliedSculpts)
+        assertEquals(1, fakeImportSession.appliedFaceMaterials.size)
+        assertEquals(sameGridMaterialId, fakeImportSession.appliedFaceMaterials.single().third)
+
+        // Only the verified personal inventory item with real itemId and non-NIL parentId is copied.
+        assertEquals(1, fakeImportSession.copiedTaskItems.size)
+        val (copiedLocalId, copiedItem) = fakeImportSession.copiedTaskItems.single()
+        assertEquals(500L, copiedLocalId)
+        assertEquals(validInventoryItem.id, copiedItem.id)
+        assertEquals(personalFolderId, copiedItem.parentId)
+        assertEquals(validAssetId, copiedItem.assetId)
+    }
+
+    @Test
+    fun `SculptInfo encode produces 17-byte PARAMS_SCULPT payload`() {
+        val assetId = UUID.fromString("12345678-9abc-def0-1234-56789abcdef0")
+        val typeFlags = 3 or 0x40
+        val encoded = SculptInfo(assetId, typeFlags).encode()
+        assertEquals(17, encoded.size)
+        assertEquals(typeFlags, encoded[16].toInt() and 0xFF)
+        var msb = 0L
+        var lsb = 0L
+        for (i in 0 until 8) {
+            msb = (msb shl 8) or (encoded[i].toLong() and 0xFF)
+            lsb = (lsb shl 8) or (encoded[8 + i].toLong() and 0xFF)
+        }
+        assertEquals(assetId, UUID(msb, lsb))
+    }
+
     private class FakeOxpExportSession(
         override val selfId: UUID?,
         override val gridPlatform: GridPlatform,
@@ -341,6 +614,8 @@ class OxpExportImportCoordinatorTest {
     private class FakeOxpImportSession(
         override val selfId: UUID?,
         private val disconnectAfterRezzes: Int = Int.MAX_VALUE,
+        initialInventory: InventoryState = InventoryState(),
+        private val uploadedAssetIdOverrides: Map<String, UUID> = emptyMap(),
     ) : OxpImportSession {
         private var nextLocalId = 500L
         private var rezCount = 0
@@ -367,7 +642,13 @@ class OxpExportImportCoordinatorTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
         override val scene = SceneStore()
+        override val inventory = MutableStateFlow(initialInventory)
 
+        val uploadOrder = mutableListOf<String>()
+        val uploadedMaterialPayloads = mutableListOf<Pair<String, ByteArray>>()
+        val appliedSculpts = mutableListOf<Pair<Long, SculptInfo?>>()
+        val appliedFaceMaterials = mutableListOf<Triple<UUID, Int, UUID>>()
+        val committedFaceMaterialEdits = mutableListOf<Triple<UUID, Int, GltfMaterial>>()
         val copiedTaskItems = mutableListOf<Pair<Long, InventoryItem>>()
         var linkedLocalIds: List<Long> = emptyList()
 
@@ -391,14 +672,42 @@ class OxpExportImportCoordinatorTest {
         override suspend fun requestNotecardUploadQuote(name: String, description: String) = quote(0, "notecard", 7)
         override suspend fun requestScriptUploadQuote(name: String, description: String) = quote(0, "lsltext", 10)
 
-        private fun uploaded() = UploadedAssetResult(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
+        private fun uploaded(name: String) = UploadedAssetResult(
+            assetId = uploadedAssetIdOverrides[name] ?: UUID.randomUUID(),
+            inventoryItemId = UUID.randomUUID(),
+            folderId = UUID.randomUUID(),
+        )
 
-        override suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
-        override suspend fun uploadMaterialAsset(name: String, gltfMaterialBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
-        override suspend fun uploadSoundAsset(name: String, soundBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
-        override suspend fun uploadAnimationAsset(name: String, animBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
-        override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
-        override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = uploaded()
+        override suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "texture:$name"
+            return uploaded(name)
+        }
+
+        override suspend fun uploadMaterialAsset(name: String, gltfMaterialBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "material:$name"
+            uploadedMaterialPayloads += name to gltfMaterialBytes.copyOf()
+            return uploaded(name)
+        }
+
+        override suspend fun uploadSoundAsset(name: String, soundBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "sound:$name"
+            return uploaded(name)
+        }
+
+        override suspend fun uploadAnimationAsset(name: String, animBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "animation:$name"
+            return uploaded(name)
+        }
+
+        override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "notecard:$name"
+            return uploaded(name)
+        }
+
+        override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
+            uploadOrder += "script:$name"
+            return uploaded(name)
+        }
 
         override fun rezPrim(preset: PrimPreset): Boolean {
             val id = nextLocalId++
@@ -422,9 +731,19 @@ class OxpExportImportCoordinatorTest {
         override fun updateObjectLight(localId: Long, params: LightParams?) {}
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+            appliedSculpts += localId to sculpt
+        }
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
-        override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = true
+        override suspend fun applyFaceMaterial(objectId: UUID, side: Int, assetId: UUID): Boolean {
+            appliedFaceMaterials += Triple(objectId, side, assetId)
+            return true
+        }
+        override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+            committedFaceMaterialEdits += Triple(objectId, side, material)
+            return true
+        }
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) {
             copiedTaskItems += localId to item
         }

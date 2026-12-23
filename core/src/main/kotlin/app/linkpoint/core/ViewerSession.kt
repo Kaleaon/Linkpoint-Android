@@ -86,11 +86,14 @@ import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
+import app.linkpoint.core.scene.PARAMS_SCULPT
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -30436,6 +30439,30 @@ class ViewerSession(
                 flexible = params,
             )
         }
+    }
+
+    /**
+     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
+     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
+     *
+     * Mesh records ([SculptKind.MESH]) are ignored because mesh geometry cannot be applied via
+     * `PARAMS_SCULPT`.
+     */
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) return
+        requireConnected()
+        val payload = sculpt?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_SCULPT,
+                paramInUse = sculpt != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(sculpt = sculpt) }
     }
 
     /**

@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.provider.OpenableColumns
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -55,6 +55,8 @@ import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -217,33 +219,16 @@ internal fun OxpImportWizardDialog(
         outcome = null
         pendingFeeConfirmation = null
         scope.launch {
-            try {
-                val (bytes, displayName) = withContext(Dispatchers.IO) {
-                    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    val name = resolveDisplayFileName(context, uri)
-                    data to name
+            when (val result = loadOxpArchiveFromUri(context = context, uri = uri)) {
+                is OxpUriLoadResult.Success -> {
+                    selectedArchive = result.archive
+                    selectedFileName = result.displayName
                 }
-                if (bytes == null) {
+
+                is OxpUriLoadResult.Error -> {
                     selectedArchive = null
-                    loadError = resources.getString(
-                        R.string.world_oxp_import_load_error,
-                        resources.getString(R.string.world_oxp_import_error_open_file),
-                    )
-                } else {
-                    val parsed = OxpArchiveCodec.readBytes(bytes)
-                    selectedArchive = parsed
-                    selectedFileName = resolveOxpDisplayName(displayName, parsed.name)
+                    loadError = result.message
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                selectedArchive = null
-                val detail = if (e is OxpCodecException) {
-                    e.formatLocalized(context)
-                } else {
-                    e.toUserFacingError(context = context, logTag = "OxpImportWizard")
-                }
-                loadError = resources.getString(R.string.world_oxp_import_load_error, detail)
             }
         }
     }
@@ -1100,18 +1085,76 @@ internal fun OxpCodecException.formatLocalized(context: Context): String = when 
     -> context.getString(R.string.world_oxp_import_error_safety_limit)
 }
 
+internal sealed interface OxpUriLoadResult {
+    data class Success(
+        val archive: OxpArchive,
+        val displayName: String,
+    ) : OxpUriLoadResult
+
+    data class Error(
+        val message: String,
+    ) : OxpUriLoadResult
+}
+
+internal suspend fun loadOxpArchiveFromUri(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
+): OxpUriLoadResult {
+    val resources = context.resources
+    return try {
+        val readResult = withContext(Dispatchers.IO) {
+            SafDocumentReader.readDocument(
+                context = context,
+                uri = uri,
+                maxBytes = maxBytes,
+                fallbackDisplayName = "linkset.oxp",
+            )
+        }
+        when (readResult) {
+            is SafDocumentReadResult.Success -> {
+                val parsed = withContext(Dispatchers.IO) {
+                    OxpArchiveCodec.readBytes(readResult.bytes)
+                }
+                OxpUriLoadResult.Success(
+                    archive = parsed,
+                    displayName = resolveOxpDisplayName(readResult.displayName, parsed.name),
+                )
+            }
+
+            is SafDocumentReadResult.TooLarge -> {
+                OxpUriLoadResult.Error(
+                    resources.getString(
+                        R.string.world_oxp_import_load_error,
+                        resources.getString(R.string.world_oxp_import_error_safety_limit),
+                    ),
+                )
+            }
+
+            is SafDocumentReadResult.Unreadable -> {
+                val detail = readResult.message.ifBlank {
+                    resources.getString(R.string.world_oxp_import_error_open_file)
+                }
+                OxpUriLoadResult.Error(
+                    resources.getString(R.string.world_oxp_import_load_error, detail),
+                )
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val detail = if (e is OxpCodecException) {
+            e.formatLocalized(context)
+        } else {
+            e.toUserFacingError(context = context, logTag = "OxpImportWizard")
+        }
+        OxpUriLoadResult.Error(
+            resources.getString(R.string.world_oxp_import_load_error, detail),
+        )
+    }
+}
+
 internal fun resolveOxpDisplayName(displayName: String?, archiveName: String): String {
     if (!displayName.isNullOrBlank()) return displayName
     return if (archiveName.endsWith(".oxp", ignoreCase = true)) archiveName else "$archiveName.oxp"
 }
-
-internal fun resolveDisplayFileName(context: Context, uri: android.net.Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0) cursor.getString(idx) else null
-        } else {
-            null
-        }
-    }
-}.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')

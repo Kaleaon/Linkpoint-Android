@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +47,7 @@ import app.linkpoint.core.scene.OxpPermissionsMetadata
 import app.linkpoint.core.scene.OxpPrim
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -362,6 +366,62 @@ class OxpBackupAndImportComposeRobolectricTest {
         assertTrue(importClicked)
     }
 
+    @Test
+    fun loadOxpArchiveFromUriLoadsValidArchiveWithinByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val archive = OxpArchive(
+            name = "BoundedBuild",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Bounded Root",
+                ),
+            ),
+        )
+        val file = File(app.cacheDir, "bounded-valid-${UUID.randomUUID()}.oxp")
+        try {
+            file.outputStream().use { out ->
+                val _ = OxpArchiveCodec.write(archive, out)
+            }
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+            )
+            assertTrue(result is OxpUriLoadResult.Success)
+            val success = result as OxpUriLoadResult.Success
+            assertEquals("BoundedBuild", success.archive.name)
+            assertEquals(1, success.archive.linkset.size)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriRejectsFileExceedingByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val file = File(app.cacheDir, "bounded-oversized-${UUID.randomUUID()}.oxp")
+        try {
+            file.writeBytes(ByteArray(2048) { 0x5A })
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+                maxBytes = 512L,
+            )
+            assertTrue(result is OxpUriLoadResult.Error)
+            val error = result as OxpUriLoadResult.Error
+            assertEquals(
+                app.getString(
+                    R.string.world_oxp_import_load_error,
+                    app.getString(R.string.world_oxp_import_error_safety_limit),
+                ),
+                error.message,
+            )
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
     private class FakeUiExportSession(
         override val selfId: UUID?,
         override val scene: SceneStore,
@@ -418,6 +478,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
+        override val inventory = MutableStateFlow(InventoryState())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
@@ -487,8 +548,10 @@ class OxpBackupAndImportComposeRobolectricTest {
         override fun updateObjectLight(localId: Long, params: LightParams?) = Unit
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = Unit
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
+        override suspend fun applyFaceMaterial(objectId: UUID, side: Int, assetId: UUID) = true
         override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial) = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit
         override fun linkObjects(localIds: List<Long>) {
