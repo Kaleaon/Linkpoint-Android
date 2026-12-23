@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
@@ -23,6 +24,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
 import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
+import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -56,12 +58,25 @@ class BackgroundNotificationManagerTest {
         var latestSummary: UnreadSummarySnapshot? = null
         val cancelledIds = ArrayList<Int>()
         var activeBubbleIds: Set<Int> = emptySet()
+        val bypassDndChannels = LinkedHashSet<BackgroundNotificationChannel>()
+        val queuedDirectReplySnapshots = ArrayList<UnreadConversationSnapshot?>()
 
         override fun ensureChannelsRegistered() {
             channelsRegisteredCount++
         }
 
+        override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = channel in bypassDndChannels
+
         override fun activeBubbleNotificationIds(): Set<Int> = activeBubbleIds
+
+        override fun postDirectReplyQueued(
+            request: DirectReplyRequest,
+            senderName: String,
+            timestampMs: Long,
+            snapshot: UnreadConversationSnapshot?,
+        ) {
+            val _ = queuedDirectReplySnapshots.add(snapshot)
+        }
 
         override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
             postedConversations[snapshot.notificationId] = snapshot
@@ -3430,5 +3445,147 @@ class BackgroundNotificationManagerTest {
         val regularPosted = poster.postedConversations.values.first { it.title == "Regular Friend" }
         assertEquals(BackgroundNotificationChannel.PRIVATE_IM, regularPosted.deliveryChannel)
         assertEquals(BackgroundNotificationChannel.PRIVATE_IM, regularPosted.baseChannel)
+    }
+
+    @Test
+    fun `VIP friend direct replies preserve VIP_FRIEND_IM on sent, queued, flushed, and resolved error paths`() {
+        val vipId = UUID.randomUUID()
+        val (manager, poster, _) = createTestFixture(
+            isVipFriend = { it == vipId },
+        )
+
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 10L,
+                kind = ChatKind.IM,
+                fromId = vipId,
+                fromName = "Partner VIP",
+                text = "Ping!",
+                timestampMs = 1_000L,
+            ),
+        )
+        val initial = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, initial.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, initial.baseChannel)
+
+        val vipRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = vipId, sessionId = null, peerName = "Partner VIP"),
+            replyText = "On my way",
+            notificationId = initial.notificationId,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(2),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        // Immediate direct reply keeps deliveryChannel = VIP_FRIEND_IM.
+        assertTrue(manager.onDirectReplySent(vipRequest, senderName = "You", timestampMs = 2_000L))
+        val afterSent = poster.postedConversations[initial.notificationId]
+        assertNotNull(afterSent)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, afterSent!!.deliveryChannel)
+
+        // Queued direct reply preserves VIP_FRIEND_IM in the queued snapshot.
+        val queuedRequest = vipRequest.copy(replyText = "Queued follow-up")
+        manager.onDirectReplyQueued(
+            request = queuedRequest,
+            senderName = "You",
+            timestampMs = 3_000L,
+            clientId = "vip-queued-1",
+        )
+        val queuedSnapshot = poster.queuedDirectReplySnapshots.last()
+        assertNotNull(queuedSnapshot)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, queuedSnapshot!!.deliveryChannel)
+
+        // Flushing the queued reply keeps VIP_FRIEND_IM when re-posting the conversation.
+        manager.onOutboundChatFlushed(
+            report = OutboundChatFlushReport(sentIds = listOf("vip-queued-1")),
+            timestampMs = 4_000L,
+        )
+        val afterFlush = poster.postedConversations[initial.notificationId]
+        assertNotNull(afterFlush)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, afterFlush!!.deliveryChannel)
+
+        // Direct-reply channel resolver preserves VIP_FRIEND_IM from snapshot, versioned ID, and base ID,
+        // while keeping non-VIP private IM and group chat routing unchanged.
+        assertEquals(
+            BackgroundNotificationChannel.VIP_FRIEND_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(vipRequest, afterFlush),
+        )
+        assertEquals(
+            BackgroundNotificationChannel.VIP_FRIEND_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(vipRequest, snapshot = null),
+        )
+        assertEquals(
+            BackgroundNotificationChannel.VIP_FRIEND_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(
+                vipRequest.copy(channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId),
+                snapshot = null,
+            ),
+        )
+        assertEquals(
+            BackgroundNotificationChannel.PRIVATE_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(
+                vipRequest.copy(channelId = BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1)),
+                snapshot = null,
+            ),
+        )
+        val groupRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = UUID.randomUUID(), groupName = "Builders"),
+            replyText = "Hello group",
+            notificationId = 9001,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(
+            BackgroundNotificationChannel.GROUP_CHAT,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(groupRequest, snapshot = null),
+        )
+    }
+
+    @Test
+    fun `KEYWORD_ALERTS resets back to baseChannel on outgoing reply while VIP_FRIEND_IM stays elevated`() {
+        val regularId = UUID.randomUUID()
+        val matcher = KeywordAlertMatcher.compile(KeywordAlertConfig(enabled = true, rawKeywords = "urgent"))
+        val (manager, poster, _) = createTestFixture(
+            keywordMatcherProvider = { matcher },
+        )
+
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 20L,
+                kind = ChatKind.IM,
+                fromId = regularId,
+                fromName = "Regular Friend",
+                text = "This is urgent!",
+                timestampMs = 1_000L,
+            ),
+        )
+        val initial = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, initial.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, initial.baseChannel)
+
+        val replyRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = regularId, sessionId = null, peerName = "Regular Friend"),
+            replyText = "Got it",
+            notificationId = initial.notificationId,
+            channelId = BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertTrue(manager.onDirectReplySent(replyRequest, senderName = "You", timestampMs = 2_000L))
+        val afterReply = poster.postedConversations[initial.notificationId]
+        assertNotNull(afterReply)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, afterReply!!.deliveryChannel)
+    }
+
+    @Test
+    fun `canChannelBypassDnd reports live poster bypass status for VIP_FRIEND_IM`() {
+        val (manager, poster, _) = createTestFixture()
+
+        assertFalse(manager.canChannelBypassDnd())
+        assertFalse(manager.canChannelBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
+        assertFalse(manager.canChannelBypassDnd(BackgroundNotificationChannel.PRIVATE_IM))
+
+        val _ = poster.bypassDndChannels.add(BackgroundNotificationChannel.VIP_FRIEND_IM)
+        assertTrue(manager.canChannelBypassDnd())
+        assertTrue(manager.canChannelBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
+        assertFalse(manager.canChannelBypassDnd(BackgroundNotificationChannel.PRIVATE_IM))
     }
 }
