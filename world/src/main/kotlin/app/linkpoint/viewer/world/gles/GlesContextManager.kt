@@ -7,6 +7,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
+import android.opengl.GLES30
 import android.view.Surface
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TexturePixelFormat
@@ -553,7 +554,8 @@ class GlesContextManager {
         glRenderer = GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty().ifEmpty { "—" }
         glVersionString = GLES20.glGetString(GLES20.GL_VERSION)?.trim().orEmpty().ifEmpty { "—" }
         // Confirm the driver actually returned OpenGL ES 3.x when ES 3.0 was requested.
-        if (glMajorVersion >= 3 && !glVersionString.contains("ES 3", ignoreCase = true)) {
+        val es3Context = glMajorVersion >= 3
+        if (es3Context && !glVersionString.contains("ES 3", ignoreCase = true)) {
             glMajorVersion = 2
         }
         val tmp = IntArray(1)
@@ -561,7 +563,19 @@ class GlesContextManager {
         if (tmp[0] > 0) maxTextureSize = tmp[0]
         GLES20.glGetIntegerv(GLES20.GL_MAX_VERTEX_UNIFORM_VECTORS, tmp, 0)
         if (tmp[0] > 0) maxVertexUniformVectors = tmp[0]
-        val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS)
+        // glGetString(GL_EXTENSIONS) is not valid in core ES 3.0 (indexed queries
+        // are required); strict ES 3.0 drivers return null there, silently losing
+        // anisotropic filtering and the disjoint timer query. Query indexed on
+        // an ES3 context, keep the ES2 string form on ES2.
+        val extensions = if (es3Context) {
+            val extCount = IntArray(1)
+            GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extCount, 0)
+            (0 until extCount[0].coerceAtLeast(0))
+                .joinToString(" ") { GLES30.glGetStringi(GLES30.GL_EXTENSIONS, it).orEmpty() }
+                .ifEmpty { null }
+        } else {
+            GLES20.glGetString(GLES20.GL_EXTENSIONS)
+        }
         supportsUintIndices = GlesVersionPolicy.supportsUintIndices(glMajorVersion, extensions)
         tmp[0] = 0
         GLES20.glGetIntegerv(GLES20.GL_NUM_COMPRESSED_TEXTURE_FORMATS, tmp, 0)

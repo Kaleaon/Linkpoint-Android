@@ -1085,4 +1085,72 @@ class TextureFetcherConcurrencyTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun requestForDistanceRecordsRamHitNotCoalescedJoinForCompletedRamTextureWithLowerTargetDimension() = runBlocking {
+        val httpCallCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCallCount.incrementAndGet()
+                return HttpResponse(200, checker128Bytes)
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 512,
+            )
+            val id = UUID.randomUUID()
+            // Initial request completes at targetMaxDimension = 128 in RAM.
+            val initialReady = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = id,
+                    targetMaxDimension = 128,
+                    onReady = { val _ = initialReady.complete(Unit) },
+                    onFailed = { err -> val _ = initialReady.completeExceptionally(err) },
+                ),
+            )
+            withTimeout(5_000L) { initialReady.await() }
+            val completed = fetcher.peek(id)
+            assertNotNull(completed)
+
+            val before = fetcher.telemetrySnapshot()
+            // Request with a moderately higher clampedTarget (192 < 128 * 2 and < 512) falls through
+            // to the "reuse existing decode" branch while existingData is already completed in RAM.
+            assertTrue(fetcher.requestForDistance(id, targetMaxDimension = 192))
+
+            val after = fetcher.telemetrySnapshot()
+            assertEquals(
+                "Returning an already-completed RAM texture must increment ramHits",
+                before.ramHits + 1L,
+                after.ramHits,
+            )
+            assertEquals(
+                "Returning an already-completed RAM texture must not increment coalescedJoins",
+                before.coalescedJoins,
+                after.coalescedJoins,
+            )
+            assertEquals(1, httpCallCount.get())
+        } finally {
+            scope.cancel()
+        }
+    }
 }
