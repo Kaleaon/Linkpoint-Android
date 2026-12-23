@@ -6,6 +6,7 @@ import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.AgentState
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -201,6 +202,44 @@ class AgentUpdateCoordinatorTest {
         assertVec3Equals(Vec3(-1f, 0f, 0f), decoded.leftAxis, 1e-4f)
         assertVec3Equals(Vec3(0f, 0f, 1f), decoded.upAxis, 1e-4f)
         assertEquals(128f, decoded.farMeters, 1e-4f)
+        assertEquals(0, decoded.state)
+    }
+
+    @Test
+    fun messagesAgentUpdateEncodesAgentStateBitmaskAndMasksToByte() {
+        assertEquals(0x04, AgentState.TYPING)
+        assertEquals(0x10, AgentState.EDITING)
+
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val cases =
+            listOf(
+                0 to 0,
+                AgentState.TYPING to AgentState.TYPING,
+                AgentState.EDITING to AgentState.EDITING,
+                (AgentState.TYPING or AgentState.EDITING) to (AgentState.TYPING or AgentState.EDITING),
+                (0x100 or AgentState.TYPING) to AgentState.TYPING,
+            )
+
+        for ((inputState, expectedState) in cases) {
+            val packet =
+                Messages.agentUpdate(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    cameraX = 64f,
+                    cameraY = 96f,
+                    cameraZ = 28f,
+                    farMeters = 192f,
+                    controlFlags = AgentControl.AT_POS,
+                    state = inputState,
+                )
+            val decoded = decodeAgentUpdate(packet.body)
+            assertEquals("state mismatch for input=$inputState", expectedState, decoded.state)
+            assertVec3Equals(Vec3(64f, 96f, 28f), decoded.cameraCenter, 1e-4f)
+            assertEquals(192f, decoded.farMeters, 1e-4f)
+            assertEquals(AgentControl.AT_POS, decoded.controlFlags)
+            assertEquals(0, decoded.flags)
+        }
     }
 
     // ---- AgentUpdateCoordinator unit tests ------------------------------------------------------
@@ -1106,5 +1145,122 @@ class AgentUpdateCoordinatorTest {
             s.logout()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun viewerSessionPropagatesTypingBitInAgentUpdateAcrossTransitionsSettingsRlvaAndDisconnect() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val s =
+            ViewerSession(
+                FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+
+        FakeSim("TypingSim", 1000, 1001).use { sim ->
+            s.connect(loginResult(sim))
+
+            // 1. Start typing sets AgentState.TYPING immediately in an outgoing AgentUpdate.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val typingOnUpdate =
+                sim.awaitState(what = "AgentUpdate with AgentState.TYPING set") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
+                }
+            assertEquals(AgentState.TYPING, typingOnUpdate.state)
+
+            // 2. Stopping typing clears AgentState.TYPING immediately in an outgoing AgentUpdate.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(false)
+            val typingOffUpdate =
+                sim.awaitState(what = "AgentUpdate with AgentState.TYPING cleared") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, typingOffUpdate.state)
+
+            // 3. Disabling sendLocalTypingIndicators while typing clears AgentState.TYPING.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate before disabling sendLocalTypingIndicators") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                }
+            sim.agentUpdates.clear()
+            s.updateTypingSettings(sendLocalTypingIndicators = false)
+            val settingsClearedUpdate =
+                sim.awaitState(what = "AgentUpdate cleared by updateTypingSettings") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, settingsClearedUpdate.state)
+
+            // Subsequent setLocalChatTyping(true) while disabled must keep AgentUpdate.State == 0.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            s.updateCameraPose(eye = Vec3(80f, 90f, 30f), center = Vec3(81f, 90f, 30f))
+            val disabledUpdate =
+                sim.awaitState(what = "AgentUpdate while sendLocalTypingIndicators=false") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        abs(it.cameraCenter.x - 80f) < 0.1f
+                    }
+                }
+            assertEquals(0, disabledUpdate.state)
+
+            // 4. RLVa @sendchat=n clears active typing state and prevents re-enabling it.
+            s.updateTypingSettings(sendLocalTypingIndicators = true)
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate with typing before RLVa block") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                }
+            s.setRlvaEnabled(true)
+            sim.inject(
+                Outgoing(
+                    Msg.ChatFromSimulator,
+                    WireWriter()
+                        .str1("RLV Relay")
+                        .uuid(UUID.randomUUID())
+                        .uuid(sim.agent)
+                        .u8(2) // object
+                        .u8(8) // owner say
+                        .u8(1)
+                        .vec3(0f, 0f, 0f)
+                        .str2("@sendchat=n")
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val _ = s.rlvaRestrictions.awaitState(what = "RLVa @sendchat=n") { !s.rlva.canSendChat(0) }
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val rlvaClearedUpdate =
+                sim.awaitState(what = "AgentUpdate cleared under RLVa @sendchat=n") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, rlvaClearedUpdate.state)
+
+            // 5. Re-enable typing, then disconnect and reconnect to verify state resets to 0.
+            s.setRlvaEnabled(false)
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate with typing before logout") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                }
+            s.logout()
+        }
+
+        FakeSim("ReconnectTypingSim", 1000, 1001).use { sim2 ->
+            s.connect(loginResult(sim2))
+            val reconnectUpdate =
+                sim2.awaitState(what = "initial AgentUpdate after reconnect") {
+                    sim2.agentUpdates.map(::decodeAgentUpdate).lastOrNull()
+                }
+            assertEquals(0, reconnectUpdate.state)
+            s.logout()
+        }
+        scope.cancel()
     }
 }

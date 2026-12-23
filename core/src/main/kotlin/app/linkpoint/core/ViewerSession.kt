@@ -2407,6 +2407,20 @@ class ViewerSession(
     private val outgoingImTypingPeers = mutableSetOf<UUID>()
 
     @Volatile
+    private var agentStateFlags: Int = 0
+
+    private fun updateTypingAgentStateLocked(typing: Boolean): Boolean {
+        val previous = agentStateFlags
+        val next = if (typing) {
+            previous or AgentState.TYPING
+        } else {
+            previous and AgentState.TYPING.inv()
+        }
+        agentStateFlags = next
+        return next != previous
+    }
+
+    @Volatile
     private var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
 
     /** Current outgoing typing animation and indicator preferences (all enabled by default). */
@@ -2439,6 +2453,7 @@ class ViewerSession(
      */
     fun updateTypingSettings(settings: OutgoingTypingSettings) {
         var sendStopLocalChat = false
+        var agentStateChanged = false
         var animToStop: Pair<UUID, Boolean>? = null
         var imPeersToStop: List<UUID> = emptyList()
         synchronized(outgoingTypingLock) {
@@ -2446,6 +2461,7 @@ class ViewerSession(
             if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
                 localTypingIndicatorSent = false
                 sendStopLocalChat = true
+                agentStateChanged = updateTypingAgentStateLocked(false)
             }
             if (!settings.playTypingAnimation) {
                 activeTypingAnimationId?.let { prevAnim ->
@@ -2461,6 +2477,9 @@ class ViewerSession(
         val c = circuit ?: return
         if (sendStopLocalChat && rlva.canSendChat(0)) {
             c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
+        }
+        if (agentStateChanged) {
+            sendAgentUpdate()
         }
         animToStop?.let { anim ->
             c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
@@ -2506,6 +2525,7 @@ class ViewerSession(
             localTypingIndicatorSent = false
             activeTypingAnimationId = null
             outgoingImTypingPeers.clear()
+            agentStateFlags = 0
         }
         _selfAnimationSources.value = emptyList()
         _selfActiveAnimations.value = emptySet()
@@ -11704,27 +11724,33 @@ class ViewerSession(
                 synchronized(outgoingTypingLock) {
                     localTypingIndicatorSent = false
                     activeTypingAnimationId = null
+                    agentStateFlags = agentStateFlags and AgentState.TYPING.inv()
                 }
             }
             return
         }
         if (!rlva.canSendChat(0)) {
-            if (!typing) {
-                synchronized(outgoingTypingLock) {
-                    localTypingIndicatorSent = false
-                    activeTypingAnimationId = null
-                }
+            var agentStateChanged = false
+            synchronized(outgoingTypingLock) {
+                localTypingIndicatorSent = false
+                activeTypingAnimationId = null
+                agentStateChanged = updateTypingAgentStateLocked(false)
+            }
+            if (agentStateChanged) {
+                sendAgentUpdate()
             }
             return
         }
         var chatTypeToSend: Int? = null
         var animToSend: Pair<UUID, Boolean>? = null
+        var agentStateChanged = false
         synchronized(outgoingTypingLock) {
             if (typing) {
                 val settings = typingSettingsBacking
                 if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
                     localTypingIndicatorSent = true
                     chatTypeToSend = ChatType.START_TYPING
+                    agentStateChanged = updateTypingAgentStateLocked(true)
                 }
                 if (settings.playTypingAnimation && activeTypingAnimationId == null) {
                     val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
@@ -11735,6 +11761,7 @@ class ViewerSession(
                 if (localTypingIndicatorSent) {
                     localTypingIndicatorSent = false
                     chatTypeToSend = ChatType.STOP_TYPING
+                    agentStateChanged = updateTypingAgentStateLocked(false)
                 }
                 activeTypingAnimationId?.let { prevAnim ->
                     activeTypingAnimationId = null
@@ -11747,6 +11774,9 @@ class ViewerSession(
         }
         animToSend?.let { anim ->
             c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+        }
+        if (agentStateChanged) {
+            sendAgentUpdate()
         }
     }
 
@@ -40490,6 +40520,7 @@ class ViewerSession(
         atAxis = snapshot.atAxis,
         leftAxis = snapshot.leftAxis,
         upAxis = snapshot.upAxis,
+        state = agentStateFlags,
     )
 
     private fun parseLlsdVec3(raw: Any?): FloatArray? {
