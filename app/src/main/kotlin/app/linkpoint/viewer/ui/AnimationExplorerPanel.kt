@@ -297,6 +297,7 @@ internal fun AnimationExplorerPanelContent(
         showBody = !collapsed,
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        weightBody = true,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {

@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">Battery / Thermal</string>
     <string name="automation_trigger_bt_connected">Bluetooth Connected</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth Disconnected</string>
+    <string name="automation_trigger_car_connected">Android Auto Connected</string>
+    <string name="automation_trigger_car_disconnected">Android Auto Disconnected</string>
     <string name="automation_trigger_cat_device">Device</string>
     <string name="automation_trigger_cat_location">Location</string>
     <string name="automation_trigger_cat_schedule">Schedule</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Trigger: When Bluetooth audio connects (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Trigger: When Bluetooth audio disconnects</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Trigger: When Bluetooth audio disconnects (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">When Android Auto connects</string>
+    <string name="automation_trigger_desc_car_disconnected">When Android Auto disconnects</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Crowd reaches %1$d+ avatars</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Crowd drops to %1$d or fewer avatars</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: When any friend arrives nearby</string>
@@ -1331,6 +1335,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / — remaining</string>
     <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
     <string name="world_build_rez_studio_plan_close_button">Close</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have texture animations, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Rezzed and linked %1$d prim.</item>
         <item quantity="other">Rezzed and linked %1$d prims.</item>
@@ -1342,6 +1362,12 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">Rezzed %1$d prim.</item>
         <item quantity="other">Rezzed %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Overwrite Remote</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Skip Conflicts</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim was edited in-world since the last sync. Choose how to proceed.</item>
+        <item quantity="other">%1$d prims were edited in-world since the last sync. Choose how to proceed.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
@@ -1365,6 +1391,7 @@
         <item quantity="one">Disconnected before linking %1$d rezzed prim.</item>
         <item quantity="other">Disconnected before linking %1$d rezzed prims.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1378,6 +1405,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1385,21 +1413,33 @@
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Unsupported .pfs schema version %1$d (expected %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d PBR material</item>
+        <item quantity="other">%1$d PBR materials</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Object creation: Allowed</string>
     <string name="world_build_rez_studio_plan_permission_denied">Object creation: Denied</string>
     <string name="world_build_rez_studio_plan_phase_linking">Linking linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Updating prim %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Uploading texture %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Uploading PBR material %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Choose .pfs Plan</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Estimated upload fee: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Quoting texture upload fees…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Synced %1$d prim (%2$d updated, %3$d skipped).</item>
+        <item quantity="other">Synced %1$d prims (%2$d updated, %3$d skipped).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parcel Preflight</string>

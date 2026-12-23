@@ -768,7 +768,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         stringResource(
                             R.string.settings_controls_settings_desktop_shortcut_conflict,
                             inputDesc,
-                            conflictingDesktop.label,
+                            stringResource(conflictingDesktop.labelRes),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.error,
@@ -901,7 +901,7 @@ private fun BindingRow(
                     text = stringResource(
                         R.string.settings_controls_settings_desktop_shortcut_conflict_inline,
                         conflictChord.displayLabel(),
-                        conflictEntry.label,
+                        stringResource(conflictEntry.labelRes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,

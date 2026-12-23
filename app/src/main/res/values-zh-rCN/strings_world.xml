@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">省电 / 温控</string>
     <string name="automation_trigger_bt_connected">蓝牙已连接</string>
     <string name="automation_trigger_bt_disconnected">蓝牙已断开</string>
+    <string name="automation_trigger_car_connected">Android Auto 已连接</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 已断开</string>
     <string name="automation_trigger_cat_device">设备</string>
     <string name="automation_trigger_cat_location">位置</string>
     <string name="automation_trigger_cat_schedule">时间</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">触发器：当蓝牙音频连接时（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">触发器：当蓝牙音频断开时</string>
     <string name="automation_trigger_desc_bt_disconnected_device">触发器：当蓝牙音频断开时（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">连接 Android Auto 时</string>
+    <string name="automation_trigger_desc_car_disconnected">断开 Android Auto 时</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">触发器：附近人数达到 %1$d 人以上</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">触发器：附近人数降至 %1$d 人及以下</string>
     <string name="automation_trigger_desc_friend_nearby_any">触发器：任意好友到达附近时</string>
@@ -1274,6 +1278,18 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">图元容量：需要 %1$d / 剩余 —</string>
     <string name="world_build_rez_studio_plan_change_file">更换方案</string>
     <string name="world_build_rez_studio_plan_close_button">关闭</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="other">%1$d 个图元使用无法通过协议同步的雕刻几何体，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">已生成并链接 %1$d 个图元。</item>
     </plurals>
@@ -1282,6 +1298,11 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="other">自上次同步以来，有 %1$d 个图元在世界内被修改。请选择处理方式。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
@@ -1302,6 +1323,7 @@
     <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
         <item quantity="other">在链接 %1$d 个已生成图元前断开连接。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1313,26 +1335,37 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">不支持的 .pfs 架构版本 %1$d（应为 %2$d）。</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="other">%1$d 个 PBR 材质</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
     <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
     <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">正在生成图元 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">正在更新图元 %1$d/%2$d：%3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">正在上传纹理 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">正在上传 PBR 材质 %1$d/%2$d：%3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">选择 .pfs 方案</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">预计上传费用：L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">正在估算纹理上传费用…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">已同步 %1$d 个图元（更新 %2$d，跳过 %3$d）。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
