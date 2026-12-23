@@ -619,8 +619,10 @@ class GlesWorldRenderer(
         }
 
     override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapCapture.awaitFaceReady(timeoutMs)
-    override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
-    override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
+
+    @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
+
+    @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
     @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
@@ -2237,8 +2239,8 @@ class GlesWorldRenderer(
         camPos[0] = pose.eye.x
         camPos[1] = pose.eye.y
         camPos[2] = pose.eye.z
-        onCameraPoseUpdated?.invoke(pose.eye, pose.center)
-        onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
+        onCameraPoseUpdated?.invoke(pose)
+        onSpatialPoseUpdated?.invoke(pose, avatarPos)
 
         val stereoActiveForFrame = isEffectiveStereoPreviewActive()
         val stereoEyesForFrame = if (stereoActiveForFrame) {
