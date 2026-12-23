@@ -801,6 +801,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="parcel_shared_media_title">Mídia compartilhada</string>
+    <string name="persistent_map_mini_footer">Norte acima · alcance %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
@@ -2061,6 +2062,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distância</string>
     <string name="split_detail_label_flags">Sinalizadores</string>
     <string name="split_detail_label_folders">Pastas</string>
+    <string name="split_detail_label_heading">Direção</string>
     <string name="split_detail_label_items">Itens</string>
     <string name="split_detail_label_nearby_objects">Objetos próximos</string>
     <string name="split_detail_label_position">Posição</string>

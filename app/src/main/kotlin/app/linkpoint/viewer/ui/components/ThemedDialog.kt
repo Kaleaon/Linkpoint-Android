@@ -100,6 +100,9 @@ internal data class ModalChromeTokens(
     val dismissContent: Color,
 )
 
+private const val MODAL_FROSTED_GLASS_ALPHA = 0.88f
+private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
+
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
  * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
@@ -127,6 +130,7 @@ internal fun modalChromeTokens(
 
     val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isFrostedGlass = isFrosted && glassEnabled
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
@@ -144,38 +148,93 @@ internal fun modalChromeTokens(
         fallbackContainerColor = opaqueSurfaceRef,
         glassEnabled = glassEnabled,
     )
-    val frostedModalEnvelope = if (isFrosted && glassEnabled) {
-        val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(baseSurfaceRef) >= 0.35)
-        val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
+    val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35)
+    val frostedBodyEnvelope: List<Color> = if (isFrostedGlass) {
+        val rawBaseTint = if (resolved.paletteOverlayEnabled) {
             applyLiquidGlassOverlayTint(
-                tint = baseSurfaceRef,
+                tint = opaqueSurfaceRef,
                 overlayColor = resolved.paletteOverlayColor,
                 overlayOpacity = resolved.paletteOverlayOpacity,
                 overlayBlendMode = resolved.paletteOverlayBlendMode,
             )
         } else {
-            baseSurfaceRef
+            opaqueSurfaceRef
         }
-        val frostedModalTint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = frostedBaseTint,
-            alpha = 0.88f,
+        val frostedTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = rawBaseTint,
+            alpha = MODAL_FROSTED_GLASS_ALPHA,
             highlight = glossHighlight,
             isLight = isLight,
-            refractionStrength = 0.95f,
+            refractionStrength = MODAL_FROSTED_GLASS_REFRACTION,
         )
         listOf(opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
-            tint = frostedModalTint,
+            tint = frostedTint,
             highlight = glossHighlight,
             isLight = isLight,
-            refractionStrength = 0.95f,
+            refractionStrength = MODAL_FROSTED_GLASS_REFRACTION,
         )
     } else {
         emptyList()
     }
+    val headerBackground: Color = if (
+        isFrostedGlass &&
+        style.headerBackground != Color.Transparent &&
+        style.headerBackground.alpha < 1f
+    ) {
+        val anchorInk = if (isLight) Color.Black else Color.White
+        val anchorTintTarget = if (isLight) Color.White else Color.Black
+        val headerAlpha = style.headerBackground.alpha
+        val opaqueHeader = style.headerBackground.copy(alpha = 1f)
+        fun isHeaderFeasible(candidate: Color): Boolean = frostedBodyEnvelope.all { bg ->
+            ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(candidate, bg)) >= ColorContrast.WCAG_AA_TEXT
+        }
+        when {
+            isHeaderFeasible(style.headerBackground) -> style.headerBackground
+
+            isHeaderFeasible(anchorTintTarget.copy(alpha = headerAlpha)) -> {
+                var lo = 0f
+                var hi = 1f
+                repeat(16) {
+                    val mid = (lo + hi) * 0.5f
+                    val candidate = ColorContrast.blend(opaqueHeader, anchorTintTarget, mid).copy(alpha = headerAlpha)
+                    if (isHeaderFeasible(candidate)) hi = mid else lo = mid
+                }
+                ColorContrast.blend(opaqueHeader, anchorTintTarget, hi).copy(alpha = headerAlpha)
+            }
+
+            else -> {
+                var lo = 0f
+                var hi = headerAlpha
+                repeat(16) {
+                    val mid = (lo + hi) * 0.5f
+                    val candidate = opaqueHeader.copy(alpha = mid)
+                    if (isHeaderFeasible(candidate)) lo = mid else hi = mid
+                }
+                opaqueHeader.copy(alpha = lo)
+            }
+        }
+    } else {
+        style.headerBackground
+    }
+    val frostedHeaderEnvelope: List<Color> = if (isFrostedGlass) {
+        val composited = when {
+            headerBackground == Color.Transparent -> frostedBodyEnvelope
+
+            headerBackground.alpha < 1f -> frostedBodyEnvelope.map { bg ->
+                ColorContrast.compositeOver(headerBackground, bg)
+            }
+
+            else -> listOf(headerBackground.copy(alpha = 1f))
+        }
+        (composited + headerBgRef.copy(alpha = 1f)).distinct()
+    } else {
+        emptyList()
+    }
+
     val contentColor = when {
-        isFrosted && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
-            backgrounds = frostedModalEnvelope,
+            backgrounds = frostedBodyEnvelope,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
 
@@ -194,16 +253,30 @@ internal fun modalChromeTokens(
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     }
+    val headerForeground = if (isFrostedGlass) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = headerFg,
+            backgrounds = frostedHeaderEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        headerFg
+    }
 
     val subtitleBgRef = when {
         style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER -> opaqueSurfaceRef
         style.headerBackground != Color.Transparent -> headerBgRef
         else -> opaqueSurfaceRef
     }
-    val subtitleColor = if (isFrosted && glassEnabled && subtitleBgRef == opaqueSurfaceRef) {
+    val subtitleColor = if (isFrostedGlass) {
+        val subtitleEnvelope = if (style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+            frostedBodyEnvelope
+        } else {
+            frostedHeaderEnvelope
+        }
         ColorContrast.ensureMinContrastAgainstAll(
             fg = style.subtitleColor,
-            backgrounds = frostedModalEnvelope,
+            backgrounds = subtitleEnvelope,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     } else {
@@ -213,6 +286,15 @@ internal fun modalChromeTokens(
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     }
+    val headerSubtitleColor = if (isFrostedGlass) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = frostedHeaderEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        style.headerSubtitleColor
+    }
 
     val rawBorderColor = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
@@ -221,10 +303,10 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outlineVariant
     }
-    val borderColor = if (isFrosted && glassEnabled) {
+    val borderColor = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorderColor,
-            backgrounds = frostedModalEnvelope,
+            backgrounds = frostedBodyEnvelope,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
     } else {
@@ -242,7 +324,7 @@ internal fun modalChromeTokens(
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = when {
-        (isFrosted && glassEnabled) ||
+        isFrostedGlass ||
             pack.look.card == CardStyle.GLOSS ||
             pack.navChrome == NavChrome.STARGATE_COMMAND -> null
 
@@ -260,10 +342,10 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outline
     }
-    val dragHandleColor = if (isFrosted && glassEnabled) {
+    val dragHandleColor = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawDragHandleColor,
-            backgrounds = frostedModalEnvelope,
+            backgrounds = frostedBodyEnvelope,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
     } else {
@@ -281,10 +363,10 @@ internal fun modalChromeTokens(
         alternate = colorScheme.onSurface,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    val dismissContent = if (isFrosted && glassEnabled) {
+    val dismissContent = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = resolved.outlinedButtonContent,
-            backgrounds = frostedModalEnvelope,
+            backgrounds = frostedBodyEnvelope,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     } else {
@@ -294,32 +376,36 @@ internal fun modalChromeTokens(
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     }
+    val closeIconTint = when {
+        isFrostedGlass && style.closeStyle != PanelCloseStyle.BEVELED_SQUARE -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.closeIconTint,
+            backgrounds = frostedHeaderEnvelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+
+        style.headerBackground != Color.Transparent || style.closeStyle == PanelCloseStyle.BEVELED_SQUARE ->
+            style.closeIconTint
+
+        else -> ColorContrast.ensureMinContrast(
+            fg = style.closeIconTint,
+            bg = opaqueSurfaceRef,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
 
     return ModalChromeTokens(
         panelStyle = style.copy(
-            titleColor = headerFg,
+            headerBackground = headerBackground,
+            titleColor = headerForeground,
             subtitleColor = subtitleColor,
-            closeIconTint = if (style.headerBackground != Color.Transparent || style.closeStyle == PanelCloseStyle.BEVELED_SQUARE) {
-                style.closeIconTint
-            } else if (isFrosted && glassEnabled) {
-                ColorContrast.ensureMinContrastAgainstAll(
-                    fg = style.closeIconTint,
-                    backgrounds = frostedModalEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-            } else {
-                ColorContrast.ensureMinContrast(
-                    fg = style.closeIconTint,
-                    bg = opaqueSurfaceRef,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-            },
+            headerSubtitleColor = headerSubtitleColor,
+            closeIconTint = closeIconTint,
         ),
         dialogShape = style.shape,
         surfaceColor = surfaceColor,
         opaqueSurfaceRef = opaqueSurfaceRef,
         contentColor = contentColor,
-        headerForeground = headerFg,
+        headerForeground = headerForeground,
         headerBackgroundRef = headerBgRef,
         subtitleColor = subtitleColor,
         subtitleBackgroundRef = subtitleBgRef,

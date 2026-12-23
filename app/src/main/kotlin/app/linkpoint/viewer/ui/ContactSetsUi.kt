@@ -26,21 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -85,6 +76,7 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -261,7 +253,7 @@ internal fun ContactSetFilterBar(
                     )
                     if (!set.notifyPresence) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsOff,
+                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
@@ -273,7 +265,7 @@ internal fun ContactSetFilterBar(
         item(key = "manage") {
             ThemedHudChip(
                 label = stringResource(R.string.social_contact_sets_manage),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenManager,
                 modifier = Modifier.testTag("contact_sets_manage_button"),
             )
@@ -809,7 +801,7 @@ internal fun ContactSetsManagerContent(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("contact_sets_create_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
@@ -892,7 +884,7 @@ internal fun ContactSetsManagerContent(
                                                     .testTag("contact_set_edit_btn_${set.id}"),
                                             ) {
                                                 Icon(
-                                                    Icons.Filled.Edit,
+                                                    LinkpointIcons.Action.Edit,
                                                     contentDescription = stringResource(R.string.social_contact_sets_edit),
                                                 )
                                             }
@@ -903,7 +895,7 @@ internal fun ContactSetsManagerContent(
                                                     .testTag("contact_set_delete_btn_${set.id}"),
                                             ) {
                                                 Icon(
-                                                    Icons.Filled.Delete,
+                                                    LinkpointIcons.Action.Trash,
                                                     contentDescription = stringResource(R.string.social_contact_sets_delete),
                                                     tint = cs.error,
                                                 )
@@ -957,7 +949,7 @@ internal fun ContactSetsManagerContent(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.chat_action_back_cd),
                             )
                         }
@@ -1022,7 +1014,7 @@ internal fun ContactSetsManagerContent(
                                 ) {
                                     if (isPicked) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
                                             modifier = Modifier.size(18.dp),
@@ -1092,7 +1084,7 @@ internal fun ContactSetsManagerContent(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            LinkpointIcons.Nav.Back,
                             contentDescription = stringResource(R.string.chat_action_back_cd),
                         )
                     }
@@ -1276,7 +1268,7 @@ internal fun FriendAliasAndSetsSection(
             }
             ThemedHudChip(
                 label = stringResource(R.string.social_contact_sets_manage),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenSetsManager,
                 modifier = Modifier.testTag("friend_detail_manage_sets_button"),
             )
@@ -1382,7 +1374,7 @@ internal fun AvatarMarkColorPickerStrip(
                     ) {
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                imageVector = LinkpointIcons.Status.Confirm,
                                 contentDescription = null,
                                 tint = checkTint,
                                 modifier = Modifier.size(16.dp),
@@ -1573,7 +1565,7 @@ internal fun TeleportRallyStatusCard(
                     modifier = Modifier.testTag("teleport_rally_dismiss_btn"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.social_rally_action_dismiss),
                     )
                 }
@@ -1625,7 +1617,7 @@ internal fun TeleportRallyStatusCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_rally_action_resend),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     enabled = isConnected && pendingIds.isNotEmpty(),
                     onClick = onResendPending,
                     modifier = Modifier.testTag("teleport_rally_resend_btn"),
@@ -1730,7 +1722,7 @@ internal fun TeleportRallyDetailContent(
                 modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.social_rally_action_dismiss),
                 )
             }
@@ -1759,7 +1751,7 @@ internal fun TeleportRallyDetailContent(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.social_rally_action_resend),
-                icon = Icons.Filled.Refresh,
+                icon = LinkpointIcons.Action.Refresh,
                 enabled = isConnected && pendingIds.isNotEmpty(),
                 onClick = onResendPending,
                 modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
@@ -1773,7 +1765,7 @@ internal fun TeleportRallyDetailContent(
             )
             ThemedHudChip(
                 label = stringResource(R.string.social_rally_action_dismiss),
-                icon = Icons.Filled.Close,
+                icon = LinkpointIcons.Action.Close,
                 onClick = onDismissRally,
                 modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
             )
