@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -335,6 +336,7 @@ internal fun TryOnDiffBottomSheet(
         paneTitleText = stringResource(R.string.try_on_diff_sheet_title),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -354,10 +356,14 @@ internal fun TryOnDiffBottomSheet(
                     color = cs.onSurface,
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("try_on_diff_close_button"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,

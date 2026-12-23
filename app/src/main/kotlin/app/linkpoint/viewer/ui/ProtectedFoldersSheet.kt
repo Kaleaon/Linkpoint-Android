@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -112,6 +113,7 @@ internal fun ProtectedFoldersSheetContent(
     onDismiss: () -> Unit,
 ) {
     val headerFocusRequester = LocalPanelHeaderFocusRequester.current
+    val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -155,10 +157,14 @@ internal fun ProtectedFoldersSheetContent(
                 )
             }
             ThemedIconButton(
-                onClick = onDismiss,
+                onClick = {
+                    emitModalCloseAudio?.invoke()
+                    onDismiss()
+                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("protected_folders_close"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
