@@ -1,5 +1,6 @@
 package app.linkpoint.core.env
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -153,6 +154,8 @@ class EepEnvironmentPipelineBenchmarkTest {
         val blendSamplesNs = LongArray(sampleCount)
         val shSamplesNs = LongArray(sampleCount)
         val cubemapSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var blendChecksum = 0.0
         var shChecksum = 0.0
         var cubemapChecksum = 0.0
@@ -167,7 +170,9 @@ class EepEnvironmentPipelineBenchmarkTest {
                     Env.blendSky(sunsetSky, nightSky, (t - 0.5) * 2.0)
                 }
                 val state = Env.skyState(blended)
-                blendChecksum += state.lightDiffuse[0] + state.sunDirection[2] + state.sunMoonGlowFactor
+                val sample = state.lightDiffuse[0] + state.sunDirection[2] + state.sunMoonGlowFactor
+                blackhole.consume(sample)
+                blendChecksum += sample
             }
             blendSamplesNs[s] = System.nanoTime() - t0
         }
@@ -176,7 +181,9 @@ class EepEnvironmentPipelineBenchmarkTest {
             val t1 = System.nanoTime()
             for (i in 0 until shFrames) {
                 val sh = DynamicSH.computeSH(preblendedSkies[i], preblendedStates[i])
-                shChecksum += sh[0] + sh[12] + sh[26]
+                val sample = sh[0] + sh[12] + sh[26]
+                blackhole.consume(sample)
+                shChecksum += sample
             }
             shSamplesNs[s] = System.nanoTime() - t1
         }
@@ -185,15 +192,20 @@ class EepEnvironmentPipelineBenchmarkTest {
             val t2 = System.nanoTime()
             for (i in 0 until cubemapFrames) {
                 val cube = DynamicCubemap.generateLevel0(preblendedSkies[i], preblendedStates[i], cubemapScratch)
-                cubemapChecksum += (cube.packedTexel(0, 0, 0, 0).toLong() and 0xFFFFL) +
+                val sample = (cube.packedTexel(0, 0, 0, 0).toLong() and 0xFFFFL) +
                     (cube.packedTexel(0, 5, 0, 0).toLong() and 0xFFFFL)
+                blackhole.consume(sample)
+                cubemapChecksum += sample
             }
             cubemapSamplesNs[s] = System.nanoTime() - t2
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite sky blend checksum", blendChecksum.isFinite())
         assertTrue("Expected finite SH checksum", shChecksum.isFinite())
         assertTrue("Expected finite cubemap checksum", cubemapChecksum.isFinite())
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
@@ -249,6 +261,8 @@ class EepEnvironmentPipelineBenchmarkTest {
 
         val sampleCount = 40
         val waterSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0L
 
         for (s in 0 until sampleCount) {
@@ -258,14 +272,19 @@ class EepEnvironmentPipelineBenchmarkTest {
                 sim.stepOnce(dt)
                 if (step % 3 == 0) {
                     sim.packSlopeRgba8(rgbaOut)
-                    checksum += (rgbaOut[(step * 17) and 0xFF].toInt() and 0xFF)
+                    val sample = rgbaOut[(step * 17) and 0xFF].toInt() and 0xFF
+                    blackhole.consume(sample)
+                    checksum += sample
                 }
             }
             waterSamplesNs[s] = System.nanoTime() - t0
             assertTrue("Simulation should stay active during 30-step sample", sim.isActive)
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive water checksum", checksum > 0L)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,

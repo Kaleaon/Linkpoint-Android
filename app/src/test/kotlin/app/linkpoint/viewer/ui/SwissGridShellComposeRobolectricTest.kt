@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Behavioral Robolectric Compose UI tests for [SwissGridShell] wide rail and compact bottom bar.
@@ -44,6 +45,75 @@ class SwissGridShellComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun wideRailUsesModularSpacingTokensOnSpaciousViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                val state = ShellChromeState(
+                    title = "Test Region",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = true,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest -> selected = dest },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 840.dp, height = 1000.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_swiss_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_swiss_wordmark").assertIsDisplayed()
+
+        val railBounds = composeRule.onNodeWithTag("shell_swiss_rail").getUnclippedBoundsInRoot()
+        val wordmarkBounds = composeRule.onNodeWithTag("shell_swiss_wordmark").getUnclippedBoundsInRoot()
+        val topPaddingDp = wordmarkBounds.top - railBounds.top
+        assertEquals(
+            "Spacious wide rail must apply 8.dp (railContentVerticalPadding) top padding above wordmark",
+            8f,
+            topPaddingDp.value,
+            0.5f,
+        )
+
+        val tabBounds = NavDestination.ALL_ITEMS.map { dest ->
+            composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+        }
+        assertTrue(
+            "Spacious rail tab height (${tabBounds.first().height}) must be >= 56.dp",
+            tabBounds.first().height >= 55.dp,
+        )
+        for (i in 0 until tabBounds.lastIndex) {
+            val gapDp = tabBounds[i + 1].top - tabBounds[i].bottom
+            assertEquals(
+                "Spacious wide rail gap between ${NavDestination.ALL_ITEMS[i].testTagKey} and " +
+                    "${NavDestination.ALL_ITEMS[i + 1].testTagKey} must be 4.dp (railItemSpacing)",
+                4f,
+                gapDp.value,
+                0.5f,
+            )
+        }
+    }
 
     @Test
     fun wideRailDisplaysStackedWordmarkAboveTabsAndSupportsSelection() {
@@ -88,9 +158,20 @@ class SwissGridShellComposeRobolectricTest {
         composeRule.onNodeWithTag("shell_swiss_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_swiss_wordmark").assertIsDisplayed()
 
+        val railBounds = composeRule.onNodeWithTag("shell_swiss_rail").getUnclippedBoundsInRoot()
         val wordmarkBounds = composeRule.onNodeWithTag("shell_swiss_wordmark").getUnclippedBoundsInRoot()
-        val firstTabTag = "nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}"
+        val topPaddingDp = wordmarkBounds.top - railBounds.top
+        assertEquals(
+            "Compressed 700.dp wide rail must retain 8.dp (railContentVerticalPadding) top padding above wordmark",
+            8f,
+            topPaddingDp.value,
+            0.5f,
+        )
+
+        val firstTabTag = "nav_tab_${NavDestination.ALL_ITEMS[0].testTagKey}"
+        val secondTabTag = "nav_tab_${NavDestination.ALL_ITEMS[1].testTagKey}"
         val firstTabBounds = composeRule.onNodeWithTag(firstTabTag).getUnclippedBoundsInRoot()
+        val secondTabBounds = composeRule.onNodeWithTag(secondTabTag).getUnclippedBoundsInRoot()
         assertTrue(
             "Stacked LINK / POINT wordmark (${wordmarkBounds.bottom}) must appear above first rail tab (${firstTabBounds.top})",
             wordmarkBounds.bottom <= firstTabBounds.top,
@@ -98,6 +179,13 @@ class SwissGridShellComposeRobolectricTest {
         assertTrue(
             "Rail tab height (${firstTabBounds.height}) must be >= 56.dp",
             firstTabBounds.height >= 55.dp,
+        )
+        val compressedGapDp = secondTabBounds.top - firstTabBounds.bottom
+        assertEquals(
+            "Compressed 700.dp wide rail must compress inter-tab gap to 2.dp (SHELL_FIT_RAIL_MIN_GAP)",
+            SHELL_FIT_RAIL_MIN_GAP.value,
+            compressedGapDp.value,
+            0.5f,
         )
 
         val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"

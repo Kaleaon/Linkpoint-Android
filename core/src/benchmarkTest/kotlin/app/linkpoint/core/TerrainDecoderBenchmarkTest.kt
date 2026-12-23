@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.mock.TerrainEncoder
 import app.linkpoint.core.terrain.Heightmap
@@ -63,6 +64,8 @@ class TerrainDecoderBenchmarkTest {
         }
 
         val samplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0.0
 
         for (s in 0 until sampleCount) {
@@ -72,14 +75,19 @@ class TerrainDecoderBenchmarkTest {
                 val group = TerrainDecoder.decode(pkt)
                 for (patch in group.patches) {
                     hm.put(patch)
-                    checksum += patch.heights[0]
+                    val h0 = patch.heights[0]
+                    blackhole.consume(h0)
+                    checksum += h0
                 }
             }
             samplesNs[s] = System.nanoTime() - t0
             assertEquals(64, hm.patchCount)
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite positive height checksum", checksum.isFinite() && checksum > 0.0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "TerrainDecoderBenchmarkTest",

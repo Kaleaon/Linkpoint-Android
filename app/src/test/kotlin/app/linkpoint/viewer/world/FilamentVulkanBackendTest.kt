@@ -1652,7 +1652,7 @@ class FilamentVulkanBackendTest {
             forceSync = true,
         )
 
-        val skippedTimestamps = mutableListOf<Long>()
+        val skippedCalls = mutableListOf<Pair<Long, com.google.android.filament.Renderer.SkipFrameHint>>()
         val beginFrameTimestamps = mutableListOf<Long>()
 
         fun simulateWorldDoFrame(
@@ -1669,7 +1669,7 @@ class FilamentVulkanBackendTest {
                         capturingCubemap = false,
                     ),
                     frameTimeNanos = frameTimeNanos,
-                    onSkipFrame = { skippedTimestamps += it },
+                    onSkipFrame = { ts, hint -> skippedCalls += ts to hint },
                 )
             ) {
                 return
@@ -1686,26 +1686,26 @@ class FilamentVulkanBackendTest {
         // 1. First tick renders; skipFrame must NOT be called.
         simulateWorldDoFrame(t0)
         assertEquals(listOf(t0), beginFrameTimestamps)
-        assertTrue(skippedTimestamps.isEmpty())
+        assertTrue(skippedCalls.isEmpty())
 
-        // 2. Intermediate 60 Hz tick under 30 FPS cap is paced -> skipFrame(t1) called, beginFrame NOT called.
+        // 2. Intermediate 60 Hz tick under 30 FPS cap is paced -> skipFrame(t1, SPURIOUS) called, beginFrame NOT called.
         val t1 = t0 + frameStep60Hz
         simulateWorldDoFrame(t1)
         assertEquals(listOf(t0), beginFrameTimestamps)
-        assertEquals(listOf(t1), skippedTimestamps)
+        assertEquals(listOf(t1 to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
 
         // 3. Next 30 FPS tick proceeds to beginFrame; even if beginFrame returns false, skipFrame must NOT be called.
         val t2 = t0 + 2L * frameStep60Hz
         simulateWorldDoFrame(t2, beginFrameReturns = false)
         assertEquals(listOf(t0, t2), beginFrameTimestamps)
-        assertEquals(listOf(t1), skippedTimestamps)
+        assertEquals(listOf(t1 to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
 
         // 4. Destroyed or missing renderer must never call skipFrame or beginFrame.
         val t3 = t0 + 3L * frameStep60Hz
         simulateWorldDoFrame(t3, destroyed = true)
         simulateWorldDoFrame(t3, hasRenderer = false)
         assertEquals(listOf(t0, t2), beginFrameTimestamps)
-        assertEquals(listOf(t1), skippedTimestamps)
+        assertEquals(listOf(t1 to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
     }
 
     @Test
@@ -1716,7 +1716,7 @@ class FilamentVulkanBackendTest {
             power = DevicePowerState(isCharging = false, batteryPercent = 50),
             deviceTier = DeviceTier.CONSTRAINED,
         )
-        val skippedTimestamps = mutableListOf<Long>()
+        val skippedCalls = mutableListOf<Pair<Long, com.google.android.filament.Renderer.SkipFrameHint>>()
         var renderedCount = 0
         var lastRenderedFrameNanos = 1_000_000_000L
 
@@ -1740,7 +1740,7 @@ class FilamentVulkanBackendTest {
                     hasRenderer = hasRenderer,
                     shouldRender = shouldRender,
                     frameTimeNanos = frameTimeNs,
-                    onSkipFrame = { skippedTimestamps += it },
+                    onSkipFrame = { ts, hint -> skippedCalls += ts to hint },
                 )
             ) {
                 return
@@ -1753,19 +1753,19 @@ class FilamentVulkanBackendTest {
         val pacedTick = lastRenderedFrameNanos + frameStep60Hz
         simulatePlanetDoFrame(pacedTick)
         assertEquals(0, renderedCount)
-        assertEquals(listOf(pacedTick), skippedTimestamps)
+        assertEquals(listOf(pacedTick to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
 
         // Destroyed or null renderer must skip cleanly without invoking skipFrame.
         val ignoredTick = pacedTick + 1_000_000L
         simulatePlanetDoFrame(ignoredTick, destroyed = true)
         simulatePlanetDoFrame(ignoredTick, hasRenderer = false)
         assertEquals(0, renderedCount)
-        assertEquals(listOf(pacedTick), skippedTimestamps)
+        assertEquals(listOf(pacedTick to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
 
         // Full 30 FPS interval renders without calling skipFrame.
         val renderTick = lastRenderedFrameNanos + 2L * frameStep60Hz
         simulatePlanetDoFrame(renderTick)
         assertEquals(1, renderedCount)
-        assertEquals(listOf(pacedTick), skippedTimestamps)
+        assertEquals(listOf(pacedTick to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
     }
 }

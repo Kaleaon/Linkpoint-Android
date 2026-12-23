@@ -448,8 +448,9 @@ class RingtoneIpcAndPreviewRaceTest {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val host = createHost("notifications_panel_twelve_channels_test")
 
-        // Enable all 12 notification categories explicitly.
+        // Enable all 13 notification categories explicitly.
         host.setNotifyPrivateIm(true)
+        host.setNotifyVipFriendIm(true)
         host.setNotifyGroupChat(true)
         host.setNotifyLocalChat(true)
         host.setNotifyInventoryOffers(true)
@@ -472,23 +473,23 @@ class RingtoneIpcAndPreviewRaceTest {
         }
 
         val _ = composeRule.onNodeWithTag("settings_notifications_panel").assertExists()
-        val _ = composeRule.onNodeWithText("12 of 12 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("13 of 13 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyIncomingVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("11 of 12 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("12 of 13 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyMissedVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("10 of 12 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("9 of 12 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("10 of 13 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(true) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("10 of 12 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
         host.scope.cancel()
     }
 }
