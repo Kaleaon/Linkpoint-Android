@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,12 +11,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -28,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryLibraryUiTest {
@@ -274,6 +283,111 @@ class InventoryLibraryUiTest {
                 .isEmpty()
         }
         composeRule.onNodeWithTag("inventory_unloaded_refresh").assertDoesNotExist()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionField(session: ViewerSession, fieldName: String, value: Any) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<Any>).value = value
+    }
+
+    @Test
+    fun inventoryScreenLibraryUnloadedRefreshLoadsAllLibrarySubfoldersInOneTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val libObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000106")
+        val fetchLibCapUrl = "https://sim.test/caps/fetch-lib"
+        val requestedFolderIds = CopyOnWriteArrayList<UUID>()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == fetchLibCapUrl) {
+                    val parsed = Llsd.parseXml(body.decodeToString()) as? Map<*, *>
+                    val folders = parsed?.get("folders") as? List<*>
+                    val ids = folders.orEmpty().mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                    requestedFolderIds.addAll(ids)
+                    val entries = ids.joinToString("") { id ->
+                        """
+                            <map>
+                              <key>folder_id</key><uuid>$id</uuid>
+                              <key>version</key><integer>2</integer>
+                              <key>categories</key><array/>
+                              <key>items</key><array/>
+                            </map>
+                        """.trimIndent()
+                    }
+                    return HttpResponse(200, "<llsd><map><key>folders</key><array>$entries</array></map></llsd>".toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            httpOverride = fakeHttp,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val baseState = sampleState(withLibrary = true)
+            val unloadedLibState = baseState.copy(
+                folders = baseState.folders + (libObjectsId to InventoryFolder(libObjectsId, libRootId, "Starter Objects", 6, 1)),
+                loaded = setOf(rootId, objectsId, libRootId),
+            )
+            setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionField(host.session, "_capabilities", mapOf("FetchLibDescendents2" to fetchLibCapUrl))
+            setSessionField(host.session, "_inventory", unloadedLibState)
+            // Active personal crawl must NOT disable Library unloaded-folder refresh.
+            setSessionField(
+                host.session,
+                "_inventoryCrawlProgress",
+                InventoryCrawlProgress(isCrawling = true, loadedFolders = 1, totalFolders = 3, indexedItems = 1),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_search_input").performTextInput("Starter")
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule
+                    .onAllNodes(androidx.compose.ui.test.hasTestTag("inventory_unloaded_refresh"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            composeRule.onNodeWithTag("inventory_unloaded_refresh").assertIsDisplayed().assertIsEnabled().performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val loaded = host.session.inventory.value.loaded
+                libClothingId in loaded && libObjectsId in loaded
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule
+                    .onAllNodes(androidx.compose.ui.test.hasTestTag("inventory_unloaded_refresh"))
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            }
+
+            assertEquals(setOf(libClothingId, libObjectsId), requestedFolderIds.toSet())
+        } finally {
+            host.close()
+        }
     }
 
     @Test

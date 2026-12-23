@@ -56,10 +56,8 @@ class UiSemanticTokenGuardrailTest {
      * live inside explicit per-`NavChrome` shell or skin definitions.
      */
     private val packBranchedShapeExemptFiles = setOf(
-        "SettingsThemeStyle.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
-        "components/ThemedToolChrome.kt",
     )
 
     /**
@@ -255,6 +253,7 @@ class UiSemanticTokenGuardrailTest {
     private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
+    private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -3456,15 +3455,24 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
     private val lcarsContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|CardStyle\.CAP)\b""",
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP)\b""",
+    )
+    private val lcarsShapeContextHeaderRegex = Regex(
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP)\b""",
     )
     private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
+    private val inlineLcarsShapeRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
+    private val hardcodedLcarsGeometryDpRegex = Regex(
+        """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
+            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME)\s*->\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+    )
 
     private fun findLcarsBranchViolations(
         relPath: String,
         lines: List<String>,
         forbiddenRegex: Regex,
+        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
     ): List<String> {
         val violations = mutableListOf<String>()
         var inLcarsBranch = false
@@ -3479,7 +3487,7 @@ class UiSemanticTokenGuardrailTest {
             }
             val code = inlineCommentStripRegex.replace(line, "")
 
-            if (!inLcarsBranch && lcarsContextHeaderRegex.find(code) != null) {
+            if (!inLcarsBranch && contextHeaderRegex.find(code) != null) {
                 inLcarsBranch = true
                 branchBraceDepth = 0
                 branchSawBrace = false
@@ -3571,21 +3579,89 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
+    fun noHardcodedLcarsGeometryDpLiteralsOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), hardcodedLcarsGeometryDpRegex)
+        }
+
+        assertTrue(
+            "Found hardcoded LCARS geometry dp literal(s) outside components/LcarsPrimitives.kt " +
+                "(derive from LocalLinkpointLook.current.lcars tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noInlineLcarsRoundedCornerShapeOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+                forbiddenRegex = inlineLcarsShapeRegex,
+                contextHeaderRegex = lcarsShapeContextHeaderRegex,
+            )
+        }
+
+        assertTrue(
+            "Found inline RoundedCornerShape(...) in LCARS branch(es) outside components/LcarsPrimitives.kt " +
+                "(use LcarsPrimitives / LcarsChromeTokens shape tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsGuardrailHelpersRejectHardcodedElbowsAndPillsAndAllowPrimitives() {
         val sampleLines = listOf(
             "NavChrome.LCARS_SPLIT_FRAME -> {",
             "    Box(Modifier.clip(RoundedCornerShape(999.dp)))",
+            "    Box(Modifier.clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium)))",
+            "    LcarsElbowHeader(",
+            "        barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,",
+            "        outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,",
+            "        innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,",
+            "    )",
             "    val elbowPath = Path().apply { arcTo(rect, 180f, 90f, false) }",
+            "}",
+            "val spineWidthDp = when (spine) {",
+            "    PanelSpineStyle.LCARS_ELBOW -> 14.dp",
+            "    else -> 0.dp",
             "}",
             "SwitchControlStyle.LCARS_PILL -> {",
             "    val shape = resolved.controlTrackShape",
             "    LcarsPillCap(color = cs.primary, width = lcars.sectionCapWidth, height = lcars.sectionCapHeight)",
+            "    LcarsElbowHeader(",
+            "        spineWidth = spineWidth,",
+            "        barHeight = lcars.worldSweepBarHeight,",
+            "        outerRadius = lcars.worldElbowOuterRadius,",
+            "        innerRadius = lcars.worldElbowInnerRadius,",
+            "        elbowOverhang = 0.dp,",
+            "        accentBlockWidth = 0.dp,",
+            "    )",
             "}",
         )
         val pillViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, literalPill999Regex)
+        val shapeViolations = findLcarsBranchViolations(
+            "SampleLcars.kt",
+            sampleLines,
+            inlineLcarsShapeRegex,
+            contextHeaderRegex = lcarsShapeContextHeaderRegex,
+        )
         val elbowViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, inlineLcarsElbowCanvasRegex)
+        val dpViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, hardcodedLcarsGeometryDpRegex)
         assertEquals(1, pillViolations.size)
+        assertEquals(2, shapeViolations.size)
         assertEquals(1, elbowViolations.size)
+        assertEquals(4, dpViolations.size)
     }
 
     private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
@@ -3688,6 +3764,74 @@ class UiSemanticTokenGuardrailTest {
                 "SampleLcars.kt:4: Text(\"W900\", fontWeight = FontWeight.W900)",
                 "SampleLcars.kt:5: Text(\"Numeric 701\", fontWeight = FontWeight(701))",
                 "SampleLcars.kt:6: Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            ),
+            violations,
+        )
+    }
+
+    private fun findFixedHeightModifierViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(fixedHeightModifierRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun desktopChromeTextControlsUseAdaptiveHeights() {
+        val uiDir = resolveUiDir()
+        val targetPaths = listOf(
+            "DesktopChrome.kt",
+            "components/DesktopChromeControls.kt",
+        )
+        val violations = targetPaths.flatMap { relPath ->
+            val file = File(uiDir, relPath)
+            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+            findFixedHeightModifierViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found fixed `.height(...)` modifier(s) in desktop chrome sources " +
+                "(use `.heightIn(min = ...)` with vertical padding so bars and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopChromeFixedHeightGuardrailRejectsFixedHeightsAndAllowsAdaptiveOrIntrinsic() {
+        val sampleLines = listOf(
+            "Modifier.height(32.dp)",
+            "Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
+            "Modifier.heightIn(min = DESKTOP_MENU_BAR_HEIGHT)",
+            "Modifier.height(IntrinsicSize.Min)",
+            "// Modifier.height(26.dp)",
+            "/* Modifier.height(40.dp) */",
+        )
+        val violations = findFixedHeightModifierViolations("SampleDesktopChrome.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 fixed-height violations, got: $violations",
+            listOf(
+                "SampleDesktopChrome.kt:1: Modifier.height(32.dp)",
+                "SampleDesktopChrome.kt:2: Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
             ),
             violations,
         )
