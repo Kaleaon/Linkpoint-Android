@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.OxpExportAuditReport
 import app.linkpoint.core.scene.OxpExportCoordinator
 import app.linkpoint.core.scene.OxpExportOutcome
@@ -325,6 +326,17 @@ internal fun ObjectBackupExportDialog(
                         includeContents = includeContents,
                         onIncludeContentsChange = { includeContents = it },
                     )
+                    if (report.inventoryLoadFailures.isNotEmpty()) {
+                        val failedPrimNames = report.inventoryLoadFailures.joinToString(", ") { it.primName }
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
+                                R.string.world_oxp_backup_inventory_load_warning,
+                                failedPrimNames,
+                            ),
+                            tone = StatusBadgeTone.WARNING,
+                            modifier = Modifier.testTag("oxp_backup_inventory_warning_banner"),
+                        )
+                    }
                     if (!report.canExportAnything) {
                         ThemedInlineStatusBanner(
                             message = stringResource(R.string.world_oxp_backup_blocked_banner),
@@ -649,7 +661,19 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
             }
 
             is OxpExportOutcome.Failed -> {
-                val detail = outcome.cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
+                val cause = outcome.cause
+                val detail = when {
+                    cause is OxpCodecException -> cause.formatLocalized(context)
+
+                    outcome.failedAssetsCount > 0 || outcome.failedContentsCount > 0 ->
+                        stringResource(
+                            R.string.world_oxp_backup_failed_downloads_detail,
+                            outcome.failedAssetsCount,
+                            outcome.failedContentsCount,
+                        )
+
+                    else -> cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
+                }
                 ThemedInlineStatusBanner(
                     message = stringResource(
                         R.string.world_oxp_backup_failed_summary,
