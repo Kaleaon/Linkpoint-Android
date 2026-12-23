@@ -2173,6 +2173,20 @@ object SnapshotCapture {
         return cleaned.ifBlank { "Linkpoint_${timestamp()}" }
     }
 
+    internal fun computeBoundedCaptureDimensions(
+        srcW: Int,
+        srcH: Int,
+        maxLongEdgePx: Int,
+    ): Pair<Int, Int> {
+        if (maxLongEdgePx <= 0) return srcW to srcH
+        val longEdge = maxOf(srcW, srcH)
+        if (longEdge <= maxLongEdgePx) return srcW to srcH
+        val scale = maxLongEdgePx.toDouble() / longEdge.toDouble()
+        val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
+        val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
+        return dstW to dstH
+    }
+
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, preserving [preferredColorSpace] when supplied. */
     suspend fun captureSurfaceBitmap(
         surfaceView: SurfaceView,
@@ -2180,6 +2194,7 @@ object SnapshotCapture {
         targetHeight: Int = 0,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         preferredColorSpace: ColorSpace? = null,
+        maxLongEdgePx: Int = 0,
     ): Bitmap? {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
@@ -2192,6 +2207,7 @@ object SnapshotCapture {
             targetHeight = targetHeight,
             framingMode = framingMode,
             preferredColorSpace = preferredColorSpace,
+            maxLongEdgePx = maxLongEdgePx,
             requestPixelCopy = { bmp, onFinished ->
                 PixelCopy.request(
                     surfaceView,
@@ -2211,6 +2227,7 @@ object SnapshotCapture {
         targetHeight: Int = 0,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         preferredColorSpace: ColorSpace? = null,
+        maxLongEdgePx: Int = 0,
         framingDispatcher: CoroutineDispatcher = Dispatchers.Default,
         frameBitmap: (Bitmap, Int, Int, SnapshotFramingMode) -> Bitmap = { src, w, h, mode ->
             frameBitmapToDimensions(src, w, h, mode)
@@ -2218,10 +2235,11 @@ object SnapshotCapture {
         requestPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
     ): Bitmap? {
         if (srcW <= 0 || srcH <= 0 || !isSurfaceValid) return null
+        val (copyW, copyH) = computeBoundedCaptureDimensions(srcW, srcH, maxLongEdgePx)
         val bmp = if (preferredColorSpace != null) {
-            createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+            createBitmap(copyW, copyH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
         } else {
-            createBitmap(srcW, srcH)
+            createBitmap(copyW, copyH)
         }
         val recycled = AtomicBoolean(false)
         fun recycleOnce() {
@@ -2255,7 +2273,7 @@ object SnapshotCapture {
             recycleOnce()
             return null
         }
-        if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
+        if (targetWidth > 0 && targetHeight > 0 && (targetWidth != copyW || targetHeight != copyH)) {
             val framedRef = AtomicReference<Bitmap?>(null)
             var delivered = false
             try {
