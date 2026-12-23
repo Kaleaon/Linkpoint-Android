@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -27,6 +26,7 @@ import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.VoiceLipSyncMapper
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
@@ -182,7 +182,7 @@ fun LiveFaceHudChip(
     )
     ThemedHudChip(
         label = label,
-        icon = if (streaming) Icons.Filled.Videocam else Icons.Filled.Face,
+        icon = if (streaming) LinkpointIcons.Media.Video else Icons.Filled.Face,
         checked = streaming,
         active = streaming,
         accent = if (streaming) cs.error else cs.primary,

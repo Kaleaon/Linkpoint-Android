@@ -14,6 +14,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,11 @@ class CompactDockVisualSnapshotTest {
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+    }
+
+    private fun captureRailSnapshot(settleTimeMs: Long = 0L) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        composeRule.onNodeWithTag("shell_compact_rail").captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
     }
 
     @Composable
@@ -175,6 +181,26 @@ class CompactDockVisualSnapshotTest {
             CompactDockShellFixture(isWide = true, light = true)
         }
         captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpCompactDockRailDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompactDockShellFixture(isWide = true, light = false)
+        }
+        captureRailSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpCompactDockRailLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompactDockShellFixture(isWide = true, light = true)
+        }
+        captureRailSnapshot()
     }
 
     private companion object {
