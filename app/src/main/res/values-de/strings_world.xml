@@ -87,7 +87,7 @@
     <string name="automation_match_bt_device_label">Bluetooth-Gerätenamenfilter (optional)</string>
     <string name="automation_match_parcel_label">Parzellenfilter (leer für alle)</string>
     <string name="automation_match_region_label">Regionsfilter (leer für alle)</string>
-    <string name="automation_maturity_adult">Adult</string>
+    <string name="automation_maturity_adult">Erwachsene</string>
     <string name="automation_maturity_general">Allgemein</string>
     <string name="automation_maturity_moderate">Moderat</string>
     <string name="automation_maturity_tiers_label">Regions-Einstufungen</string>

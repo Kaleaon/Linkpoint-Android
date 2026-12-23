@@ -195,6 +195,7 @@ string:avatar_render_settings_filter_jellydoll
 string:world_hud_loupe_zoom_badge
 string:shell_desktop_dock_ao
 string:my_land_sqm_format
+string:automation_cond_type_wifi
 [values-es]
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
@@ -301,6 +302,10 @@ string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
 string:shell_desktop_shortcut_radar
+string:shell_desktop_floater_chat
+string:shell_desktop_floater_radar
+string:automation_maturity_general
+string:inventory_bulk_permissions_asset_scripts
 [values-pt-rBR]
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
@@ -440,6 +445,9 @@ string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
 string:shell_desktop_shortcut_radar
+string:shell_desktop_floater_radar
+string:automation_guard_desc_friend_online
+string:inventory_bulk_permissions_asset_scripts
 [values-fr]
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
@@ -678,6 +686,13 @@ string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
 string:shell_desktop_shortcut_radar
+string:offline_build_collada_format_title
+string:shell_desktop_floater_diagnostics
+string:shell_desktop_floater_radar
+string:shell_desktop_floater_transactions
+string:inventory_bulk_permissions_asset_animations
+string:inventory_bulk_permissions_asset_scripts
+string:inventory_bulk_permissions_asset_textures
 [values-de]
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
@@ -1038,6 +1053,14 @@ string:shell_desktop_dock_radar
 string:shell_desktop_shortcut_radar
 string:shell_desktop_shortcut_teleport
 string:uri_label_event_info
+string:offline_build_collada_format_title
+string:shell_desktop_floater_chat
+string:shell_desktop_floater_outfits
+string:shell_desktop_floater_radar
+string:shell_desktop_floater_teleport
+string:automation_guard_desc_friend_online
+string:automation_guard_desc_region
+string:automation_schedule_start_label
 [values-it]
 plurals:commerce_inventory_shopping_too_bytes_utf_8[one]
 plurals:commerce_inventory_shopping_too_bytes_utf_8[many]
@@ -1339,6 +1362,9 @@ string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
 string:shell_desktop_shortcut_radar
+string:shell_desktop_floater_chat
+string:shell_desktop_floater_radar
+string:automation_guard_desc_friend_online
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint
