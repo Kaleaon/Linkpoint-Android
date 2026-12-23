@@ -323,6 +323,7 @@ data class InventoryTabFolderContext(
     val canWearFolderOutfit: Boolean,
     val manualRefreshFolderId: UUID?,
     val unloadedRefreshFolderId: UUID?,
+    val unloadedRefreshFolderIds: List<UUID> = emptyList(),
 )
 
 /**
@@ -1173,8 +1174,10 @@ object InventoryActionLogic {
         val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
-        val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
-        val firstUnloadedLibraryFolderId = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
+        val unloadedPersonalFolderIds = state.folders.keys.filter { !state.isLibraryFolder(it) && it !in state.loaded }
+        val unloadedLibraryFolderIds = state.folders.keys.filter { state.isLibraryFolder(it) && it !in state.loaded }
+        val firstUnloadedPersonalFolderId = unloadedPersonalFolderIds.firstOrNull()
+        val firstUnloadedLibraryFolderId = unloadedLibraryFolderIds.firstOrNull()
         val manualRefreshFolderId: UUID? = when (tab) {
             InventoryTab.ALL,
             InventoryTab.INBOX,
@@ -1195,6 +1198,28 @@ object InventoryActionLogic {
 
             else -> firstUnloadedPersonalFolderId ?: actionFolderId ?: state.rootId
         }
+        val baseUnloadedRefreshFolderIds = if (tab == InventoryTab.LIBRARY) {
+            unloadedLibraryFolderIds
+        } else {
+            unloadedPersonalFolderIds
+        }
+        val prioritizedActionFolderId = actionFolderId?.takeIf { id ->
+            id !in state.loaded &&
+                id in state.folders &&
+                (if (tab == InventoryTab.LIBRARY) state.isLibraryFolder(id) else !state.isLibraryFolder(id))
+        }
+        val unloadedRefreshFolderIds = if (prioritizedActionFolderId != null) {
+            buildList(baseUnloadedRefreshFolderIds.size) {
+                add(prioritizedActionFolderId)
+                for (id in baseUnloadedRefreshFolderIds) {
+                    if (id != prioritizedActionFolderId) {
+                        add(id)
+                    }
+                }
+            }
+        } else {
+            baseUnloadedRefreshFolderIds
+        }
         return InventoryTabFolderContext(
             actionFolderId = actionFolderId,
             actionFolder = actionFolder,
@@ -1209,6 +1234,7 @@ object InventoryActionLogic {
             canWearFolderOutfit = canWearFolderOutfit,
             manualRefreshFolderId = manualRefreshFolderId,
             unloadedRefreshFolderId = unloadedRefreshFolderId,
+            unloadedRefreshFolderIds = unloadedRefreshFolderIds,
         )
     }
 

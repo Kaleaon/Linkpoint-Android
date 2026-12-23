@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы выбирать цвета в реальном времени пипеткой камеры.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Доступ к камере для пипетки цвета</string>
     <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
     <string name="camera_permission_recovery_live_face_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы передавать мимику аватару в реальном времени.</string>
@@ -630,6 +632,11 @@
     <string name="social_chat_block_resident">Заблокировать жителя</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_decline">Отклонить</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Модерация группы недоступна в этом регионе.</string>
+    <string name="social_chat_group_moderation_invalid_target">Недопустимая группа или участник.</string>
+    <string name="social_chat_group_moderation_not_connected">Нет подключения к гриду.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Вы не можете заглушить самого себя в группе.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Симулятор отклонил обновление заглушения в группе.</string>
     <string name="social_chat_group_roster">Участники группы</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>
