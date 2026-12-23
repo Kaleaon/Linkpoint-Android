@@ -1944,7 +1944,7 @@ private fun LslScriptEditorDialogContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -2006,7 +2006,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("lsl_local_lint_row_$index"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Text(
                                     text = diag.formattedLine,

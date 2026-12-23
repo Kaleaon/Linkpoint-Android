@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -178,6 +179,7 @@ internal fun FloaterWindowFrame(
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
     val minTouchTarget = look.densityTokens.minTouchTarget
+    val performUiAudio = rememberUiAudioPerformer()
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
