@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -8,25 +11,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -35,6 +55,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -202,5 +224,219 @@ class DesktopFloatersHostTest {
         assertTrue(clamped.heightDp >= 96)
         assertTrue(clamped.xDp + clamped.widthDp <= 1440)
         assertTrue(clamped.yDp + clamped.heightDp <= 900)
+    }
+
+    @Test
+    fun win95RetroOsAppliesBevelChrome32DpTitlebarActiveInactiveTransitionsAnd28DpCaptionButtons() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+        host.floatLayoutPanel("radar", LpRect(420, 40, 340, 280))
+        var activeChrome: ResolvedFloaterChrome? = null
+        var inactiveChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("retro_os"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                val look = LocalLinkpointLook.current
+                activeChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                inactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = false)
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        val resolvedActive = activeChrome!!
+        val resolvedInactive = inactiveChrome!!
+        assertEquals(32.dp, resolvedActive.titleBarHeight)
+        assertTrue(resolvedActive.isBevelFrame)
+        assertEquals(RectangleShape, resolvedActive.shape)
+        assertNull(resolvedActive.border)
+        assertEquals(0.dp, resolvedActive.elevation)
+        assertEquals(FloaterActionButtonStyle.BEVEL, resolvedActive.actionButtonStyle)
+        assertEquals(28.dp, resolvedActive.actionButtonSize)
+        assertTrue(resolvedActive.actionButtonUseBevel)
+        assertNotEquals(resolvedActive.titleBarBackground, resolvedInactive.titleBarBackground)
+
+        // Titlebar renders at 32dp (not hardcoded 48dp).
+        val friendsTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_friends").getUnclippedBoundsInRoot()
+        assertEquals(32f, friendsTitlebarBounds.height.value, 1f)
+
+        // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp horizontal hit target.
+        for (action in listOf("shade", "minimise", "close")) {
+            val chromeBounds = composeRule
+                .onNodeWithTag("floater_${action}_chrome_friends", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertEquals(28f, chromeBounds.width.value, 1f)
+            assertEquals(28f, chromeBounds.height.value, 1f)
+            val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
+            assertTrue("Caption button $action must preserve >= 48dp hit target width", hitBounds.width.value >= 47.5f)
+        }
+
+        // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
+        fun sampleTitlebarFill(panelId: String): Color {
+            val bmp = captureNodeBitmap(rootView, "floater_titlebar_$panelId")
+            return Color(bmp.getPixel(bmp.width / 2, 5.coerceAtMost(bmp.height - 1)))
+        }
+
+        val friendsFillBefore = sampleTitlebarFill("friends")
+        val radarFillBefore = sampleTitlebarFill("radar")
+        assertColorClose("Inactive Win95 titlebar must match resolved inactive background", resolvedInactive.titleBarBackground, friendsFillBefore)
+        assertColorClose("Active Win95 titlebar must match resolved active background", resolvedActive.titleBarBackground, radarFillBefore)
+
+        // Focusing friends transitions friends to active fill and radar to inactive fill.
+        composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
+        composeRule.waitForIdle()
+        val friendsFillAfter = sampleTitlebarFill("friends")
+        val radarFillAfter = sampleTitlebarFill("radar")
+        assertColorClose("Focused Win95 titlebar must transition to active background", resolvedActive.titleBarBackground, friendsFillAfter)
+        assertColorClose("Unfocused Win95 titlebar must transition to inactive background", resolvedInactive.titleBarBackground, radarFillAfter)
+
+        // Shading collapses the floater height to the 32dp titleBarHeight.
+        composeRule.onNodeWithTag("floater_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+        val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        assertEquals(32f, shadedBounds.height.value, 1f)
+    }
+
+    @Test
+    fun lcarsElbowBadgeAndLiveLayoutPackSwitchingUpdateFloaterChromeImmediately() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 360, 280))
+        host.floatLayoutPanel("radar", LpRect(440, 40, 360, 280))
+        var activeLayoutKey by mutableStateOf("lcars")
+        var activePaletteKey by mutableStateOf("ink")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.byKey(activeLayoutKey),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        // LCARS displays elbow badges ("LCARS" on active radar, "SYS" on inactive friends) and 24dp pill buttons.
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("LCARS")
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("SYS")
+        val lcarsBtnBounds = composeRule
+            .onNodeWithTag("floater_close_chrome_radar", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(24f, lcarsBtnBounds.width.value, 1f)
+        assertEquals(24f, lcarsBtnBounds.height.value, 1f)
+
+        // Clicking friends swaps elbow badge active/inactive labels.
+        composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("LCARS")
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("SYS")
+
+        // Switching to Win95 + retro_os live removes elbow badges and updates caption buttons to 28dp.
+        composeRule.runOnIdle {
+            activePaletteKey = "retro_os"
+            activeLayoutKey = "win95"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertDoesNotExist()
+        val win95BtnBounds = composeRule
+            .onNodeWithTag("floater_close_chrome_friends", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(28f, win95BtnBounds.width.value, 1f)
+        assertEquals(28f, win95BtnBounds.height.value, 1f)
+    }
+
+    @Test
+    fun allFloaterFocusableRegionsFocusWithoutLayoutShift() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 360, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("retro_os"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        val focusableTags = listOf(
+            "desktop_floater_friends",
+            "floater_titlebar_friends",
+            "floater_shade_friends",
+            "floater_minimise_friends",
+            "floater_close_friends",
+            "floater_resize_friends",
+        )
+        for (tag in focusableTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val boundsBefore = node.getUnclippedBoundsInRoot()
+            node.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            node.assertIsFocused()
+            val boundsAfter = node.getUnclippedBoundsInRoot()
+            assertEquals("Focusing $tag must not shift layout bounds", boundsBefore, boundsAfter)
+        }
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun assertColorClose(
+        message: String,
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.03f,
+    ) {
+        val dr = abs(expected.red - actual.red)
+        val dg = abs(expected.green - actual.green)
+        val db = abs(expected.blue - actual.blue)
+        assertTrue(
+            "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
+            dr <= tolerance && dg <= tolerance && db <= tolerance,
+        )
     }
 }

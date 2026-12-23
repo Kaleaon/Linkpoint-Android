@@ -100,7 +100,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
@@ -2693,6 +2693,7 @@ private fun AppearanceWearableFetchEffect(
     wornAssetId: UUID?,
     layerOrder: List<UUID?>,
     loadRetryNonce: Int,
+    fetchWornWearableAction: suspend (WearableType, UUID?) -> LLWearable?,
     onClearError: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -2722,7 +2723,7 @@ private fun AppearanceWearableFetchEffect(
         var failureReason: String? = null
         val loaded =
             try {
-                host.session.fetchWornWearable(selectedSlot, wornItemId)
+                fetchWornWearableAction(selectedSlot, wornItemId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2779,6 +2780,9 @@ internal fun AppearanceEditorTab(
         )
     },
     rebakeAction: () -> Unit = { host.session.rebakeAvatarTextures() },
+    fetchWornWearableAction: suspend (WearableType, UUID?) -> LLWearable? = { type, itemId ->
+        host.session.fetchWornWearable(type, itemId)
+    },
 ) {
     val selfId = host.session.selfId
     val ctx = LocalContext.current
@@ -2912,8 +2916,16 @@ internal fun AppearanceEditorTab(
         wornAssetId = wornAssetId,
         layerOrder = slotLayerIds,
         loadRetryNonce = loadRetryNonce,
+        fetchWornWearableAction = fetchWornWearableAction,
         onClearError = { errorMessage = null },
     )
+    LaunchedEffect(editorState.wearableInvalidationRevision, selectedSlot, wornItemId) {
+        if (editorState.wearableInvalidationRevision > 0L &&
+            host.appearanceDraft.state.value.loadStateFor(selectedSlot, wornItemId) == null
+        ) {
+            loadRetryNonce++
+        }
+    }
 
     val slotLoadState = editorState.loadStateFor(selectedSlot, wornItemId)
     val loadingWearable = slotLoadState is WearableLoadState.Loading
@@ -3958,7 +3970,7 @@ internal fun AppearanceEditorTab(
                                     ThemedHorizontalDivider()
                                 }
                                 val currentTexId = activeWearable?.textures?.get(slotSpec.teIndex)
-                                val hasTex = currentTexId != null && currentTexId != FaceAppearance.NULL_ID
+                                val hasTex = currentTexId != null && !AvatarTextureSlots.isUnsetTexture(currentTexId)
                                 val currentTexLabel =
                                     if (hasTex) {
                                         textureNameByAssetId[currentTexId] ?: currentTexId.toString().take(8)
