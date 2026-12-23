@@ -350,7 +350,7 @@ internal fun resolveLinkpointSnackbarStyle(
             contrastBackgrounds,
             ColorContrast.WCAG_AA_CHROME,
         )
-        BorderStroke(stroke.width, safeColor)
+        look.borderStroke(color = safeColor, width = stroke.width)
     }
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
