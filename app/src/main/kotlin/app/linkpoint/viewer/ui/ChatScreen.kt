@@ -1131,6 +1131,7 @@ private fun LocalChatComposerSection(
     onSlashStatusAnnouncement: (String) -> Unit,
     onSlashErrorAnnouncement: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
@@ -1355,13 +1356,14 @@ private fun LocalChatComposerSection(
                 return@Composer
             }
         }
-        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
+        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
                 onCommandErrorChange(
                     validateSlashCommandError(
                         raw = outgoingText,
                         range = range,
                         commandLineEnabled = chatBarCommandLineEnabled,
+                        context = context,
                     ),
                 )
             }
@@ -1922,8 +1924,8 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(

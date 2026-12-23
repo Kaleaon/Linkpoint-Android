@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -66,6 +65,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -112,6 +112,7 @@ internal fun WorldLagMeterOverlay(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+    val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
     var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
     var clientExpanded by rememberSaveable { mutableStateOf(false) }
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
@@ -177,7 +178,27 @@ internal fun WorldLagMeterOverlay(
         showTopStrip = true,
     ) {
         Column {
-            if (isPipBoy) {
+            if (isStargate) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val chevronAccentColor = if (isLive) accentColor else cs.onSurfaceVariant
+                StargateChevronTelemetryAccent(
+                    activeIndex = resolveStargateLagChevronActiveIndex(
+                        severity = assessment.overallSeverity,
+                        isLive = isLive,
+                    ),
+                    accentColor = chevronAccentColor,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = (6f * clampedScale).dp,
+                        )
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_lag_meter_stargate_chevron_accent"),
+                )
+            } else if (isPipBoy) {
                 val isLive = assessment.freshness == SimStatsFreshness.LIVE
                 val gaugeAccent = if (isLive) accentColor else cs.onSurfaceVariant
                 PipBoySegmentedPhosphorGauge(
@@ -388,7 +409,7 @@ private fun LagMeterHeaderRow(
                 .testTag("world_lag_meter_close_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.world_lag_meter_close_cd),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -531,7 +552,7 @@ private fun LagMeterCauseSection(
             ) {
                 if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = iconTint,
                         modifier = Modifier.size((14f * scale).dp),
@@ -866,7 +887,7 @@ private fun LagSubsystemTile(
                     horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = highlightedColors?.iconTint ?: highlightColor,
                         modifier = Modifier.size((11f * scale).dp),
@@ -1000,6 +1021,19 @@ internal fun resolvePipBoyLagGaugeSegments(
         LagSeverity.NORMAL -> segmentCount
         LagSeverity.WARNING -> (segmentCount / 2).coerceAtLeast(1)
         LagSeverity.CRITICAL -> (segmentCount / 4).coerceAtLeast(1)
+        LagSeverity.UNKNOWN -> 0
+    }
+}
+
+internal fun resolveStargateLagChevronActiveIndex(
+    severity: LagSeverity,
+    isLive: Boolean,
+): Int {
+    if (!isLive) return 0
+    return when (severity) {
+        LagSeverity.NORMAL -> 6
+        LagSeverity.WARNING -> 3
+        LagSeverity.CRITICAL -> 1
         LagSeverity.UNKNOWN -> 0
     }
 }

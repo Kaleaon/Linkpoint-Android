@@ -12,12 +12,10 @@ import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SculptFetcher
-import app.linkpoint.viewer.world.BoundedGpuGeometryCache
-import app.linkpoint.viewer.world.Materials
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
-import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 
 /**
  * Centralized startup and live-VRAM memory budget profile derived once from JVM heap limit
@@ -188,11 +186,13 @@ data class MemoryBudgetProfile(
             val safeHeapBytes = if (maxHeapBytes > 0L) maxHeapBytes else HIGH_END_HEAP_THRESHOLD_BYTES
             val safeTotalRamBytes = totalDeviceRamBytes.coerceAtLeast(0L)
             val clampedVramMb = vramBudgetMb.coerceIn(64, 1024)
-            val effVramMb = effectiveVramBudgetMb(
+            val effVramMb = RenderMemoryBudget.effectiveVramBudgetMb(
                 requestedMb = clampedVramMb,
-                maxHeapBytes = safeHeapBytes,
-                totalMemBytes = safeTotalRamBytes,
-                isLowRamDevice = isLowRamDevice,
+                memoryProfile = DeviceMemoryProfile(
+                    totalPhysicalRamBytes = safeTotalRamBytes,
+                    isLowRamDevice = isLowRamDevice,
+                    maxJavaHeapBytes = safeHeapBytes,
+                ),
             ).toLong()
 
             val isConstrainedTier = deviceTier == DeviceTier.CONSTRAINED
@@ -236,25 +236,25 @@ data class MemoryBudgetProfile(
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
-                    textureStagingPoolBytes = SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
-                    textureStagingSlabBytes = SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
-                    geometryScratchPoolBytes = SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
-                    geometryScratchSlabBytes = SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
+                    textureStagingPoolBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+                    textureStagingSlabBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
+                    geometryScratchPoolBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
+                    geometryScratchSlabBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
                     gpuTextureBudgetBytes = effVramMb * MIB,
-                    gpuPrimCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES,
-                    gpuPrimCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES,
-                    gpuFoliageCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES,
-                    gpuFoliageCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES,
-                    gpuMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES,
-                    gpuMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES,
-                    gpuRiggedMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES,
-                    gpuRiggedMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES,
-                    gpuSculptCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
-                    gpuSculptCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES,
-                    maxUnlitMaterials = Materials.DEFAULT_MAX_UNLIT_INSTANCES,
-                    maxLitMaterials = Materials.DEFAULT_MAX_LIT_INSTANCES,
-                    maxLitMaskedMaterials = Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES,
-                    maxLitBlendMaterials = Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES,
+                    gpuPrimCacheBytes = RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES,
+                    gpuPrimCacheEntries = RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES,
+                    gpuFoliageCacheBytes = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES,
+                    gpuFoliageCacheEntries = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_ENTRIES,
+                    gpuMeshCacheBytes = RenderMemoryBudget.DEFAULT_MAX_MESH_BYTES,
+                    gpuMeshCacheEntries = RenderMemoryBudget.DEFAULT_MAX_MESH_ENTRIES,
+                    gpuRiggedMeshCacheBytes = RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_BYTES,
+                    gpuRiggedMeshCacheEntries = RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_ENTRIES,
+                    gpuSculptCacheBytes = RenderMemoryBudget.DEFAULT_MAX_SCULPT_BYTES,
+                    gpuSculptCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SCULPT_ENTRIES,
+                    maxUnlitMaterials = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES,
+                    maxLitMaterials = RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES,
+                    maxLitMaskedMaterials = RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES,
+                    maxLitBlendMaterials = RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES,
                     deviceTier = deviceTier,
                 )
             }
@@ -323,8 +323,8 @@ data class MemoryBudgetProfile(
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(17L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            val maxSharedGeom = heapShare(15L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val maxSharedTex = heapShare(17L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedGeom = heapShare(15L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
                 maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
@@ -340,68 +340,68 @@ data class MemoryBudgetProfile(
 
             // Scale off-heap native staging pools, Filament material pools, and GPU unified-RAM
             // caches using both heap and physical RAM ratios so LMK stays away on 2-3 GiB devices.
-            val textureStagingBytes = (SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES * unifiedScale)
+            val textureStagingBytes = (RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(2L * MIB, SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES)
+                .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES)
             val textureStagingSlabBytes = minOf(
-                SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES.toLong(),
+                RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES.toLong(),
                 textureStagingBytes,
             ).toInt()
-            val geometryScratchBytes = (SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES * unifiedScale)
+            val geometryScratchBytes = (RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(1L * MIB, SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES)
+                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES)
             val geometryScratchSlabBytes = minOf(
-                SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES.toLong(),
+                RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES.toLong(),
                 geometryScratchBytes,
             ).toInt()
 
             val gpuTextureBytes = (effVramMb * MIB * deviceRamRatio)
                 .toLong()
                 .coerceIn(32L * MIB, effVramMb * MIB)
-            val gpuPrimBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
+            val gpuPrimBytes = (RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
-            val gpuFoliageBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES * unifiedScale)
+                .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES)
+            val gpuFoliageBytes = (RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(1L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES)
-            val gpuMeshBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES * unifiedScale)
+                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES)
+            val gpuMeshBytes = (RenderMemoryBudget.DEFAULT_MAX_MESH_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(8L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
-            val gpuRiggedMeshBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES * unifiedScale)
+                .coerceIn(8L * MIB, RenderMemoryBudget.DEFAULT_MAX_MESH_BYTES)
+            val gpuRiggedMeshBytes = (RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(4L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES)
-            val gpuSculptBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES * unifiedScale)
+                .coerceIn(4L * MIB, RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_BYTES)
+            val gpuSculptBytes = (RenderMemoryBudget.DEFAULT_MAX_SCULPT_BYTES * unifiedScale)
                 .toLong()
-                .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
+                .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_SCULPT_BYTES)
 
-            val gpuPrimEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES * unifiedScale)
+            val gpuPrimEntries = (RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES * unifiedScale)
                 .toInt()
-                .coerceIn(64, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
-            val gpuFoliageEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES * unifiedScale)
+                .coerceIn(64, RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES)
+            val gpuFoliageEntries = (RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_ENTRIES * unifiedScale)
                 .toInt()
-                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES)
-            val gpuMeshEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES * unifiedScale)
+                .coerceIn(48, RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_ENTRIES)
+            val gpuMeshEntries = (RenderMemoryBudget.DEFAULT_MAX_MESH_ENTRIES * unifiedScale)
                 .toInt()
-                .coerceIn(96, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
-            val gpuRiggedMeshEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES * unifiedScale)
+                .coerceIn(96, RenderMemoryBudget.DEFAULT_MAX_MESH_ENTRIES)
+            val gpuRiggedMeshEntries = (RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_ENTRIES * unifiedScale)
                 .toInt()
-                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES)
-            val gpuSculptEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES * unifiedScale)
+                .coerceIn(48, RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_ENTRIES)
+            val gpuSculptEntries = (RenderMemoryBudget.DEFAULT_MAX_SCULPT_ENTRIES * unifiedScale)
                 .toInt()
-                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
+                .coerceIn(48, RenderMemoryBudget.DEFAULT_MAX_SCULPT_ENTRIES)
 
-            val maxUnlitMaterials = (Materials.DEFAULT_MAX_UNLIT_INSTANCES * unifiedScale)
+            val maxUnlitMaterials = (RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES * unifiedScale)
                 .toInt()
-                .coerceIn(64, Materials.DEFAULT_MAX_UNLIT_INSTANCES)
-            val maxLitMaterials = (Materials.DEFAULT_MAX_LIT_INSTANCES * unifiedScale)
+                .coerceIn(64, RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES)
+            val maxLitMaterials = (RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES * unifiedScale)
                 .toInt()
-                .coerceIn(64, Materials.DEFAULT_MAX_LIT_INSTANCES)
-            val maxLitMaskedMaterials = (Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES * unifiedScale)
+                .coerceIn(64, RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES)
+            val maxLitMaskedMaterials = (RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES * unifiedScale)
                 .toInt()
-                .coerceIn(32, Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES)
-            val maxLitBlendMaterials = (Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES * unifiedScale)
+                .coerceIn(32, RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES)
+            val maxLitBlendMaterials = (RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES * unifiedScale)
                 .toInt()
-                .coerceIn(32, Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES)
+                .coerceIn(32, RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES)
 
             return MemoryBudgetProfile(
                 maxHeapBytes = safeHeapBytes,
