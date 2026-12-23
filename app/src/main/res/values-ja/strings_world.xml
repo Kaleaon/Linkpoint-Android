@@ -3049,8 +3049,10 @@
     <string name="world_perf_overlay_thermal">熱制御: %1$s · %2$s (余裕 %3$s) · GM %4$s · GPU過負荷 %5$s</string>
     <string name="world_phototools_aperture_label">絞り (f値)</string>
     <string name="world_phototools_arcore_exit_cd">カメラパススルーを終了</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">端末のパフォーマンス維持のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_front_camera">前面カメラでは2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_install_required">6DoFトラッキングにはGoogle Play開発者サービス(AR)が必要です。2Dパススルーを使用します。</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">フレーム負荷軽減のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCoreトラッキングを利用できません。2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_unsupported">この端末はARCore非対応のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_hint">平面をタップして配置、ドラッグで回転、ピンチで拡大縮小。</string>
