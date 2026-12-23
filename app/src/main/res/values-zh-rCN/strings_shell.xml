@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">已断开连接</string>
     <string name="mcp_bridge_relay_status_off">关闭</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">正在重新连接 (%1$s)… · %2$d秒后重试</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">离线 · 等待网络</string>
     <string name="mcp_bridge_relay_token_matches_bearer">中继注册令牌必须与本地 MCP Bearer 令牌分开。</string>
     <string name="mcp_bridge_relay_token_too_short">中继注册令牌至少需要 16 个字符。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">已阻止链路本地或云元数据主机。</string>
@@ -437,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">圆环</string>
     <string name="offline_build_studio_alpha">透明度</string>
+    <string name="offline_build_studio_blank_texture">空白</string>
+    <string name="offline_build_studio_clear_texture">清除</string>
     <string name="offline_build_studio_create_prim">创建图元</string>
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
@@ -446,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
+    <string name="offline_build_studio_texture_label">贴图：%1$s</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_build_studio_viewport_cd">离线建造工作室 3D 视口</string>
     <string name="offline_build_studio_viewport_fallback_body">此设备上的 3D 预览已暂停或不可用。对象、纹理和对齐数值控件仍完全可用。</string>

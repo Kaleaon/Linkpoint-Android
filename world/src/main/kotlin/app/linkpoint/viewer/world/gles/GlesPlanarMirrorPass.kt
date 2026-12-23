@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
@@ -42,6 +43,15 @@ internal class GlesPlanarMirrorPass(
     private val target = GlesPlanarOffscreenTarget(isEs3 = isEs3, gl = gl)
     private var broken = false
     private var renderedThisFrame = false
+    private var reusedThisFrame = false
+    private var cachedTargetValid = false
+    private var wasActivePreviousFrame = false
+    private var framesSinceLastRedraw = 0
+    private var lastMirrorLocalId: Long? = null
+    private var lastCameraPose: CameraPose? = null
+    private var lastStructuralVersion: Long = Long.MIN_VALUE
+    private var lastViewportWidth = 0
+    private var lastViewportHeight = 0
 
     /** Scratch matrices reused per frame without heap allocation. */
     val mirrorViewMat: FloatArray = FloatArray(16)
@@ -51,12 +61,27 @@ internal class GlesPlanarMirrorPass(
     val mirrorCamPos: FloatArray = FloatArray(3)
     private val standardProjBuf = DoubleArray(16)
     private val obliqueProjBuf = DoubleArray(16)
+    private val skyProjBuf = FloatArray(16)
+    private val skyViewBuf = FloatArray(16)
 
-    /** Color texture handle for the rendered planar mirror reflection, or `0` when unavailable. */
-    val reflectionTextureId: Int get() = if (renderedThisFrame) target.colorTex else 0
+    /** Color texture handle for the rendered or reused planar mirror reflection, or `0` when unavailable. */
+    val reflectionTextureId: Int get() = if ((renderedThisFrame || reusedThisFrame) && target.colorTex != 0) target.colorTex else 0
 
-    /** True when the planar mirror FBO rendered successfully for the current frame. */
-    val isReadyThisFrame: Boolean get() = renderedThisFrame && target.colorTex != 0
+    /** True when the planar mirror texture is ready for the current frame (redrawn or reused). */
+    val isReadyThisFrame: Boolean get() = (renderedThisFrame || reusedThisFrame) && target.colorTex != 0
+
+    /** True when the planar mirror FBO was actively redrawn during the current frame. */
+    val wasRenderedThisFrame: Boolean get() = renderedThisFrame
+
+    /** True when the current frame reused the cached planar mirror target without redrawing. */
+    val wasReusedThisFrame: Boolean get() = reusedThisFrame
+
+    /** True when the allocated target holds a valid cached reflection eligible for temporal reuse. */
+    val hasValidCachedTarget: Boolean
+        get() = cachedTargetValid && target.colorTex != 0 && target.fbo != 0 && target.depthRb != 0 && !broken
+
+    /** Number of consecutive reuse frames since the last full mirror FBO redraw. */
+    val framesSinceRedraw: Int get() = framesSinceLastRedraw
 
     /** True when GPU resources are currently allocated. */
     val hasAllocatedTargets: Boolean get() = target.hasAllocatedTargets
@@ -88,9 +113,80 @@ internal class GlesPlanarMirrorPass(
             depthBytesPerPixel = target.depthBytesPerPixel,
         )
 
-    /** Clear per-frame readiness and unbind active mirror when skipped. */
-    fun markSkippedThisFrame() {
+    /**
+     * Returns `true` when the currently allocated mirror target holds a valid cached reflection
+     * matching [viewportWidth] x [viewportHeight] and [wantHdrColorTarget].
+     */
+    fun hasValidTargetFor(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        wantHdrColorTarget: Boolean,
+    ): Boolean {
+        if (!hasValidCachedTarget || !isEs3) return false
+        val (w, h) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
+        if (w < MIN_TARGET_DIM || h < MIN_TARGET_DIM) return false
+        return target.targetWidth == w &&
+            target.targetHeight == h &&
+            lastViewportWidth == viewportWidth &&
+            lastViewportHeight == viewportHeight &&
+            target.allocatedHdrRequested == wantHdrColorTarget
+    }
+
+    /**
+     * Decide whether pass 0c must redraw the mirror FBO on the current frame or can reuse the
+     * cached reflection texture via [reuseCachedTarget], delegating to
+     * [FilamentRenderPolicy.shouldRedrawPlanarMirrorPass].
+     */
+    fun shouldRedrawForFrame(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        wantHdrColorTarget: Boolean,
+        activeMirrorLocalId: Long,
+        currentPose: CameraPose,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+    ): Boolean = FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+        hasValidTarget = hasValidTargetFor(
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            wantHdrColorTarget = wantHdrColorTarget,
+        ),
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw + 1,
+        previousMirrorLocalId = lastMirrorLocalId,
+        currentMirrorLocalId = activeMirrorLocalId,
+        previousPose = lastCameraPose,
+        currentPose = currentPose,
+        structuralVersionChanged = structuralVersion != lastStructuralVersion,
+        moderateLoad = moderateLoad,
+    )
+
+    /**
+     * Reuse the previously rendered cached mirror texture and `mirrorViewProjMat` for
+     * [activeMirror] without binding, clearing, redrawing, or regenerating mipmaps on the FBO.
+     */
+    fun reuseCachedTarget(activeMirror: ResolvedPlanarMirror): Boolean {
+        if (!hasValidCachedTarget || !isEs3) {
+            markSkippedThisFrame()
+            return false
+        }
         renderedThisFrame = false
+        reusedThisFrame = true
+        wasActivePreviousFrame = true
+        framesSinceLastRedraw++
+        val _ = bindingState.update(
+            texture = target.colorTex,
+            mirrorMatrix = mirrorViewProjMat,
+            activeMirrorLocalId = activeMirror.localId,
+            strength = 1f,
+            maxLod = maxLod,
+        )
+        return true
+    }
+
+    /** Clear per-frame readiness, invalidate cached temporal state, and unbind active mirror when skipped. */
+    fun markSkippedThisFrame() {
+        invalidateCachedState()
         val _ = bindingState.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null)
     }
 
@@ -105,6 +201,8 @@ internal class GlesPlanarMirrorPass(
         restoreFbo: Int = 0,
     ): Boolean {
         renderedThisFrame = false
+        reusedThisFrame = false
+        cachedTargetValid = false
         if (!isEs3 || broken) return false
         val (w, h) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
         if (w < MIN_TARGET_DIM || h < MIN_TARGET_DIM) return false
@@ -121,6 +219,8 @@ internal class GlesPlanarMirrorPass(
             }
         }
 
+        lastViewportWidth = viewportWidth
+        lastViewportHeight = viewportHeight
         gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fbo)
         gl.glViewport(0, 0, target.targetWidth, target.targetHeight)
         return true
@@ -147,6 +247,8 @@ internal class GlesPlanarMirrorPass(
         cameraFar = cameraFar,
         standardProjScratch = standardProjBuf,
         obliqueProjScratch = obliqueProjBuf,
+        skyProjScratch = skyProjBuf,
+        skyViewScratch = skyViewBuf,
         outView = mirrorViewMat,
         outProj = mirrorProjMat,
         outViewProj = mirrorViewProjMat,
@@ -166,6 +268,8 @@ internal class GlesPlanarMirrorPass(
         restoreViewportY: Int,
         restoreWidth: Int,
         restoreHeight: Int,
+        cameraPose: CameraPose? = null,
+        structuralVersion: Long = Long.MIN_VALUE,
     ) {
         if (isEs3 && target.fbo != 0) {
             gl.glInvalidateFramebuffer(
@@ -189,6 +293,12 @@ internal class GlesPlanarMirrorPass(
         }
         gl.glActiveTexture(GLES20.GL_TEXTURE0)
         if (renderedThisFrame && target.colorTex != 0) {
+            cachedTargetValid = true
+            wasActivePreviousFrame = true
+            framesSinceLastRedraw = 0
+            lastMirrorLocalId = activeMirror.localId
+            lastCameraPose = cameraPose
+            lastStructuralVersion = structuralVersion
             val _ = bindingState.update(
                 texture = target.colorTex,
                 mirrorMatrix = mirrorViewProjMat,
@@ -197,6 +307,7 @@ internal class GlesPlanarMirrorPass(
                 maxLod = maxLod,
             )
         } else {
+            invalidateCachedState()
             val _ = bindingState.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null)
         }
     }
@@ -206,7 +317,9 @@ internal class GlesPlanarMirrorPass(
      * Safe to call repeatedly or when unallocated.
      */
     fun releaseTargets() {
-        renderedThisFrame = false
+        invalidateCachedState()
+        lastViewportWidth = 0
+        lastViewportHeight = 0
         bindingState.clear()
         target.releaseTargets()
     }
@@ -218,8 +331,21 @@ internal class GlesPlanarMirrorPass(
     fun resetAfterContextLoss() {
         target.resetAfterContextLoss()
         broken = false
-        renderedThisFrame = false
+        invalidateCachedState()
+        lastViewportWidth = 0
+        lastViewportHeight = 0
         bindingState.clear()
+    }
+
+    private fun invalidateCachedState() {
+        renderedThisFrame = false
+        reusedThisFrame = false
+        cachedTargetValid = false
+        wasActivePreviousFrame = false
+        framesSinceLastRedraw = 0
+        lastMirrorLocalId = null
+        lastCameraPose = null
+        lastStructuralVersion = Long.MIN_VALUE
     }
 
     /** Destroy all GPU resources on an active GL context. */
@@ -385,6 +511,8 @@ internal class GlesPlanarMirrorPass(
             cameraFar: Float,
             standardProjScratch: DoubleArray = DoubleArray(16),
             obliqueProjScratch: DoubleArray = DoubleArray(16),
+            skyProjScratch: FloatArray = FloatArray(16),
+            skyViewScratch: FloatArray = FloatArray(16),
             outView: FloatArray,
             outProj: FloatArray,
             outViewProj: FloatArray,
@@ -442,16 +570,18 @@ internal class GlesPlanarMirrorPass(
             GlesWaterPlanarReflectionPass.multiplyMat4(outProj, outView, outViewProj)
 
             // Sky dome uses the standard (non-oblique) X-flipped projection + rotation-only view.
-            val skyProj = FloatArray(16) { standardProj[it].toFloat() }
-            skyProj[0] = -skyProj[0]
-            skyProj[4] = -skyProj[4]
-            skyProj[8] = -skyProj[8]
-            skyProj[12] = -skyProj[12]
-            val skyView = outView.copyOf()
-            skyView[12] = 0f
-            skyView[13] = 0f
-            skyView[14] = 0f
-            GlesWaterPlanarReflectionPass.multiplyMat4(skyProj, skyView, outSkyViewProj)
+            for (i in 0 until 16) {
+                skyProjScratch[i] = standardProj[i].toFloat()
+            }
+            skyProjScratch[0] = -skyProjScratch[0]
+            skyProjScratch[4] = -skyProjScratch[4]
+            skyProjScratch[8] = -skyProjScratch[8]
+            skyProjScratch[12] = -skyProjScratch[12]
+            outView.copyInto(skyViewScratch, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            skyViewScratch[12] = 0f
+            skyViewScratch[13] = 0f
+            skyViewScratch[14] = 0f
+            GlesWaterPlanarReflectionPass.multiplyMat4(skyProjScratch, skyViewScratch, outSkyViewProj)
 
             outCamPos[0] = reflected.eye.x
             outCamPos[1] = reflected.eye.y
