@@ -382,6 +382,10 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // Non-Aero packs keep their existing badge geometry and opaque surface colors.
         assertEquals(
+            LayoutPacks.shapesFor(LayoutPacks.ORBITAL).medium,
+            resolveMoreQuickTileIconBadgeShape(NavChrome.ORBITAL_HUD, LayoutPacks.shapesFor(LayoutPacks.ORBITAL)),
+        )
+        assertEquals(
             RectangleShape,
             resolveMoreQuickTileIconBadgeShape(NavChrome.WIN95_CLASSIC, shapes),
         )

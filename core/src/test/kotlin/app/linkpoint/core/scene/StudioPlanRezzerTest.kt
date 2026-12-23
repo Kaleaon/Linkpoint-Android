@@ -62,6 +62,9 @@ class StudioPlanRezzerTest {
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val callLog = ArrayList<String>()
+        val detailedEvents = ArrayList<String>()
+        val sentTransforms = ArrayList<Pair<Long, Vec3?>>()
+        val sentFlagCalls = ArrayList<Pair<Long, StudioPlanFlags>>()
         val sentTextureEntries = ArrayList<Pair<Long, TextureEntry>>()
         val sentLinkCalls = ArrayList<List<Long>>()
         val sentAddFlags = ArrayList<Long>()
@@ -182,6 +185,7 @@ class StudioPlanRezzerTest {
 
         override fun deselectObject(localId: Long) {
             deselectedLocalIds += localId
+            detailedEvents += "deselect:$localId"
         }
 
         fun emitSimObject(
@@ -226,6 +230,8 @@ class StudioPlanRezzerTest {
 
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             callLog += "transform:$localId"
+            sentTransforms += localId to position
+            detailedEvents += "transform:$localId"
         }
 
         override fun renameObject(localId: Long, name: String, description: String) {
@@ -240,6 +246,13 @@ class StudioPlanRezzerTest {
             castShadows: Boolean,
         ) {
             callLog += "flags:$localId"
+            sentFlagCalls += localId to StudioPlanFlags(
+                usePhysics = usePhysics,
+                isTemporary = isTemporary,
+                isPhantom = isPhantom,
+                castShadows = castShadows,
+            )
+            detailedEvents += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
         }
 
         override fun updateObjectLight(localId: Long, params: LightParams?) {
@@ -277,6 +290,7 @@ class StudioPlanRezzerTest {
 
         override fun linkObjects(localIds: List<Long>) {
             callLog += "link:${localIds.joinToString(",")}"
+            detailedEvents += "link:${localIds.joinToString(",")}"
             sentLinkCalls += localIds
         }
     }
@@ -1538,6 +1552,191 @@ class StudioPlanRezzerTest {
         assertTrue(manifestStore.listForAccount("agni_other").isEmpty())
         assertEquals(1, manifestStore.listForAccount("agni_builder").size)
         val _ = tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun rezPlanPreservesVarregionCoordinatesBeyond256mAndClampsStandardRegion() = runTest {
+        val varregionSession = FakeStudioPlanRezSession()
+        varregionSession.region.value = RegionInfo(
+            name = "Varregion 512",
+            access = 21,
+            handle = 0x10002000L,
+            regionSizeX = 512f,
+            regionSizeY = 512f,
+        )
+        varregionSession.agentPosition.value = Vec3(400f, 350f, 30f)
+
+        val plan = StudioPlan(
+            name = "Varregion Build",
+            rootIndex = 0,
+            prims = listOf(
+                StudioPlanPrim(name = "Root", positionOffset = Vec3(0f, 0f, 0f)),
+                StudioPlanPrim(name = "Child", positionOffset = Vec3(12f, 25f, 4f)),
+            ),
+        )
+
+        val varOutcome = StudioPlanRezCoordinator(varregionSession).rezPlan(
+            plan = plan,
+            anchorOverride = Vec3(400f, 350f, 30f),
+        )
+        assertTrue("Expected Completed, got $varOutcome", varOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            listOf(
+                1001L to Vec3(400f, 350f, 30f),
+                1002L to Vec3(412f, 375f, 34f),
+            ),
+            varregionSession.sentTransforms,
+        )
+
+        // Standard 256m region still clamps X/Y to 256f while keeping Z within 0f..4096f.
+        val standardSession = FakeStudioPlanRezSession()
+        val stdOutcome = StudioPlanRezCoordinator(standardSession).rezPlan(
+            plan = plan,
+            anchorOverride = Vec3(400f, 350f, 30f),
+        )
+        assertTrue("Expected Completed, got $stdOutcome", stdOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            listOf(
+                1001L to Vec3(256f, 256f, 30f),
+                1002L to Vec3(256f, 256f, 34f),
+            ),
+            standardSession.sentTransforms,
+        )
+    }
+
+    @Test
+    fun multiPrimPhysicalAndTemporaryBuildDefersFlagsAndDeselectUntilAfterLink() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "Physical Vehicle",
+            rootIndex = 0,
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Chassis",
+                    flags = StudioPlanFlags(
+                        usePhysics = true,
+                        isTemporary = false,
+                        isPhantom = true,
+                        castShadows = true,
+                    ),
+                ),
+                StudioPlanPrim(
+                    name = "Exhaust",
+                    flags = StudioPlanFlags(
+                        usePhysics = false,
+                        isTemporary = true,
+                        isPhantom = false,
+                        castShadows = false,
+                    ),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertTrue((outcome as StudioPlanRezOutcome.Completed).linked)
+
+        val linkIdx = session.detailedEvents.indexOf("link:1001,1002")
+        assertTrue("Expected linkObjects to be called", linkIdx >= 0)
+
+        val preLinkEvents = session.detailedEvents.subList(0, linkIdx)
+        val postLinkEvents = session.detailedEvents.subList(linkIdx + 1, session.detailedEvents.size)
+
+        // Phase 2/3 placement must send usePhysics=false and isTemporary=false while preserving static flags.
+        assertTrue(
+            "Expected Chassis placement flags with physics=false, phantom=true, shadows=true; got $preLinkEvents",
+            preLinkEvents.contains("flags:1001:phys=false:temp=false:phantom=true:shadows=true"),
+        )
+        assertTrue(
+            "Expected Exhaust placement flags with temp=false, phantom=false, shadows=false; got $preLinkEvents",
+            preLinkEvents.contains("flags:1002:phys=false:temp=false:phantom=false:shadows=false"),
+        )
+        assertFalse(
+            "No physics=true or temp=true flags may be sent before linking: $preLinkEvents",
+            preLinkEvents.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+        assertFalse(
+            "deselectObject must not run before linking: $preLinkEvents",
+            preLinkEvents.any { it.startsWith("deselect:") },
+        )
+
+        // Post-link events must apply deferred flags first, then deselect.
+        assertEquals(
+            listOf(
+                "flags:1001:phys=true:temp=false:phantom=true:shadows=true",
+                "flags:1002:phys=false:temp=true:phantom=false:shadows=false",
+                "deselect:1001",
+                "deselect:1002",
+            ),
+            postLinkEvents,
+        )
+    }
+
+    @Test
+    fun singlePrimPhysicalBuildAppliesFlagsAfterPlacementAndDeselectsLast() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "Temp Crate",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Crate",
+                    flags = StudioPlanFlags(
+                        usePhysics = true,
+                        isTemporary = true,
+                        isPhantom = false,
+                        castShadows = true,
+                    ),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertFalse((outcome as StudioPlanRezOutcome.Completed).linked)
+        assertTrue(session.sentLinkCalls.isEmpty())
+        assertEquals(
+            listOf(
+                "transform:1001",
+                "flags:1001:phys=false:temp=false:phantom=false:shadows=true",
+                "flags:1001:phys=true:temp=true:phantom=false:shadows=true",
+                "deselect:1001",
+            ),
+            session.detailedEvents,
+        )
+    }
+
+    @Test
+    fun disconnectBeforeLinkingSkipsDeferredFlagFinalization() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.onRezPrim = { count, _ ->
+            if (count == 1) {
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+        }
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "Disconnected Physical Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Root",
+                    flags = StudioPlanFlags(usePhysics = true, isTemporary = true),
+                ),
+                StudioPlanPrim(
+                    name = "Child",
+                    flags = StudioPlanFlags(usePhysics = true),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Interrupted, got $outcome", outcome is StudioPlanRezOutcome.Interrupted)
+        assertTrue(session.sentLinkCalls.isEmpty())
+        assertFalse(
+            "Deferred physics/temporary flags must not run after disconnect",
+            session.detailedEvents.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
     }
 
     companion object {
