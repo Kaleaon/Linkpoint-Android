@@ -476,10 +476,8 @@ class ThemedModalChromeContractTest {
         val circleShapeArgRegex = Regex("""\bshape\s*=\s*CircleShape\b""")
         val circleShapeTokenRegex = Regex("""\bCircleShape\b""")
 
-        // Legitimately circular visual elements (map pins, circular radar markers)
-        // and out-of-scope legacy surfaces. Avatars, swatches, and pack-gated decorators in
-        // VoiceUi.kt, components/ThemedToolChrome.kt, and SettingsThemeStyle.kt use clip/border
-        // modifiers rather than structural control shape overrides.
+        // All map pins and structural controls now use theme look shapes; no CircleShape
+        // overrides remain on guarded structural controls.
         val circularClickableSurfaceAllowlist = emptySet<String>()
         val circularSurfaceAllowlist = emptySet<String>()
 

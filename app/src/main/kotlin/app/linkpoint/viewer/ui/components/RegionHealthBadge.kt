@@ -34,7 +34,8 @@ fun RegionHealthBadge(
 ) {
     if (!MapTiles.showsDestinationBadge(health)) return
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val healthLabel = stringResource(
         if (health == MapTiles.RegionHealth.ONLINE) {
             R.string.world_map_sim_status_online

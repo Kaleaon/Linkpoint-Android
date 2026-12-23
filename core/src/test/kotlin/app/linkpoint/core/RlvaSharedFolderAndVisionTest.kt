@@ -2280,4 +2280,298 @@ class RlvaSharedFolderAndVisionTest {
             }
         }
     }
+
+    @Test
+    fun `shared detach before AgentWearablesUpdate waits for sync, fails closed on timeout for wearables while detaching attachments, and keeps getinvworn consistent`(): Unit = runBlocking {
+        val cofId = UUID(0, 220)
+        val rlvRootId = UUID(0, 221)
+        val outfitsId = UUID(0, 222)
+        val mixedId = UUID(0, 223)
+
+        val shapeId = UUID(101, 1)
+        val shapeAssetId = UUID(102, 1)
+        val shirtId = UUID(101, 2)
+        val shirtAssetId = UUID(102, 2)
+        val cuffId = UUID(101, 3)
+
+        val wornPackets = java.util.concurrent.CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.AgentIsNowWearing) {
+                    wornPackets += decodeAgentIsNowWearing(pkt.body)
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(mixedId, outfitsId, "Mixed", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(103, 1), cofId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = WearableType.SHAPE.code),
+                MockGrid.MockInventoryItemSpec(UUID(103, 2), cofId, "Formal Shirt", assetType = 24, invType = 18, assetId = shirtId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(UUID(103, 3), cofId, "Wrist Cuff", assetType = 24, invType = 6, assetId = cuffId),
+            )
+            extraFolderItems[mixedId] = listOf(
+                MockGrid.MockInventoryItemSpec(shirtId, mixedId, "Formal Shirt", assetType = 5, invType = 18, assetId = shirtAssetId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(cuffId, mixedId, "Wrist Cuff", assetType = 6, invType = 6, assetId = UUID(102, 3)),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-presync-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.rlvaWearablesSyncTimeoutMs = 150L
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                val relayId = UUID.randomUUID()
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                // 1. Before AgentWearablesUpdate arrives, @detach times out waiting for wearables:
+                //    unlocked attachment still detaches, wearable COF link stays intact, no AgentIsNowWearing is sent,
+                //    and @getinvworn reports Mixed|20 (1 of 2 items still worn).
+                val detachesBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Mixed=force,getinvworn:Outfits=401")
+                val replyAfterTimeout = awaitReply(401)
+                assertEquals("|02,Mixed|20", replyAfterTimeout)
+                assertTrue("Unlocked attachment must still detach on wearables sync timeout", grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv } > detachesBefore)
+                assertTrue("AgentIsNowWearing must not be sent when wearables sync timed out", wornPackets.isEmpty())
+                val cofTargetsAfterTimeout = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertTrue("Shirt COF link must remain intact when wearables sync times out", shirtId in cofTargetsAfterTimeout)
+                assertTrue("Shape COF link must remain intact", shapeId in cofTargetsAfterTimeout)
+                assertFalse("Detached cuff COF link must be removed even on wearables sync timeout", cuffId in cofTargetsAfterTimeout)
+
+                // 2. When AgentWearablesUpdate arrives during the wait window, @detach waits for sync,
+                //    removes unlocked shirt via AgentIsNowWearing, clears its COF link, and @getinvworn reports Mixed|10.
+                session.rlvaWearablesSyncTimeoutMs = 3_000L
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Mixed=force,getinvworn:Outfits=402")
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                        WornWearable(WearableType.SHIRT, shirtId, shirtAssetId, "Formal Shirt"),
+                    ),
+                )
+                val replyAfterSync = awaitReply(402)
+                assertEquals("|01,Mixed|10", replyAfterSync)
+                assertTrue("AgentIsNowWearing must be sent after wearables sync commits removal", wornPackets.isNotEmpty())
+                val lastWorn = wornPackets.last()
+                assertTrue("Mandatory shape must remain in AgentIsNowWearing", shapeId to WearableType.SHAPE.code in lastWorn)
+                assertFalse("Removed shirt must not appear in AgentIsNowWearing", lastWorn.any { (id, _) -> id == shirtId })
+                assertNull("Shirt must be removed from wornWearables", session.wornWearables.value[WearableType.SHIRT])
+                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()?.itemId)
+                val cofTargetsAfterSync = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Shirt COF link must be removed after wearable removal commits", shirtId in cofTargetsAfterSync)
+                assertTrue("Shape COF link must remain intact", shapeId in cofTargetsAfterSync)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `shared detach prefetches unloaded zero-flag AT_LINK wearables and fails closed on broken zero-flag links`(): Unit = runBlocking {
+        val cofId = UUID(0, 230)
+        val clothingId = UUID(0, 231)
+        val bodyPartsId = UUID(0, 232)
+        val rlvRootId = UUID(0, 233)
+        val outfitsId = UUID(0, 234)
+        val linkedId = UUID(0, 235)
+        val brokenId = UUID(0, 236)
+
+        val shapeId = UUID(111, 1)
+        val shapeAssetId = UUID(112, 1)
+        val shapeLinkId = UUID(113, 1)
+        val shirtId = UUID(111, 2)
+        val shirtAssetId = UUID(112, 2)
+        val shirtLinkId = UUID(113, 2)
+        val brokenTargetId = UUID(111, 3)
+        val brokenLinkId = UUID(113, 3)
+
+        val wornPackets = java.util.concurrent.CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.AgentIsNowWearing) {
+                    wornPackets += decodeAgentIsNowWearing(pkt.body)
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(clothingId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5),
+                MockGrid.MockInventoryFolderSpec(bodyPartsId, MockGrid.INV_ROOT, "Body Parts", typeDefault = 13),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(linkedId, outfitsId, "Linked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(brokenId, outfitsId, "Broken", typeDefault = -1),
+            )
+            extraFolderItems[bodyPartsId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shapeId,
+                    parentId = bodyPartsId,
+                    name = "Base Shape",
+                    assetType = 13,
+                    invType = 18,
+                    assetId = shapeAssetId,
+                    flags = 0, // SHAPE
+                ),
+            )
+            extraFolderItems[clothingId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtId,
+                    parentId = clothingId,
+                    name = "Zero-Flag Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = shirtAssetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(114, 1), cofId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = 0),
+                MockGrid.MockInventoryItemSpec(UUID(114, 2), cofId, "Zero-Flag Shirt", assetType = 24, invType = 18, assetId = shirtId, flags = 0),
+                // Stale COF link for an unresolved zero-flag wearable not present in wornWearables.
+                MockGrid.MockInventoryItemSpec(UUID(114, 3), cofId, "Unknown Zero-Flag Wearable", assetType = 24, invType = 18, assetId = brokenTargetId, flags = 0),
+            )
+            // #RLV/Outfits/Linked contains zero-flag AT_LINK entries pointing into unloaded folders.
+            extraFolderItems[linkedId] = listOf(
+                MockGrid.MockInventoryItemSpec(shapeLinkId, linkedId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = 0),
+                MockGrid.MockInventoryItemSpec(shirtLinkId, linkedId, "Zero-Flag Shirt", assetType = 24, invType = 18, assetId = shirtId, flags = 0),
+            )
+            // #RLV/Outfits/Broken contains a broken zero-flag AT_LINK whose target does not exist on the server.
+            extraFolderItems[brokenId] = listOf(
+                MockGrid.MockInventoryItemSpec(brokenLinkId, brokenId, "Unknown Zero-Flag Wearable", assetType = 24, invType = 18, assetId = brokenTargetId, flags = 0),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-link-prefetch-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                        WornWearable(WearableType.SHIRT, shirtId, shirtAssetId, "Zero-Flag Shirt"),
+                    ),
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial wearables synced") {
+                    session.wornWearables.value.takeIf { WearableType.SHIRT in it && WearableType.SHAPE in it }
+                }
+                session.setRlvaEnabled(true)
+
+                val relayId = UUID.randomUUID()
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                // 1. @detach:Outfits/Linked=force prefetches targets via FetchInventory2 without opening source folders,
+                //    removes unlocked zero-flag shirt via AgentIsNowWearing, keeps mandatory shape intact, and removes shirt COF link.
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Linked=force,getinvworn:Outfits=403")
+                val replyAfterLinkedDetach = awaitReply(403)
+                assertTrue("Shirt target must be prefetched via FetchInventory2", shirtId in grid.inventoryItemRequests)
+                assertTrue("Shape target must be prefetched via FetchInventory2", shapeId in grid.inventoryItemRequests)
+                assertFalse("Clothing folder must remain unopened", clothingId in grid.inventoryFolderRequests)
+                assertFalse("Body Parts folder must remain unopened", bodyPartsId in grid.inventoryFolderRequests)
+                assertNull("Zero-flag linked shirt must be removed from wornWearables", session.wornWearables.value[WearableType.SHIRT])
+                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()?.itemId)
+                assertTrue("AgentIsNowWearing must be sent for shirt removal", wornPackets.isNotEmpty())
+                val lastWorn = wornPackets.last()
+                assertTrue(shapeId to WearableType.SHAPE.code in lastWorn)
+                assertFalse(lastWorn.any { (id, _) -> id == shirtId })
+                val cofTargetsAfterLinked = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Shirt COF link must be removed", shirtId in cofTargetsAfterLinked)
+                assertTrue("Shape COF link must remain intact", shapeId in cofTargetsAfterLinked)
+                assertTrue("Linked folder must report partial worn (only shape remains): $replyAfterLinkedDetach", replyAfterLinkedDetach.contains("Linked|20"))
+
+                // 2. @detach:Outfits/Broken=force on a broken zero-flag AT_LINK not in wornWearables must fail closed
+                //    without deleting its COF link or sending AgentIsNowWearing.
+                val wornPacketsBeforeBroken = wornPackets.size
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Broken=force,getinvworn:Outfits=404")
+                val replyAfterBrokenDetach = awaitReply(404)
+                assertEquals("Broken zero-flag link detach must not send AgentIsNowWearing", wornPacketsBeforeBroken, wornPackets.size)
+                val cofTargetsAfterBroken = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertTrue("Broken zero-flag wearable COF link must fail closed and remain intact", brokenTargetId in cofTargetsAfterBroken)
+                assertTrue("Broken folder must still report worn in getinvworn: $replyAfterBrokenDetach", replyAfterBrokenDetach.contains("Broken|30"))
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `shared detach on attachment-only folder does not block on wearables sync`(): Unit = runBlocking {
+        val cofId = UUID(0, 240)
+        val rlvRootId = UUID(0, 241)
+        val outfitsId = UUID(0, 242)
+        val attachmentsOnlyId = UUID(0, 243)
+
+        val cuffId = UUID(121, 1)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(attachmentsOnlyId, outfitsId, "Cuffs", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(122, 1), cofId, "Wrist Cuff", assetType = 24, invType = 6, assetId = cuffId),
+            )
+            extraFolderItems[attachmentsOnlyId] = listOf(
+                MockGrid.MockInventoryItemSpec(cuffId, attachmentsOnlyId, "Wrist Cuff", assetType = 6, invType = 6, assetId = UUID(123, 1)),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-attachonly-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                // Set a long wearables sync timeout; attachment-only folder must not wait on it.
+                session.rlvaWearablesSyncTimeoutMs = 10_000L
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                val relayId = UUID.randomUUID()
+                val startMs = System.currentTimeMillis()
+                grid.sendOwnerSay(relayId, "Relay", "@detachall:Outfits/Cuffs=force,getinvworn:Outfits=405")
+                val reply = grid.awaitState(timeoutMs = 3_000L, what = "reply on channel 405") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 405 }?.second
+                }
+                val elapsedMs = System.currentTimeMillis() - startMs
+                assertEquals("|01,Cuffs|10", reply)
+                assertTrue("Attachment-only detach must not block on rlvaWearablesSyncTimeoutMs (elapsed=${elapsedMs}ms)", elapsedMs < 3_000L)
+                val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Cuff COF link must be removed", cuffId in cofTargets)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

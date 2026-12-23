@@ -492,6 +492,8 @@ data class LcarsChromeTokens(
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
+    val panelSpineInnerRadius: Dp = 6.dp,
+    val panelSpineVerticalPadding: Dp = 4.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
     val worldHeaderHorizontalPadding: Dp = 2.dp,
@@ -810,6 +812,7 @@ data class ResolvedLook(
     val hudMacroStripSurfaceAlpha: Float,
     val hudBannerBorderAlpha: Float,
     val hudOverlayBorderAlpha: Float,
+    val statusDotShape: Shape,
     val hudStatusIndicatorShape: Shape,
     val swatchShape: Shape,
     val uppercaseLabels: Boolean,
@@ -1140,6 +1143,8 @@ object LookResolver {
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
             panelSpineSweepBarHeight = 8.dp * scale,
+            panelSpineInnerRadius = 6.dp * scale,
+            panelSpineVerticalPadding = 4.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,
             worldHeaderHorizontalPadding = density.screenPadding * 0.25f,
@@ -3732,6 +3737,7 @@ object LookResolver {
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
 
@@ -3846,6 +3852,7 @@ object LookResolver {
             hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
             hudBannerBorderAlpha = hudBannerBorderAlpha,
             hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
             swatchShape = swatchShape,
             uppercaseLabels = layout.uppercaseHeaders,
