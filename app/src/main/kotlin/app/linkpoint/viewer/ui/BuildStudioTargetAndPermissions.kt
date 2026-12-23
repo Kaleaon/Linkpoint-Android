@@ -25,12 +25,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -187,43 +185,36 @@ internal fun BuildStudioEditLinkedBar(
 
 @Composable
 internal fun BuildStudioObjectNameDescSection(
-    host: ViewerHost,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     name: String,
     desc: String,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
+    host: ViewerHost? = null,
     onNameChange: (String) -> Unit,
     onDescChange: (String) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val resources = LocalContext.current.resources
+    val focusModifier = host?.let { Modifier.worldTextInputFocus(it.worldInput) } ?: Modifier
     ThemedTextField(
         value = name,
         onValueChange = { onNameChange(it.take(63)) },
         label = { Text(stringResource(R.string.world_build_studio_name)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+        modifier = Modifier.fillMaxWidth().then(focusModifier),
     )
     ThemedTextField(
         value = desc,
         onValueChange = { onDescChange(it.take(127)) },
         label = { Text(stringResource(R.string.world_build_studio_description)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+        modifier = Modifier.fillMaxWidth().then(focusModifier),
     )
     ThemedButton(
         enabled = isConnected,
         onClick = {
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.renameObject(selectedObject.localId, name, desc)
-                }
-            ) {
+            if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
                 onStatus(resources.getString(R.string.world_build_studio_status_saved_object_info), false)
             }
         },
@@ -234,12 +225,11 @@ internal fun BuildStudioObjectNameDescSection(
 
 @Composable
 internal fun BuildStudioQuickPermissionsSection(
-    host: ViewerHost,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inspectInfo: ObjectInspectInfo?,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
+    host: ViewerHost? = null,
     onSelectTab: (BuildStudioTab) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
@@ -275,18 +265,13 @@ internal fun BuildStudioQuickPermissionsSection(
                 desiredNextOwnerMask = toggled,
                 toggledBit = bit,
             )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                    newMask = sanitized,
-                    previousMask = curNextMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = selectedObject.localId,
+                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                newMask = sanitized,
+                previousMask = curNextMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(resources.getString(R.string.world_build_studio_status_updated_next_owner_perms), false)
         }
@@ -319,7 +304,7 @@ internal fun BuildStudioQuickPermissionsSection(
         )
         ThemedButton(
             onClick = {
-                host.subViews.select(
+                host?.subViews?.select(
                     app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
                     BuildStudioTab.PERMISSIONS.name.lowercase(),
                 )
@@ -335,13 +320,12 @@ internal fun BuildStudioQuickPermissionsSection(
 
 @Composable
 internal fun BuildStudioPlanarAlignButton(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     liveObject: SimObject,
     effectiveSelectedIds: List<Long>,
     faceIdx: Int,
     texGen: Int,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
     extendedFields: BuildStudioExtendedFields,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onApplyAlignedFace: (FaceAppearance) -> Unit,
@@ -361,47 +345,36 @@ internal fun BuildStudioPlanarAlignButton(
                 onStatus(resources.getString(R.string.world_build_studio_align_planar_need_selection), true)
                 return@ThemedButton
             }
-            val alignResult = PlanarTextureAlignSolver.solve(
-                scene = session.scene,
+            val alignResult = backend.applyPlanarTextureAlign(
                 selectedLocalIds = effectiveSelectedIds,
                 faceIndex = faceIdx,
-            )
+                onError = { onStatus(it, true) },
+            ) ?: return@ThemedButton
             if (alignResult.updates.isEmpty()) {
                 onStatus(resources.getString(R.string.world_build_studio_align_planar_no_changes), false)
                 return@ThemedButton
             }
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    for (update in alignResult.updates) {
-                        session.updateObjectTextureEntry(update.localId, update.updatedTextureEntry)
-                    }
+            val selfUpdate = alignResult.updates.firstOrNull { it.localId == liveObject.localId }
+            if (selfUpdate != null) {
+                val prevTex = extendedFields.textureSnapshot
+                val nextTex = BuildTextureSnapshot.from(selfUpdate.updatedTextureEntry)
+                extendedFields.textureSnapshot = nextTex
+                onRecordTextureEdit(prevTex, nextTex)
+                val updatedFace = if (faceIdx < 0) {
+                    selfUpdate.updatedTextureEntry.default
+                } else {
+                    selfUpdate.updatedTextureEntry.face(faceIdx)
                 }
-            ) {
-                val selfUpdate = alignResult.updates.firstOrNull { it.localId == liveObject.localId }
-                if (selfUpdate != null) {
-                    val prevTex = extendedFields.textureSnapshot
-                    val nextTex = BuildTextureSnapshot.from(selfUpdate.updatedTextureEntry)
-                    extendedFields.textureSnapshot = nextTex
-                    onRecordTextureEdit(prevTex, nextTex)
-                    val updatedFace = if (faceIdx < 0) {
-                        selfUpdate.updatedTextureEntry.default
-                    } else {
-                        selfUpdate.updatedTextureEntry.face(faceIdx)
-                    }
-                    onApplyAlignedFace(updatedFace)
-                }
-                onStatus(
-                    resources.getQuantityString(
-                        R.plurals.world_build_studio_align_planar_applied_status,
-                        alignResult.updates.size,
-                        alignResult.updates.size,
-                    ),
-                    false,
-                )
+                onApplyAlignedFace(updatedFace)
             }
+            onStatus(
+                resources.getQuantityString(
+                    R.plurals.world_build_studio_align_planar_applied_status,
+                    alignResult.updates.size,
+                    alignResult.updates.size,
+                ),
+                false,
+            )
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -414,14 +387,17 @@ internal fun BuildStudioPlanarAlignButton(
 
 @Composable
 internal fun BuildStudioGridFrameSection(
-    host: ViewerHost,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     gridSettings: BuildGridSettings,
     effectiveSelectedIds: List<Long>,
     propsMap: Map<UUID, ObjectInspectInfo>,
     selectedReferenceLocalId: Long?,
     enabled: Boolean,
     gridOptionsSavedStatus: String,
+    host: ViewerHost? = null,
+    onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
+        host?.updateBuildGridSettings(transform)
+    },
     onSelectReferenceLocalId: (Long) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
@@ -429,8 +405,9 @@ internal fun BuildStudioGridFrameSection(
     var showGridOptionsDialog by remember { mutableStateOf(false) }
     val referenceCandidates = remember(effectiveSelectedIds, propsMap) {
         effectiveSelectedIds.distinct().map { localId ->
-            val obj = session.scene.get(localId)
+            val obj = backend.scene.get(localId)
             val label = obj?.fullId?.let { propsMap[it]?.name?.ifBlank { null } }
+                ?: backend.inspectInfoFor(localId)?.name?.ifBlank { null }
                 ?: resources.getString(R.string.world_build_studio_prim_number, localId)
             BuildReferenceCandidate(localId = localId, label = label)
         }
@@ -440,18 +417,17 @@ internal fun BuildStudioGridFrameSection(
         referenceCandidates = referenceCandidates,
         selectedReferenceLocalId = selectedReferenceLocalId,
         enabled = enabled,
-        onSelectFrame = { frame -> host.updateBuildGridSettings { it.copy(frame = frame) } },
-        onToggleSnap = { snapOn -> host.updateBuildGridSettings { it.copy(snapEnabled = snapOn) } },
+        onSelectFrame = { frame -> onUpdateGridSettings { it.copy(frame = frame) } },
+        onToggleSnap = { snapOn -> onUpdateGridSettings { it.copy(snapEnabled = snapOn) } },
         onSelectReferenceLocalId = onSelectReferenceLocalId,
         onOpenGridOptions = { showGridOptionsDialog = true },
     )
     if (showGridOptionsDialog) {
         BuildStudioGridOptionsDialog(
-            host = host,
             settings = gridSettings,
             onDismiss = { showGridOptionsDialog = false },
             onSave = { updated ->
-                host.updateBuildGridSettings { updated }
+                onUpdateGridSettings { updated }
                 showGridOptionsDialog = false
                 onStatus(gridOptionsSavedStatus, false)
             },

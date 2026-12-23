@@ -442,4 +442,89 @@ class StreamLibraryStoreTest {
         assertEquals("ok-bm", decoded.bookmarks[0].id)
         assertNull(decoded.bookmarks[0].lastPlayedAtMs)
     }
+
+    @Test
+    fun trackJournalStoreReclaimBytesRemovesOldestJournalsFirstAndPrunesEmptyDirs() {
+        val rootDir = File(tempFolder.root, "track_journal_reclaim")
+        val store = TrackJournalStore(rootDir)
+
+        val oldestScope = "agni_${"1".repeat(64)}"
+        val middleScope = "agni_${"2".repeat(64)}"
+        val newestScope = "osgrid_${"3".repeat(64)}"
+
+        assertTrue(
+            store.save(
+                oldestScope,
+                listOf(
+                    TrackJournalEntry(
+                        id = "old-1",
+                        title = "Oldest Track",
+                        streamUrl = "https://radio.example/old.mp3",
+                        recordedAtMs = 1_700_000_100_000L,
+                    ),
+                ),
+            ),
+        )
+        assertTrue(
+            store.save(
+                middleScope,
+                listOf(
+                    TrackJournalEntry(
+                        id = "mid-1",
+                        title = "Middle Track",
+                        streamUrl = "https://radio.example/mid.mp3",
+                        recordedAtMs = 1_700_000_200_000L,
+                    ),
+                ),
+            ),
+        )
+        assertTrue(
+            store.save(
+                newestScope,
+                listOf(
+                    TrackJournalEntry(
+                        id = "new-1",
+                        title = "Newest Track",
+                        streamUrl = "https://radio.example/new.mp3",
+                        recordedAtMs = 1_700_000_300_000L,
+                    ),
+                ),
+            ),
+        )
+
+        val oldestFile = store.journalFile(oldestScope)
+        val middleFile = store.journalFile(middleScope)
+        val newestFile = store.journalFile(newestScope)
+        val _ = oldestFile.setLastModified(1_000L)
+        val _ = middleFile.setLastModified(2_000L)
+        val _ = newestFile.setLastModified(3_000L)
+
+        val oldestSize = oldestFile.length()
+        val middleSize = middleFile.length()
+        val newestSize = newestFile.length()
+        assertTrue(oldestSize > 0L && middleSize > 0L && newestSize > 0L)
+
+        // Non-positive request is a no-op.
+        val zeroRes = store.reclaimBytes(0L)
+        assertEquals(0, zeroRes.filesRemoved)
+        assertEquals(0L, zeroRes.bytesFreed)
+
+        // Requesting oldestSize reclaims only the oldest journal and prunes its empty account directory.
+        val firstRes = store.reclaimBytes(oldestSize)
+        assertEquals(1, firstRes.filesRemoved)
+        assertEquals(oldestSize, firstRes.bytesFreed)
+        assertFalse("Oldest journal should be deleted", oldestFile.exists())
+        assertFalse("Empty account directory should be pruned", store.accountDirectory(oldestScope).exists())
+        assertTrue("Middle journal must survive", middleFile.exists())
+        assertTrue("Newest journal must survive", newestFile.exists())
+        assertEquals(middleSize + newestSize, store.totalBytesOnDisk())
+
+        // Requesting more than remaining bytes reclaims middle and newest journals and prunes both directories.
+        val secondRes = store.reclaimBytes(1_000_000L)
+        assertEquals(2, secondRes.filesRemoved)
+        assertEquals(middleSize + newestSize, secondRes.bytesFreed)
+        assertFalse(store.accountDirectory(middleScope).exists())
+        assertFalse(store.accountDirectory(newestScope).exists())
+        assertEquals(0L, store.totalBytesOnDisk())
+    }
 }
