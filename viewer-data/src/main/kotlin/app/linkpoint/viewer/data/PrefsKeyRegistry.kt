@@ -9,6 +9,7 @@ import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
+import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
 
 /**
  * Six user-facing categories for Linkpoint settings backup, selective restore, and scoped reset.
@@ -246,6 +247,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_ACTION_CLUSTER, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_macro_strip_visible", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_FRAME, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_SNAP_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -379,6 +381,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_ptt_toggle_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("voice_live_captions_layout_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("spoken_readout_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("spoken_readout_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_rate", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -578,6 +581,14 @@ var Prefs.voiceLiveCaptionsDisplayMode: VoiceCaptionDisplayMode
             ?: VoiceCaptionDisplayMode.BILINGUAL
     }
     set(v) = sp.edit { putString("voice_live_captions_display_mode", v.name) }
+
+var Prefs.voiceLiveCaptionsLayoutMode: VoiceCaptionLayoutMode
+    get() {
+        val raw = sp.getString("voice_live_captions_layout_mode", null)
+        return VoiceCaptionLayoutMode.entries.firstOrNull { it.name == raw }
+            ?: VoiceCaptionLayoutMode.BOTH
+    }
+    set(v) = sp.edit { putString("voice_live_captions_layout_mode", v.name) }
 
 fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     frame = BuildCoordinateFrame.fromKey(sp.getString(Prefs.KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),

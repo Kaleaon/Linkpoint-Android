@@ -160,6 +160,26 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun lcarsSuiteHasCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "lcars=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty LCARS snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid LCARS Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*LcarsVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
@@ -187,26 +207,6 @@ class CatalogVisualSnapshotCompletenessTest {
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
-            missing.isEmpty(),
-        )
-    }
-
-    @Test
-    fun lcarsSuiteHasCommittedGoldenPngs() {
-        val snapshotsDir = resolveSnapshotsDirectory()
-        val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
-            "lcars=$fileName" to fileName
-        }
-        assertTrue(
-            "Expected non-empty LCARS snapshot specification",
-            expectedFiles.isNotEmpty(),
-        )
-        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
-        assertTrue(
-            "Missing or invalid LCARS Roborazzi golden PNGs (${missing.size}):\n" +
-                missing.joinToString("\n") +
-                "\nRecord missing goldens with: " +
-                "./gradlew :app:recordRoborazziDebug --tests \"*LcarsVisualSnapshotTest\" --dependency-verification=strict",
             missing.isEmpty(),
         )
     }

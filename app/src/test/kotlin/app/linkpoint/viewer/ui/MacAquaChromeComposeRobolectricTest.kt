@@ -33,11 +33,14 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
@@ -708,5 +711,84 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("aqua_hud_surface_sample").assertExists().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("aqua_tool_panel_sample").assertExists().assertIsDisplayed()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun macAquaDesktopWorkspaceRendersPinstripeMenuBarFloatingDockAndTrafficLightFloater() {
+        val palette = aquaPinstripePalette()
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.MAC_AQUA,
+                        state = makeShellState(
+                            isWide = true,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ).copy(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                camHudActive = true,
+                                floaters = defaultDesktopFloaters().map { floater ->
+                                    if (floater.id == "chat") {
+                                        floater.copy(isOpen = true, isFocused = true, isMinimized = false)
+                                    } else {
+                                        floater.copy(isOpen = false)
+                                    }
+                                },
+                            ),
+                            splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            FloaterWindowFrame(
+                                panelId = "chat",
+                                title = "Nearby Chat",
+                                rect = LpRect(24, 24, 420, 280),
+                                viewport = LpViewport(1280, 720),
+                                stackIndex = 1,
+                                isFocused = true,
+                                shaded = false,
+                                canMinimise = true,
+                                canClose = true,
+                                onFocus = {},
+                                onRectChange = {},
+                                onToggleShade = {},
+                                onMinimise = {},
+                                onClose = { closeClicks++ },
+                            ) {
+                                Text("Nearby Chat transcript")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val menuBarModifiers = collectModifierNames(
+            composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue("ThemedMacAquaPinstripeElement" in menuBarModifiers)
+
+        val taskbarModifiers = collectModifierNames(
+            composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue("ThemedMacAquaPorcelainSurfaceElement" in taskbarModifiers)
+
+        val floaterModifiers = collectModifierNames(
+            composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue("ThemedMacAquaPorcelainSurfaceElement" in floaterModifiers)
+        assertTrue("ThemedMacAquaPinstripeElement" in floaterModifiers)
+
+        val _ = composeRule.onNodeWithTag("floater_aqua_traffic_lights_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
     }
 }

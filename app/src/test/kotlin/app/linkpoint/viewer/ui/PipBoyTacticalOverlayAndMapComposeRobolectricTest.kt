@@ -40,9 +40,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,12 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
             Color.Transparent,
             pipBoyMapTerrainScrimColor(isPipBoy = false, background = bg),
         )
+
+        val lightBg = Color(0xFFF5F2E6)
+        assertEquals(
+            lightBg.copy(alpha = PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA),
+            pipBoyMapTerrainScrimColor(isPipBoy = true, background = lightBg, defaultScrimColor = defaultScrim),
+        )
     }
 
     @Test
@@ -120,6 +128,21 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
                     ColorContrast.contrastRatio(accent, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
             }
+
+            val runtimeTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+            )
+            val scopeHalo = runtimeTokens.scopeHalo.copy(alpha = 1f)
+            assertTrue(
+                "Pip-Boy map scope minor tick contrast < 3.0:1 for palette=${palette.key}",
+                ColorContrast.contrastRatio(runtimeTokens.scopeMinorTick, scopeHalo) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Pip-Boy map scope crosshair contrast < 3.0:1 for palette=${palette.key}",
+                ColorContrast.contrastRatio(runtimeTokens.scopeCrosshair, scopeHalo) >= ColorContrast.WCAG_AA_CHROME,
+            )
         }
     }
 

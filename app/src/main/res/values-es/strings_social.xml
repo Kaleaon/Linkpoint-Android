@@ -1648,6 +1648,10 @@
     <string name="social_voice_captions_error_recognizer_busy">El reconocedor de voz en el dispositivo está ocupado.</string>
     <string name="social_voice_captions_error_unavailable">Los subtítulos en vivo no están disponibles temporalmente.</string>
     <string name="social_voice_captions_hide_cd">Ocultar subtítulos en vivo</string>
+    <string name="social_voice_captions_layout_bar">Solo barra</string>
+    <string name="social_voice_captions_layout_both">Ambos</string>
+    <string name="social_voice_captions_layout_cd">Diseño de subtítulos: %1$s. Toca dos veces para cambiar.</string>
+    <string name="social_voice_captions_layout_spatial">Espacial</string>
     <string name="social_voice_captions_listening">Escuchando voz entrante…</string>
     <string name="social_voice_captions_model_download_confirm">Descargar</string>
     <string name="social_voice_captions_model_download_dismiss">Descartar</string>
@@ -1665,6 +1669,7 @@
     <string name="social_voice_captions_save_cd">Guardar transcripción de voz</string>
     <string name="social_voice_captions_save_failed">No se pudo guardar la transcripción</string>
     <string name="social_voice_captions_saved">Transcripción guardada</string>
+    <string name="social_voice_captions_speaker_redacted">Hablante</string>
     <string name="social_voice_captions_spoken_language_auto">Predeterminado</string>
     <string name="social_voice_captions_spoken_language_chip">Hablado: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Idioma hablado</string>
