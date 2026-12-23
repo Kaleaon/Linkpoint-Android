@@ -31,7 +31,7 @@ internal fun resolveSafeRectGuideGeometry(layout: LayoutPack): SafeRectGuideGeom
         cornerSizeDp = layout.cornerMedium.coerceAtLeast(8.dp),
     )
 
-    layout.isSharpCorners -> SafeRectGuideGeometry(
+    layout.collapsesToZeroCornerRadius -> SafeRectGuideGeometry(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         cornerSizeDp = 0.dp,
     )

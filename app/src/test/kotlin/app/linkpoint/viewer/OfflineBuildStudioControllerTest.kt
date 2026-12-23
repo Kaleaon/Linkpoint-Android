@@ -1,0 +1,224 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ui.OfflinePrimShapePreset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+
+class OfflineBuildStudioControllerTest {
+
+    private lateinit var tempFilesDir: File
+    private lateinit var testScope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        tempFilesDir = Files.createTempDirectory("offline-studio-controller-test").toFile()
+        testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
+    @After
+    fun tearDown() {
+        testScope.cancel()
+        val _ = tempFilesDir.deleteRecursively()
+    }
+
+    private fun newAssetStore(dir: File = File(tempFilesDir, "studio_local_assets/default")): StudioLocalAssetStore = StudioLocalAssetStore(
+        projectDir = dir,
+        pngCodec = MinimalRgbaPngCodec,
+        autoLoad = false,
+    )
+
+    private fun newController(
+        filesDir: File = tempFilesDir,
+        assetStore: StudioLocalAssetStore = newAssetStore(),
+        debounceMs: Long = 50L,
+    ): OfflineBuildStudioController = OfflineBuildStudioController(
+        filesDir = filesDir,
+        studioLocalAssetStore = assetStore,
+        tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+        scope = testScope,
+        ioDispatcher = Dispatchers.IO,
+        mainDispatcher = Dispatchers.Unconfined,
+        autosaveDebounceMs = debounceMs,
+    )
+
+    @Test
+    fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runBlocking {
+        val assetStore1 = newAssetStore()
+        val controller1 = newController(assetStore = assetStore1, debounceMs = 40L)
+        controller1.ensureLoaded()
+
+        val created = controller1.state.createPrim(
+            preset = OfflinePrimShapePreset.CYLINDER,
+            position = Vec3(140f, 132f, 28f),
+            scale = Vec3(1.5f, 1.5f, 2.0f),
+        )
+        val _ = controller1.state.updateFaceAppearance(created.localId) {
+            it.copy(glow = 0.4f, fullbright = true)
+        }
+
+        // Wait for debounced autosave to fire on Dispatchers.IO.
+        delay(250L)
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        assertTrue("Expected atomic .pfs project file after debounced autosave", store.projectFile.isFile)
+        assertNotNull(controller1.persistenceState.value.lastAutosaveTimestampMs)
+
+        // Simulate app restart with a fresh controller pointing at the same filesDir.
+        val controller2 = newController(assetStore = newAssetStore(), debounceMs = 40L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot()
+        assertEquals(1, restored.size)
+        val prim = restored.single()
+        assertEquals(created.localId, prim.localId)
+        assertEquals(OfflinePrimShapePreset.CYLINDER, OfflinePrimShapePreset.fromParams(prim.params))
+        assertEquals(140f, prim.position.x, 1e-4f)
+        assertEquals(0.4f, prim.textures!!.default.glow, 1e-4f)
+        assertTrue(prim.textures!!.default.fullbright)
+    }
+
+    @Test
+    fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runBlocking {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+
+        val p1 = controller1.state.createPrim(position = Vec3(120f, 120f, 25f))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Second save rotates the first save into .pfs.bak.1.
+        val _ = controller1.state.createPrim(position = Vec3(124f, 120f, 25f))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        assertTrue(store.projectFile.isFile)
+        assertTrue(store.backupFile(1).isFile)
+
+        // Simulate interrupted save: remove primary .pfs and leave a truncated .pfs.tmp.
+        assertTrue(store.projectFile.delete())
+        store.tempFile.writeText("partial-corrupt-temp")
+
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+
+        val persistence = controller2.persistenceState.value
+        assertTrue("Recovery banner should be surfaced", persistence.showRecoveryBanner)
+        assertTrue("Should report recovery from backup", persistence.recoveredFromBackup)
+        assertTrue("Should report discarded temp file", persistence.discardedTempFile)
+        assertEquals(1, controller2.state.primsSnapshot().size)
+        assertEquals(p1.localId, controller2.state.primsSnapshot().single().localId)
+        assertFalse("Temp file should have been cleaned up", store.tempFile.isFile)
+    }
+
+    @Test
+    fun exportAndImportPfsRoundTripsPrimsAndBundledLocalTextures() = runBlocking {
+        val sourceAssets = newAssetStore(File(tempFilesDir, "src-assets"))
+        val rgba = ByteArray(4 * 4 * 4) { 0x7F.toByte() }
+        val (entry, _) = sourceAssets.register(
+            displayName = "Wood Panel",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = rgba,
+            hasAlpha = false,
+        )
+        val expectedPng = sourceAssets.readPngBytes(entry.id)
+        assertNotNull(expectedPng)
+
+        val exporter = newController(
+            filesDir = File(tempFilesDir, "exporter-files"),
+            assetStore = sourceAssets,
+            debounceMs = 60_000L,
+        )
+        val prim = exporter.state.createPrim(preset = OfflinePrimShapePreset.SPHERE)
+        val _ = exporter.state.updateFaceAppearance(prim.localId) {
+            it.copy(textureId = entry.id, repeatU = 3f, repeatV = 2f)
+        }
+
+        val pfsOut = ByteArrayOutputStream()
+        val exportResult = exporter.exportPfs(pfsOut)
+        assertEquals(1, exportResult.primCount)
+        assertEquals(1, exportResult.assetCount)
+
+        // Import into a brand new controller + empty StudioLocalAssetStore.
+        val targetAssets = newAssetStore(File(tempFilesDir, "dst-assets"))
+        val importer = newController(
+            filesDir = File(tempFilesDir, "importer-files"),
+            assetStore = targetAssets,
+            debounceMs = 60_000L,
+        )
+        val importResult = importer.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
+        assertEquals(1, importResult.project.prims.size)
+        assertEquals(1, importResult.project.assets.size)
+
+        val restoredPrim = importer.state.primsSnapshot().single()
+        val restoredFace = restoredPrim.textures!!.default
+        assertEquals(entry.id, restoredFace.textureId)
+        assertEquals(3f, restoredFace.repeatU, 1e-4f)
+        assertEquals(2f, restoredFace.repeatV, 1e-4f)
+        assertTrue(targetAssets.contains(entry.id))
+        assertArrayEquals(expectedPng, targetAssets.readPngBytes(entry.id))
+    }
+
+    @Test
+    fun storageContributorPreservesPrimaryPfsAndReclaimsTempAndBackups() = runBlocking {
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.state.createPrim()
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val _ = controller.state.createPrim()
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        store.tempFile.writeBytes(ByteArray(2048) { 0x42 })
+        assertTrue(store.projectFile.isFile)
+        assertTrue(store.backupFile(1).isFile)
+        assertTrue(store.tempFile.isFile)
+
+        val contributor = OfflineBuildStudioController.storageContributor(tempFilesDir) {
+            DeviceTierDefaults.STANDARD
+        }
+        assertEquals(ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR, contributor.clearLifecycle)
+        assertTrue(contributor.bytesUsedProvider() > 0L)
+
+        val purge = contributor.reclaimer(Long.MAX_VALUE)
+        assertTrue("Expected temp/backup bytes to be reclaimed", purge.bytesFreed > 0L)
+        assertFalse("Temp file should be reclaimed", store.tempFile.isFile)
+        assertFalse("Backup file should be reclaimed", store.backupFile(1).isFile)
+        assertTrue("Primary .pfs file must NEVER be deleted by cache reclamation", store.projectFile.isFile)
+    }
+
+    @Test
+    fun offlineStudioAutosaveDoesNotCollideWithLocalGridProjectStore() = runBlocking {
+        val studioDir = OfflineBuildStudioController.projectDir(tempFilesDir)
+        val localGridDir = LocalGridRuntime.studioProjectDir(tempFilesDir)
+        assertFalse(
+            "Offline studio autosave directory must be separate from LocalGrid project directory",
+            studioDir.canonicalPath == localGridDir.canonicalPath,
+        )
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.state.createPrim()
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
+        assertFalse(LocalGridRuntime.studioProjectStore(tempFilesDir).projectFile.isFile)
+    }
+}
