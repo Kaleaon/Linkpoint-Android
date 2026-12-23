@@ -1173,6 +1173,8 @@ class GlesWorldRenderer(
 
     @Volatile private var griefPanicShieldActive: Boolean = false
 
+    @Volatile private var safeArrivalOverrideActive: Boolean = false
+
     override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
         griefGuard = coordinator
         avatarTracker.griefGuard = coordinator
@@ -1181,7 +1183,14 @@ class GlesWorldRenderer(
     override fun setGriefPanicShieldActive(active: Boolean) {
         if (griefPanicShieldActive == active) return
         griefPanicShieldActive = active
-        avatarTracker.forceJellyDollNonSelf = active
+        avatarTracker.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
+        forceSync = true
+    }
+
+    override fun setSafeArrivalOverrideActive(active: Boolean) {
+        if (safeArrivalOverrideActive == active) return
+        safeArrivalOverrideActive = active
+        avatarTracker.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
         forceSync = true
     }
 
@@ -4373,7 +4382,7 @@ class GlesWorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
-        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
+        val effectiveMaxParticles = if (griefPanicShieldActive || safeArrivalOverrideActive) 0 else effectsBudget.maxParticles
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         val activeCubemapEye = activeFrameCubemapToken.pose?.eye

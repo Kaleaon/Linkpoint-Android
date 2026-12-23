@@ -1843,6 +1843,7 @@ private fun RootModalDialogs(
         )
     }
     ExternalTeleportConfirmDialog(host)
+    PreTeleportReadinessSheet(host)
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
