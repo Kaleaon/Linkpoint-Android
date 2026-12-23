@@ -311,7 +311,10 @@ class UnlitHardwareSrgbContractTest {
             assertTrue(
                 "$name must conditionally decode RGB565 only when uUseTexture > 1.5",
                 src.contains("if (materialParams.uUseTexture > 1.5)") &&
-                    src.contains("tex.rgb = srgbToLinear(tex.rgb);"),
+                    (
+                        src.contains("tex.rgb = srgbToLinear(tex.rgb);") ||
+                            src.contains("base.rgb = srgbToLinear(base.rgb);")
+                        ),
             )
             assertFalse(
                 "$name must not unconditionally run srgbToLinear on sampled texture",
