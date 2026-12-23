@@ -382,6 +382,128 @@ class InventoryBulkOperationsTest {
     }
 
     @Test
+    fun bulkTrashAndPermanentDeleteBatchCofFolderLinkCleanupOnce(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val outfitAId = UUID.fromString("00000000-0000-4000-8000-0000000001a1")
+        val outfitBId = UUID.fromString("00000000-0000-4000-8000-0000000001a2")
+        val outfitACofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000001a1")
+        val outfitBCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000001a2")
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val baseHttp = buildTestHttp(calls)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    if (url == "https://sim.test/inv") {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                        val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                        if (folderId == cofId) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8))
+                            val cofItems = listOf(
+                                mapOf(
+                                    "item_id" to outfitACofLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Outfit A",
+                                    "type" to ViewerSession.AT_LINK_FOLDER,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "asset_id" to outfitAId,
+                                ),
+                                mapOf(
+                                    "item_id" to outfitBCofLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Outfit B",
+                                    "type" to ViewerSession.AT_LINK_FOLDER,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "asset_id" to outfitBId,
+                                ),
+                            )
+                            val resp = mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "owner_id" to UUID(0, 1),
+                                        "version" to 1,
+                                        "descendents" to cofItems.size,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to cofItems,
+                                    ),
+                                ),
+                            )
+                            return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                        }
+                    }
+                    return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                }
+            }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + listOf(
+                        InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                        InventoryFolder(outfitAId, rootId, "Outfit A", 47, 1),
+                        InventoryFolder(outfitBId, rootId, "Outfit B", 47, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(cofId)
+                assertEquals(outfitAId, session.activeBaseOutfitFolderId())
+                calls.clear()
+
+                // Bulk trash Outfit A + an unrelated sibling folder: reconciles COF once and removes Outfit A's link.
+                val trashResult = session.trashInventoryTargetsBulkAsync(
+                    folderIds = listOf(outfitAId, siblingFolderId),
+                    itemIds = emptyList(),
+                )
+                assertTrue("bulk trash failed: ${trashResult.errors}", trashResult.allSucceeded)
+                assertEquals(2, trashResult.succeeded)
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$outfitACofLinkId" },
+                )
+                assertTrue(session.inventory.value.items[cofId].orEmpty().none { it.id == outfitACofLinkId })
+                assertEquals(outfitBId, session.activeBaseOutfitFolderId())
+
+                // Bulk permanent delete Outfit B + destFolderId: reconciles COF once and removes Outfit B's link.
+                calls.clear()
+                val deleteResult = session.deleteInventoryTargetsPermanentlyBulkAsync(
+                    folderIds = listOf(outfitBId, destFolderId),
+                    itemIds = emptyList(),
+                )
+                assertTrue("bulk delete failed: ${deleteResult.errors}", deleteResult.allSucceeded)
+                assertEquals(2, deleteResult.succeeded)
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$outfitBCofLinkId" },
+                )
+                assertTrue(session.inventory.value.items[cofId].orEmpty().none { it.id == outfitBCofLinkId })
+                assertNull(session.activeBaseOutfitFolderId())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun shareItemAndFolderRejectSelfOrTrashAndRemoveNoCopyItemsLocally(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->

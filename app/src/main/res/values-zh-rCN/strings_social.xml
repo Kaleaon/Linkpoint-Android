@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>

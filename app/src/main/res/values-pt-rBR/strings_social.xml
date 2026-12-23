@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Acesso à câmera para luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من أخذ عينات الألوان المباشرة باستخدام قطارة الكاميرا.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">الوصول إلى الكاميرا لقطارة الألوان</string>
     <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
@@ -49,7 +51,7 @@
     <plurals name="chat_ai_digest_header">
         <item quantity="zero">ملخص (%1$d رسالة)</item>
         <item quantity="one">ملخص (%1$d رسالة)</item>
-        <item quantity="two">ملخص (%1$d رسالة)</item>
+        <item quantity="two">ملخص (رسالتان، %1$d)</item>
         <item quantity="few">ملخص (%1$d رسائل)</item>
         <item quantity="many">ملخص (%1$d رسالة)</item>
         <item quantity="other">ملخص (%1$d رسالة)</item>
@@ -58,7 +60,7 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="zero">%1$d إشارة</item>
         <item quantity="one">%1$d إشارة</item>
-        <item quantity="two">%1$d إشارة</item>
+        <item quantity="two">إشارتان (%1$d)</item>
         <item quantity="few">%1$d إشارات</item>
         <item quantity="many">%1$d إشارة</item>
         <item quantity="other">%1$d إشارة</item>
