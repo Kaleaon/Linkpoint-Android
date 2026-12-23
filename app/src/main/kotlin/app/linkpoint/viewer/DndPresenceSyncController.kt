@@ -4,12 +4,14 @@ import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -22,6 +24,8 @@ import kotlinx.coroutines.launch
  *   and animation packets are never spammed.
  * - Tracks whether [PresenceStatus.BUSY] was entered by OS DND sync ([busySetByOsDndSync]) and
  *   never overwrites explicit manual Busy or Away selections made before or during DND.
+ * - Observes [isSessionConnected] so offline startup or disconnects do not apply stale presence or
+ *   ownership, and reconnects reconcile the current OS DND state once connected.
  */
 class DndPresenceSyncController(
     private val scope: CoroutineScope,
@@ -31,6 +35,7 @@ class DndPresenceSyncController(
     private val isAutoAwayActive: () -> Boolean = { false },
     private val onApplyOsDndPresence: (PresenceStatus) -> Unit,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    private val isSessionConnected: Flow<Boolean> = flowOf(true),
 ) {
     private val stateLock = Any()
     private val _busySetByOsDndSync = MutableStateFlow(false)
@@ -40,14 +45,17 @@ class DndPresenceSyncController(
 
     private var collectJob: Job? = null
 
-    /** Starts observing [osDndActive] and [syncEnabled] (idempotent). */
+    /** Starts observing [osDndActive], [syncEnabled], and [isSessionConnected] (idempotent). */
     fun start() {
         synchronized(stateLock) {
             if (collectJob?.isActive == true) return
             collectJob = scope.launch {
-                combine(osDndActive, syncEnabled) { dnd, enabled -> dnd to enabled }
+                combine(osDndActive, syncEnabled, isSessionConnected) { dnd, enabled, connected ->
+                    Triple(dnd, enabled, connected)
+                }
                     .distinctUntilChanged()
-                    .collectLatest { (dnd, enabled) ->
+                    .collectLatest { (dnd, enabled, connected) ->
+                        if (!connected) return@collectLatest
                         if (debounceMs > 0L) {
                             delay(debounceMs)
                         }

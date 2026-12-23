@@ -107,7 +107,12 @@ object LlMesh {
         val safeMaxInflated = maxInflatedBytes.coerceAtLeast(1)
         val header = LlsdBinary.parse(asset)
         val map = header.value.asLlsdMap() ?: throw IllegalArgumentException("Mesh header is not a map")
-        val order = if (preferred != null) listOf(preferred) + LODS else LODS
+        // Missing/corrupt preferred LOD: step down to cheaper LODs first, then up
+        // (Lumiya MeshData walk); jumping straight to high_lod defeats distance LOD.
+        val order = if (preferred != null && preferred in LODS) {
+            val i = LODS.indexOf(preferred)
+            LODS.drop(i) + LODS.take(i).reversed()
+        } else if (preferred != null) listOf(preferred) + LODS else LODS
         // A level whose block is cut off or corrupt (seen in real archives) is skipped in favour of the next one.
         var failure: Exception? = null
         for (lod in order) {

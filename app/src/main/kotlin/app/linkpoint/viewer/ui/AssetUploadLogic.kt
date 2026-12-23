@@ -164,6 +164,8 @@ data class BulkUploadItem(
     val id: Int,
     val sourceUri: String,
     val stagedFilePath: String? = null,
+    val spooledPayloadPath: String? = null,
+    val encodedByteSize: Long = 0L,
     val fileName: String,
     val assetName: String,
     val kind: UploadAssetKind? = null,
@@ -176,6 +178,11 @@ data class BulkUploadItem(
     val uploadedAssetId: UUID? = null,
     val errorMessage: String? = null,
 ) {
+    /** True when this item has a non-empty encoded payload either spooled to disk or held in memory. */
+    val hasPayload: Boolean
+        get() = (!spooledPayloadPath.isNullOrBlank() && encodedByteSize > 0L) ||
+            (payloadBytes != null && payloadBytes.isNotEmpty())
+
     /** True when the file is a supported non-mesh asset with a valid encoded payload and no blocking skip reason. */
     val isCompatible: Boolean
         get() = kind != null &&
@@ -183,8 +190,7 @@ data class BulkUploadItem(
             skipReason == null &&
             !userSkipped &&
             status != BulkUploadItemStatus.SKIPPED &&
-            payloadBytes != null &&
-            payloadBytes.isNotEmpty()
+            hasPayload
 
     /** True when this item is compatible and has not yet been uploaded in the current session. */
     val isUploadableNow: Boolean
@@ -1215,6 +1221,24 @@ object AssetUploadLogic {
 
     /** True when [error] or any cause in its chain is an [UploadQuoteExpiredException]. */
     fun isQuoteExpiredError(error: Throwable): Boolean = generateSequence<Throwable>(error) { it.cause }.any { it is UploadQuoteExpiredException }
+
+    /**
+     * Strip encoded payload byte arrays from [inspection] once the payload has been spooled to
+     * disk or uploaded, preserving all display and metadata fields (`encodedWidthPx`,
+     * `encodedHeightPx`, `durationSec`, `isLslScript`, `isSluaScript`, `isGridUploadable`, etc.).
+     */
+    fun stripEncodedBytes(inspection: AssetInspection): AssetInspection = when (inspection) {
+        is AssetInspection.Image -> inspection.copy(encodedJ2cBytes = null)
+
+        is AssetInspection.Animation -> inspection.copy(encodedAnimBytes = null)
+
+        is AssetInspection.Sound -> inspection.copy(encodedVorbisBytes = null)
+
+        is AssetInspection.Material,
+        is AssetInspection.Text,
+        is AssetInspection.Mesh,
+        -> inspection
+    }
 
     /** Summarize counts, per-kind distribution, and combined quoted fee across a bulk queue. */
     fun summarizeBulkQueue(items: List<BulkUploadItem>): BulkQueueSummary {
