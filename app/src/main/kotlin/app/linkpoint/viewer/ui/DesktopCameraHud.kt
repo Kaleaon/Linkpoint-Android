@@ -123,12 +123,20 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow].
+ * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow],
+ * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
-internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudTokens): Dp = when (tokens.shadow) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 1.dp
-    ShadowPolicy.ELEVATED -> 6.dp
+internal fun resolveDesktopCameraHudShadowElevation(
+    tokens: DesktopCameraHudTokens,
+    flatOverlayChrome: Boolean = false,
+): Dp = if (flatOverlayChrome) {
+    0.dp
+} else {
+    when (tokens.shadow) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 1.dp
+        ShadowPolicy.ELEVATED -> 6.dp
+    }
 }
 
 /**

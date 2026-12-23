@@ -515,6 +515,7 @@
     <string name="upload_bulk_edit_done">Terminé</string>
     <string name="upload_bulk_edit_name_label">Nom de la ressource</string>
     <string name="upload_bulk_empty_queue">Aucune ressource dans la file de téléversement</string>
+    <string name="upload_bulk_error_spool_missing">Les données en cache pour le téléversement sont introuvables. Rajoutez le fichier.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d élément · Solde %2$s</item>
         <item quantity="many">%1$d éléments · Solde %2$s</item>
@@ -529,6 +530,7 @@
     <string name="upload_bulk_mesh_not_supported">Les maillages 3D doivent être téléversés individuellement</string>
     <string name="upload_bulk_next_owner_label">Propriétaire suivant</string>
     <string name="upload_bulk_preparing">Préparation…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite de file atteinte (%1$d max)</string>
     <string name="upload_bulk_queue_subtitle">File de téléversement en lot</string>
     <string name="upload_bulk_queue_summary">File de téléversement · %1$d compatibles, %2$d ignorés</string>
     <string name="upload_bulk_queue_summary_compatible_only">File de téléversement · %1$d compatibles</string>
@@ -546,6 +548,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Ignorer</string>
     <string name="upload_bulk_skipped_prefix">Ignoré · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Budget de cache du lot dépassé (%1$s max)</string>
+    <string name="upload_bulk_spool_low_storage">Espace de stockage libre insuffisant pour préparer le fichier</string>
     <string name="upload_bulk_status_failed">Échec · %1$s</string>
     <string name="upload_bulk_status_uploaded">Téléversé</string>
     <string name="upload_bulk_status_uploading">Téléversement…</string>

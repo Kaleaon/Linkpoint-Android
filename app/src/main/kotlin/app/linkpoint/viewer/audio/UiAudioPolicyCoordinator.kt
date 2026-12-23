@@ -53,10 +53,11 @@ class UiAudioPolicyCoordinator internal constructor(
         effect: UiSoundEffect,
         volume: Float,
         userInitiated: Boolean = false,
+        bypassDnd: Boolean = false,
     ): Boolean {
         val _ = effect
         val _ = userInitiated
-        return canPlayBase(volume, respectSoundEffectsSetting = false)
+        return canPlayBase(volume, respectSoundEffectsSetting = false, bypassDnd = bypassDnd)
     }
 
     /**
@@ -75,17 +76,24 @@ class UiAudioPolicyCoordinator internal constructor(
      * Evaluates Android OS audio policy for active foreground UI chimes without gating on the
      * system touch-sound preference (`Settings.System.SOUND_EFFECTS_ENABLED`).
      */
-    fun allowsActiveUiChime(): Boolean = policyGate.allowsUiChime(respectSoundEffectsSetting = false)
+    fun allowsActiveUiChime(bypassDnd: Boolean = false): Boolean = policyGate.allowsUiChime(
+        respectSoundEffectsSetting = false,
+        bypassDnd = bypassDnd,
+    )
 
     private fun canPlayBase(
         volume: Float,
         respectSoundEffectsSetting: Boolean,
+        bypassDnd: Boolean = false,
     ): Boolean {
         if (volume <= MIN_VOLUME) return false
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
         if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
-        return policyGate.allowsUiChime(respectSoundEffectsSetting = respectSoundEffectsSetting)
+        return policyGate.allowsUiChime(
+            respectSoundEffectsSetting = respectSoundEffectsSetting,
+            bypassDnd = bypassDnd,
+        )
     }
 
     /**
@@ -99,8 +107,9 @@ class UiAudioPolicyCoordinator internal constructor(
         effect: UiSoundEffect,
         volume: Float,
         userInitiated: Boolean = false,
+        bypassDnd: Boolean = false,
     ): FocusLease? {
-        if (!canPlay(effect, volume, userInitiated)) return null
+        if (!canPlay(effect, volume, userInitiated, bypassDnd = bypassDnd)) return null
         val lease = audioFocusCoordinator.acquireUiChimeLease() ?: return null
         return FocusLease(lease)
     }

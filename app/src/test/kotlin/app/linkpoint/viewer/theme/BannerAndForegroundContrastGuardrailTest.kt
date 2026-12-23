@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
@@ -362,6 +364,57 @@ class BannerAndForegroundContrastGuardrailTest {
 
         assertTrue(
             "LCARS rail and spine slots failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsPanelChromeSubtitleColorsMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
+            for (glassEnabled in listOf(true, false)) {
+                val style = panelChromeStyle(
+                    pack = LayoutPacks.LCARS,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    glassEnabled = glassEnabled,
+                )
+                val tag = "${palette.key}+lcars(glass=$glassEnabled)"
+
+                if (style.headerSubtitleColor.alpha < 1f) {
+                    failures += "$tag headerSubtitleColor must be opaque (alpha=${style.headerSubtitleColor.alpha})"
+                }
+                if (style.subtitleColor.alpha < 1f) {
+                    failures += "$tag subtitleColor must be opaque (alpha=${style.subtitleColor.alpha})"
+                }
+
+                checkContrast(
+                    failures,
+                    "$tag headerSubtitleColor on headerBackground",
+                    style.headerSubtitleColor,
+                    style.headerBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag subtitleColor on containerColor",
+                    style.subtitleColor,
+                    style.containerColor,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        assertTrue(
+            "LCARS panelChromeStyle subtitle colors failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

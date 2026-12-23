@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 class MeshAssetDiagnosticsTest {
 
@@ -384,6 +385,155 @@ class MeshAssetDiagnosticsTest {
             assertEquals(0, mixedSummary.negativeScalingCount)
             assertEquals(reversedId.toString(), mixedSummary.reports.first().assetId)
             assertFalse(mixedSummary.reports.first().isHealthy)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun scanSceneAndLoadedAssetsEnforcesMaxPrimScansAndMaxReportsWithDefectsFirst() {
+        val scene = SceneStore()
+        for (i in 1L..6L) {
+            scene.putForTest(
+                SimObject(
+                    localId = i,
+                    fullId = UUID.randomUUID(),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            )
+        }
+        val flaggedMeshId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 99L,
+                fullId = UUID.randomUUID(),
+                scale = Vec3(-1f, 1f, 1f),
+                sculpt = SculptInfo(flaggedMeshId, 5),
+            ),
+        )
+        val dummyHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val meshFetcher = MeshFetcher(dummyHttp, scope, { null })
+            val sculptFetcher = SculptFetcher(dummyHttp, scope, { null })
+
+            val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+                scene = scene,
+                meshFetcher = meshFetcher,
+                sculptFetcher = sculptFetcher,
+                objectNames = mapOf(99L to "Flagged Negative Scale Mesh"),
+                includePrimsAndAvatar = true,
+                maxPrimScans = 2,
+                maxReports = 2,
+            )
+
+            // 1 flagged mesh + 2 capped procedural prims + 1 system avatar body = 4 total scanned
+            assertEquals(4, summary.totalAssetsScanned)
+            assertEquals(1, summary.flaggedCount)
+            assertEquals(3, summary.healthyCount)
+            assertEquals(1, summary.negativeScalingCount)
+            // Retained reports truncated to maxReports while keeping flagged defects first
+            assertEquals(2, summary.reports.size)
+            assertEquals(flaggedMeshId.toString(), summary.reports.first().assetId)
+            assertFalse(summary.reports.first().isHealthy)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun scanSceneAndLoadedAssetsReusesProvidedSceneObjectsSnapshot() {
+        val scene = SceneStore()
+        // Object in SceneStore that should NOT be scanned when explicit sceneObjects is passed.
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = UUID.randomUUID(),
+                scale = Vec3(-1f, 1f, 1f),
+                sculpt = SculptInfo(UUID.randomUUID(), 5),
+            ),
+        )
+        val providedMeshId = UUID.randomUUID()
+        val providedSnapshot = listOf(
+            SimObject(
+                localId = 20L,
+                fullId = UUID.randomUUID(),
+                scale = Vec3(-2f, 1f, 1f),
+                sculpt = SculptInfo(providedMeshId, 5),
+            ),
+        )
+        val dummyHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val meshFetcher = MeshFetcher(dummyHttp, scope, { null })
+            val sculptFetcher = SculptFetcher(dummyHttp, scope, { null })
+
+            val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+                scene = scene,
+                meshFetcher = meshFetcher,
+                sculptFetcher = sculptFetcher,
+                objectNames = mapOf(20L to "Provided Snapshot Mesh"),
+                includePrimsAndAvatar = false,
+                sceneObjects = providedSnapshot,
+            )
+
+            assertEquals(1, summary.totalAssetsScanned)
+            assertEquals(providedMeshId.toString(), summary.reports.single().assetId)
+            assertEquals(20L, summary.reports.single().localId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun scanSceneAndLoadedAssetsAbortsCooperativelyWhenCancelled() {
+        val scene = SceneStore()
+        for (i in 1L..5L) {
+            scene.putForTest(
+                SimObject(
+                    localId = i,
+                    fullId = UUID.randomUUID(),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            )
+        }
+        val dummyHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val meshFetcher = MeshFetcher(dummyHttp, scope, { null })
+            val sculptFetcher = SculptFetcher(dummyHttp, scope, { null })
+
+            var checks = 0
+            var caughtCancel = false
+            try {
+                val _ = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+                    scene = scene,
+                    meshFetcher = meshFetcher,
+                    sculptFetcher = sculptFetcher,
+                    includePrimsAndAvatar = true,
+                    isCancelled = {
+                        checks += 1
+                        checks >= 3
+                    },
+                )
+            } catch (_: CancellationException) {
+                caughtCancel = true
+            }
+
+            assertTrue("Expected CancellationException when isCancelled returns true", caughtCancel)
+            assertEquals("Scan should abort immediately on the cancelling check", 3, checks)
         } finally {
             scope.cancel()
         }

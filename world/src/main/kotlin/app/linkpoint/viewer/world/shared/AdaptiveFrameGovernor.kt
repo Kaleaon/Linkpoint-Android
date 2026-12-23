@@ -444,9 +444,10 @@ class AdaptiveFrameGovernor(
             swapInterval: Int = 1,
             gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
             swapWaitNanos: Long = gpuWaitNanos,
+            isSoftwareGlRenderer: Boolean = false,
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
-            val countedSwapWait = if (swapInterval <= 1) swapWaitNanos.coerceAtLeast(0L) else 0L
+            val countedSwapWait = if (!isSoftwareGlRenderer && swapInterval <= 1) swapWaitNanos.coerceAtLeast(0L) else 0L
             val safeGpuExecution = if (gpuExecutionNanos > 0L) gpuExecutionNanos else 0L
             val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeGpuExecution)
             if (presentedIntervalNanos <= 0L) return measuredWorkNanos
