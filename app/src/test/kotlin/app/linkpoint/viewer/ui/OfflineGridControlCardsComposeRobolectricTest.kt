@@ -1,16 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
@@ -32,11 +39,15 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -487,5 +498,132 @@ class OfflineGridControlCardsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText("Active resident: Ada Lovelace").assertIsDisplayed()
+    }
+
+    @Test
+    fun oarPreviewCardRendersAcrossCyberpunkMetroAndPolishedPacks() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedCardStyle: CardStyle? = null
+        val preview = OfflineGridOarPreview(
+            fileName = "neon-plaza.oar",
+            regionName = "Neon Plaza",
+            gridX = 1000,
+            gridY = 1000,
+            primCount = 64,
+            assetEntryCount = 12,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                    observedCardStyle = LocalLinkpointLayout.current.look.card
+                    OfflineGridOarPreviewCard(preview = preview)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_filename").assertIsDisplayed()
+        assertEquals(CardStyle.CHAMFER, observedCardStyle)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        assertEquals(CardStyle.FLAT, observedCardStyle)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        assertTrue(observedCardStyle != CardStyle.CHAMFER && observedCardStyle != CardStyle.FLAT)
+    }
+
+    @Test
+    fun heroCardActionStackBreakpointMatches300dpThreshold() {
+        assertTrue(shouldStackOfflineGridHeroActions(268.dp))
+        assertTrue(shouldStackOfflineGridHeroActions(299.dp))
+        assertFalse(shouldStackOfflineGridHeroActions(300.dp))
+        assertFalse(shouldStackOfflineGridHeroActions(308.dp))
+    }
+
+    @Test
+    fun heroCardStacksActionButtonsAt320dpWithoutMidWordWrap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp).padding(horizontal = 12.dp)) {
+                        OfflineGridServerHeroCard(
+                            localStatus = LocalGridStatus.Stopped,
+                            localAccounts = emptyList(),
+                            onOpenAccountSetup = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val toggleBounds = composeRule.onNodeWithTag("offline_grid_hero_toggle_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val accountBounds = composeRule.onNodeWithTag("offline_grid_hero_account_setup_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected ACCOUNT SETUP button stacked below START GRID at 320dp " +
+                "(toggle=$toggleBounds, account=$accountBounds)",
+            accountBounds.top >= toggleBounds.bottom - 1.dp,
+        )
+
+        val accountLabel = app.getString(R.string.offline_grid_account_setup_btn)
+        val labelNode = composeRule.onNodeWithText(accountLabel, useUnmergedTree = true)
+        val results = mutableListOf<TextLayoutResult>()
+        val action = labelNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult action on ACCOUNT SETUP label", action?.invoke(results) == true)
+        for (layout in results) {
+            assertNull(
+                "Expected no mid-word wrap in '$accountLabel' at 320dp",
+                LayoutInvariantChecker.findMidWordWrapToken(layout),
+            )
+        }
+    }
+
+    @Test
+    fun heroCardKeepsActionButtonsSideBySideAt360dp() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(360.dp).padding(horizontal = 12.dp)) {
+                        OfflineGridServerHeroCard(
+                            localStatus = LocalGridStatus.Stopped,
+                            localAccounts = emptyList(),
+                            onOpenAccountSetup = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val toggleBounds = composeRule.onNodeWithTag("offline_grid_hero_toggle_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val accountBounds = composeRule.onNodeWithTag("offline_grid_hero_account_setup_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected hero action buttons side by side at 360dp " +
+                "(toggle=$toggleBounds, account=$accountBounds)",
+            accountBounds.left >= toggleBounds.right - 1.dp &&
+                toggleBounds.top < accountBounds.bottom &&
+                accountBounds.top < toggleBounds.bottom,
+        )
     }
 }

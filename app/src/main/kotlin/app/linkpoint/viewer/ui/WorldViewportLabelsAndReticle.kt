@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import kotlinx.coroutines.flow.StateFlow
 
@@ -42,9 +42,16 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             labelsFlow = renderer.projectedWorldLabels,
             visible = !zenMode &&
                 !capturing360 &&
-                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles || complexityXRayEnabled),
+                (
+                    effectiveShowHoverText ||
+                        effectiveShowAvatarNameplates ||
+                        effectiveShowChatBubbles ||
+                        effectiveShowVoiceCaptionBubbles ||
+                        complexityXRayEnabled
+                    ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
+            allowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
             complexityXRayEnabled = complexityXRayEnabled,
             onSelectXRayAvatar = { label ->
@@ -181,14 +188,14 @@ private fun BoxScope.WorldCenterReticle(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(20.dp)
-                .border(2.dp, lp.reticleHalo, CircleShape)
+                .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
                 .testTag("world_mouselook_reticle"),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .border(1.5.dp, cs.primary, CircleShape),
+                    .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
             )
         }
     }
