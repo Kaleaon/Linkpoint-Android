@@ -2249,12 +2249,18 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    if (compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f) {
                         ShellHeaderRow(
                             state = state,
-                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleStyle = if (compactPolicy.collapseHeaderToSingleLine) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
                             titleColor = cs.onSurface,
                             titleFontWeight = FontWeight.Bold,
+                            subtitleColor = cs.primary,
+                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp),
                         )
                     } else {
