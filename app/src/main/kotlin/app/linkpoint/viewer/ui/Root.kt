@@ -145,6 +145,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -399,18 +400,24 @@ fun LinkpointApp(
                     val outboxSyncing by host.outboxSyncing.collectAsStateWithLifecycle()
                     val outboxSyncNotice by host.outboxSyncNotice.collectAsStateWithLifecycle()
                     if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .safeAreaChromePadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.TopCenter,
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                            paneTestTag = "offline_outbox_banner_overlay_pane",
                         ) {
-                            OfflineOutboxReadyBanner(
-                                pendingCount = pendingOutbox.size,
-                                onReview = { host.openOutboxReviewSheet() },
-                                onDismiss = { host.dismissOutboxReviewBanner() },
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .safeAreaChromePadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                OfflineOutboxReadyBanner(
+                                    pendingCount = pendingOutbox.size,
+                                    onReview = { host.openOutboxReviewSheet() },
+                                    onDismiss = { host.dismissOutboxReviewBanner() },
+                                )
+                            }
                         }
                     }
                     if (sheetOpen && pendingOutbox.isNotEmpty()) {
@@ -1368,18 +1375,30 @@ internal fun Main(
                         remember(layoutState.packKey, activeLayout.key) {
                             LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
                         }
+                    val keypadActive = LocalKeypadMode.current.isKeypadActive
+                    val compactPolicy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = isCompactHeight,
+                        windowWidthDp = maxWidth,
+                        keypadActive = keypadActive,
+                    )
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
                         rememberShellTelemetrySummary(
                             host = host,
                             session = session,
                             hideLocation = hideLocation,
-                            enabled = isWide,
+                            enabled = shouldCollectShellTelemetry(
+                                navChrome = layout.navChrome,
+                                compactPolicy = compactPolicy,
+                                desktopModeEnabled = desktopModeEnabled,
+                                keypadActive = keypadActive,
+                            ),
                         )
                     val isFlyingNow by session.isFlying.collectAsStateWithLifecycle()
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1532,12 +1551,26 @@ internal fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
-                TopOverlayStack(
-                    host = host,
-                    privacyShield = privacyShield,
-                    topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                    paneTestTag = "top_overlay_stack_pane",
+                ) { overlayMetrics ->
+                    TopOverlayStack(
+                        host = host,
+                        privacyShield = privacyShield,
+                        topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
+                        maxHeightDp = if (
+                            overlayMetrics.isConstrained &&
+                            overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                        ) {
+                            overlayMetrics.paneHeightDp
+                        } else {
+                            Dp.Unspecified
+                        },
+                    )
+                }
             }
         }
 
@@ -1676,12 +1709,18 @@ private fun BoxScope.RootModalAndStatusOverlays(
         },
         suppressErrorBanner = suppressFloatingTeleportError,
     )
-    RootAutoPilotChipOverlay(
-        isZen = isZen,
-        destination = currentDestination,
-        host = host,
-        modifier = Modifier.align(Alignment.TopCenter),
-    )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "autopilot_chip_overlay_pane",
+    ) {
+        RootAutoPilotChipOverlay(
+            isZen = isZen,
+            destination = currentDestination,
+            host = host,
+        )
+    }
     val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
@@ -2996,6 +3035,7 @@ internal fun TopOverlayStack(
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
@@ -3023,6 +3063,13 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (topChromeInsetDp > 0.dp) {
                     Modifier
@@ -3614,6 +3661,44 @@ private fun PolishedGlassShell(
     }
 }
 
+private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
+
+/**
+ * Fixed vertical chrome budget passed from [TerminalWireframeShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `// NAV` header label and, when compact landscape mode
+ * merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal divider,
+ * and two extra `Column` gaps.
+ */
+@Immutable
+internal data class TerminalRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveTerminalRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): TerminalRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        TerminalRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        TerminalRailChromeBudget(
+            baseHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            minHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
+
 /** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 private fun TerminalWireframeShell(
@@ -3630,10 +3715,17 @@ private fun TerminalWireframeShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+    val railBudget = resolveTerminalRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -3641,9 +3733,11 @@ private fun TerminalWireframeShell(
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
-                baseHeaderHeight = 24.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
@@ -5367,6 +5461,7 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
     val backgrounds = buildList {
         add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
         add(colorScheme.background.copy(alpha = 1f))
         addAll(
             ColorContrast.liquidGlassCompositeEnvelope(
@@ -5486,7 +5581,7 @@ private fun OrbitalHudShell(
                 Modifier
                     .size(10.dp)
                     .clip(look.badgeShape)
-                    .background(cs.primary),
+                    .background(accentBorderColor),
             )
             for (dest in NavDestination.ALL_ITEMS) {
                 val active = state.isDestinationActive(dest)
@@ -5595,7 +5690,7 @@ private fun OrbitalHudShell(
                         Modifier
                             .size(8.dp)
                             .clip(look.badgeShape)
-                            .background(cs.primary),
+                            .background(accentBorderColor),
                     )
                     Spacer(Modifier.width(8.dp))
                 },
