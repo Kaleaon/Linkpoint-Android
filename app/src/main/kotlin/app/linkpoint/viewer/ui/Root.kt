@@ -160,6 +160,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -476,7 +477,7 @@ private fun ConnectingScreen(
             ),
             labelStyle = MaterialTheme.typography.titleMedium,
             labelColor = MaterialTheme.colorScheme.onBackground,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: centered connecting status loader inside padded column
             modifier = Modifier.testTag("connecting_status_loader"),
         )
         val detail = region?.name ?: host.session.selfName
@@ -1233,9 +1234,20 @@ internal fun Main(
         }
     }
 
+    val unsupportedUriNotice by host.pendingUnsupportedUriNotice.collectAsStateWithLifecycle()
+    val rootContext = LocalContext.current
+    LaunchedEffect(unsupportedUriNotice) {
+        val command = unsupportedUriNotice ?: return@LaunchedEffect
+        host.consumeUnsupportedUriNotice()
+        val message = rootContext.getString(R.string.uri_unsupported_command_notice, command)
+        val _ = snack.showSnackbar(message)
+    }
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
         LocalFloaterKeyboardController provides floaterKeyboardController,
+        app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
+        app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {
@@ -1712,6 +1724,11 @@ private fun RootModalDialogs(
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
     UriParcelInspectorDialog(host)
+    UriAgentActionConfirmSheetHost(host)
+    UriObjectImInfoSheetHost(host)
+    UriExperienceInspectorSheetHost(host)
+    UriClassifiedInspectorSheetHost(host)
+    UriEventInspectorSheetHost(host)
 }
 
 @Composable
@@ -4392,11 +4409,11 @@ private fun LcarsSplitFrameShell(
                         // Top LCARS authentic swept concave-inner-radius elbow bar
                         LcarsElbowHeader(
                             spineWidth = spineWidth,
-                            barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,
-                            outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,
-                            innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,
+                            barHeight = if (isWorldMode) lcars.worldSweepBarHeight else lcars.sweepBarHeight,
+                            outerRadius = if (isWorldMode) lcars.worldElbowOuterRadius else lcars.elbowOuterRadius,
+                            innerRadius = if (isWorldMode) lcars.worldElbowInnerRadius else lcars.elbowInnerRadius,
                             gap = panelGap,
-                            elbowOverhang = lcars.elbowOverhang,
+                            elbowOverhang = if (isWorldMode) 0.dp else lcars.elbowOverhang,
                             minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
                             elbowLabel = stringResource(R.string.shell_root_lcars_47),
                             accentBlockWidth = lcars.sweepAccentBlockWidth,
@@ -4404,8 +4421,8 @@ private fun LcarsSplitFrameShell(
                             endCapShape = look.navIndicatorShape,
                             showSweepBar = !isWorldMode,
                             modifier = Modifier.padding(
-                                horizontal = if (isWorldMode) 2.dp else 4.dp,
-                                vertical = if (isWorldMode) 0.dp else 2.dp,
+                                horizontal = if (isWorldMode) lcars.worldHeaderHorizontalPadding else lcars.headerHorizontalPadding,
+                                vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
                             ),
                         ) {
                             ShellHeaderRow(
@@ -4435,27 +4452,12 @@ private fun LcarsSplitFrameShell(
                                 leadingContent =
                                 if (isWorldMode && !state.isUltraCompactWidth) {
                                     {
-                                        Box(
-                                            modifier =
-                                            Modifier
-                                                .clip(
-                                                    RoundedCornerShape(
-                                                        topStart = layout.cornerMedium,
-                                                        bottomStart = layout.cornerMedium,
-                                                    ),
-                                                ).background(cs.primary)
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.shell_root_lcars_47),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.8.sp,
-                                                color = cs.onPrimary,
-                                                maxLines = 1,
-                                            )
-                                        }
+                                        LcarsCodeBadge(
+                                            label = stringResource(R.string.shell_root_lcars_47),
+                                            containerColor = cs.primary,
+                                            contentColor = cs.onPrimary,
+                                            tokens = lcars,
+                                        )
                                         Spacer(Modifier.width(panelGap))
                                     }
                                 } else {

@@ -3281,6 +3281,384 @@ class InventoryMutationsSessionTest {
         }
     }
 
+    private fun buildCofFolderLinkHttp(
+        calls: MutableList<RecordedHttpCall>,
+        cofItems: List<Map<String, Any>>,
+        failMoveCategoryUrl: String? = null,
+    ): Http {
+        val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+        return object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (failMoveCategoryUrl != null && method == "PATCH" && url == failMoveCategoryUrl) {
+                    calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                    return HttpResponse(403, "Forbidden".toByteArray())
+                }
+                if (url == "https://sim.test/inv") {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    if (folderId == currentOutfitId) {
+                        calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                        val resp = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to currentOutfitId,
+                                    "owner_id" to UUID(0, 1),
+                                    "version" to 1,
+                                    "descendents" to cofItems.size,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to cofItems,
+                                ),
+                            ),
+                        )
+                        return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                    }
+                }
+                return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            }
+        }
+    }
+
+    @Test
+    fun trashInventoryFolderAsyncRemovesMatchingCofBaseOutfitLinkAndClearsActiveOutfit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f7")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000f7")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to wornItemId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Worn Shirt",
+                            "type" to 5,
+                            "inv_type" to 18,
+                            "flags" to 0,
+                            "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000003"),
+                        ),
+                        mapOf(
+                            "item_id" to activeOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Active Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to activeOutfitFolderId,
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = activeOutfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Active Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                assertEquals(activeOutfitFolderId, session.activeBaseOutfitFolderId())
+                calls.clear()
+
+                session.trashInventoryFolderAsync(activeOutfitFolderId)
+
+                assertEquals(trashId, session.inventory.value.folders[activeOutfitFolderId]?.parentId)
+                assertNull(session.activeBaseOutfitFolderId())
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$activeOutfitCofLinkId" },
+                )
+                assertTrue(
+                    "Matching AT_LINK_FOLDER must be removed from local COF state",
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == activeOutfitCofLinkId },
+                )
+                assertTrue(
+                    "Worn items in COF must remain untouched",
+                    session.inventory.value.items[currentOutfitId].orEmpty().any { it.id == wornItemId },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trashInventoryFolderAsyncDoesNotUnlinkCofWhenServerMoveFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f8")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000f8")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to activeOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Active Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to activeOutfitFolderId,
+                        ),
+                    ),
+                    failMoveCategoryUrl = "https://sim.test/ais/category/$activeOutfitFolderId",
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = activeOutfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Active Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                assertEquals(activeOutfitFolderId, session.activeBaseOutfitFolderId())
+                calls.clear()
+
+                val failure = runCatching { session.trashInventoryFolderAsync(activeOutfitFolderId) }.exceptionOrNull()
+                assertNotNull("Expected server move failure to propagate", failure)
+                assertEquals(activeOutfitFolderId, session.activeBaseOutfitFolderId())
+                assertEquals(
+                    0,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$activeOutfitCofLinkId" },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun removeInventoryFolderAsyncRemovesMatchingCofBaseOutfitLinkAndClearsActiveOutfit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f9")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000f9")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to activeOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Active Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to activeOutfitFolderId,
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = activeOutfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Active Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                calls.clear()
+
+                session.removeInventoryFolderAsync(activeOutfitFolderId)
+
+                assertNull(session.inventory.value.folders[activeOutfitFolderId])
+                assertNull(session.activeBaseOutfitFolderId())
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$activeOutfitCofLinkId" },
+                )
+                assertTrue(
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == activeOutfitCofLinkId },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun purgeInventoryFolderAsyncRemovesMatchingCofLinksForPurgedDescendants(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val trashedOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000fa")
+                val staleOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000fa")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to staleOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Trashed Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to trashedOutfitFolderId,
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = trashedOutfitFolderId,
+                        parentId = trashId,
+                        name = "Trashed Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                calls.clear()
+
+                session.purgeInventoryFolderAsync(trashId)
+
+                assertNull(session.inventory.value.folders[trashedOutfitFolderId])
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$staleOutfitCofLinkId" },
+                )
+                assertTrue(
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == staleOutfitCofLinkId },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deleteInventoryFolderResultDeletesCofBaseOutfitLinkExactlyOnce(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000fb")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000fb")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to activeOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Active Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to activeOutfitFolderId,
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = activeOutfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Active Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                calls.clear()
+
+                val res = session.deleteInventoryFolderResult(activeOutfitFolderId)
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$activeOutfitCofLinkId" },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trashAndDeleteUnrelatedFolderShortCircuitsCofReconciliationWhenCofAlreadyLoaded(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000fc")
+                val unrelatedFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000fd")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000fc")
+                val http = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to activeOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Active Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to activeOutfitFolderId,
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + listOf(
+                        InventoryFolder(activeOutfitFolderId, myOutfitsId, "Active Outfit", 47, 1),
+                        InventoryFolder(unrelatedFolderId, rootId, "Scratch Folder", -1, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                assertEquals(activeOutfitFolderId, session.activeBaseOutfitFolderId())
+                calls.clear()
+
+                session.trashInventoryFolderAsync(unrelatedFolderId)
+                session.removeInventoryFolderAsync(unrelatedFolderId)
+
+                assertEquals(activeOutfitFolderId, session.activeBaseOutfitFolderId())
+                assertEquals(
+                    0,
+                    calls.count { it.url == "https://sim.test/inv" },
+                )
+                assertEquals(
+                    0,
+                    calls.count { it.method == "DELETE" && it.url.contains("/ais/item/") },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test
     fun partialBatchAisCreateLinksUdpFallbackDoesNotRollbackCofFolderVersion(): Unit = runBlocking {
         val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000093")

@@ -133,6 +133,7 @@ class GroupLandAccountingTest {
             .uuid(snapshotId)
             .f32(42.5f)
             .s32(0)
+            .str1("056")
             // Sentinel row indicating more packets follow
             .uuid(Messages.NULL_UUID)
             .str1("")
@@ -147,6 +148,7 @@ class GroupLandAccountingTest {
             .uuid(Messages.NULL_UUID)
             .f32(0f)
             .s32(0)
+            .str1("")
             .toByteArray()
 
         val parsed = Messages.parse(Msg.PlacesReply, replyBody) as Incoming.PlacesReply

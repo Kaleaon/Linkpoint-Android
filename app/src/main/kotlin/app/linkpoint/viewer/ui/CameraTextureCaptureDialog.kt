@@ -1150,6 +1150,8 @@ internal fun CameraColorEyedropperDialog(
     onDismiss: () -> Unit,
     onFallbackToViewport: (() -> Unit)? = null,
     cameraSessionBinder: CameraColorSessionBinder? = null,
+    isCameraPermissionPermanentlyDenied: Boolean = false,
+    onOpenAppSettings: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1312,6 +1314,8 @@ internal fun CameraColorEyedropperDialog(
                     cameraError = cameraError,
                     onRequestCameraPermission = onRequestCameraPermission,
                     onFallbackToViewport = onFallbackToViewport,
+                    isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+                    onOpenAppSettings = onOpenAppSettings,
                 )
             } else {
                 // Live CameraX viewfinder with center reticle and live averaged swatch ring
@@ -1532,6 +1536,8 @@ private fun CameraEyedropperFallbackContent(
     cameraError: String?,
     onRequestCameraPermission: () -> Unit,
     onFallbackToViewport: (() -> Unit)?,
+    isCameraPermissionPermanentlyDenied: Boolean = false,
+    onOpenAppSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -1565,13 +1571,24 @@ private fun CameraEyedropperFallbackContent(
             )
             ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
                 if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {
-                    ThemedButton(
-                        onClick = onRequestCameraPermission,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("camera_eyedropper_grant_permission_btn"),
-                    ) {
-                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                    if (isCameraPermissionPermanentlyDenied && onOpenAppSettings != null) {
+                        ThemedButton(
+                            onClick = onOpenAppSettings,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("camera_eyedropper_open_settings_btn"),
+                        ) {
+                            Text(stringResource(R.string.mic_permission_recovery_open_settings))
+                        }
+                    } else {
+                        ThemedButton(
+                            onClick = onRequestCameraPermission,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("camera_eyedropper_grant_permission_btn"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                        }
                     }
                 }
                 if (onFallbackToViewport != null) {
