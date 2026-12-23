@@ -2473,6 +2473,7 @@ private fun RadarPlotPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val primary = cs.primary
     val okColor = lp.ok
     val selfFill = cs.primary
@@ -2667,7 +2668,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_nearest_readout"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Text(
@@ -2685,7 +2686,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_ring_legend"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         FlowRow(
@@ -2972,7 +2973,7 @@ internal fun RadarScope(
                         .padding(4.dp)
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(look),
                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 ) {
                     Column(
@@ -3005,7 +3006,7 @@ internal fun RadarScope(
                         .padding(if (compact) 2.dp else 4.dp)
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(look),
                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 ) {
                     Text(
