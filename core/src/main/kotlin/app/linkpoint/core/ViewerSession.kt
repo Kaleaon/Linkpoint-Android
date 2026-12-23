@@ -28070,11 +28070,20 @@ class ViewerSession(
         val xferId = nextXferId.getAndIncrement()
         val pending = PendingMuteXfer(xferId, cleanFilename)
         val timeoutMs = muteXferTimeoutMs
-        pending.timeoutJob = scope.launch {
+        activeMuteXfers[xferId] = pending
+        val timeoutJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             delay(timeoutMs)
             activeMuteXfers.remove(xferId, pending)
         }
-        activeMuteXfers[xferId] = pending
+        pending.timeoutJob = timeoutJob
+        val _ = timeoutJob.invokeOnCompletion { cause ->
+            if (cause != null) {
+                activeMuteXfers.remove(xferId, pending)
+            }
+        }
+        if (activeMuteXfers[xferId] !== pending) {
+            timeoutJob.cancel()
+        }
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
