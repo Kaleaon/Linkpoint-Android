@@ -1814,13 +1814,15 @@ private fun Messages(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.chat_im_inbox_heading),
@@ -1846,7 +1848,7 @@ private fun Messages(
                         Text(
                             text = stringResource(R.string.chat_im_new_message),
                             maxLines = 1,
-                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

@@ -1586,7 +1586,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT Ready</string>
     <string name="social_voice_chat_bar_mode_speaking">Speaking</string>
     <string name="social_voice_hardware_ptt_headset_hook">Headset Button</string>
-    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. The other volume button keeps normal system volume.</string>
+    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. Headset Button works in the background; Volume Down and Volume Up work in the foreground only, and the other volume button keeps normal system volume.</string>
     <string name="social_voice_hardware_ptt_off">Off</string>
     <string name="social_voice_hardware_ptt_title">Hardware PTT Button</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume Down</string>

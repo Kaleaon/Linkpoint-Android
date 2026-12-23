@@ -1687,6 +1687,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d não lidos</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Link da web</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidade do sinal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
     <string name="shell_redo_action">Refazer</string>

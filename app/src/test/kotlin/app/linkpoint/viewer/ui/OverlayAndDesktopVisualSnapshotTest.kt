@@ -1,0 +1,781 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.PaletteDef
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.TimeZone
+import java.util.UUID
+
+/**
+ * Shared specification for curated overlay, modal, drawer, and desktop chrome Roborazzi snapshots
+ * enforced by [CatalogVisualSnapshotCompletenessTest].
+ */
+object OverlayAndDesktopVisualSnapshotSpec {
+    const val SNAPSHOT_DESKTOP_DARK = "overlay_desktop_workspace_dark.png"
+    const val SNAPSHOT_DESKTOP_LIGHT = "overlay_desktop_workspace_light.png"
+
+    const val SNAPSHOT_SHEET_BOTTOM = "overlay_themed_sheet_bottom_sheet.png"
+    const val SNAPSHOT_SHEET_TRAILING_SIDE = "overlay_themed_sheet_trailing_side_sheet.png"
+    const val SNAPSHOT_SHEET_CENTERED_MODAL = "overlay_themed_sheet_centered_modal.png"
+    const val SNAPSHOT_SHEET_CREATIVE_STUDIO_TWO_COLUMN = "overlay_themed_sheet_creative_studio_two_column.png"
+
+    const val SNAPSHOT_THEMED_DIALOG_DARK = "overlay_themed_dialog_dark.png"
+    const val SNAPSHOT_THEMED_DIALOG_LIGHT = "overlay_themed_dialog_light.png"
+    const val SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG = "overlay_confirm_destructive_dialog.png"
+    const val SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG = "overlay_lsl_script_editor_dialog.png"
+    const val SNAPSHOT_EEP_EDITOR_DIALOG = "overlay_eep_editor_dialog.png"
+
+    const val SNAPSHOT_PHOTOTOOLS_DRAWER = "overlay_phototools_drawer.png"
+    const val SNAPSHOT_POSER_DRAWER = "overlay_poser_drawer.png"
+    const val SNAPSHOT_QUICK_PREFS_DRAWER = "overlay_quick_prefs_drawer.png"
+
+    const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED = "overlay_world_overlay_sheet_host_docked.png"
+    const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING = "overlay_world_overlay_sheet_host_trailing.png"
+
+    val REQUIRED_SNAPSHOTS: List<String> = listOf(
+        SNAPSHOT_DESKTOP_DARK,
+        SNAPSHOT_DESKTOP_LIGHT,
+        SNAPSHOT_SHEET_BOTTOM,
+        SNAPSHOT_SHEET_TRAILING_SIDE,
+        SNAPSHOT_SHEET_CENTERED_MODAL,
+        SNAPSHOT_SHEET_CREATIVE_STUDIO_TWO_COLUMN,
+        SNAPSHOT_THEMED_DIALOG_DARK,
+        SNAPSHOT_THEMED_DIALOG_LIGHT,
+        SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG,
+        SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG,
+        SNAPSHOT_EEP_EDITOR_DIALOG,
+        SNAPSHOT_PHOTOTOOLS_DRAWER,
+        SNAPSHOT_POSER_DRAWER,
+        SNAPSHOT_QUICK_PREFS_DRAWER,
+        SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
+        SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
+    )
+}
+
+/**
+ * Curated Roborazzi visual snapshot suite covering:
+ * - [DesktopWorkspaceShell] (`DesktopChrome`) in dark and light palettes
+ * - [ThemedBottomSheet] adaptive branches (`BOTTOM_SHEET`, `TRAILING_SIDE_SHEET`,
+ *   `CENTERED_MODAL`, and two-column `CREATIVE_STUDIO`)
+ * - Core dialogs ([ThemedDialog] dark/light, [ConfirmDestructiveDialog], [LslScriptEditorDialog],
+ *   [EepEditorDialog])
+ * - Core drawers ([PhototoolsDrawer], [PoserDrawer], [QuickPrefsDrawer])
+ * - [WorldDockedViewportHostFrame] (`WorldOverlaySheetHost`) in docked and trailing-drawer modes
+ *
+ * Baseline environment:
+ * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
+ *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`), UTC timezone, reduced motion, and a 1% perceptual
+ *   diff threshold (`changeThreshold = 0.01f`).
+ *
+ * Local commands:
+ * - Record / update golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --tests "*OverlayAndDesktopVisualSnapshotTest" --dependency-verification=strict`
+ * - Verify against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --tests "*OverlayAndDesktopVisualSnapshotTest" --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class OverlayAndDesktopVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var previousTimeZone: TimeZone
+
+    private val darkPalette: PaletteDef by lazy { Palettes.ALL.first() }
+    private val lightPalette: PaletteDef by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 6,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
+        repeat(frameCount) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun snapshotOutputPath(fileName: String): String = File(
+        roborazziSystemPropertyOutputDirectory(),
+        fileName,
+    ).path
+
+    private fun captureRoot(fileName: String, settleTimeMs: Long = 0L) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        composeRule.onRoot().captureRoboImage(
+            filePath = snapshotOutputPath(fileName),
+            roborazziOptions = SNAPSHOT_OPTIONS,
+        )
+    }
+
+    private fun captureDialogOrRoot(fileName: String, settleTimeMs: Long = 300L) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
+        if (dialogs.isNotEmpty()) {
+            composeRule.onNode(isDialog()).captureRoboImage(
+                filePath = snapshotOutputPath(fileName),
+                roborazziOptions = SNAPSHOT_OPTIONS,
+            )
+        } else {
+            composeRule.onRoot().captureRoboImage(
+                filePath = snapshotOutputPath(fileName),
+                roborazziOptions = SNAPSHOT_OPTIONS,
+            )
+        }
+    }
+
+    @Composable
+    private fun DesktopChromeSnapshotHost(
+        palette: PaletteDef,
+        app: TestLinkpointApp,
+    ) {
+        CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.DEFAULT) {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 2,500",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                    ),
+                )
+                DesktopWorkspaceShell(state = state) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Ahern · Desktop Workspace",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                text = "32dp menu bar + 40dp taskbar with scaled typography tokens.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun AdaptiveSheetSnapshotHost(
+        title: String,
+        subtitle: String,
+        archetype: AdaptiveSheetArchetype,
+        onSpecObserved: (AdaptiveSheetPresentation, Boolean) -> Unit,
+    ) {
+        CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = title,
+                        subtitle = subtitle,
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        archetype = archetype,
+                    ) {
+                        val spec = LocalAdaptiveSheetSpec.current
+                        onSpecObserved(spec.presentation, spec.twoColumn)
+                        if (spec.twoColumn) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "Controls & Presets",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(
+                                        text = "Presentation: ${spec.presentation.name}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Text(
+                                        text = "Two-column Creative Studio layout active.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Live Preview Pane",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            text = "Palette tokens, card geometry, and typography preview.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Presentation: ${spec.presentation.name}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "Adaptive sheet body verified across phone, tablet, and desktop breakpoints.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellDarkSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(palette = darkPalette, app = app)
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellLightSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(palette = lightPalette, app = app)
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetPhoneBottomSheetSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "World HUD Drawer",
+                subtitle = "Phone Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun themedBottomSheetTabletTrailingSideSheetSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "Notecard Reader",
+                subtitle = "Tablet Trailing Side Sheet",
+                archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_TRAILING_SIDE,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun themedBottomSheetDesktopCenteredModalSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "Notecard Reader",
+                subtitle = "Desktop Centered Modal",
+                archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CENTERED_MODAL,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun themedBottomSheetCreativeStudioTwoColumnSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "Theme Studio",
+                subtitle = "Two-Column Creative Studio",
+                archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CREATIVE_STUDIO_TWO_COLUMN,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
+        assertTrue("Expected twoColumn=true for CREATIVE_STUDIO on 1024dp", observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogDarkSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    ThemedDialog(
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_DARK)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogLightSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = lightPalette, layout = LayoutPacks.DEFAULT) {
+                    ThemedDialog(
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LIGHT)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun confirmDestructiveDialogSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    ConfirmDestructiveDialog(
+                        title = "Clear Texture Cache",
+                        message = "This removes all cached textures and meshes from local storage.",
+                        confirmLabel = "Clear Cache",
+                        onConfirm = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lslScriptEditorDialogSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scriptItem = InventoryItem(
+            id = UUID.fromString("99999999-1111-2222-3333-444444444444"),
+            parentId = UUID.fromString("99999999-0000-0000-0000-000000000001"),
+            name = "Greeter.lsl",
+            assetType = 10,
+            invType = 10,
+            description = "Region welcome greeter script",
+            assetId = UUID.fromString("99999999-5555-6666-7777-888888888888"),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = scriptItem,
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun eepEditorDialogSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        EepEditorDialog(
+                            host = app.host,
+                            onDismiss = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_EEP_EDITOR_DIALOG)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun phototoolsDrawerSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        PhototoolsDrawer(
+                            host = app.host,
+                            cameraRig = null,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_PHOTOTOOLS_DRAWER)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun poserDrawerSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        PoserDrawer(
+                            host = app.host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                            hasCameraHardwareOverride = false,
+                        )
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_POSER_DRAWER)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun quickPrefsDrawerSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        QuickPrefsDrawer(
+                            host = app.host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_QUICK_PREFS_DRAWER)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun worldOverlaySheetHostDockedSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldDockedViewportHostFrame(
+                                dockedDetent = DockedViewportDetent.COMPACT,
+                                viewportMaxHeight = 800.dp,
+                                effectiveDockMaxHeight = 420.dp,
+                                dockedTrailingDrawerActive = false,
+                                isDockedDragging = false,
+                                dockedDragDeltaPx = 0f,
+                                onDockedDragDeltaChange = {},
+                                onDockedDragStarted = {},
+                                onDockedDragEnded = {},
+                                onApplyDetent = {},
+                                onDismissDockedTool = {},
+                                reducedMotion = true,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            ) {
+                                QuickPrefsDrawer(
+                                    host = app.host,
+                                    onClose = {},
+                                    embeddedInSheet = true,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldOverlaySheetHostTrailingDrawerSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldDockedViewportHostFrame(
+                                dockedDetent = DockedViewportDetent.EXPANDED,
+                                viewportMaxHeight = 768.dp,
+                                effectiveDockMaxHeight = 720.dp,
+                                dockedTrailingDrawerActive = true,
+                                isDockedDragging = false,
+                                dockedDragDeltaPx = 0f,
+                                onDockedDragDeltaChange = {},
+                                onDockedDragStarted = {},
+                                onDockedDragEnded = {},
+                                onApplyDetent = {},
+                                onDismissDockedTool = {},
+                                reducedMotion = true,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            ) {
+                                QuickPrefsDrawer(
+                                    host = app.host,
+                                    onClose = {},
+                                    embeddedInSheet = true,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING)
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}

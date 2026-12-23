@@ -24,7 +24,6 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -32,7 +31,6 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
 import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.HttpAisTransport
-import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
@@ -110,11 +108,7 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
-import app.linkpoint.core.tools.GestureAuthoringError
-import app.linkpoint.core.tools.GestureAuthoringIoException
-import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
-import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.LovenseConfig
@@ -150,25 +144,11 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
 import java.util.PriorityQueue
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -352,6 +332,8 @@ class ViewerSession(
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    private val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
+    private val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -3825,6 +3807,10 @@ class ViewerSession(
         _activeOutfitOperationFolderId.value = null
         _isOutfitMutationBusy.value = false
         resetPresenceState()
+        val snapshotBeforeReset = _inventory.value
+        if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+            onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        }
         updateInventoryState { _, index ->
             index.clear()
             folderChildrenIndex.clear()
@@ -14326,13 +14312,16 @@ class ViewerSession(
     }
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        if (cached != null) return cached
+        if (cached != null) {
+            onNotecardCached?.invoke(assetId)
+            return cached
+        }
+        requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -14345,6 +14334,7 @@ class ViewerSession(
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
         }
+        onNotecardCached?.invoke(assetId)
         return r.body
     }
 
@@ -23700,6 +23690,7 @@ class ViewerSession(
             r.body
         }
         val text = ToolsNotecardParser.parseText(bytes)
+        onNotecardCached?.invoke(assetId)
         return text to ToolsNotecardParser.extractSlurls(text)
     }
 
