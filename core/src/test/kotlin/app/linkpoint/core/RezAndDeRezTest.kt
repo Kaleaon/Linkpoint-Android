@@ -11,9 +11,12 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -1764,6 +1767,260 @@ class RezAndDeRezTest {
             } finally {
                 noticesDeferred.cancel()
             }
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun returnObjectTracksTransactionRefreshesLostAndFoundSkipsOtherOwnersAndReportsFailure() = runBlocking {
+        val sim = FakeSim()
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000016")
+        val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/cap/fetch")).toByteArray(),
+                )
+
+                url.endsWith("/cap/fetch") -> {
+                    val parsed = Llsd.parseXml(body) as? Map<*, *>
+                    val reqFolders = (parsed?.get("folders") as? List<*>)
+                        ?.mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                        .orEmpty()
+                    fetchedFolders.addAll(reqFolders)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to reqFolders.map { fid ->
+                                    mapOf(
+                                        "folder_id" to fid,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to emptyList<Any>(),
+                                    )
+                                },
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        fun readDeRezPacket(packet: ByteArray): Triple<Int, UUID, UUID> {
+            val r = WireReader(packet)
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.uuid() // GroupID
+            val destination = r.u8()
+            val destFolderId = r.uuid()
+            val txId = r.uuid()
+            return Triple(destination, destFolderId, txId)
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = buildLogin(sim, "https://sim.test/seed").copy(
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1),
+                ),
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+            // Pre-load Lost and Found so we can observe stale-marking and force-refresh.
+            session.fetchInventoryFolder(lostAndFoundId)
+            assertTrue(lostAndFoundId in session.inventory.value.loaded)
+
+            val selfLocalId = 301L
+            val otherDirectLocalId = 302L
+            val otherFromMapLocalId = 303L
+            val otherOwnerId = UUID.fromString("99999999-1111-4111-8111-111111111111")
+            val otherFromMapFullId = UUID.fromString("99999999-2222-4222-8222-222222222222")
+
+            session.scene.putForTest(
+                SimObject(localId = selfLocalId, fullId = UUID.randomUUID(), ownerId = sim.agent),
+            )
+            session.scene.putForTest(
+                SimObject(localId = otherDirectLocalId, fullId = UUID.randomUUID(), ownerId = otherOwnerId),
+            )
+            session.scene.putForTest(
+                SimObject(localId = otherFromMapLocalId, fullId = otherFromMapFullId, ownerId = null),
+            )
+            session.handleObjectPropertiesFamily(
+                Incoming.ObjectPropertiesFamily(
+                    requestFlags = 0L,
+                    objectId = otherFromMapFullId,
+                    ownerId = otherOwnerId,
+                    groupId = Messages.NULL_UUID,
+                    name = "Visitor Prim",
+                    description = "",
+                    baseMask = 0x7FFFFFFFL,
+                    ownerMask = 0x7FFFFFFFL,
+                    groupMask = 0x7FFFFFFFL,
+                    everyoneMask = 0x7FFFFFFFL,
+                    nextOwnerMask = 0x7FFFFFFFL,
+                    saleType = 0,
+                    salePrice = 0,
+                    lastOwnerId = Messages.NULL_UUID,
+                ),
+            )
+            session.flushPendingObjectMetadata()
+            assertEquals(otherOwnerId, session.objectOwners.value[otherFromMapFullId])
+
+            // 1. Self-owned returnObject marks Lost and Found stale and refreshes type 16 on DeRezAck(success = true).
+            sim.packets.clear()
+            fetchedFolders.clear()
+            session.returnObject(selfLocalId)
+            val (selfDest, selfDestFolder, selfTxId) = readDeRezPacket(sim.awaitPacket(Msg.DeRezObject))
+            assertEquals(Messages.DEST_RETURN_TO_OWNER, selfDest)
+            assertEquals(Messages.NULL_UUID, selfDestFolder)
+            assertNotEquals(Messages.NULL_UUID, selfTxId)
+            assertFalse("Self-owned returnObject must mark Lost and Found stale", lostAndFoundId in session.inventory.value.loaded)
+
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(selfTxId).bool(true).toByteArray(), true))
+            val _ = session.inventory.awaitState(what = "Lost and Found refreshed after DeRezAck") { lostAndFoundId in it.loaded }
+            assertTrue("Expected Lost and Found (type 16) to be fetched", lostAndFoundId in fetchedFolders)
+            assertFalse("Objects (type 6) must not be fetched for returnObject", objectsId in fetchedFolders)
+
+            // 2. Other-resident returnObject (both via SimObject.ownerId and via _objectOwners) skips local folder fetches.
+            sim.packets.clear()
+            fetchedFolders.clear()
+            session.returnObject(otherDirectLocalId)
+            val (_, _, otherDirectTxId) = readDeRezPacket(sim.awaitPacket(Msg.DeRezObject))
+            assertTrue("Other-resident returnObject must not mark Lost and Found stale", lostAndFoundId in session.inventory.value.loaded)
+
+            sim.packets.clear()
+            session.returnObject(otherFromMapLocalId)
+            val (_, _, otherMapTxId) = readDeRezPacket(sim.awaitPacket(Msg.DeRezObject))
+            assertTrue("Other-resident returnObject via objectOwners must not mark Lost and Found stale", lostAndFoundId in session.inventory.value.loaded)
+
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(otherDirectTxId).bool(true).toByteArray(), true))
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(otherMapTxId).bool(true).toByteArray(), true))
+
+            // 3. DeRezAck(success = false) for returnObject emits "Could not return object" notice (and serves as an ordered barrier).
+            sim.packets.clear()
+            session.returnObject(otherDirectLocalId)
+            val (_, _, failTxId) = readDeRezPacket(sim.awaitPacket(Msg.DeRezObject))
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(failTxId).bool(false).toByteArray(), true))
+            val errEntry = session.chat.awaitStateValue(what = "Could not return object chat") { lines ->
+                lines.lastOrNull { it.text.contains("Could not return object", ignoreCase = true) }
+            }
+            assertTrue(errEntry.text.contains("rejected", ignoreCase = true))
+            assertTrue("Other-resident returnObject must not fetch any local inventory folders", fetchedFolders.isEmpty())
+            assertTrue(lostAndFoundId in session.inventory.value.loaded)
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun returnObjectResolvesLostAndFoundOnDeRezAckWhenUncachedAtCallTime() = runBlocking {
+        val sim = FakeSim()
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000016")
+        val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/cap/fetch")).toByteArray(),
+                )
+
+                url.endsWith("/cap/fetch") -> {
+                    val parsed = Llsd.parseXml(body) as? Map<*, *>
+                    val reqFolders = (parsed?.get("folders") as? List<*>)
+                        ?.mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+                        .orEmpty()
+                    fetchedFolders.addAll(reqFolders)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to reqFolders.map { fid ->
+                                    val categories = if (fid == rootId) {
+                                        listOf(
+                                            mapOf(
+                                                "category_id" to lostAndFoundId,
+                                                "parent_id" to rootId,
+                                                "name" to "Lost And Found",
+                                                "type_default" to 16,
+                                                "version" to 1,
+                                            ),
+                                        )
+                                    } else {
+                                        emptyList()
+                                    }
+                                    mapOf(
+                                        "folder_id" to fid,
+                                        "categories" to categories,
+                                        "items" to emptyList<Any>(),
+                                    )
+                                },
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val minimalLogin = buildLogin(sim, "https://sim.test/seed").copy(
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                ),
+            )
+            session.connect(minimalLogin)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            assertNull(session.inventory.value.folders[lostAndFoundId])
+
+            // Unknown object (target.obj == null) defaults refreshLocalFolder = true and tracks destFolderType = 16.
+            sim.packets.clear()
+            session.returnObject(401L)
+            val body = sim.awaitPacket(Msg.DeRezObject)
+            val r = WireReader(body)
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.uuid() // GroupID
+            assertEquals(Messages.DEST_RETURN_TO_OWNER, r.u8())
+            assertEquals(Messages.NULL_UUID, r.uuid())
+            val txId = r.uuid()
+
+            // Discover Lost and Found via root fetch before DeRezAck arrives.
+            session.fetchInventoryFolder(rootId)
+            assertNotNull(session.inventory.value.folders[lostAndFoundId])
+            assertFalse(lostAndFoundId in session.inventory.value.loaded)
+
+            fetchedFolders.clear()
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(txId).bool(true).toByteArray(), true))
+            val _ = session.inventory.awaitState(what = "Lost and Found loaded after DeRezAck") { lostAndFoundId in it.loaded }
+            assertTrue("Expected Lost and Found (type 16) to be fetched", lostAndFoundId in fetchedFolders)
+            assertFalse("Objects (type 6) must not be fetched", objectsId in fetchedFolders)
         } finally {
             try {
                 session.logout()

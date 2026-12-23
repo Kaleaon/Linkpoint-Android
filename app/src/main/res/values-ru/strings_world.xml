@@ -3370,7 +3370,12 @@
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Ошибка импорта после %1$d прима: %2$s</item>
+        <item quantity="few">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>

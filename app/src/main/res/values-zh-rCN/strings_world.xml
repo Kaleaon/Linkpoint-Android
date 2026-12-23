@@ -3013,7 +3013,9 @@
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">导入 %1$d 个图元后失败：%2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
