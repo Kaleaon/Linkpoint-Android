@@ -467,7 +467,10 @@
     <string name="phototools_split_compare">分割</string>
     <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
     <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_constrained_device">制約のある端末ではライブ分割を利用できません。比較を長押しして確認してください。</string>
     <string name="phototools_split_fallback_gles">ライブ分割にはFilamentが必要です。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_gpu_overload">GPU負荷が高いためライブ分割を一時停止します。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_post_processing">ポストプロセス非対応のためライブ分割を利用できません。比較を長押しして確認してください。</string>
     <string name="phototools_split_fallback_stereo">ステレオプレビュー中はライブ分割を利用できません。比較を長押しして確認してください。</string>
     <string name="phototools_split_fallback_thermal">冷却中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
     <string name="planet_action_backward_cd">後退</string>

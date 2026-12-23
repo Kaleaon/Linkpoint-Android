@@ -366,4 +366,197 @@ class DndPresenceSyncControllerTest {
         assertFalse(controller.busySetByOsDndSync.value)
         assertEquals(listOf(PresenceStatus.BUSY, PresenceStatus.ONLINE), transitions)
     }
+
+    @Test
+    fun loginWithActiveOsDndSkipsOfflineUpdateAndAppliesBusyOnceConnected() = runTest(StandardTestDispatcher()) {
+        val osDnd = MutableStateFlow(true)
+        val syncEnabled = MutableStateFlow(true)
+        val connected = MutableStateFlow(false)
+        var status = PresenceStatus.ONLINE
+        val transitions = mutableListOf<PresenceStatus>()
+
+        val controller = DndPresenceSyncController(
+            scope = backgroundScope,
+            osDndActive = osDnd,
+            syncEnabled = syncEnabled,
+            currentStatus = { status },
+            onApplyOsDndPresence = { next ->
+                status = next
+                transitions += next
+            },
+            isSessionConnected = connected,
+        )
+        controller.start()
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        // While disconnected, no presence transition is applied and ownership is not claimed.
+        assertEquals(PresenceStatus.ONLINE, status)
+        assertTrue(transitions.isEmpty())
+        assertFalse(controller.busySetByOsDndSync.value)
+
+        // Login succeeds -> session becomes connected, debounces 500 ms, then applies Busy.
+        connected.value = true
+        advanceTimeBy(499L)
+        runCurrent()
+        assertEquals(PresenceStatus.ONLINE, status)
+        assertTrue(transitions.isEmpty())
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(PresenceStatus.BUSY, status)
+        assertEquals(listOf(PresenceStatus.BUSY), transitions)
+        assertTrue(controller.busySetByOsDndSync.value)
+    }
+
+    @Test
+    fun logoutAndReLoginWhileOsDndRemainsActiveReappliesBusy() = runTest(StandardTestDispatcher()) {
+        val osDnd = MutableStateFlow(true)
+        val syncEnabled = MutableStateFlow(true)
+        val connected = MutableStateFlow(true)
+        var status = PresenceStatus.ONLINE
+        val transitions = mutableListOf<PresenceStatus>()
+
+        val controller = DndPresenceSyncController(
+            scope = backgroundScope,
+            osDndActive = osDnd,
+            syncEnabled = syncEnabled,
+            currentStatus = { status },
+            onApplyOsDndPresence = { next ->
+                status = next
+                transitions += next
+            },
+            isSessionConnected = connected,
+        )
+        controller.start()
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(PresenceStatus.BUSY, status)
+        assertEquals(listOf(PresenceStatus.BUSY), transitions)
+        assertTrue(controller.busySetByOsDndSync.value)
+
+        // Explicit logout resets session presence to ONLINE and disconnects.
+        connected.value = false
+        status = PresenceStatus.ONLINE
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(PresenceStatus.ONLINE, status)
+        assertEquals(listOf(PresenceStatus.BUSY), transitions)
+
+        // Fresh re-login with OS DND still active reconciles back to BUSY.
+        connected.value = true
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(PresenceStatus.BUSY, status)
+        assertEquals(listOf(PresenceStatus.BUSY, PresenceStatus.BUSY), transitions)
+        assertTrue(controller.busySetByOsDndSync.value)
+    }
+
+    @Test
+    fun reconnectRestoresOnlineWhenOsDndEndedOfflineAndAvoidsDuplicateBusyWhenStillActive() = runTest(StandardTestDispatcher()) {
+        val osDnd = MutableStateFlow(true)
+        val syncEnabled = MutableStateFlow(true)
+        val connected = MutableStateFlow(true)
+        var status = PresenceStatus.ONLINE
+        val transitions = mutableListOf<PresenceStatus>()
+
+        val controller = DndPresenceSyncController(
+            scope = backgroundScope,
+            osDndActive = osDnd,
+            syncEnabled = syncEnabled,
+            currentStatus = { status },
+            onApplyOsDndPresence = { next ->
+                status = next
+                transitions += next
+            },
+            isSessionConnected = connected,
+        )
+        controller.start()
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(PresenceStatus.BUSY, status)
+        assertTrue(controller.busySetByOsDndSync.value)
+        assertEquals(listOf(PresenceStatus.BUSY), transitions)
+
+        // 1. Transient disconnect while OS DND stays ON; reconnect restores BUSY snapshot.
+        connected.value = false
+        status = PresenceStatus.ONLINE
+        advanceTimeBy(600L)
+        runCurrent()
+        assertTrue(controller.busySetByOsDndSync.value)
+
+        status = PresenceStatus.BUSY // restored from reconnect snapshot before CONNECTED
+        connected.value = true
+        advanceTimeBy(600L)
+        runCurrent()
+        // No duplicate BUSY transition emitted, and OS DND ownership stays intact.
+        assertEquals(PresenceStatus.BUSY, status)
+        assertTrue(controller.busySetByOsDndSync.value)
+        assertEquals(listOf(PresenceStatus.BUSY), transitions)
+
+        // 2. Transient disconnect; OS DND turns OFF while offline; reconnect restores BUSY snapshot.
+        connected.value = false
+        status = PresenceStatus.ONLINE
+        advanceTimeBy(200L)
+        runCurrent()
+        osDnd.value = false
+        advanceTimeBy(600L)
+        runCurrent()
+        assertTrue(controller.busySetByOsDndSync.value)
+
+        status = PresenceStatus.BUSY // restored from reconnect snapshot before CONNECTED
+        connected.value = true
+        advanceTimeBy(600L)
+        runCurrent()
+        // Reconciles to ONLINE because OS DND turned off while disconnected.
+        assertEquals(PresenceStatus.ONLINE, status)
+        assertFalse(controller.busySetByOsDndSync.value)
+        assertEquals(listOf(PresenceStatus.BUSY, PresenceStatus.ONLINE), transitions)
+    }
+
+    @Test
+    fun reconnectPreservesManualBusySnapshotWhenOsDndTogglesOffline() = runTest(StandardTestDispatcher()) {
+        val osDnd = MutableStateFlow(false)
+        val syncEnabled = MutableStateFlow(true)
+        val connected = MutableStateFlow(true)
+        var status = PresenceStatus.BUSY
+        val transitions = mutableListOf<PresenceStatus>()
+
+        val controller = DndPresenceSyncController(
+            scope = backgroundScope,
+            osDndActive = osDnd,
+            syncEnabled = syncEnabled,
+            currentStatus = { status },
+            onApplyOsDndPresence = { next ->
+                status = next
+                transitions += next
+            },
+            isSessionConnected = connected,
+        )
+        controller.start()
+        advanceTimeBy(600L)
+        runCurrent()
+        assertFalse(controller.busySetByOsDndSync.value)
+
+        // Transient disconnect while manual BUSY is active; OS DND turns ON then OFF offline.
+        connected.value = false
+        status = PresenceStatus.ONLINE
+        advanceTimeBy(200L)
+        runCurrent()
+        osDnd.value = true
+        advanceTimeBy(600L)
+        runCurrent()
+        osDnd.value = false
+        advanceTimeBy(600L)
+        runCurrent()
+
+        // Reconnect restores manual BUSY snapshot.
+        status = PresenceStatus.BUSY
+        connected.value = true
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(PresenceStatus.BUSY, status)
+        assertFalse(controller.busySetByOsDndSync.value)
+        assertTrue(transitions.isEmpty())
+    }
 }
