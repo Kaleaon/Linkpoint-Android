@@ -2975,6 +2975,9 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolved.previewCardChrome)
         assertNotEquals(PreviewCardChrome.CRT_TERMINAL, resolved.previewCardChrome)
         assertEquals(1.dp, resolved.cardBorder?.width)
+        assertEquals(resolved.cardBorder, previewCardBorder(resolved, scheme, pack))
+        assertEquals(1.dp, previewCardBorder(resolved, scheme, pack)?.width)
+        assertEquals(0.dp, previewCardTopRuleWidth(resolved))
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3194,8 +3197,38 @@ class LookTokenAndControlContractTest {
                 val previewBorder = previewCardBorder(look, scheme, pack)
                 val previewTopRule = previewCardTopRuleWidth(look)
                 if (look.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
-                    assertNull("$tag SWISS_HAIRLINE preview must not draw 4-sided border", previewBorder)
-                    assertEquals("$tag SWISS_HAIRLINE preview must draw 1dp top rule", 1.dp, previewTopRule)
+                    assertEquals(
+                        "$tag SWISS_HAIRLINE preview border must honor ResolvedLook.cardBorder",
+                        look.cardBorder,
+                        previewBorder,
+                    )
+                    assertEquals(
+                        "$tag SWISS_HAIRLINE preview top rule must honor ResolvedLook.cardTopRuleWidth",
+                        look.cardTopRuleWidth,
+                        previewTopRule,
+                    )
+                    when (pack.look.card) {
+                        CardStyle.RULE -> {
+                            assertNull("$tag SWISS_HAIRLINE CardStyle.RULE preview must not draw 4-sided border", previewBorder)
+                            assertEquals("$tag SWISS_HAIRLINE CardStyle.RULE preview must draw 1dp top rule", 1.dp, previewTopRule)
+                        }
+
+                        CardStyle.QUIET -> {
+                            assertNull("$tag SWISS_HAIRLINE CardStyle.QUIET preview must not draw 4-sided border", previewBorder)
+                            assertEquals("$tag SWISS_HAIRLINE CardStyle.QUIET preview must have 0dp top rule", 0.dp, previewTopRule)
+                        }
+
+                        CardStyle.BOX -> {
+                            assertEquals(
+                                "$tag SWISS_HAIRLINE CardStyle.BOX preview must draw 1dp wireframe border",
+                                1.dp,
+                                previewBorder?.width,
+                            )
+                            assertEquals("$tag SWISS_HAIRLINE CardStyle.BOX preview must have 0dp top rule", 0.dp, previewTopRule)
+                        }
+
+                        else -> Unit
+                    }
                 } else {
                     assertEquals("$tag non-SWISS_HAIRLINE preview must have 0dp top rule", 0.dp, previewTopRule)
                 }
