@@ -5,7 +5,6 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -130,6 +129,7 @@ import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1128,7 +1128,7 @@ internal fun MapPortraitActionFooter(
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -1299,7 +1299,7 @@ private fun MapInspectorSheet(
                     }
                     Column(
                         modifier = scrollModifier,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         MapInspectorTeleportHeader(
                             host = host,
@@ -1443,7 +1443,7 @@ internal fun MapInspectorPeekHandle(
             .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
             .padding(vertical = 4.dp)
             .testTag("map_inspector_handle"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -1459,7 +1459,7 @@ internal fun MapInspectorPeekHandle(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = headerTitle,
@@ -1624,7 +1624,7 @@ private fun WorldMapCanvasPanel(
         } else {
             Modifier
                 .clip(mapLook.tileShape)
-                .border(1.dp, if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, mapLook.tileShape)
+                .themedBorder(color = if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, shape = mapLook.tileShape)
                 .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
@@ -1929,7 +1929,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -2016,13 +2016,13 @@ private fun WorldMapCanvasPanel(
                             start = 8.dp,
                             end = floatingSearchEndInset,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (placeFloatingSearchAndHudSideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             WorldMapFloatingSearchBar(
                                 destination = destination,
@@ -2305,7 +2305,7 @@ internal fun WorldMapFloatingSearchBar(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedTextField(
                 value = destination,
@@ -2378,7 +2378,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     SkeletonCardList(
                         count = 2,
@@ -2722,7 +2722,7 @@ internal fun MapDestinationBar(
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 destinationField(Modifier.fillMaxWidth())
                 ThemedFlowActionRow(
@@ -2737,7 +2737,7 @@ internal fun MapDestinationBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 destinationField(Modifier.weight(1f))
                 findButton()
@@ -3052,10 +3052,7 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
-            .border(
-                width = if (isCurrent) 2.dp else 0.5.dp,
-                color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
-            )
+            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f), width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->
                     val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
@@ -3547,7 +3544,7 @@ internal fun MiniMapView(
         modifier = modifier
             .widthIn(max = 320.dp)
             .testTag("map_mini_view"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MiniMapCoordsPanel(
@@ -3564,7 +3561,7 @@ internal fun MiniMapView(
                     .size(miniSize)
                     .align(Alignment.CenterHorizontally)
                     .clip(look.tileShape)
-                    .border(1.dp, if (isPipBoy) pipBoyAccent else cs.outlineVariant, look.tileShape)
+                    .themedBorder(color = if (isPipBoy) pipBoyAccent else cs.outlineVariant, shape = look.tileShape)
                     .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
                     .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
                     .testTag("map_mini_canvas"),

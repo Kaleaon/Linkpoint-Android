@@ -170,7 +170,7 @@ fun LanguagePickerSheet(
                     .weight(1f)
                     .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 if (showSystemDefault) {
                     item(key = "language_option_system") {
@@ -242,7 +242,7 @@ private fun LanguagePickerRow(
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
