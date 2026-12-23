@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
@@ -36,9 +37,12 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
+import app.linkpoint.viewer.world.gles.runGlesConstrainedTierOffscreenRelease
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -2311,6 +2315,288 @@ class GlesLocalProbeAndPlanarMirrorTest {
                 allowDynamicRecapture = true,
             ),
         )
+    }
+
+    @Test
+    fun planarMirrorReleasesAllocatedTargetsWhenBalancedBudgetDisablesMirrors() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        assertTrue(
+            "Expected planar mirror pass to allocate FBO targets",
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = true, restoreFbo = 0),
+        )
+        assertTrue(mirrorPass.hasAllocatedTargets)
+        assertTrue("Expected non-zero mirror target bytes", mirrorPass.allocatedTargetBytes > 0L)
+
+        val governor = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD)
+        var budget = governor.currentSnapshot
+        repeat(60) {
+            if (budget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED) return@repeat
+            budget = governor.recordFrameTimeNanos(
+                frameDurationNanos = 30_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, budget.tier)
+        assertTrue("BALANCED tier keeps optional post FX enabled", budget.allowOptionalPostFx)
+        assertFalse("BALANCED tier disables planar mirrors", budget.allowPlanarMirrors)
+
+        val canRunMirror = GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = budget.allowOptionalPostFx,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            isolatedLocalId = null,
+            hasReflectionProbes = true,
+            deviceTier = DeviceTier.STANDARD,
+            allowPlanarMirrorsBudget = budget.allowPlanarMirrors,
+        )
+        assertFalse(canRunMirror)
+
+        val released = handleGlesPlanarMirrorDisabled(
+            canRunMirror = canRunMirror,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = mirrorPass::markSkippedThisFrame,
+        )
+        assertTrue("Expected allocated mirror targets to be released under BALANCED load", released)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertFalse(mirrorPass.isReadyThisFrame)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+        assertEquals(1, gl.deletedFbos.size)
+        assertEquals(1, gl.deletedTextures.size)
+        assertEquals(1, gl.deletedRenderbuffers.size)
+    }
+
+    @Test
+    fun planarMirrorReleasesAllocatedTargetsOnProbeLessRegionTransitionAndSkipsWhenUnallocated() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        assertTrue(
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = false, restoreFbo = 0),
+        )
+        assertTrue(mirrorPass.hasAllocatedTargets)
+
+        val canRunMirror = GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = true,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            isolatedLocalId = null,
+            hasReflectionProbes = false,
+            deviceTier = DeviceTier.HIGH_END,
+            allowPlanarMirrorsBudget = true,
+        )
+        assertFalse(canRunMirror)
+
+        var skipCalls = 0
+        val released = handleGlesPlanarMirrorDisabled(
+            canRunMirror = canRunMirror,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = {
+                skipCalls++
+                mirrorPass.markSkippedThisFrame()
+            },
+        )
+        assertTrue(released)
+        assertEquals(0, skipCalls)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+
+        // Calling again when already unallocated must mark skipped without issuing extra GL deletes.
+        val releasedAgain = handleGlesPlanarMirrorDisabled(
+            canRunMirror = false,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = {
+                skipCalls++
+                mirrorPass.markSkippedThisFrame()
+            },
+        )
+        assertFalse(releasedAgain)
+        assertEquals(1, skipCalls)
+        assertEquals(1, gl.deletedFbos.size)
+
+        // When canRunMirror is true, the disabled helper must be a no-op.
+        val noOpWhenEnabled = handleGlesPlanarMirrorDisabled(
+            canRunMirror = true,
+            hasAllocatedTargets = true,
+            releaseTargets = { error("releaseTargets must not run when canRunMirror is true") },
+            markSkippedThisFrame = { error("markSkippedThisFrame must not run when canRunMirror is true") },
+        )
+        assertFalse(noOpWhenEnabled)
+    }
+
+    @Test
+    fun constrainedTierDowngradeReleasesAllOffscreenFboTargetsAndRefreshesStats() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        val probePass = gl.createProbePass(isEs3 = true)
+        assertTrue(
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = true, restoreFbo = 0),
+        )
+        val probeParams = testProbe()
+        val _ = probePass.stepAndRender(
+            probeLocalId = 42L,
+            probeCenter = Vec3(128f, 128f, 25f),
+            probe = probeParams,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 128f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = true,
+            wantHdrColorTarget = true,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 1920,
+        ) { _, _, _ -> }
+        assertTrue(mirrorPass.hasAllocatedTargets)
+        assertTrue(probePass.hasAllocatedTargets)
+
+        val events = mutableListOf<String>()
+        val released = runGlesConstrainedTierOffscreenRelease(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets || probePass.hasAllocatedTargets,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.OK
+            },
+            releaseOffscreenTargets = {
+                events += "releasePostBloom"
+                events += "releaseWaterReflection"
+                probePass.releaseTargets()
+                events += "releaseLocalProbe"
+                mirrorPass.releaseTargets()
+                events += "releasePlanarMirror"
+            },
+            resetLocalProbeBinding = { events += "resetLocalProbeBinding" },
+            refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
+            onContextLost = { events += "onContextLost" },
+        )
+
+        assertTrue(released)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertFalse(probePass.hasAllocatedTargets)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+        assertEquals(0L, probePass.allocatedTargetBytes)
+        assertEquals(
+            listOf(
+                "resetLocalProbeBinding",
+                "makeCurrent",
+                "releasePostBloom",
+                "releaseWaterReflection",
+                "releaseLocalProbe",
+                "releasePlanarMirror",
+                "refreshGpuMemoryStats",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun constrainedTierDowngradeIsSafeNoOpWhenUnallocatedNoContextOrNonConstrained() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val events = mutableListOf<String>()
+            val released = runGlesConstrainedTierOffscreenRelease(
+                nextTier = tier,
+                glInitialized = true,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    events += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { events += "release" },
+                resetLocalProbeBinding = { events += "resetProbe" },
+                refreshGpuMemoryStats = { events += "refreshStats" },
+                onContextLost = { events += "contextLost" },
+            )
+            assertFalse("Non-CONSTRAINED tier $tier must not tear down offscreen FBOs", released)
+            assertTrue("Non-CONSTRAINED tier $tier must emit no events", events.isEmpty())
+        }
+
+        val unallocatedEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                hasAllocatedTargets = false,
+                makeCurrentStatus = {
+                    unallocatedEvents += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { unallocatedEvents += "release" },
+                resetLocalProbeBinding = { unallocatedEvents += "resetProbe" },
+                refreshGpuMemoryStats = { unallocatedEvents += "refreshStats" },
+                onContextLost = { unallocatedEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe"), unallocatedEvents)
+
+        val uninitEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = false,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    uninitEvents += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { uninitEvents += "release" },
+                resetLocalProbeBinding = { uninitEvents += "resetProbe" },
+                refreshGpuMemoryStats = { uninitEvents += "refreshStats" },
+                onContextLost = { uninitEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe"), uninitEvents)
+
+        for (status in listOf(GlesEglStatus.NOT_READY, GlesEglStatus.SURFACE_ERROR)) {
+            val noCtxEvents = mutableListOf<String>()
+            assertFalse(
+                runGlesConstrainedTierOffscreenRelease(
+                    nextTier = DeviceTier.CONSTRAINED,
+                    glInitialized = true,
+                    hasAllocatedTargets = true,
+                    makeCurrentStatus = {
+                        noCtxEvents += "makeCurrent:$status"
+                        status
+                    },
+                    releaseOffscreenTargets = { noCtxEvents += "release" },
+                    resetLocalProbeBinding = { noCtxEvents += "resetProbe" },
+                    refreshGpuMemoryStats = { noCtxEvents += "refreshStats" },
+                    onContextLost = { noCtxEvents += "contextLost" },
+                ),
+            )
+            assertEquals(listOf("resetProbe", "makeCurrent:$status"), noCtxEvents)
+        }
+
+        val contextLostEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    contextLostEvents += "makeCurrent"
+                    GlesEglStatus.CONTEXT_LOST
+                },
+                releaseOffscreenTargets = { contextLostEvents += "release" },
+                resetLocalProbeBinding = { contextLostEvents += "resetProbe" },
+                refreshGpuMemoryStats = { contextLostEvents += "refreshStats" },
+                onContextLost = { contextLostEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe", "makeCurrent", "contextLost"), contextLostEvents)
     }
 
     // -------------------------------------------------------------------------

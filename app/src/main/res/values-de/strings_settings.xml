@@ -529,6 +529,12 @@
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
     <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
     <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
+    <string name="settings_background_exact_alarm_allowed">Erlaubt — Linkpoint kann im Doze-Modus genaue 25-Sekunden-Keepalive-Alarme im Hintergrund planen. Zum Überprüfen der Systemeinstellungen tippen.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Erlaubt</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Eingeschränkt</string>
+    <string name="settings_background_exact_alarm_restricted">Eingeschränkt — Android verzögert im Doze-Modus möglicherweise 25-Sekunden-Keepalive-Alarme und trennt inaktive Sitzungen. Tippen, um Wecker &amp; Erinnerungen zu erlauben.</string>
+    <string name="settings_background_exact_alarm_title">Wecker &amp; Erinnerungen</string>
+    <string name="settings_background_exact_alarm_unavailable">Die Einstellungen für Wecker &amp; Erinnerungen konnten nicht automatisch geöffnet werden. Öffne die Android-Einstellungen, wähle Apps, dann Linkpoint und erlaube Wecker &amp; Erinnerungen.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
@@ -789,6 +795,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>
     <string name="settings_connection_subtitle_battery_restricted">Batterie eingeschränkt</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie uneingeschränkt</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Wecker erlaubt</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Wecker eingeschränkt</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
     <string name="settings_controller_action_short_crouch_fly_down">Ducken / Runter</string>

@@ -33,6 +33,7 @@ import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesPostPassTelemetrySnapshot
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesSkipFrameStatsTracker
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
@@ -868,5 +869,88 @@ class GlesDiagnosticsTelemetryTest {
         } finally {
             app.linkpoint.core.diagnostics.CoreTrace.bridge = prevBridge
         }
+    }
+
+    @Test
+    fun glesPostPassTelemetryForwardsBloomClampFogFlagsAndSkipFrameCounters() {
+        val postPass = GlesPostPassTelemetrySnapshot()
+        postPass.update(
+            usePostComposite = true,
+            toneMapper = ToneMapperCurve.ACES,
+            runBloom = true,
+            appliedBloomStrength = 0.28f,
+            bloomLevels = 4,
+            godRaysActive = true,
+            godRaysStrength = 0.35f,
+            refractionPassActive = true,
+            bloomHighlightClamp = 6.5f,
+            viewFogEnabled = true,
+            viewFogIblColor = true,
+        )
+
+        val skipStats = GlesSkipFrameStatsTracker()
+        skipStats.recordIdle()
+        skipStats.recordIdle()
+        skipStats.recordSpurious()
+        skipStats.recordDisplayStuffed()
+        skipStats.recordReclaimMemory()
+        skipStats.recordReclaimMemory()
+        skipStats.recordReclaimMemory()
+
+        val pipeline = postPass.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = true,
+            maxRenderScalePercent = 90,
+            auroraSkyActive = true,
+            shaderVariantsWarmed = 12,
+            shaderVariantsScheduled = 16,
+            skipFrameIdleCount = skipStats.idleCount,
+            skipFrameSpuriousCount = skipStats.spuriousCount,
+            skipFrameDisplayStuffedCount = skipStats.displayStuffedCount,
+            skipFrameReclaimMemoryCount = skipStats.reclaimMemoryCount,
+        )
+
+        assertEquals(6.5f, pipeline.bloomHighlightClamp!!, 1e-4f)
+        assertEquals(true, pipeline.viewFogEnabled)
+        assertEquals(true, pipeline.viewFogIblColor)
+        assertEquals(2L, pipeline.skipFrameIdleCount)
+        assertEquals(1L, pipeline.skipFrameSpuriousCount)
+        assertEquals(1L, pipeline.skipFrameDisplayStuffedCount)
+        assertEquals(3L, pipeline.skipFrameReclaimMemoryCount)
+
+        postPass.reset()
+        assertEquals(0f, postPass.bloomHighlightClamp, 1e-4f)
+        assertFalse(postPass.viewFogEnabled)
+        assertFalse(postPass.viewFogIblColor)
+    }
+
+    @Test
+    fun filamentDrawLoadAccumulatorSumsAllRenderPassesAndClampsNegatives() {
+        val acc = FilamentDrawLoadAccumulator()
+        val res = acc.populate(
+            primAndAvatarDrawCalls = 40,
+            primAndAvatarTriangles = 12_000,
+            terrainDrawCalls = 8,
+            terrainTriangles = 16_384,
+            skyAndWaterDrawCalls = 4,
+            skyAndWaterTriangles = 1_200,
+            particleDrawCalls = 3,
+            particleTriangles = 600,
+            hudDrawCalls = 5,
+            hudTriangles = 420,
+        )
+        assertEquals(acc, res)
+        assertEquals(60, acc.drawCalls)
+        assertEquals(30_604, acc.triangleCount)
+
+        // Negative values must be clamped to 0 rather than reducing totals.
+        val _ = acc.populate(
+            primAndAvatarDrawCalls = 10,
+            primAndAvatarTriangles = 500,
+            terrainDrawCalls = -2,
+            terrainTriangles = -100,
+        )
+        assertEquals(10, acc.drawCalls)
+        assertEquals(500, acc.triangleCount)
     }
 }

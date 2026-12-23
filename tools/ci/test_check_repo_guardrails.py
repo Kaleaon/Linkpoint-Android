@@ -4133,29 +4133,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
-            (
-                ":viewer-data",
-                "viewer-data/build.gradle.kts",
-                "android {",
-            ),
-            (
-                ":media-audio",
-                "media-audio/build.gradle.kts",
-                "android {",
-            ),
+            (":viewer-data", "viewer-data/build.gradle.kts"),
+            (":media-audio", "media-audio/build.gradle.kts"),
         )
-        for module_name, rel_path, anchor in modules:
+        for module_name, rel_path in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
-                self.assertIn(anchor, content)
                 gradle_path.write_text(
-                    content.replace(
-                        anchor,
-                        anchor + '\n    testOptions { unitTests.all { it.maxHeapSize = "2g" } }',
-                        1,
-                    ),
+                    content + '\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4167,14 +4154,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
-                self.assertIn(anchor, content)
                 gradle_path.write_text(
-                    content.replace(
-                        anchor,
-                        anchor
-                        + "\n    val badForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)",
-                        1,
-                    ),
+                    content
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4182,7 +4164,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-            with self.subTest(module=module_name, case="rejects_dropping_convention_plugin_without_inline_flags"):
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
@@ -4213,7 +4195,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "per-module TestMaxHeapSize support",
             ),
         ):
-            with self.subTest(module="AndroidLibraryConventionPlugin", case=expected_err):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
                 fixture = self._create_repo_fixture()
                 plugin_path = fixture / plugin_rel
                 content = plugin_path.read_text(encoding="utf-8")

@@ -569,6 +569,12 @@
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
     <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
     <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
+    <string name="settings_background_exact_alarm_allowed">مسموح — يمكن لـ Linkpoint جدولة تنبيهات إبقاء الاتصال الدقيقة في الخلفية كل 25 ثانية أثناء وضع السكون. انقر لمراجعة إعدادات النظام.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">مسموح</string>
+    <string name="settings_background_exact_alarm_badge_restricted">مقيّد</string>
+    <string name="settings_background_exact_alarm_restricted">مقيّد — قد يؤخر Android تنبيهات إبقاء الاتصال في الخلفية كل 25 ثانية أثناء وضع السكون ويفصل الجلسات الخاملة. انقر للسماح بالتنبيهات والتذكيرات.</string>
+    <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
+    <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
@@ -881,6 +887,8 @@
     <string name="settings_connection_subtitle_battery_optimized">مُحسّن للبطارية</string>
     <string name="settings_connection_subtitle_battery_restricted">البطارية مقيّدة</string>
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">التنبيهات مسموحة</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">التنبيهات مقيّدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
     <string name="settings_controller_action_short_crouch_fly_down">انحناء / هبوط</string>
