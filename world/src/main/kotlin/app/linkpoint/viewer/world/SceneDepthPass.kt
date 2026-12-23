@@ -441,6 +441,8 @@ inline fun runAggressiveOffscreenPassTeardown(
     unbindAndReleaseSceneDepth: () -> Unit = {},
     unbindPlanarMirror: () -> Unit,
     releasePlanarMirrorTarget: () -> Unit,
+    unbindWaterPlanarReflection: () -> Unit = {},
+    releaseWaterPlanarReflectionTarget: () -> Unit = {},
     hasActiveLocalProbe: Boolean,
     restoreOutdoorReflections: () -> Unit,
     hasAllocatedLocalProbeTargets: Boolean,
@@ -451,6 +453,8 @@ inline fun runAggressiveOffscreenPassTeardown(
     unbindAndReleaseSceneDepth()
     unbindPlanarMirror()
     releasePlanarMirrorTarget()
+    unbindWaterPlanarReflection()
+    releaseWaterPlanarReflectionTarget()
     if (hasActiveLocalProbe) {
         restoreOutdoorReflections()
     }
