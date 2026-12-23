@@ -2182,12 +2182,11 @@ internal fun M3ExpressiveShell(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
+                packGeometry = packGeometry,
                 baseGap = (panelGap * 0.4f).coerceIn(0.dp, 6.dp),
                 topSpacerHeight = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                 overflowFadeColor = cs.surfaceContainer,
-                modifier = Modifier
-                    .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
-                    .testTag("shell_m3_expressive_rail"),
+                modifier = Modifier.testTag("shell_m3_expressive_rail"),
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {
