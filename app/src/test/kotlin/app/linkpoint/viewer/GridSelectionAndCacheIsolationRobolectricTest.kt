@@ -375,7 +375,9 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val kitelyBackup = (SettingsBackupCodec.decode(kitelyBackupJson) as SettingsBackupParseResult.Success).document
 
             host.enterWorld(Grid.MY_WORLD, displayName = "Explorer")
-            awaitActiveGridCacheKey(host, worldKey)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(worldKey, host.activeGridCacheKey.value)
+            assertEquals(worldKey, host.prefs.activeGridCacheKey)
             assertEquals(worldKey, host.caches.activeGridKey())
 
             val _ = host.importSettingsBackup(kitelyBackup, setOf(SettingsCategory.GRIDS_NAVIGATION))
@@ -387,7 +389,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(worldKey, host.caches.activeGridKey())
 
             host.leaveWorld()
-            awaitActiveGridCacheKey(host, kitelyKey)
+            awaitGridCacheIdleBlocking(host)
 
             assertEquals(Grid.KITELY, host.activeGrid.value)
             assertEquals(kitelyKey, host.prefs.activeGridCacheKey)

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +25,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
@@ -74,9 +74,9 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -100,6 +100,9 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.qr.ResidentPassSheet
+import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -114,6 +117,8 @@ sealed class PaymentTarget {
     data class Resident(
         val id: UUID,
         val name: String,
+        val prefilledAmountLinden: Int? = null,
+        val prefilledMemo: String? = null,
     ) : PaymentTarget() {
         override val targetId: UUID get() = id
         override val initialName: String get() = name
@@ -417,8 +422,24 @@ fun LindenPaymentModal(
     var uploadConfirmed by remember(targetKey) { mutableStateOf(false) }
 
     var selectedPreset by rememberSaveable(targetKey) { mutableStateOf<Int?>(null) }
-    var customInput by rememberSaveable(targetKey) { mutableStateOf("") }
-    var paymentNote by rememberSaveable(targetKey) { mutableStateOf("") }
+    var customInput by rememberSaveable(targetKey) {
+        mutableStateOf(
+            (target as? PaymentTarget.Resident)
+                ?.prefilledAmountLinden
+                ?.takeIf { it in 1..PairingPayloadCodec.MAX_PAYMENT_AMOUNT_LINDEN }
+                ?.toString()
+                .orEmpty(),
+        )
+    }
+    var paymentNote by rememberSaveable(targetKey) {
+        mutableStateOf(
+            (target as? PaymentTarget.Resident)
+                ?.prefilledMemo
+                ?.trim()
+                ?.take(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH)
+                .orEmpty(),
+        )
+    }
     var initialPayPriceApplied by rememberSaveable(targetKey) { mutableStateOf(false) }
     var submitError by remember(targetKey) { mutableStateOf<String?>(null) }
     var submitRejectedReason by remember(targetKey) { mutableStateOf<PaymentValidationResult?>(null) }
@@ -681,7 +702,7 @@ fun LindenPaymentModal(
                             .testTag("payment_modal_refresh_balance"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                             tint = cs.onSurfaceVariant,
                         )
@@ -1318,7 +1339,7 @@ private fun PaymentConfirmationSummaryRows(
 }
 
 private fun paymentTargetSaveKey(target: PaymentTarget): String = when (target) {
-    is PaymentTarget.Resident -> "resident:${target.id}"
+    is PaymentTarget.Resident -> "resident:${target.id}:${target.prefilledAmountLinden ?: ""}:${target.prefilledMemo.orEmpty()}"
     is PaymentTarget.InWorldObject -> "object:${target.id}:${target.ownerId}"
     is PaymentTarget.AssetUploadFee -> "upload:${target.assetName}:${target.assetTypeLabel}:${target.quotedFeeLinden}"
     is PaymentTarget.BulkAssetUploadFee -> "bulk_upload:${target.itemCount}:${target.assetTypeBreakdown}:${target.totalFeeLinden}"
@@ -1334,14 +1355,26 @@ private fun hasPaymentUnsavedDraft(
     guardrailAcknowledged: Boolean,
 ): Boolean {
     if (target.isAssetUploadFeeTarget()) return false
-    val initialCustom = if (target is PaymentTarget.InWorldObject && payPrice != null) {
-        LindenPaymentModalDefaults.initialCustomInput(false, payPrice)
-    } else {
-        ""
+    val initialCustom = when {
+        target is PaymentTarget.InWorldObject && payPrice != null ->
+            LindenPaymentModalDefaults.initialCustomInput(false, payPrice)
+
+        target is PaymentTarget.Resident ->
+            target.prefilledAmountLinden
+                ?.takeIf { it in 1..PairingPayloadCodec.MAX_PAYMENT_AMOUNT_LINDEN }
+                ?.toString()
+                .orEmpty()
+
+        else -> ""
     }
+    val initialNote = (target as? PaymentTarget.Resident)
+        ?.prefilledMemo
+        ?.trim()
+        ?.take(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH)
+        .orEmpty()
     return selectedPreset != null ||
         customInput != initialCustom ||
-        paymentNote.isNotEmpty() ||
+        paymentNote != initialNote ||
         step == PaymentModalStep.CONFIRM ||
         guardrailAcknowledged
 }
@@ -1576,6 +1609,18 @@ internal fun BalanceAndPaymentsDialogContent(
     var pendingRefreshBaselineSeq by remember { mutableStateOf<Long?>(null) }
     var refreshAttempt by remember { mutableIntStateOf(0) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
+    var showReceiveLindenSheet by remember { mutableStateOf(false) }
+    val selfId = session.selfId
+    val selfDisplayName = session.selfName?.takeIf { it.isNotBlank() }
+        ?: selfId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+        ?: "—"
+    val launchBalanceQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            onDismiss()
+            val _ = host.handleScannedPairingPayload(payload)
+        },
+        onScanError = {},
+    )
 
     val isRefreshing = refreshStatus == BalanceRefreshStatus.LOADING
     val disconnectedRefreshMessage = stringResource(R.string.commerce_balance_refresh_disconnected)
@@ -1684,7 +1729,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1738,6 +1783,50 @@ internal fun BalanceAndPaymentsDialogContent(
             todayOutflow = todayOutflow,
             onConfigure = { showGuardrailsDialog = true },
         )
+
+        if (selfId != null) {
+            ThemedButton(
+                onClick = { showReceiveLindenSheet = true },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("balance_dialog_receive_linden_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.QrCode2,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.qr_pass_mode_request_linden),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (showReceiveLindenSheet && selfId != null) {
+            ResidentPassSheet(
+                agentId = selfId,
+                displayName = selfDisplayName,
+                allowRequestLinden = true,
+                initialMode = ResidentPassSheetMode.REQUEST_LINDEN,
+                onCopyPayload = { payload, _ ->
+                    val _ = copyTextToClipboard(
+                        context = context,
+                        label = context.getString(R.string.qr_pass_mode_request_linden),
+                        text = payload,
+                    )
+                },
+                onDismiss = { showReceiveLindenSheet = false },
+                onScanQrClick = {
+                    showReceiveLindenSheet = false
+                    launchBalanceQrScanner()
+                },
+            )
+        }
 
         if (onOpenTransactions != null) {
             ThemedButton(

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -39,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -315,7 +314,7 @@ internal fun resolveLinkpointSnackbarStyle(
         )
         BorderStroke(stroke.width, safeColor)
     }
-    val elevation = when (look.shadowPolicy) {
+    val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
         ShadowPolicy.BEVEL -> look.cardElevation
         ShadowPolicy.ELEVATED -> look.cardElevation.coerceAtLeast(6.dp)
@@ -430,7 +429,7 @@ fun LinkpointSnackbarHost(
                             .testTag("undo_snackbar_dismiss"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.shell_notification_center_dismiss),
                             tint = style.contentColor,
                         )
