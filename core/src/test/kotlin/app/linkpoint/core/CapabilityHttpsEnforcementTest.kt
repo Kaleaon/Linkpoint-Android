@@ -293,7 +293,10 @@ class CapabilityHttpsEnforcementTest {
                 val notice = withTimeout(5_000) {
                     session.notices.first { it is ViewerNotice.Error && it.typedReason is SessionNoticeReason.CapabilitiesUnreachable }
                 } as ViewerNotice.Error
-                assertTrue("Expected HTTPS explanation in error notice: ${notice.text}", notice.text.contains("HTTPS", ignoreCase = true))
+                assertTrue(
+                    "Expected cleartext cap explanation naming GetTexture in error notice: ${notice.text}",
+                    notice.text.contains("cleartext", ignoreCase = true) && notice.text.contains("GetTexture"),
+                )
                 assertFalse("Must not expose dropped cap token: ${notice.text}", notice.text.contains("secret-cap-token"))
                 assertNull(session.capabilities.value["GetTexture"])
                 assertEquals("https://sim.example.org/cap/asset", session.capabilities.value["ViewerAsset"])
