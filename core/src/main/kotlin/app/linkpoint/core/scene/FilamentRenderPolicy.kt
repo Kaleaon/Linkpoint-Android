@@ -1419,6 +1419,30 @@ object FilamentRenderPolicy {
         !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
         !powerPolicy.allowWaterRefraction
 
+    // --- Stereoscopic Preview Gating ---
+
+    /**
+     * Decide whether dual-eye stereoscopic preview is permitted on the current frame.
+     *
+     * Returns `false` when the user preference is off, the viewport is narrower than 2 pixels,
+     * the active [deviceTier] policy disallows stereo preview (such as [DeviceTier.CONSTRAINED]),
+     * or any power/thermal/budget conservation guard ([batterySaver], [thermalThrottling],
+     * or `CONSERVE` budget [conserveMode]) is active.
+     */
+    fun shouldAllowStereoPreview(
+        stereoPreviewEnabled: Boolean,
+        viewportWidth: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+    ): Boolean {
+        if (!stereoPreviewEnabled || viewportWidth < 2) return false
+        if (!RenderTierPolicy.forTier(deviceTier).allowStereoPreview) return false
+        if (batterySaver || thermalThrottling || conserveMode) return false
+        return true
+    }
+
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
     /** Minimum eye translation (meters) before a stationary camera triggers a refraction redraw. */

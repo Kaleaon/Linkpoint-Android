@@ -441,6 +441,34 @@ class UnlitPbrMaterialTest {
     }
 
     @Test
+    fun unlitMaterialKeyAndFullbrightResolutionHonorKhrMaterialsUnlit() {
+        val face = FaceAppearance(
+            textureId = UUID.fromString("55555555-5555-5555-5555-555555555555"),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            fullbright = false,
+        )
+        val litPbr = ResolvedPbr.resolve(null, null)
+        val unlitPbr = litPbr.copy(unlit = true)
+
+        val defaultKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, pbr = litPbr)
+        val unlitKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, pbr = unlitPbr)
+        assertFalse(defaultKey.unlit)
+        assertTrue(unlitKey.unlit)
+        assertNotEquals(defaultKey, unlitKey)
+
+        assertEquals(0f, Materials.resolveUnlitFullbright(hud = false, fullbright = false, unlit = false), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = false, fullbright = false, unlit = true), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = false, fullbright = true, unlit = false), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = true, fullbright = false, unlit = false), 0f)
+    }
+
+    @Test
     fun waterPrimWallDynamicParamsRefreshesUColorAndWaterFogOnTintAndAlphaChange() {
         val float4s = mutableMapOf<String, List<Float>>()
         var lastFogColor = floatArrayOf()
