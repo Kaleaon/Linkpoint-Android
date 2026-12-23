@@ -1,0 +1,123 @@
+name: OpenSim Live Latency Baseline Refresh
+
+on:
+  schedule:
+    # Nightly at 06:00 UTC (staggered away from opensim-live.yml at 04:00 UTC,
+    # pss-soak-baseline-refresh.yml at 05:00 UTC, and benchmark-baseline-refresh.yml at 07:00 UTC)
+    # to generate a fresh candidate OpenSim live latency baseline artifact on main.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      soft_threshold_pct:
+        description: 'Soft regression warning threshold (%) to record in candidate baseline defaults'
+        required: false
+        default: '50'
+        type: string
+      hard_threshold_pct:
+        description: 'Hard regression failure threshold (%) to record in candidate baseline defaults'
+        required: false
+        default: '150'
+        type: string
+      min_delta_ms:
+        description: 'Absolute noise floor (ms) to record in candidate baseline defaults'
+        required: false
+        default: '250'
+        type: string
+      min_delta_rel_cap:
+        description: 'Relative noise floor cap (fraction of elapsedMs) to record in candidate baseline defaults'
+        required: false
+        default: '0.15'
+        type: string
+
+# Read-only permissions: this workflow produces a downloadable candidate baseline artifact
+# for manual review and PR promotion; it never auto-commits directly to main.
+permissions:
+  contents: read
+
+concurrency:
+  group: opensim-live-latency-baseline-refresh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh-opensim-live-latency-baseline:
+    name: Generate Candidate OpenSim Live Latency Baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Verify executable permissions on gradlew
+        run: test -x gradlew
+
+      # Matches opensim-live.yml: Gradle and JVM tests run on JDK 21+
+      # while compiled :core and :mockgrid bytecode targets Java 17.
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install libgdiplus for OpenSim
+        run: ./tools/opensim/install_libgdiplus.sh
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+
+      - name: Restore OpenSim 0.9.3.0 distribution
+        id: restore-opensim-dist
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
+
+      - name: Run OpenSim live test suite
+        id: run-opensim-live
+        timeout-minutes: 50
+        run: python3 tools/opensim/live.py --strict-budgets
+
+      - name: Generate and validate candidate OpenSim live latency baseline JSON
+        env:
+          STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '50' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
+          MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
+          MIN_DELTA_REL_CAP: ${{ inputs.min_delta_rel_cap || '0.15' }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports
+          python3 tools/ci/report_junit.py \
+            --title "Nightly OpenSim Live Latency Baseline Candidate" \
+            --results-dir core/build/test-results/liveTest \
+            --latency-dir core/build/reports/live-latency \
+            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --write-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --min-delta-ms "${MIN_DELTA_MS}" \
+            --min-delta-rel-cap "${MIN_DELTA_REL_CAP}" \
+            --commit-sha "${GITHUB_SHA}" \
+            --commit-branch "${GITHUB_REF_NAME}" \
+            --step-outcome "${STEP_OUTCOME}"
+          python3 tools/ci/report_junit.py \
+            --validate-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
+            --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
+
+      - name: Upload candidate OpenSim live latency baseline and raw reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-live-latency-baseline-candidate-${{ github.run_attempt }}
+          path: |
+            build/reports/opensim_live_latency_baseline_candidate.json
+            core/build/reports/live-latency/**/*.json
+          if-no-files-found: ignore
