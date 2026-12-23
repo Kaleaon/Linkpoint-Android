@@ -2887,12 +2887,35 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.SKEUOMORPH -> {
-                // Soft tactile rounded pill header + twin rounded surface cards
-                drawRoundRect(color = accent.copy(alpha = 0.75f), topLeft = Offset(3f, 3f), size = Size(w - 6f, 6f), cornerRadius = CornerRadius(6f, 6f))
-                val cardW = (w - 9f) / 2f
-                val cardH = h - 14f
-                drawRoundRect(color = surface, topLeft = Offset(3f, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(6f + cardW, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+                // Tactile rounded top header + rounded content surface + filled segmented bottom dock
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.7f),
+                    topLeft = Offset(3f, 2.5f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9.5f),
+                    size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(5f, 5f),
+                )
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7.5f),
+                    size = Size(w - 6f, 5.5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                val segGap = 1.5f
+                val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
+                for (i in 0..2) {
+                    drawRoundRect(
+                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
+                        size = Size(segW, 3.5f),
+                        cornerRadius = CornerRadius(2.5f, 2.5f),
+                    )
+                }
             }
 
             NavChrome.CYBERPUNK -> {

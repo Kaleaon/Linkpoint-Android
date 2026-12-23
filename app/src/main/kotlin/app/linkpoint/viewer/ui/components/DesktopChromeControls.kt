@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -88,6 +89,197 @@ import app.linkpoint.viewer.theme.metadataLineHeight
  * (top menu bar headers, telemetry triggers, and taskbar buttons).
  */
 internal val DESKTOP_MIN_TARGET_SIZE: Dp = 24.dp
+
+/**
+ * Contrast-verified foreground colors for persistent desktop bars ([app.linkpoint.viewer.ui.DesktopMenuBar]
+ * and [app.linkpoint.viewer.ui.DesktopTaskbar]) across all 5 [SurfaceTreatment] variants.
+ */
+internal data class DesktopBarForegroundColors(
+    val primaryText: Color,
+    val secondaryText: Color,
+    val accentText: Color,
+    val expandedContent: Color,
+)
+
+/**
+ * Resolves a WCAG 2.2 AA (`>= 4.5:1`) foreground color against a desktop bar or bar-control
+ * surface under [surfaceTreatment], accounting for peak gloss sheen (`GLOSS`), frosted glass
+ * composite envelopes (`FROSTED` when [glassEnabled] is `true`), Aqua porcelain top highlights
+ * (`AQUA_PORCELAIN`), and opaque fallback surfaces when glass effects are disabled.
+ */
+internal fun resolveDesktopSurfaceForegroundColor(
+    surfaceTreatment: SurfaceTreatment,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    isLight: Boolean,
+    glassEnabled: Boolean,
+    preferred: Color,
+    alternate: Color? = null,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    frostedAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    frostedRefractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+): Color {
+    val opaqueBase = if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+        colorScheme.surface.copy(alpha = 1f)
+    } else {
+        containerColor.copy(alpha = 1f)
+    }
+    return when {
+        surfaceTreatment == SurfaceTreatment.GLOSS -> {
+            val highlight = if (glassEnabled) {
+                specularHighlight
+            } else {
+                resolveFrutigerAeroGlossColors(colorScheme).highlight
+            }
+            ColorContrast.bestOnGlossedColor(
+                base = opaqueBase,
+                highlight = highlight,
+                preferred = preferred,
+                alternate = alternate,
+                minRatio = minRatio,
+            )
+        }
+
+        surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> {
+            val frostedHighlight = specularHighlight
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueBase,
+                alpha = frostedAlpha,
+                highlight = frostedHighlight,
+                isLight = isLight,
+                refractionStrength = frostedRefractionStrength,
+            )
+            val backgrounds = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = frostedHighlight,
+                isLight = isLight,
+                refractionStrength = frostedRefractionStrength,
+            )
+            pickContrastColorAgainstAll(
+                preferred = preferred,
+                alternate = alternate,
+                backgrounds = backgrounds,
+                minRatio = minRatio,
+            )
+        }
+
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            val porcelainHighlight = if (isLight) {
+                colorScheme.surfaceContainerLowest
+            } else {
+                specularHighlight
+            }
+            val porcelainPeakAlpha = if (isLight) 0.16f else 0.08f
+            val porcelainPeak = ColorContrast.compositeOver(
+                foreground = porcelainHighlight.copy(alpha = porcelainPeakAlpha),
+                background = opaqueBase,
+            )
+            pickContrastColorAgainstAll(
+                preferred = preferred,
+                alternate = alternate,
+                backgrounds = listOf(opaqueBase, porcelainPeak),
+                minRatio = minRatio,
+            )
+        }
+
+        else -> {
+            pickContrastColorAgainstAll(
+                preferred = preferred,
+                alternate = alternate,
+                backgrounds = listOf(opaqueBase),
+                minRatio = minRatio,
+            )
+        }
+    }
+}
+
+private fun pickContrastColorAgainstAll(
+    preferred: Color,
+    alternate: Color?,
+    backgrounds: List<Color>,
+    minRatio: Double,
+): Color {
+    val pref = preferred.copy(alpha = 1f)
+    if (backgrounds.all { bg -> ColorContrast.contrastRatio(pref, bg) >= minRatio }) {
+        return pref
+    }
+    if (alternate != null) {
+        val alt = alternate.copy(alpha = 1f)
+        if (backgrounds.all { bg -> ColorContrast.contrastRatio(alt, bg) >= minRatio }) {
+            return alt
+        }
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = pref,
+        backgrounds = backgrounds,
+        minRatio = minRatio,
+    )
+}
+
+internal fun resolveDesktopBarForegroundColors(
+    surfaceTreatment: SurfaceTreatment,
+    barContainerColor: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    isLight: Boolean,
+    glassEnabled: Boolean,
+    frostedAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    frostedRefractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+): DesktopBarForegroundColors {
+    val primaryText = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = surfaceTreatment,
+        containerColor = barContainerColor,
+        colorScheme = colorScheme,
+        specularHighlight = specularHighlight,
+        isLight = isLight,
+        glassEnabled = glassEnabled,
+        frostedAlpha = frostedAlpha,
+        frostedRefractionStrength = frostedRefractionStrength,
+        preferred = colorScheme.onSurface,
+        alternate = colorScheme.onBackground,
+    )
+    val secondaryText = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = surfaceTreatment,
+        containerColor = barContainerColor,
+        colorScheme = colorScheme,
+        specularHighlight = specularHighlight,
+        isLight = isLight,
+        glassEnabled = glassEnabled,
+        frostedAlpha = frostedAlpha,
+        frostedRefractionStrength = frostedRefractionStrength,
+        preferred = colorScheme.onSurfaceVariant,
+        alternate = primaryText,
+    )
+    val accentText = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = surfaceTreatment,
+        containerColor = barContainerColor,
+        colorScheme = colorScheme,
+        specularHighlight = specularHighlight,
+        isLight = isLight,
+        glassEnabled = glassEnabled,
+        frostedAlpha = frostedAlpha,
+        frostedRefractionStrength = frostedRefractionStrength,
+        preferred = colorScheme.primary,
+        alternate = primaryText,
+    )
+    val expandedContent = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = surfaceTreatment,
+        containerColor = colorScheme.primaryContainer,
+        colorScheme = colorScheme,
+        specularHighlight = specularHighlight,
+        isLight = isLight,
+        glassEnabled = glassEnabled,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onSurface,
+    )
+    return DesktopBarForegroundColors(
+        primaryText = primaryText,
+        secondaryText = secondaryText,
+        accentText = accentText,
+        expandedContent = expandedContent,
+    )
+}
 
 /**
  * Applies a [DesktopShadowSpec] to desktop chrome surfaces (floaters, dropdowns, and camera HUD).
@@ -146,7 +338,7 @@ internal fun DesktopMenuBarTrigger(
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f)
+        Color.Transparent
     },
     contentColor: Color = if (expanded) {
         MaterialTheme.colorScheme.onPrimaryContainer
@@ -165,12 +357,40 @@ internal fun DesktopMenuBarTrigger(
     ),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val displayLabel = LookResolver.applyDesktopTextTransform(label, textTransform)
-    Box(
+    val isIdleTransparent = containerColor == Color.Transparent || containerColor.alpha == 0f
+    val effectiveContainerColor = if (isIdleTransparent) Color.Transparent else containerColor
+    val hasCustomFrameModifier = frameModifier != Modifier
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
+    val triggerBorder = when {
+        hasCustomFrameModifier || isSharpBevel || isIdleTransparent -> null
+        expanded -> look.borderStroke(cs.primary, width = look.controlBorderWidth)
+        else -> look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth)
+    }
+    val resolvedContentColor = if (isIdleTransparent) {
+        contentColor
+    } else {
+        resolveDesktopSurfaceForegroundColor(
+            surfaceTreatment = look.surfaceTreatment,
+            containerColor = effectiveContainerColor,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            isLight = lp.isLight,
+            glassEnabled = glassEnabled,
+            preferred = contentColor,
+            alternate = cs.onSurface,
+        )
+    }
+
+    ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
-            .clip(shape)
-            .background(containerColor)
             .then(frameModifier)
             .then(
                 if (focusRequester != null) {
@@ -201,19 +421,32 @@ internal fun DesktopMenuBarTrigger(
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
-            )
-            .padding(contentPadding),
-        contentAlignment = Alignment.Center,
+            ),
+        role = ThemedSurfaceRole.BADGE,
+        shape = shape,
+        containerColor = effectiveContainerColor,
+        contentColor = resolvedContentColor,
+        border = triggerBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = applyTreatment,
+        bevelRaised = !expanded,
     ) {
-        Text(
-            text = displayLabel,
-            style = labelStyle,
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = displayLabel,
+                style = labelStyle,
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                color = resolvedContentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -405,6 +638,7 @@ internal fun DesktopInlineChatInput(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
@@ -413,30 +647,33 @@ internal fun DesktopInlineChatInput(
     val sayInteractionSource = remember { MutableInteractionSource() }
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
-    val inputTextColor = if (useFrostedGlass) {
-        resolveFrostedDesktopControlContentColor(
-            baseTint = cs.surface,
-            alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-            preferredContentColor = cs.onSurface,
-            colorScheme = cs,
-            extra = lp,
-        )
-    } else {
-        cs.onSurface
-    }
-    val placeholderColor = if (useFrostedGlass) {
-        resolveFrostedDesktopControlContentColor(
-            baseTint = cs.surface,
-            alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-            refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-            preferredContentColor = cs.onSurfaceVariant,
-            colorScheme = cs,
-            extra = lp,
-        )
-    } else {
-        cs.onSurfaceVariant
-    }
+    val hasCustomFrameModifier = frameModifier != null
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useFrostedGlass
+    val resolvedTextColor = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = look.surfaceTreatment,
+        containerColor = cs.surface,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+        preferred = cs.onSurface,
+        alternate = cs.onBackground,
+        frostedAlpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+    )
+    val resolvedPlaceholderColor = resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = look.surfaceTreatment,
+        containerColor = cs.surface,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+        preferred = cs.onSurfaceVariant,
+        alternate = resolvedTextColor,
+        frostedAlpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+    )
 
     ThemedSurface(
         modifier = modifier
@@ -461,14 +698,16 @@ internal fun DesktopInlineChatInput(
             )
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = if (useFrostedGlass) Color.Transparent else cs.surface,
-        contentColor = inputTextColor,
-        border = if (frameModifier != null || useFrostedGlass) null else look.borderStroke(cs.outlineVariant),
+        contentColor = resolvedTextColor,
+        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(cs.outlineVariant),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = applyTreatment,
+        bevelRaised = false,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -484,7 +723,7 @@ internal fun DesktopInlineChatInput(
                     Text(
                         text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
                         style = MaterialTheme.typography.labelSmall,
-                        color = placeholderColor,
+                        color = resolvedPlaceholderColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -494,7 +733,7 @@ internal fun DesktopInlineChatInput(
                     onValueChange = onValueChange,
                     singleLine = true,
                     interactionSource = inputInteractionSource,
-                    textStyle = MaterialTheme.typography.labelSmall.copy(color = inputTextColor),
+                    textStyle = MaterialTheme.typography.labelSmall.copy(color = resolvedTextColor),
                     cursorBrush = SolidColor(cs.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSubmit() }),
@@ -645,46 +884,6 @@ internal fun resolveDesktopTaskbarControlShape(
 }
 
 /**
- * Resolves WCAG 2.2 AA (`>= 4.5:1`) content color for frosted Liquid Glass desktop controls
- * against both the opaque fallback tint and the full AGSL frosted refraction composite envelope.
- */
-internal fun resolveFrostedDesktopControlContentColor(
-    baseTint: Color,
-    alpha: Float,
-    refractionStrength: Float,
-    preferredContentColor: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): Color {
-    val opaqueBase = baseTint.copy(alpha = 1f)
-    val highlight = extra?.specularHighlight ?: ColorContrast.specularHighlightFor(colorScheme)
-    val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.45)
-    val resolvedTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = opaqueBase,
-        alpha = alpha,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = refractionStrength,
-    )
-    val envelope = buildList {
-        add(opaqueBase)
-        addAll(
-            ColorContrast.liquidGlassCompositeEnvelope(
-                tint = resolvedTint,
-                highlight = highlight,
-                isLight = isLight,
-                refractionStrength = refractionStrength,
-            ),
-        )
-    }
-    return ColorContrast.ensureMinContrastAgainstAll(
-        fg = preferredContentColor,
-        backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
-
-/**
  * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
  * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
  */
@@ -731,15 +930,18 @@ internal fun DesktopTaskbarWindowPill(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
+    val hasCustomFrameModifier = frameModifier != null
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && !hasCustomFrameModifier
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel && !useFrostedGlass
     val basePillColor = when {
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
@@ -759,32 +961,18 @@ internal fun DesktopTaskbarWindowPill(
         isMinimized -> cs.onSurfaceVariant
         else -> cs.onSurface
     }
-    val alternateContentColor = when {
-        isFocused -> cs.onSurface
-        isMinimized -> cs.onSurface
-        else -> cs.onBackground
-    }
-    val pillContentColor = when {
-        aquaGel != null -> aquaGel.contentColor
-
-        useFrostedGlass -> resolveFrostedDesktopControlContentColor(
-            baseTint = basePillColor,
-            alpha = frostedAlpha,
-            refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-            preferredContentColor = preferredContentColor,
-            colorScheme = cs,
-            extra = lp,
-        )
-
-        else -> resolveDesktopTaskbarControlContentColor(
-            containerColor = pillContainerColor,
-            preferredContentColor = preferredContentColor,
-            alternateContentColor = alternateContentColor,
-            colorScheme = cs,
-            extra = lp,
-            applyGlossTreatment = applyGlossTreatment,
-        )
-    }
+    val pillContentColor = aquaGel?.contentColor ?: resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = look.surfaceTreatment,
+        containerColor = basePillColor,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+        frostedAlpha = frostedAlpha,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        preferred = preferredContentColor,
+        alternate = cs.onSurface,
+    )
     val pillBorderColor = when {
         isFocused -> cs.primary
         isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
@@ -837,18 +1025,16 @@ internal fun DesktopTaskbarWindowPill(
                 sound = sound,
                 onClick = onClick,
             ),
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (frameModifier != null || useFrostedGlass) {
-            null
-        } else {
-            look.borderStroke(pillBorderColor, width = pillBorderWidth)
-        },
+        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = applyGlossTreatment,
+        applySurfaceTreatment = applyTreatment,
+        bevelRaised = !isFocused,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -916,15 +1102,18 @@ internal fun DesktopTaskbarToggleButton(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
+    val hasCustomFrameModifier = frameModifier != null
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && !hasCustomFrameModifier
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel && !useFrostedGlass
     val baseContainerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val frostedAlpha = if (active) {
         ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
@@ -935,27 +1124,19 @@ internal fun DesktopTaskbarToggleButton(
         useAquaGel || useFrostedGlass -> Color.Transparent
         else -> baseContainerColor
     }
-    val contentColor = when {
-        aquaGel != null -> aquaGel.contentColor
-
-        useFrostedGlass -> resolveFrostedDesktopControlContentColor(
-            baseTint = baseContainerColor,
-            alpha = frostedAlpha,
-            refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-            preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
-            colorScheme = cs,
-            extra = lp,
-        )
-
-        else -> resolveDesktopTaskbarControlContentColor(
-            containerColor = containerColor,
-            preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
-            alternateContentColor = if (active) cs.onSurface else cs.onBackground,
-            colorScheme = cs,
-            extra = lp,
-            applyGlossTreatment = applyGlossTreatment,
-        )
-    }
+    val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface
+    val contentColor = aquaGel?.contentColor ?: resolveDesktopSurfaceForegroundColor(
+        surfaceTreatment = look.surfaceTreatment,
+        containerColor = baseContainerColor,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+        frostedAlpha = frostedAlpha,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        preferred = preferredContentColor,
+        alternate = cs.onSurface,
+    )
     val borderColor = if (active) cs.primary else cs.outlineVariant
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
@@ -999,18 +1180,16 @@ internal fun DesktopTaskbarToggleButton(
                 sound = sound,
                 onValueChange = { onClick() },
             ),
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (frameModifier != null || useFrostedGlass) {
-            null
-        } else {
-            look.borderStroke(borderColor, width = borderWidth)
-        },
+        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(borderColor, width = borderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = applyGlossTreatment,
+        applySurfaceTreatment = applyTreatment,
+        bevelRaised = !active,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),
