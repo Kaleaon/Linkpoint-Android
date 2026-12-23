@@ -1601,7 +1601,7 @@ fun CacheScreen(
 }
 
 @Composable
-private fun MoreProfileCard(
+internal fun MoreProfileCard(
     accountLabel: String,
     presenceStatus: PresenceStatus,
     layout: LayoutPack,
@@ -1630,7 +1630,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.LIQUID_GLASS -> {
                 if (glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = layout.cornerLarge,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
