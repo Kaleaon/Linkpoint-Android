@@ -2395,7 +2395,7 @@ object LookResolver {
             )
         }
         val textBtnFg = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
@@ -2510,7 +2510,7 @@ object LookResolver {
             else -> colorScheme.surfaceContainerHigh
         }
         val chipInactiveFg = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
                 listOf(chipInactiveBg) + frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
