@@ -2038,6 +2038,7 @@ fun AccessibleModalOverlayHost(
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    val hostDensity = LocalDensity.current
 
     Dialog(
         onDismissRequest = {
@@ -2058,7 +2059,10 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDensity provides hostDensity,
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,

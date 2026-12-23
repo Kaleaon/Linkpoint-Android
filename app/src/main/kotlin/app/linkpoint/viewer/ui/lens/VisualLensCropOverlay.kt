@@ -179,44 +179,6 @@ fun VisualLensCropOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
-                .semantics {
-                    contentDescription = cropSurfaceDesc
-                    stateDescription = cropStateDesc
-                    customActions = listOf(
-                        CustomAccessibilityAction(moveLeftLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveRightLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveUpLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(moveDownLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(expandLabel) {
-                            updateCrop(expandCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(shrinkLabel) {
-                            updateCrop(shrinkCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(resetLabel) {
-                            updateCrop(NormalizedCropRect.DEFAULT)
-                            true
-                        },
-                        CustomAccessibilityAction(scanLabel) {
-                            onConfirmScan()
-                            true
-                        },
-                    )
-                }
                 .linkpointDpadCapture(
                     shape = look.cardShape,
                     onNavigationKeyEvent = { event ->
@@ -295,6 +257,44 @@ fun VisualLensCropOverlay(
                         true
                     },
                 )
+                .semantics {
+                    contentDescription = cropSurfaceDesc
+                    stateDescription = cropStateDesc
+                    customActions = listOf(
+                        CustomAccessibilityAction(moveLeftLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveRightLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveUpLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(moveDownLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(expandLabel) {
+                            updateCrop(expandCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(shrinkLabel) {
+                            updateCrop(shrinkCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(resetLabel) {
+                            updateCrop(NormalizedCropRect.DEFAULT)
+                            true
+                        },
+                        CustomAccessibilityAction(scanLabel) {
+                            onConfirmScan()
+                            true
+                        },
+                    )
+                }
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { start ->
