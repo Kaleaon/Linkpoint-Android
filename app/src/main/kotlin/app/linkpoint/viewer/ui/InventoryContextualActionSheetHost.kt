@@ -35,6 +35,7 @@ internal fun InventoryContextualActionSheetHost(
     crawlProgress: InventoryCrawlProgress,
     uiScope: CoroutineScope,
     filterState: InventoryFilterState,
+    hasPersistedLastLogoff: Boolean,
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
@@ -50,6 +51,7 @@ internal fun InventoryContextualActionSheetHost(
                 filterState = filterState,
                 selectedAssetTypes = selectedAssetTypes,
                 enabled = !mutationBusy,
+                hasPersistedLastLogoff = hasPersistedLastLogoff,
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
@@ -80,6 +82,30 @@ internal fun InventoryContextualActionSheetHost(
                 onToggleDemosOnly = { checked ->
                     clearActiveSelection()
                     baseFilterState = baseFilterState.copy(demosOnly = checked)
+                },
+                onToggleSinceLogoff = { checked ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(sinceLogoff = checked),
+                    )
+                },
+                onSelectDateDirection = { direction ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(direction = direction),
+                    )
+                },
+                onHoursAgoChange = { hours ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(hoursAgo = hours.coerceAtLeast(0)),
+                    )
+                },
+                onDaysAgoChange = { days ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
+                    )
                 },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
