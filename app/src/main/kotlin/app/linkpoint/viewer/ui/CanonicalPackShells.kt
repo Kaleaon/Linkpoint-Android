@@ -137,8 +137,8 @@ internal fun SwissGridShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_swiss_rail"),
-                contentPadding = PaddingValues(vertical = 2.dp),
-                baseGap = 1.dp,
+                contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
+                baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = 82.dp,
                 primaryItemMinHeight = 56.dp,

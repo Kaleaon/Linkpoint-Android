@@ -304,8 +304,6 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
-    <string name="more_places_label">장소</string>
-    <string name="more_places_subtitle">즐겨찾기, 랜드마크, 기록, SLurl 및 목적지</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>
@@ -838,9 +836,11 @@
 • 음수 스케일 / Bind-Shape 행렬식: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">에셋 ID: %1$s
 스케일: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">바인드 셰이프 행렬식: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s면 %2$d: 정점%3$d/면%4$d (퇴화=%5$d) · 법선반전=%6$s (불일치=%7$d, 내부=%8$d) · UV반전=%9$s (삼각%10$d) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">음수 역바인드 조인트: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D 메시 무결성 검사</string>
     <string name="shell_bug_report_mesh_scan_copied">3D 메시 진단 보고서를 클립보드에 복사했습니다.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3D 메시 메타데이터 스캔과 함께 미리 채워진 GitHub 이슈를 열었습니다.</string>
@@ -852,6 +852,16 @@
         <item quantity="other">%1$d개 검사 · %2$d개 표시 · 노멀: %3$d · UV: %4$d · 스케일: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 에셋 메타데이터 및 메시 무결성 스캐너</string>
+    <string name="shell_bug_report_mesh_scanning">3D 에셋 스캔 중…</string>
+    <string name="shell_bug_report_mesh_show_all">모두 보기 (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="other">%1$d개 더 보기</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="other">일치하는 에셋 %2$d개 중 %1$d개 표시 중</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">알 수 없는 오류</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">3D 메시 보고서를 전송하지 못했습니다: %1$s</string>
     <string name="shell_bug_report_meshes_only">메시만</string>
     <string name="shell_bug_report_metadata">메타데이터</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · 캐시 %2$d KB</string>
@@ -1247,7 +1257,7 @@
     <string name="shell_login_unlock_saved_password">저장된 비밀번호 잠금 해제</string>
     <string name="shell_login_use_saved_login">저장된 로그인 사용</string>
     <string name="shell_login_verify_and_log_in">확인 및 로그인</string>
-    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데모</string>
+    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데크</string>
     <string name="shell_login_world_display_name">표시 이름</string>
     <string name="shell_login_world_enter">내 월드 들어가기</string>
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
