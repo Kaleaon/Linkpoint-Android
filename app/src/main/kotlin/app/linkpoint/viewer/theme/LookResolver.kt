@@ -465,6 +465,7 @@ data class ResolvedLook(
     val cardShadowElevation: Dp,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
+    val flatOverlayChrome: Boolean = false,
     val surfaceTreatment: SurfaceTreatment,
     val chromeProfile: ChromeProfile,
     // Header tokens
@@ -563,6 +564,14 @@ data class ResolvedLook(
      */
     val cardElevation: Dp
         get() = cardShadowElevation
+
+    /**
+     * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
+     * `CardStyle.BOX` packs whose card elevation resolves to `0.dp` (e.g. `TERMINAL`)
+     * suppress overlay tonal/drop-shadow elevation to [ShadowPolicy.NONE].
+     */
+    val overlayShadowPolicy: ShadowPolicy
+        get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
 
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
@@ -1516,6 +1525,33 @@ object LookResolver {
         -> PreviewCardChrome.STANDARD
     }
 
+    /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
+    private fun cardShadowElevationFor(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
+        0.dp
+    } else {
+        when (layout.look.card) {
+            CardStyle.FROSTED -> 6.dp
+            CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+            CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+            CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
+            CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
+            else -> 0.dp
+        }
+    }
+
+    /**
+     * Returns true when [layout] uses a flat wireframe `CardStyle.BOX` surface that resolves to
+     * `0.dp` card elevation (e.g. `TERMINAL`, `BRUTALIST`), so overlays suppress tonal elevation
+     * and drop shadows while preserving their 1dp wireframe border.
+     */
+    fun isFlatWireframeOverlay(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
+
+    /**
+     * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
+     * [ShadowPolicy.NONE] for flat wireframe packs while preserving canonical [LayoutPack.shadowPolicy].
+     */
+    fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
+
     /**
      * Pure, JVM-testable desktop floater chrome resolver mirroring `floaterWindowChromeStyle()` in
      * `linkpoint-design/docs/shared/look.js:L577-L625` and `FloaterWindow.jsx:L90-L253`.
@@ -1533,6 +1569,7 @@ object LookResolver {
         val isSweepDesk = layout.look.head == HeadStyle.SWEEP && layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
+        val effectiveOverlayShadowPolicy = overlayShadowPolicyFor(layout)
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
 
@@ -1573,11 +1610,11 @@ object LookResolver {
             BorderStroke(borderWidth, safeBorderColor)
         }
 
-        val elevation: Dp = when (shadowPolicy) {
+        val elevation: Dp = when (effectiveOverlayShadowPolicy) {
             ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
             ShadowPolicy.ELEVATED -> if (isActive) 12.dp else 4.dp
         }
-        val shadow: DesktopShadowSpec = when (shadowPolicy) {
+        val shadow: DesktopShadowSpec = when (effectiveOverlayShadowPolicy) {
             ShadowPolicy.BEVEL -> if (isActive) {
                 DesktopShadowSpec(
                     enabled = true,
@@ -2035,18 +2072,8 @@ object LookResolver {
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-        val cardShadowElevation = if (shadowPolicy == ShadowPolicy.NONE) {
-            0.dp
-        } else {
-            when (look.card) {
-                CardStyle.FROSTED -> 6.dp
-                CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
-                CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
-                CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
-                CardStyle.BOX -> if (shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
-                else -> 0.dp
-            }
-        }
+        val cardShadowElevation = cardShadowElevationFor(layout)
+        val flatOverlayChrome = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
         // Tonal containers already encode depth through surfaceContainer roles;
         // applying tonalElevation on top double-tints surfaceContainerHigh.
         val cardTonalElevation = if (look.card == CardStyle.TONAL) {
@@ -2356,6 +2383,7 @@ object LookResolver {
             cardShadowElevation = cardShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
+            flatOverlayChrome = flatOverlayChrome,
             surfaceTreatment = surfaceTreatment,
             chromeProfile = chromeProfile,
             headerBackground = headerBg,

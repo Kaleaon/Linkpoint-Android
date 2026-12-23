@@ -195,10 +195,9 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
-    cardStyle: CardStyle? = null,
-    resolvedCardElevation: Dp? = null,
+    flatOverlayChrome: Boolean = false,
 ): ChromeElevation {
-    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+    if (flatOverlayChrome) {
         return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     }
     val base = when (shadowPolicy) {
@@ -219,6 +218,7 @@ internal data class PanelChromeStyle(
     val border: BorderStroke?,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
+    val flatOverlayChrome: Boolean = false,
     val outerPadding: Dp = 0.dp,
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
@@ -487,6 +487,7 @@ internal fun panelChromeStyle(
         border = border,
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
+        flatOverlayChrome = resolved.flatOverlayChrome,
         outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
         topStripHeight = topStripHeight,
         spine = spine,
@@ -1379,8 +1380,7 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
-        cardStyle = pack.look.card,
-        resolvedCardElevation = resolvedLook.cardElevation,
+        flatOverlayChrome = style.flatOverlayChrome,
     )
 
     ThemedSurface(
@@ -1657,8 +1657,7 @@ fun ThemedToolPanel(
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            cardStyle = pack.look.card,
-            resolvedCardElevation = resolvedLook.cardElevation,
+            flatOverlayChrome = style.flatOverlayChrome,
         )
         ThemedSurface(
             modifier = surfaceModifier,
