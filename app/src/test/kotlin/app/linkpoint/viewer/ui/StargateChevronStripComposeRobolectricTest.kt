@@ -11,14 +11,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -28,6 +36,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -192,5 +202,200 @@ class StargateChevronStripComposeRobolectricTest {
         assertEquals(0.65f, latestProgress[0], 0.001f)
         assertEquals(0.65f, latestProgress[1], 0.001f)
         assertEquals(0f, latestProgress[6], 0.001f)
+    }
+
+    @Test
+    fun stargateCommandShell_360dpHighFontScalesKeepStripVisibleAndNonOverlapping() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableStateOf(1.5f)
+        var selectedDestination by mutableStateOf(NavDestination.PARCEL)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(360.dp).height(760.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Stargate",
+                                subtitle = "P3X-888",
+                                balance = "L$ 0",
+                                isWide = false,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
+            val readoutNode = composeRule.onNodeWithTag("stargate_chevron_readout")
+            val _ = stripNode.assertIsDisplayed()
+            val _ = readoutNode.assertIsDisplayed()
+
+            val stripBounds = stripNode.getBoundsInRoot()
+            val readoutBounds = readoutNode.getBoundsInRoot()
+            assertTrue(
+                "Expected stargate_chevron_strip to keep positive width at ${scale}x font scale, got $stripBounds",
+                stripBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected stargate_chevron_readout to keep positive width at ${scale}x font scale, got $readoutBounds",
+                readoutBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected non-overlapping LTR header bounds at ${scale}x font scale: strip=$stripBounds readout=$readoutBounds",
+                stripBounds.right <= readoutBounds.left,
+            )
+        }
+    }
+
+    @Test
+    fun stargateCommandShell_rtlLayoutMirrorsHeaderOrderWithoutOverlap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(360.dp).height(760.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Stargate",
+                                subtitle = "P3X-888",
+                                balance = "L$ 0",
+                                isWide = false,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
+            val readoutNode = composeRule.onNodeWithTag("stargate_chevron_readout")
+            val _ = stripNode.assertIsDisplayed()
+            val _ = readoutNode.assertIsDisplayed()
+
+            val stripBounds = stripNode.getBoundsInRoot()
+            val readoutBounds = readoutNode.getBoundsInRoot()
+            assertTrue(
+                "Expected stargate_chevron_strip positive width in RTL at ${scale}x, got $stripBounds",
+                stripBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected RTL readout to sit to the left of chevron strip without overlap at ${scale}x: readout=$readoutBounds strip=$stripBounds",
+                readoutBounds.right <= stripBounds.left,
+            )
+        }
+    }
+
+    @Test
+    fun stargateChevronCanvas_handlesZeroWidthAndZeroHeightSafely() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                Box {
+                    StargateChevronStrip(
+                        activeSector = StargateChevronSector.COMMS,
+                        destinationLabel = "Chat",
+                        modifier = Modifier
+                            .width(0.dp)
+                            .height(10.dp),
+                    )
+                    StargateChevronTelemetryAccent(
+                        activeIndex = 2,
+                        chevronCount = 7,
+                        modifier = Modifier
+                            .width(0.dp)
+                            .height(8.dp)
+                            .testTag("zero_width_chevron_accent"),
+                    )
+                    StargateChevronTelemetryAccent(
+                        activeIndex = 3,
+                        chevronCount = 7,
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(0.dp)
+                            .testTag("zero_height_chevron_accent"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip").getBoundsInRoot()
+        val zeroWidthAccentBounds = composeRule.onNodeWithTag("zero_width_chevron_accent").getBoundsInRoot()
+        val zeroHeightAccentBounds = composeRule.onNodeWithTag("zero_height_chevron_accent").getBoundsInRoot()
+        assertEquals(0.dp, stripBounds.width)
+        assertEquals(0.dp, zeroWidthAccentBounds.width)
+        assertEquals(0.dp, zeroHeightAccentBounds.height)
+    }
+
+    @Test
+    fun resolveStargateChevronSegments_mirrorsRtlAndFitsWithinPositiveBounds() {
+        assertTrue(resolveStargateChevronSegments(totalWidth = 0f, count = 7, preferredGapPx = 12f, isRtl = false).isEmpty())
+        assertTrue(resolveStargateChevronSegments(totalWidth = -10f, count = 7, preferredGapPx = 12f, isRtl = true).isEmpty())
+        assertTrue(resolveStargateChevronSegments(totalWidth = 200f, count = 0, preferredGapPx = 12f, isRtl = false).isEmpty())
+
+        val ltr = resolveStargateChevronSegments(totalWidth = 280f, count = 7, preferredGapPx = 12f, isRtl = false)
+        assertEquals(7, ltr.size)
+        assertEquals(0f, ltr.first().left, 0.01f)
+        assertEquals(280f, ltr.last().right, 0.01f)
+        for (i in 0 until ltr.lastIndex) {
+            assertTrue("Expected LTR segment $i to precede ${i + 1}", ltr[i].right <= ltr[i + 1].left + 0.01f)
+        }
+
+        val rtl = resolveStargateChevronSegments(totalWidth = 280f, count = 7, preferredGapPx = 12f, isRtl = true)
+        assertEquals(7, rtl.size)
+        assertEquals(280f, rtl.first().right, 0.01f)
+        assertEquals(0f, rtl.last().left, 0.01f)
+        for (i in 0 until rtl.lastIndex) {
+            assertTrue(
+                "Expected RTL logical index $i (${rtl[i]}) to sit to the right of index ${i + 1} (${rtl[i + 1]})",
+                rtl[i].left >= rtl[i + 1].right - 0.01f,
+            )
+        }
+
+        // Narrow positive width where preferred gap * (count - 1) exceeds totalWidth still fits all 7 chevrons inside bounds.
+        val narrow = resolveStargateChevronSegments(totalWidth = 14f, count = 7, preferredGapPx = 12f, isRtl = false)
+        assertEquals(7, narrow.size)
+        for (segment in narrow) {
+            assertTrue("Expected positive segment width, got $segment", segment.width > 0f)
+            assertTrue("Expected segment within [0, 14], got $segment", segment.left >= -0.01f && segment.right <= 14.01f)
+        }
     }
 }

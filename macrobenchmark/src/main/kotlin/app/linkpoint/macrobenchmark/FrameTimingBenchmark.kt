@@ -181,18 +181,20 @@ class FrameTimingBenchmark {
             ) {
                 iterationIndex += 1
                 BenchmarkConfig.assertTargetAppInForeground(device, "loginScreenFrameTiming iter=$iterationIndex")
-                val gridSelector =
-                    device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
-                        ?: device.wait(Until.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR)), 2_000L)
+                val targetPresetTag = if (iterationIndex % 2 == 1) {
+                    BenchmarkConfig.TAG_LOGIN_PRESET_GRID_LOCAL
+                } else {
+                    BenchmarkConfig.TAG_LOGIN_PRESET_GRID_AGNI
+                }
+                val presetGridChip =
+                    device.findObject(By.res(targetPresetTag))
+                        ?: device.wait(Until.findObject(By.res(targetPresetTag)), 2_000L)
                         ?: throw AssertionError(
-                            "Expected ${BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR} during loginScreenFrameTiming " +
+                            "Expected $targetPresetTag during loginScreenFrameTiming " +
                                 "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
                         )
-                gridSelector.click()
+                presetGridChip.click()
                 device.waitForIdle()
-                if (BenchmarkConfig.waitForLoginGridMenuOpen(device)) {
-                    BenchmarkConfig.closeLoginGridMenuIfOpen(device)
-                }
                 val baseName = BenchmarkConfig.resolveAvatarName()
                 val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
                 BenchmarkConfig.setTextSafely(

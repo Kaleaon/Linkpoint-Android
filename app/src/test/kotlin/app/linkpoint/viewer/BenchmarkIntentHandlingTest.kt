@@ -211,4 +211,46 @@ class BenchmarkIntentHandlingTest {
         assertEquals(LoginUi.Idle, host.loginUi.value)
         assertEquals("WORLD", host.debugTab.value)
     }
+
+    @Test
+    fun benchmarkPbrWorkloadsEnablePbrMaterialsRegardlessOfSeparatorOrCase() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+
+        for (workload in listOf("dense-pbr", "dense_pbr", "DENSE-PBR", "teleport-churn", "teleport_churn", "Teleport_Churn")) {
+            host.setPbrMaterialsEnabled(false)
+            assertFalse(host.pbrMaterialsEnabled.value)
+
+            val intent = Intent().apply {
+                val _ = putExtra("benchmark_workload", workload)
+            }
+            activity.handleBenchmarkIntent(host, intent)
+
+            assertTrue("Expected PBR enabled for workload '$workload'", host.pbrMaterialsEnabled.value)
+            assertTrue("Expected PBR pref enabled for workload '$workload'", host.prefs.pbrMaterialsEnabled)
+        }
+    }
+
+    @Test
+    fun benchmarkLocalWorkloadAndNormalLaunchLeavePbrMaterialsUnchanged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+
+        for (initialEnabled in listOf(false, true)) {
+            host.setPbrMaterialsEnabled(initialEnabled)
+            val localIntent = Intent().apply {
+                val _ = putExtra("benchmark_workload", "local")
+            }
+            activity.handleBenchmarkIntent(host, localIntent)
+            assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
+            assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
+
+            host.setPbrMaterialsEnabled(initialEnabled)
+            activity.handleBenchmarkIntent(host, Intent())
+            assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
+            assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
+        }
+    }
 }

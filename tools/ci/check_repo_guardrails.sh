@@ -113,6 +113,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
+    "tools/ci/run_helper_tests.py"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
     "tools/ci/verify_gradle_memory_budget.py"
@@ -1922,8 +1923,7 @@ required_wear_local_tasks = %w[
 ]
 
 required_local_checks = [
-  "python3 -m unittest discover -s tools/ci",
-  "python3 -m unittest discover -s tools/opensim"
+  "python3 tools/ci/run_helper_tests.py"
 ]
 
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
