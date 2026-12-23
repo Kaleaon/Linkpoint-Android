@@ -30,7 +30,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -193,9 +193,9 @@ internal fun InventoryMediaPreviewSheet(
         }
     }
     val assetId: UUID? = resolved.assetId?.takeIf { it != Messages.NULL_UUID }
-    val connectionState by host.session.state.collectAsState()
-    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
-    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
+    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsStateWithLifecycle()
 
     var soundLoadState by remember(assetId, kind) {
         mutableStateOf<SoundAssetLoadState>(
