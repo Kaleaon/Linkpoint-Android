@@ -20,9 +20,9 @@
     "maxP95ToMedianRatio": 4.0
   },
   "commit": {
-    "sha": "d3ba3f165de8c285d478855f0c44e4a6cd09665f",
+    "sha": "8937ace0d4a9635300aed4b0732ecc79d99994e3",
     "ref": "main",
-    "timestampUtc": "2026-12-21T23:32:16Z"
+    "timestampUtc": "2026-12-23T13:11:25.954703631Z"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -49,8 +49,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 40,
-      "median": 4.707541,
-      "p95": 6.408548
+      "median": 4.374988,
+      "p95": 8.734583
     },
     "AreaSearchCoroutineOffloadBenchmarkTest::name_burst_recomposition_latency": {
       "suite": "AreaSearchCoroutineOffloadBenchmarkTest",
@@ -102,9 +102,9 @@
       "metric": "skin_system_avatar_10_frames",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 60,
-      "median": 3.994473,
-      "p95": 8.50863
+      "sampleCount": 80,
+      "median": 1.119132,
+      "p95": 1.332098
     },
     "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass": {
       "suite": "AvatarPrefetchBenchmarkTest",
@@ -174,9 +174,9 @@
       "metric": "chat_unrelated_filter_1000_scoped",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 3.2867,
-      "p95": 7.90374
+      "sampleCount": 45,
+      "median": 0.81193,
+      "p95": 0.928346
     },
     "ChatScreenIncrementalIngestBenchmarkTest::group_chat_ingest_4000_incremental": {
       "suite": "ChatScreenIncrementalIngestBenchmarkTest",
@@ -247,8 +247,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 40,
-      "median": 0.095917,
-      "p95": 0.265826
+      "median": 0.171189,
+      "p95": 0.436075
     },
     "FrustumCullerBenchmarkTest::intersects_sphere_4000_bounds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -328,8 +328,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 31,
-      "median": 0.006182,
-      "p95": 0.009707
+      "median": 0.010323,
+      "p95": 0.012293
     },
     "InventoryBoundedUiProjectionBenchmarkTest::filter_add_to_task_50k": {
       "suite": "InventoryBoundedUiProjectionBenchmarkTest",
@@ -445,8 +445,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 25,
-      "median": 0.525148,
-      "p95": 1.031436
+      "median": 0.787857,
+      "p95": 0.933685
     },
     "LegacyBakingBenchmarkTest::cold_bake_6_layers_latency": {
       "suite": "LegacyBakingBenchmarkTest",
@@ -535,8 +535,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 2.127243,
-      "p95": 5.322478
+      "median": 3.310441,
+      "p95": 5.494044
     },
     "LlsdXmlBenchmarkTest::encode_xml_complex_map_20ops": {
       "suite": "LlsdXmlBenchmarkTest",
@@ -634,8 +634,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.267091,
-      "p95": 0.388838
+      "median": 0.663312,
+      "p95": 0.791599
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_2500_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -643,8 +643,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.653068,
-      "p95": 0.715989
+      "median": 1.518537,
+      "p95": 1.613255
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_1000_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -805,8 +805,8 @@
       "unit": "us/upload",
       "direction": "lower_is_better",
       "sampleCount": 160,
-      "median": 0.115438,
-      "p95": 0.262875
+      "median": 0.16125,
+      "p95": 0.207631
     },
     "TransportDnsPinningBenchmarkTest::pooled_http_and_caps_request_latency": {
       "suite": "TransportDnsPinningBenchmarkTest",
