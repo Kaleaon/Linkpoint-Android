@@ -1,0 +1,1617 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.CommandEntryKind
+import app.linkpoint.core.mcp.CommandPaletteCategory
+import app.linkpoint.core.mcp.CommandPaletteEntry
+import app.linkpoint.core.mcp.CommandPaletteMatch
+import app.linkpoint.core.mcp.CommandPaletteMatcher
+import app.linkpoint.core.mcp.CommandPaletteRegistry
+import app.linkpoint.core.mcp.CommandSlotExtractor
+import app.linkpoint.core.mcp.CommandSlotKind
+import app.linkpoint.core.mcp.CommandSlotSpec
+import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.DictationState
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * Inline status banner displayed inside [CommandPaletteSheet] after running a command or routine.
+ */
+internal data class CommandPaletteFeedback(
+    val message: String,
+    val isError: Boolean = false,
+    val canUndo: Boolean = false,
+)
+
+/**
+ * Pack-aware modal Command Palette sheet backed by [ViewerHost] and [CommandPaletteRegistry].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorldCommandPaletteSheet(
+    host: ViewerHost,
+    startVoiceOnOpen: Boolean = false,
+    onDismiss: () -> Unit,
+    onDispatchShortcutAction: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val allRoutines by host.allRoutines.collectAsStateWithLifecycle()
+    val permissions by host.mcpPolicy.permissions.collectAsStateWithLifecycle()
+    val killSwitchEngaged by host.mcpPolicy.killSwitchEngaged.collectAsStateWithLifecycle()
+    val pendingApprovals by host.mcpPolicy.pendingApprovals.collectAsStateWithLifecycle()
+    val recentIds by host.recentCommandPaletteIds.collectAsStateWithLifecycle()
+    val canUndo by host.canUndoQuickRoutine.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    val dictationController = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+    ) {
+        ChatVoiceDictationController(
+            context = context,
+            voiceController = host.session.voice,
+            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+            audioFocusCoordinator = host.audioFocusCoordinator,
+            systemAudioPolicyGate = host.systemAudioPolicyGate,
+        )
+    }
+
+    DisposableEffect(lifecycleOwner, dictationController) {
+        lifecycleOwner.lifecycle.addObserver(dictationController)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(dictationController)
+            dictationController.release()
+        }
+    }
+
+    val micRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+    )
+    val speechRecognitionAvailable = remember(context) {
+        AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = {
+            dictationController.cancel()
+            onDismiss()
+        },
+        paneTitleText = stringResource(R.string.world_command_palette_title),
+        sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        modifier = modifier.testTag("command_palette_sheet"),
+    ) {
+        CommandPaletteSheetContent(
+            routines = allRoutines,
+            toolPermissions = permissions,
+            killSwitchEngaged = killSwitchEngaged,
+            pendingApprovals = pendingApprovals.filter {
+                it.clientName == CommandPaletteRegistry.CLIENT_NAME
+            },
+            recentIds = recentIds,
+            canUndo = canUndo,
+            dictationController = dictationController,
+            speechRecognitionAvailable = speechRecognitionAvailable,
+            startVoiceOnOpen = startVoiceOnOpen,
+            onRequestVoiceListening = { onGranted ->
+                micRequester.request(onGranted = onGranted)
+            },
+            onExecuteTool = { toolName, args ->
+                host.executeCommandPaletteTool(toolName, args)
+            },
+            onStartRoutine = { routine ->
+                host.startQuickRoutine(routine)
+            },
+            onDispatchShortcut = onDispatchShortcutAction,
+            onRecordRecent = { id -> host.recordRecentCommandPaletteId(id) },
+            onResolveApproval = { id, choice -> host.resolveMcpApproval(id, choice) },
+            onUndo = { host.undoLastQuickRoutine() },
+            onDismissSheet = {
+                dictationController.cancel()
+                scope.launch {
+                    sheetState.hide()
+                    onDismiss()
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Pure, testable content composable for the Command Palette sheet so Robolectric Compose tests
+ * can verify search, slot editing, policy guards, Kill Switch, confirmation prompts, and
+ * [ChatVoiceDictationController] integration directly.
+ */
+@Composable
+internal fun CommandPaletteSheetContent(
+    routines: List<QuickRoutine>,
+    toolPermissions: Map<String, McpToolPermission>,
+    killSwitchEngaged: Boolean,
+    pendingApprovals: List<McpPendingApproval>,
+    recentIds: List<String>,
+    canUndo: Boolean,
+    dictationController: ChatVoiceDictationController?,
+    speechRecognitionAvailable: Boolean = true,
+    startVoiceOnOpen: Boolean = false,
+    onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
+    onExecuteTool: suspend (toolName: String, arguments: JsonObject) -> McpExecutionResult,
+    onStartRoutine: (QuickRoutine) -> Unit,
+    onDispatchShortcut: (String) -> Unit,
+    onRecordRecent: (String) -> Unit,
+    onResolveApproval: (requestId: String, choice: McpApprovalChoice) -> Unit,
+    onUndo: () -> Unit,
+    onDismissSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
+    val reducedMotion = rememberReducedMotionEnabled()
+
+    var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(CommandPaletteCategory.ALL) }
+    var selectedEntryId by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<CommandPaletteFeedback?>(null) }
+    var executingEntryId by remember { mutableStateOf<String?>(null) }
+    val slotOverrides = remember { mutableStateMapOf<String, Map<String, String>>() }
+
+    val entries = remember(routines) {
+        CommandPaletteRegistry.buildEntries(routines = routines)
+    }
+    val matches = remember(query, entries, selectedCategory, recentIds) {
+        CommandPaletteMatcher.search(
+            query = query,
+            entries = entries,
+            category = selectedCategory,
+            recentIds = recentIds,
+        )
+    }
+
+    // Voice dictation state integration (never auto-sends to local chat)
+    val dictationState by (
+        dictationController?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow<DictationState>(DictationState.Idle) }
+        ).collectAsStateWithLifecycle()
+    var lastHandledDictationSeq by remember { mutableLongStateOf(0L) }
+    val isListening = dictationState is DictationState.Listening
+
+    fun startVoiceInput() {
+        val controller = dictationController ?: return
+        if (controller.state.value is DictationState.Listening) {
+            controller.stopListening()
+            return
+        }
+        val launchListening = {
+            performHaptic(HapticEffect.TOGGLE_ON)
+            controller.startListening()
+        }
+        if (onRequestVoiceListening != null) {
+            onRequestVoiceListening(launchListening)
+        } else {
+            launchListening()
+        }
+    }
+
+    LaunchedEffect(startVoiceOnOpen, speechRecognitionAvailable, dictationController) {
+        if (startVoiceOnOpen && speechRecognitionAvailable && dictationController != null) {
+            startVoiceInput()
+        }
+    }
+
+    LaunchedEffect(dictationState) {
+        when (val ds = dictationState) {
+            is DictationState.Listening -> {
+                if (ds.partialText.isNotEmpty()) {
+                    query = ds.partialText
+                }
+            }
+
+            is DictationState.Result -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    query = ds.finalText
+                    performHaptic(HapticEffect.CONFIRM)
+                    dictationController?.acknowledgeOutcome()
+                }
+            }
+
+            is DictationState.Error -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    performHaptic(HapticEffect.REJECT)
+                    val msg = ds.message.asString(context).ifBlank {
+                        context.getString(R.string.world_command_palette_no_matches_announcement)
+                    }
+                    feedback = CommandPaletteFeedback(message = msg, isError = true)
+                    dictationController?.acknowledgeOutcome()
+                }
+            }
+
+            DictationState.Idle -> Unit
+        }
+    }
+
+    DisposableEffect(dictationController) {
+        onDispose {
+            dictationController?.cancel()
+        }
+    }
+
+    fun effectivePermission(entry: CommandPaletteEntry): McpToolPermission? {
+        val tool = (entry.kind as? CommandEntryKind.McpTool)?.tool ?: return null
+        return toolPermissions[tool.name] ?: tool.defaultPermission
+    }
+
+    fun isEntryDisabled(entry: CommandPaletteEntry): Boolean {
+        if (killSwitchEngaged) return true
+        val perm = effectivePermission(entry)
+        return perm == McpToolPermission.OFF
+    }
+
+    fun resolvedSlotsFor(match: CommandPaletteMatch): Map<String, String> {
+        val defaults = buildMap {
+            for (slot in match.entry.slots) {
+                slot.defaultValue?.let { put(slot.key, it) }
+            }
+        }
+        val manual = slotOverrides[match.entry.id].orEmpty()
+        return defaults + match.extractedArgs + manual
+    }
+
+    fun executeMatch(match: CommandPaletteMatch) {
+        val entry = match.entry
+        if (isEntryDisabled(entry)) {
+            performHaptic(HapticEffect.REJECT)
+            return
+        }
+        when (val kind = entry.kind) {
+            is CommandEntryKind.Routine -> {
+                performHaptic(HapticEffect.CONFIRM)
+                onRecordRecent(entry.id)
+                onStartRoutine(kind.routine)
+                feedback = CommandPaletteFeedback(
+                    message = context.getString(R.string.world_command_palette_routine_started, kind.routine.name),
+                    isError = false,
+                    canUndo = true,
+                )
+            }
+
+            is CommandEntryKind.McpTool -> {
+                val args = CommandSlotExtractor.buildArgumentsJson(entry, resolvedSlotsFor(match))
+                executingEntryId = entry.id
+                scope.launch {
+                    val result = onExecuteTool(kind.tool.name, args)
+                    executingEntryId = null
+                    if (!result.isError) {
+                        performHaptic(HapticEffect.CONFIRM)
+                        onRecordRecent(entry.id)
+                    } else {
+                        performHaptic(HapticEffect.REJECT)
+                    }
+                    feedback = CommandPaletteFeedback(
+                        message = result.text,
+                        isError = result.isError,
+                        canUndo = !result.isError && canUndo,
+                    )
+                }
+            }
+
+            is CommandEntryKind.Shortcut -> {
+                performHaptic(HapticEffect.CHIP_TAP)
+                onRecordRecent(entry.id)
+                onDispatchShortcut(kind.actionId)
+                feedback = CommandPaletteFeedback(
+                    message = context.getString(R.string.world_command_palette_shortcut_triggered, entry.title),
+                    isError = false,
+                )
+                onDismissSheet()
+            }
+        }
+    }
+
+    // Partition results to match the approved Stitch layout hierarchy:
+    // Best Match card (when query is non-empty or an entry is explicitly focused),
+    // Recent section (when query is empty and recents exist),
+    // Quick Routines section, and More Actions section.
+    val explicitSelectedMatch = selectedEntryId?.let { id -> matches.firstOrNull { it.entry.id == id } }
+    val bestMatch: CommandPaletteMatch? = when {
+        explicitSelectedMatch != null -> explicitSelectedMatch
+        query.isNotBlank() -> matches.firstOrNull()
+        else -> null
+    }
+    val remainingMatches = if (bestMatch != null) {
+        matches.filterNot { it.entry.id == bestMatch.entry.id }
+    } else {
+        matches
+    }
+    val recentMatches = if (query.isBlank() && selectedCategory == CommandPaletteCategory.ALL) {
+        recentIds.mapNotNull { id -> remainingMatches.firstOrNull { it.entry.id == id } }
+    } else {
+        emptyList()
+    }
+    val routineMatches = remainingMatches.filter { it.entry.kind is CommandEntryKind.Routine }
+    val actionMatches = remainingMatches.filter { it.entry.kind !is CommandEntryKind.Routine }
+
+    val announcementText = if (matches.isEmpty()) {
+        stringResource(R.string.world_command_palette_no_matches_announcement)
+    } else {
+        stringResource(R.string.world_command_palette_matches_announcement, matches.size, matches.first().entry.title)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 620.dp)
+            .padding(horizontal = 16.dp)
+            .testTag("command_palette_content"),
+    ) {
+        // Polite TalkBack live region announcing match count and top match
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .linkpointPoliteStatus(announcementText)
+                .testTag("command_palette_polite_status"),
+        )
+
+        // Search & Voice Input Bar
+        CommandPaletteSearchBar(
+            query = query,
+            onQueryChange = { next ->
+                query = next
+                selectedEntryId = null
+            },
+            onClear = {
+                query = ""
+                selectedEntryId = null
+            },
+            onSubmit = {
+                bestMatch?.let(::executeMatch)
+            },
+            isListening = isListening,
+            speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
+            reducedMotion = reducedMotion,
+            onVoiceClick = ::startVoiceInput,
+        )
+
+        // Active listening subtitle
+        val listeningState = dictationState as? DictationState.Listening
+        if (listeningState != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (listeningState.voiceMicTemporarilyMuted) {
+                    stringResource(R.string.world_command_palette_listening_muted_voice)
+                } else {
+                    stringResource(R.string.world_command_palette_listening)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .linkpointPoliteStatus(
+                        if (listeningState.voiceMicTemporarilyMuted) {
+                            stringResource(R.string.world_command_palette_listening_muted_voice)
+                        } else {
+                            stringResource(R.string.world_command_palette_listening)
+                        },
+                    )
+                    .testTag("command_palette_listening_status"),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Horizontal Scrollable Category Filter Chips
+        CommandPaletteCategoryRow(
+            selected = selectedCategory,
+            onSelect = { cat ->
+                performHaptic(HapticEffect.CHIP_TAP)
+                selectedCategory = cat
+                selectedEntryId = null
+            },
+        )
+
+        // Emergency Kill Switch status banner
+        if (killSwitchEngaged) {
+            Spacer(Modifier.height(10.dp))
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.errorContainer,
+                contentColor = cs.onErrorContainer,
+                shape = look.cardShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(stringResource(R.string.world_command_palette_kill_switch_banner))
+                    .testTag("command_palette_kill_switch_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.Warning,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_command_palette_kill_switch_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
+        val activeApproval = pendingApprovals.firstOrNull()
+        if (activeApproval != null) {
+            Spacer(Modifier.height(10.dp))
+            CommandPaletteApprovalCard(
+                approval = activeApproval,
+                onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
+                onDeny = { onResolveApproval(activeApproval.id, McpApprovalChoice.DENY) },
+            )
+        }
+
+        // Inline execution feedback banner with optional Undo
+        feedback?.let { fb ->
+            Spacer(Modifier.height(10.dp))
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
+                contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
+                shape = look.cardShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(fb.message)
+                    .testTag("command_palette_feedback_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = fb.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (fb.canUndo || (!fb.isError && canUndo)) {
+                        ThemedButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CONFIRM)
+                                onUndo()
+                                feedback = CommandPaletteFeedback(
+                                    message = context.getString(R.string.world_command_palette_undone),
+                                    isError = false,
+                                    canUndo = false,
+                                )
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("command_palette_undo_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Undo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.world_command_palette_undo),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Scrollable Command Results
+        if (matches.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp)
+                    .testTag("command_palette_empty_state"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_command_palette_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            val listState = rememberLazyListState()
+            LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
+                listState.scrollToItem(0)
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                // Best Match section
+                if (bestMatch != null) {
+                    item(key = "best_match_${bestMatch.entry.id}") {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_best_match),
+                                color = cs.primary,
+                            )
+                            BestMatchCard(
+                                match = bestMatch,
+                                slotValues = resolvedSlotsFor(bestMatch),
+                                permission = effectivePermission(bestMatch.entry),
+                                disabled = isEntryDisabled(bestMatch.entry),
+                                isExecuting = executingEntryId == bestMatch.entry.id,
+                                onSlotValueChange = { key, value ->
+                                    val existing = slotOverrides[bestMatch.entry.id].orEmpty()
+                                    slotOverrides[bestMatch.entry.id] = existing + (key to value)
+                                },
+                                onRun = { executeMatch(bestMatch) },
+                            )
+                        }
+                    }
+                }
+
+                // Recent section (up to 5 recent commands)
+                if (recentMatches.isNotEmpty()) {
+                    item(key = "recent_section") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            modifier = Modifier.testTag("command_palette_recent_section"),
+                        ) {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_recent),
+                                color = cs.onSurfaceVariant,
+                            )
+                            GroupedCommandContainer {
+                                recentMatches.forEachIndexed { idx, match ->
+                                    if (idx > 0) {
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    }
+                                    CommandActionRow(
+                                        match = match,
+                                        permission = effectivePermission(match.entry),
+                                        disabled = isEntryDisabled(match.entry),
+                                        leadingIconOverride = LinkpointIcons.Nav.History,
+                                        onSelectOrRun = {
+                                            if (match.entry.slots.isNotEmpty()) {
+                                                selectedEntryId = match.entry.id
+                                            } else {
+                                                executeMatch(match)
+                                            }
+                                        },
+                                        onRunDirect = { executeMatch(match) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick Routines section
+                if (routineMatches.isNotEmpty()) {
+                    item(key = "routines_heading") {
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_quick_routines),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    item(key = "routines_group") {
+                        GroupedCommandContainer(
+                            modifier = Modifier.testTag("command_palette_routines_section"),
+                        ) {
+                            routineMatches.forEachIndexed { idx, match ->
+                                if (idx > 0) {
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                }
+                                CommandRoutineRow(
+                                    match = match,
+                                    disabled = killSwitchEngaged,
+                                    onRun = { executeMatch(match) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // More Actions section
+                if (actionMatches.isNotEmpty()) {
+                    item(key = "actions_heading") {
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_more_actions),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    items(
+                        items = actionMatches,
+                        key = { "action_${it.entry.id}" },
+                    ) { match ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            shape = look.cardShape,
+                            border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            CommandActionRow(
+                                match = match,
+                                permission = effectivePermission(match.entry),
+                                disabled = isEntryDisabled(match.entry),
+                                onSelectOrRun = {
+                                    if (match.entry.slots.isNotEmpty()) {
+                                        selectedEntryId = match.entry.id
+                                    } else {
+                                        executeMatch(match)
+                                    }
+                                },
+                                onRunDirect = { executeMatch(match) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandPaletteSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
+    isListening: Boolean,
+    speechRecognitionAvailable: Boolean,
+    reducedMotion: Boolean,
+    onVoiceClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val clearCd = stringResource(R.string.world_command_palette_clear_cd)
+    val voiceCd = if (isListening) {
+        stringResource(R.string.world_command_palette_voice_stop_cd)
+    } else {
+        stringResource(R.string.world_command_palette_voice_cd)
+    }
+    val voiceStateDesc = if (isListening) {
+        stringResource(R.string.world_command_palette_voice_state_listening)
+    } else {
+        stringResource(R.string.world_command_palette_voice_state_idle)
+    }
+
+    val pulseScale = if (isListening && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "micPulse")
+        val animated by transition.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.24f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "micPulseScale",
+        )
+        animated
+    } else {
+        1f
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.inputShape,
+        containerColor = cs.surfaceContainerLow,
+        border = look.borderStroke(
+            color = if (isListening) cs.primary else cs.outlineVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Search,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.world_command_palette_search_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                    cursorBrush = SolidColor(cs.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(vertical = 12.dp)
+                        .testTag("command_palette_search_input"),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.buttonShape)
+                        .clickable(role = Role.Button, onClick = onClear)
+                        .semantics { contentDescription = clearCd }
+                        .testTag("command_palette_clear_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (speechRecognitionAvailable) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.buttonShape)
+                        .clickable(role = Role.Button, onClick = onVoiceClick)
+                        .semantics {
+                            contentDescription = voiceCd
+                            stateDescription = voiceStateDesc
+                        }
+                        .testTag("command_palette_voice_button"),
+                ) {
+                    if (isListening) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .scale(pulseScale)
+                                .alpha(0.4f)
+                                .clip(look.buttonShape)
+                                .background(cs.primaryContainer),
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(look.buttonShape)
+                            .background(if (isListening) cs.error else cs.primaryContainer),
+                    ) {
+                        Icon(
+                            imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
+                            contentDescription = null,
+                            tint = if (isListening) cs.onError else cs.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandPaletteCategoryRow(
+    selected: CommandPaletteCategory,
+    onSelect: (CommandPaletteCategory) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (cat in CommandPaletteCategory.entries) {
+            val isSelected = cat == selected
+            val label = stringResource(categoryLabelRes(cat))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(look.chipShape)
+                    .clickable(role = Role.Tab) { onSelect(cat) }
+                    .semantics {
+                        this.selected = isSelected
+                    }
+                    .testTag("command_palette_category_${cat.name.lowercase()}"),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.chipShape,
+                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
+                    border = look.borderStroke(
+                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                    ),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BestMatchCard(
+    match: CommandPaletteMatch,
+    slotValues: Map<String, String>,
+    permission: McpToolPermission?,
+    disabled: Boolean,
+    isExecuting: Boolean,
+    onSlotValueChange: (key: String, value: String) -> Unit,
+    onRun: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val entry = match.entry
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("command_palette_best_match"),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            // Leading primary accent bar matching approved Stitch design
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(if (entry.slots.isNotEmpty()) 128.dp else 78.dp)
+                    .background(cs.primary),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+                ) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = iconForEntry(entry),
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = entry.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (permission == McpToolPermission.OFF || entry.requireConfirmationFloor) {
+                            Spacer(Modifier.height(4.dp))
+                            GuardBadge(
+                                entryId = entry.id,
+                                isOff = permission == McpToolPermission.OFF,
+                                requiresConfirm = entry.requireConfirmationFloor,
+                            )
+                        }
+                    }
+                    ThemedButton(
+                        onClick = onRun,
+                        enabled = !disabled && !isExecuting,
+                        shape = look.buttonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primaryContainer,
+                            contentColor = cs.onPrimaryContainer,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                            .testTag("command_palette_run_${entry.id}"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_command_palette_run),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                // Inline editable parameter chips
+                if (entry.slots.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                        for (slot in entry.slots) {
+                            SlotEditorRow(
+                                entryId = entry.id,
+                                slot = slot,
+                                currentValue = slotValues[slot.key].orEmpty(),
+                                onValueChange = { next -> onSlotValueChange(slot.key, next) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotEditorRow(
+    entryId: String,
+    slot: CommandSlotSpec,
+    currentValue: String,
+    onValueChange: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    when (slot.kind) {
+        CommandSlotKind.CHOICE -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (opt in slot.options) {
+                    val isSelected = currentValue.equals(opt.value, ignoreCase = true)
+                    val chipText = if (isSelected) "${slot.label}: ${opt.label}" else opt.label
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(look.chipShape)
+                            .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
+                            .semantics { selected = isSelected }
+                            .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            shape = look.chipShape,
+                            containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
+                            border = look.borderStroke(
+                                color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Text(
+                                text = chipText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        CommandSlotKind.TEXT,
+        CommandSlotKind.NUMBER,
+        CommandSlotKind.BOOLEAN,
+        -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = look.inputShape,
+                containerColor = cs.surfaceContainerLow,
+                border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Text(
+                        text = "${slot.label}:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        val placeholder = slot.placeholder
+                        if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        BasicTextField(
+                            value = currentValue,
+                            onValueChange = onValueChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
+                            cursorBrush = SolidColor(cs.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandRoutineRow(
+    match: CommandPaletteMatch,
+    disabled: Boolean,
+    onRun: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val entry = match.entry
+    val runCd = stringResource(R.string.world_command_palette_run_cd, entry.title)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .testTag("command_palette_row_${entry.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(layout.cornerSmall))
+                .background(cs.surfaceContainerHigh),
+        ) {
+            Icon(
+                imageVector = iconForEntry(entry),
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = entry.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(look.buttonShape)
+                .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+                .semantics { contentDescription = runCd }
+                .testTag("command_palette_run_${entry.id}"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Media.Play,
+                contentDescription = null,
+                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.35f) else cs.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommandActionRow(
+    match: CommandPaletteMatch,
+    permission: McpToolPermission?,
+    disabled: Boolean,
+    leadingIconOverride: ImageVector? = null,
+    onSelectOrRun: () -> Unit,
+    onRunDirect: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val entry = match.entry
+    val isOff = permission == McpToolPermission.OFF
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("command_palette_row_${entry.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(layout.cornerSmall))
+                .background(cs.surfaceContainerHigh),
+        ) {
+            Icon(
+                imageVector = leadingIconOverride ?: iconForEntry(entry),
+                contentDescription = null,
+                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.4f) else cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = entry.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val shortcutLabel = entry.shortcutLabel
+        when {
+            isOff || entry.requireConfirmationFloor -> {
+                GuardBadge(
+                    entryId = entry.id,
+                    isOff = isOff,
+                    requiresConfirm = entry.requireConfirmationFloor,
+                )
+            }
+
+            !shortcutLabel.isNullOrBlank() -> {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+                ) {
+                    Text(
+                        text = shortcutLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            else -> {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ChevronRight,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable(enabled = !disabled, onClick = onRunDirect),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardBadge(
+    entryId: String,
+    isOff: Boolean,
+    requiresConfirm: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    if (isOff) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = cs.surfaceContainerHighest,
+            border = look.borderStroke(cs.outlineVariant),
+            modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.BlockBan,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_command_palette_badge_off),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    } else if (requiresConfirm) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = cs.tertiaryContainer,
+            contentColor = cs.onTertiaryContainer,
+            border = look.borderStroke(cs.tertiary),
+            modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.Locked,
+                    contentDescription = null,
+                    tint = cs.onTertiaryContainer,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_command_palette_badge_confirm),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onTertiaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandPaletteApprovalCard(
+    approval: McpPendingApproval,
+    onApprove: () -> Unit,
+    onDeny: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val title = stringResource(R.string.world_command_palette_confirm_title, approval.toolTitle)
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.tertiaryContainer,
+        contentColor = cs.onTertiaryContainer,
+        border = look.borderStroke(cs.tertiary),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus(title)
+            .testTag("command_palette_approval_prompt"),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.Locked,
+                    contentDescription = null,
+                    tint = cs.onTertiaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onTertiaryContainer,
+                )
+            }
+            if (approval.argumentsSummary.isNotBlank()) {
+                Text(
+                    text = approval.argumentsSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onTertiaryContainer,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onDeny,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("command_palette_approval_deny"),
+                ) {
+                    Text(stringResource(R.string.world_command_palette_deny))
+                }
+                ThemedButton(
+                    onClick = onApprove,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("command_palette_approval_approve"),
+                ) {
+                    Text(stringResource(R.string.world_command_palette_approve_once))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupedCommandContainer(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(
+    text: String,
+    color: Color,
+) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .padding(horizontal = 2.dp)
+            .semantics { heading() },
+    )
+}
+
+private fun categoryLabelRes(category: CommandPaletteCategory): Int = when (category) {
+    CommandPaletteCategory.ALL -> R.string.world_command_palette_category_all
+    CommandPaletteCategory.ROUTINES -> R.string.world_command_palette_category_routines
+    CommandPaletteCategory.CAMERA_AND_SKY -> R.string.world_command_palette_category_camera_sky
+    CommandPaletteCategory.NAVIGATION -> R.string.world_command_palette_category_navigation
+    CommandPaletteCategory.SOCIAL -> R.string.world_command_palette_category_social
+    CommandPaletteCategory.SETTINGS -> R.string.world_command_palette_category_settings
+}
+
+private fun iconForEntry(entry: CommandPaletteEntry): ImageVector = when (entry.id) {
+    "tool:set_weather" -> LinkpointIcons.System.WeatherRain
+
+    "tool:set_eep_environment" -> LinkpointIcons.World.EnvironmentSun
+
+    "tool:set_camera_preset", "tool:set_cinematic_look", "routine:photo_studio" -> LinkpointIcons.Media.Camera
+
+    "routine:privacy_shield", "routine:safety_check" -> LinkpointIcons.System.PermissionsShield
+
+    "tool:rez_prim", "tool:rename_object", "tool:edit_object" -> LinkpointIcons.World.BuildTools
+
+    else -> when (entry.category) {
+        CommandPaletteCategory.ROUTINES -> LinkpointIcons.System.EffectsSparkle
+        CommandPaletteCategory.CAMERA_AND_SKY -> LinkpointIcons.Media.Camera
+        CommandPaletteCategory.NAVIGATION -> LinkpointIcons.World.Compass
+        CommandPaletteCategory.SOCIAL -> LinkpointIcons.Comms.Chat
+        CommandPaletteCategory.SETTINGS, CommandPaletteCategory.ALL -> LinkpointIcons.System.Sliders
+    }
+}
+
+/**
+ * Dispatches a shortcut entry selected from [CommandPaletteSheet] onto [ViewerHost].
+ */
+internal fun dispatchCommandPaletteShortcut(
+    actionId: String,
+    host: ViewerHost,
+    onOpenMoreDestination: (String) -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onOpenWorldTool: (ActiveWorldTool) -> Unit,
+) {
+    when (actionId) {
+        "take_snapshot" -> onOpenWorldTool(ActiveWorldTool.PHOTOTOOLS)
+
+        "open_preferences" -> onOpenMoreDestination("SETTINGS")
+
+        "open_appearance" -> onOpenMoreDestination("THEME_STUDIO")
+
+        "teleport_home" -> host.session.teleportHome()
+
+        "toggle_world_map" -> onOpenWorldMap()
+
+        "toggle_mini_map" -> host.setMiniMapVisible(!host.miniMapState.value.visible)
+
+        "open_places" -> onOpenWorldTool(ActiveWorldTool.PLACES)
+
+        "open_inventory" -> onOpenMoreDestination("INVENTORY")
+
+        "open_outfits" -> onOpenWorldTool(ActiveWorldTool.OUTFITS)
+
+        "open_friends" -> {
+            val _ = host.requestAppNavigation(tab = "PEOPLE")
+        }
+
+        "open_groups" -> onOpenMoreDestination("GROUPS")
+
+        "open_radar" -> {
+            val _ = host.requestAppNavigation(tab = "RADAR")
+        }
+
+        "open_gestures" -> onOpenWorldTool(ActiveWorldTool.GESTURES)
+
+        "toggle_build_tools" -> onOpenWorldTool(ActiveWorldTool.BUILD_STUDIO)
+    }
+}

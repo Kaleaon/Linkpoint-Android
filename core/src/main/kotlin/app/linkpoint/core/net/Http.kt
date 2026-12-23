@@ -100,6 +100,24 @@ interface Http {
         maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     ): HttpResponse
 
+    /**
+     * Executes an HTTP POST request and invokes [onQueued] once the transport has actually queued
+     * the request for execution (for example after switching to its I/O dispatcher and enqueuing
+     * the underlying call). Default implementations invoke [onQueued] immediately before [post].
+     */
+    suspend fun postWithQueuedHook(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+        onQueued: () -> Unit = {},
+    ): HttpResponse {
+        onQueued()
+        return post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+    }
+
     suspend fun put(
         url: String,
         body: ByteArray,
