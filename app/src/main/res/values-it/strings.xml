@@ -851,6 +851,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teletrasporta comunque</string>
     <string name="hop_itinerary_cross_grid_title">Avviso tappa su altra grid</string>
     <string name="hop_itinerary_default_name">Il mio tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Questo tour è attualmente attivo e verrà interrotto.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Eliminare «%1$s» e la sua %2$d tappa? Puoi annullare subito questa azione.</item>
+        <item quantity="many">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+        <item quantity="other">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Eliminare «%1$s»? Puoi annullare subito questa azione.</string>
+    <string name="hop_itinerary_delete_confirm_title">Eliminare il tour?</string>
+    <string name="hop_itinerary_deleted_undo_message">Tour «%1$s» eliminato</string>
     <string name="hop_itinerary_empty_hint">Crea un tour o importa un elenco SLURL o codice QR condiviso per accodare più teletrasporti.</string>
     <string name="hop_itinerary_hud_collapse_cd">Comprimi HUD del tour</string>
     <string name="hop_itinerary_hud_completed">Tour completato</string>
@@ -888,6 +897,7 @@
     <string name="hop_itinerary_start_tour">Avvia tour</string>
     <string name="hop_itinerary_stop_actions_cd">Azioni tappa per %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Rinviata</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Tappa «%1$s» rimossa</string>
     <string name="hop_itinerary_teleport_stop_cd">Teletrasporta a %1$s</string>
     <string name="hover_height_decrease_cd">Abbassa altezza sospensione di 0,01 metri</string>
     <string name="hover_height_increase_cd">Alza altezza sospensione di 0,01 metri</string>
@@ -1072,6 +1082,7 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clear_filters">Cancella filtri</string>
     <string name="inventory_clipboard_bar_item">Appunti: %1$s</string>
     <string name="inventory_clipboard_clear">Svuota</string>
     <string name="inventory_clipboard_clear_cd">Svuota appunti inventario</string>

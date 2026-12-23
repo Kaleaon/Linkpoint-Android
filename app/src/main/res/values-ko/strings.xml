@@ -811,6 +811,13 @@
     <string name="hop_itinerary_cross_grid_confirm">계속 텔레포트</string>
     <string name="hop_itinerary_cross_grid_title">다른 그리드 경유지 경고</string>
     <string name="hop_itinerary_default_name">내 홉 투어</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s 이 투어는 현재 실행 중이며 중지됩니다.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">“%1$s” 및 경유지 %2$d개를 삭제할까요? 바로 실행 취소할 수 있습니다.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">“%1$s”을(를) 삭제할까요? 바로 실행 취소할 수 있습니다.</string>
+    <string name="hop_itinerary_delete_confirm_title">홉 투어를 삭제할까요?</string>
+    <string name="hop_itinerary_deleted_undo_message">투어 “%1$s” 삭제됨</string>
     <string name="hop_itinerary_empty_hint">홉 투어를 만들거나 공유된 SLURL 목록 또는 QR 코드를 가져와 연속 텔레포트를 실행하세요.</string>
     <string name="hop_itinerary_hud_collapse_cd">홉 투어 HUD 접기</string>
     <string name="hop_itinerary_hud_completed">투어 완료</string>
@@ -848,6 +855,7 @@
     <string name="hop_itinerary_start_tour">투어 시작</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s 경유지 작업</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 보류됨</string>
+    <string name="hop_itinerary_stop_removed_undo_message">경유지 “%1$s” 제거됨</string>
     <string name="hop_itinerary_teleport_stop_cd">%1$s(으)로 텔레포트</string>
     <string name="hover_height_decrease_cd">0.01 미터에 의하여 낮은 hover 고도</string>
     <string name="hover_height_increase_cd">0.01 미터에 의하여 hover 고도를 절상하십시오</string>
@@ -1006,6 +1014,7 @@
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
+    <string name="inventory_clear_filters">필터 지우기</string>
     <string name="inventory_clipboard_bar_item">클립보드: %1$s</string>
     <string name="inventory_clipboard_clear">비우기</string>
     <string name="inventory_clipboard_clear_cd">인벤토리 클립보드 비우기</string>

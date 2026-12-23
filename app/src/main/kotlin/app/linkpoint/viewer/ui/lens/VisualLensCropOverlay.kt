@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -179,44 +179,6 @@ fun VisualLensCropOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
-                .semantics {
-                    contentDescription = cropSurfaceDesc
-                    stateDescription = cropStateDesc
-                    customActions = listOf(
-                        CustomAccessibilityAction(moveLeftLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveRightLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveUpLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(moveDownLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(expandLabel) {
-                            updateCrop(expandCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(shrinkLabel) {
-                            updateCrop(shrinkCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(resetLabel) {
-                            updateCrop(NormalizedCropRect.DEFAULT)
-                            true
-                        },
-                        CustomAccessibilityAction(scanLabel) {
-                            onConfirmScan()
-                            true
-                        },
-                    )
-                }
                 .linkpointDpadCapture(
                     shape = look.cardShape,
                     onNavigationKeyEvent = { event ->
@@ -295,6 +257,44 @@ fun VisualLensCropOverlay(
                         true
                     },
                 )
+                .semantics {
+                    contentDescription = cropSurfaceDesc
+                    stateDescription = cropStateDesc
+                    customActions = listOf(
+                        CustomAccessibilityAction(moveLeftLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveRightLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveUpLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(moveDownLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(expandLabel) {
+                            updateCrop(expandCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(shrinkLabel) {
+                            updateCrop(shrinkCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(resetLabel) {
+                            updateCrop(NormalizedCropRect.DEFAULT)
+                            true
+                        },
+                        CustomAccessibilityAction(scanLabel) {
+                            onConfirmScan()
+                            true
+                        },
+                    )
+                }
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { start ->
@@ -376,9 +376,9 @@ fun VisualLensCropOverlay(
 
         // Top instructional header.
         val density = look.densityTokens
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .viewportOverlayTopSafeAreaPadding()
@@ -406,9 +406,9 @@ fun VisualLensCropOverlay(
         }
 
         // Bottom single-pointer adjustment and action bar.
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .viewportOverlayBottomSafeAreaPadding()

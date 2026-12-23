@@ -851,6 +851,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teleportar mesmo assim</string>
     <string name="hop_itinerary_cross_grid_title">Aviso de parada em outra grade</string>
     <string name="hop_itinerary_default_name">Meu roteiro</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Este roteiro está ativo no momento e será interrompido.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Excluir “%1$s” e sua %2$d parada? Você pode desfazer isso imediatamente.</item>
+        <item quantity="many">Excluir “%1$s” e suas %2$d paradas? Você pode desfazer isso imediatamente.</item>
+        <item quantity="other">Excluir “%1$s” e suas %2$d paradas? Você pode desfazer isso imediatamente.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Excluir “%1$s”? Você pode desfazer isso imediatamente.</string>
+    <string name="hop_itinerary_delete_confirm_title">Excluir roteiro?</string>
+    <string name="hop_itinerary_deleted_undo_message">Roteiro “%1$s” excluído</string>
     <string name="hop_itinerary_empty_hint">Crie um roteiro ou importe uma lista SLURL ou código QR compartilhado para enfileirar teleportes.</string>
     <string name="hop_itinerary_hud_collapse_cd">Recolher HUD do roteiro</string>
     <string name="hop_itinerary_hud_completed">Roteiro concluído</string>
@@ -888,6 +897,7 @@
     <string name="hop_itinerary_start_tour">Iniciar roteiro</string>
     <string name="hop_itinerary_stop_actions_cd">Ações da parada %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Adiada</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Parada “%1$s” removida</string>
     <string name="hop_itinerary_teleport_stop_cd">Teleportar para %1$s</string>
     <string name="hover_height_decrease_cd">Mais baixo a altura do hover por 0,01 metros.</string>
     <string name="hover_height_increase_cd">Aumente a altura do hover em 0,01 metros.</string>
@@ -1072,6 +1082,7 @@
     <string name="inventory_bulk_verb_sharing">Partilhar</string>
     <string name="inventory_bulk_verb_wearing">Vestido</string>
     <string name="inventory_bulk_wear_add">Usar / Adicionar</string>
+    <string name="inventory_clear_filters">Limpar filtros</string>
     <string name="inventory_clipboard_bar_item">Área de transferência: %1$s</string>
     <string name="inventory_clipboard_clear">Limpar</string>
     <string name="inventory_clipboard_clear_cd">Limpar área de transferência do inventário</string>

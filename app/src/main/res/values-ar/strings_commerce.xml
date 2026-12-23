@@ -151,6 +151,14 @@
     <string name="commerce_grid_search_region_dialog_title">التصفية حسب المنطقة</string>
     <string name="commerce_grid_search_region_input_label">اسم المنطقة</string>
     <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="zero">%1$s نتيجة</item>
+        <item quantity="one">نتيجة واحدة (%1$s)</item>
+        <item quantity="two">نتيجتان (%1$s)</item>
+        <item quantity="few">%1$s نتائج</item>
+        <item quantity="many">%1$s نتيجة</item>
+        <item quantity="other">%1$s نتيجة</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="zero">%1$s دور</item>
         <item quantity="one">دور واحد (%1$s)</item>
@@ -276,6 +284,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">يرجى تأكيد رسوم تحميل &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_quick_amounts">مبالغ سريعة</string>
     <string name="commerce_linden_payment_modal_recipient">المتلقي</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">معرّف UUID للمستلم</string>
     <string name="commerce_linden_payment_modal_refresh">التجديد</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">تحويل لمقيم</string>
     <string name="commerce_linden_payment_modal_review_amount">مراجعة %1$s</string>
@@ -286,6 +295,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">تاريخ المعاملات</string>
     <string name="commerce_linden_payment_modal_upload_fee">حمولة أعلى</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">مبالغ البائع</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">جارٍ التحقق من المستلم…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">في انتظار تحقق المحاكي من الاسم قبل متابعة الدفع.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">تعذّر التحقق من اسم المستلم بعد. يمكنك إعادة المحاولة أو الإلغاء.</string>
     <string name="commerce_linden_placeholder">&#x2066;L$ —&#x2069;</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">مصدر glTF</string>
     <string name="commerce_mesh_upload_description">الوصف</string>

@@ -1270,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">이동</string>
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
     <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">사이드 패널 전환</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
