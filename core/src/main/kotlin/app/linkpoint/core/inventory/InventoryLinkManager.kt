@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableLayerOrderCodec
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -451,9 +452,10 @@ class InventoryLinkManagerCoordinator(
                 }
                 for (i in folderLinks.indices) {
                     val createdId = createResult.value.getOrNull(i)
-                    // Over AIS, a non-blank ID confirms creation; over UDP fallback, a non-throwing
-                    // chunk succeeded even if the server didn't echo the ID synchronously.
-                    createdMask[i] = !createdId.isNullOrBlank() || !createResult.usedAis
+                    // Over AIS, a valid distinct link UUID confirms creation; over UDP fallback,
+                    // a non-throwing chunk succeeded even if the server didn't echo the ID synchronously.
+                    createdMask[i] = !createResult.usedAis ||
+                        isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
             } catch (_: CancellationException) {
                 return@runBulkByFolder FolderStepOutcome.CANCELLED
@@ -465,7 +467,8 @@ class InventoryLinkManagerCoordinator(
                 val limit = minOf(folderLinks.size, partial.value.size)
                 for (i in 0 until limit) {
                     val createdId = partial.value[i]
-                    createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
+                    createdMask[i] = !partial.usedAis ||
+                        isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
                 errors += LinkBulkOperationError(
                     kind = LinkBulkFailureKind.PARTIAL_CREATE,
@@ -507,6 +510,19 @@ class InventoryLinkManagerCoordinator(
                 markFolderAffectedOnDelete = false,
             )
         }
+    }
+
+    private fun isValidCreatedAisLinkId(
+        rawId: String?,
+        folderId: UUID,
+        targetId: String,
+    ): Boolean {
+        val trimmed = rawId?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return false
+        return parsed != Messages.NULL_UUID &&
+            parsed != folderId &&
+            !trimmed.equals(targetId, ignoreCase = true)
     }
 
     /**

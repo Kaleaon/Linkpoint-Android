@@ -62,9 +62,22 @@ internal fun InventoryScreenModalsHost(
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit = { label, _, _, block ->
+        runMutation(label, block)
+    },
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runReversibleBulkOperation: (
+        String,
+        String,
+        Int,
+        Boolean,
+        (BulkInventoryResult) -> InventoryUndoCommand?,
+        suspend ((Int, Int) -> Unit) -> BulkInventoryResult,
+    ) -> Unit = { verb, pastTense, totalCount, syncSelection, _, block ->
+        runBulkOperation(verb, pastTense, totalCount, syncSelection, block)
+    },
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
 ) {
@@ -156,6 +169,7 @@ internal fun InventoryScreenModalsHost(
             clearSearchAndFilters = clearSearchAndFilters,
             applyFindOriginalResolution = applyFindOriginalResolution,
             runMutation = runMutation,
+            runReversibleMutation = runReversibleMutation,
             onPasteClipboard = onPasteClipboard,
             onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
@@ -208,6 +222,7 @@ internal fun InventoryScreenModalsHost(
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             runMutation = runMutation,
+            runReversibleMutation = runReversibleMutation,
             folders = folders,
         )
         InventoryPreviewAndEditorModalsHost(
@@ -227,6 +242,7 @@ internal fun InventoryScreenModalsHost(
             selectedTargets = selectedTargets,
             bulkCaps = bulkCaps,
             runBulkOperation = runBulkOperation,
+            runReversibleBulkOperation = runReversibleBulkOperation,
         )
     }
 }
@@ -241,6 +257,7 @@ private fun InventoryOrganizeDialogsHost(
     trashId: UUID?,
     lostAndFoundId: UUID?,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit,
     folders: List<InventoryFolder>,
 ) {
     with(uiState) {
@@ -498,12 +515,32 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(
                         onClick = {
                             val updatedName = renameText
+                            val previousName = target.name
                             renamingTarget = null
-                            runMutation("rename") {
+                            val renameBlock: suspend () -> Unit = {
                                 when (target) {
                                     is InventoryTarget.Folder -> host.session.renameInventoryFolderAsync(target.folder.id, updatedName)
                                     is InventoryTarget.Item -> host.session.renameInventoryItemAsync(target.item.id, updatedName)
                                 }
+                            }
+                            if (updatedName != previousName) {
+                                val targetId = when (target) {
+                                    is InventoryTarget.Folder -> target.folder.id
+                                    is InventoryTarget.Item -> target.item.id
+                                }
+                                runReversibleMutation(
+                                    "rename",
+                                    InventoryUndoCommand.Rename(
+                                        targetId = targetId,
+                                        isFolder = target is InventoryTarget.Folder,
+                                        previousName = previousName,
+                                        newName = updatedName,
+                                    ),
+                                    ctx.getString(R.string.inventory_undo_renamed, LocaleFormatters.isolateBidi(updatedName)),
+                                    renameBlock,
+                                )
+                            } else {
+                                runMutation("rename", renameBlock)
                             }
                         },
                         enabled = renameText.isNotBlank(),
@@ -546,11 +583,37 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_move_folder_filter",
                 onSelectFolder = { dest ->
                     movingTarget = null
-                    runMutation("move") {
+                    val moveBlock: suspend () -> Unit = {
                         when (target) {
                             is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
                             is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
                         }
+                    }
+                    val prevParent = currentParentId
+                    if (prevParent != null && prevParent != dest.id) {
+                        val targetId = when (target) {
+                            is InventoryTarget.Folder -> target.folder.id
+                            is InventoryTarget.Item -> target.item.id
+                        }
+                        runReversibleMutation(
+                            "move",
+                            InventoryUndoCommand.Move(
+                                entries = listOf(
+                                    InventoryUndoCommand.MovedEntry(
+                                        id = targetId,
+                                        isFolder = target is InventoryTarget.Folder,
+                                        name = target.name,
+                                        previousParentId = prevParent,
+                                    ),
+                                ),
+                                destinationFolderId = dest.id,
+                                destinationName = dest.name,
+                            ),
+                            ctx.getString(R.string.inventory_undo_moved, LocaleFormatters.isolateBidi(target.name)),
+                            moveBlock,
+                        )
+                    } else {
+                        runMutation("move", moveBlock)
                     }
                 },
                 onDismiss = { movingTarget = null },
@@ -1119,6 +1182,14 @@ private fun InventoryBulkActionDialogsHost(
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runReversibleBulkOperation: (
+        String,
+        String,
+        Int,
+        Boolean,
+        (BulkInventoryResult) -> InventoryUndoCommand?,
+        suspend ((Int, Int) -> Unit) -> BulkInventoryResult,
+    ) -> Unit,
 ) {
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
     val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
@@ -1145,7 +1216,45 @@ private fun InventoryBulkActionDialogsHost(
                         onClick = {
                             pendingDemoTrashPlan = null
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, false) { onProgress ->
+                            val snapshotEntries = buildList {
+                                plan.folderIds.forEach { folderId ->
+                                    val folder = preDeleteState.folders[folderId]
+                                    val parentId = folder?.parentId
+                                    if (folder != null && parentId != null) {
+                                        add(
+                                            InventoryUndoCommand.TrashedEntry(
+                                                id = folderId,
+                                                isFolder = true,
+                                                name = folder.name,
+                                                previousParentId = parentId,
+                                            ),
+                                        )
+                                    }
+                                }
+                                plan.itemIds.forEach { itemId ->
+                                    val item = preDeleteState.findItem(itemId)
+                                    if (item != null) {
+                                        add(
+                                            InventoryUndoCommand.TrashedEntry(
+                                                id = itemId,
+                                                isFolder = false,
+                                                name = item.name,
+                                                previousParentId = item.parentId,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            runReversibleBulkOperation(
+                                bulkVerbDeleting,
+                                bulkPastTrashed,
+                                count,
+                                false,
+                                { result ->
+                                    val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                                },
+                            ) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = plan.folderIds,
                                     itemIds = plan.itemIds,
@@ -1207,7 +1316,35 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, true) { onProgress ->
+                            val snapshotEntries = selectedTargets.mapNotNull { target ->
+                                when (target) {
+                                    is InventoryTarget.Folder -> target.folder.parentId?.let { parentId ->
+                                        InventoryUndoCommand.TrashedEntry(
+                                            id = target.folder.id,
+                                            isFolder = true,
+                                            name = target.folder.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+
+                                    is InventoryTarget.Item -> InventoryUndoCommand.TrashedEntry(
+                                        id = target.item.id,
+                                        isFolder = false,
+                                        name = target.item.name,
+                                        previousParentId = target.item.parentId,
+                                    )
+                                }
+                            }
+                            runReversibleBulkOperation(
+                                bulkVerbDeleting,
+                                bulkPastTrashed,
+                                count,
+                                true,
+                                { result ->
+                                    val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                                },
+                            ) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = folderIds,
                                     itemIds = itemIds,
@@ -1334,7 +1471,51 @@ private fun InventoryBulkActionDialogsHost(
                     showBulkMovePicker = false
                     val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                     val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                    runBulkOperation(bulkVerbMoving, bulkPastMoved, count, true) { onProgress ->
+                    val snapshotEntries = selectedTargets.mapNotNull { target ->
+                        when (target) {
+                            is InventoryTarget.Folder ->
+                                target.folder.parentId
+                                    ?.takeIf { it != dest.id }
+                                    ?.let { parentId ->
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = target.folder.id,
+                                            isFolder = true,
+                                            name = target.folder.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+
+                            is InventoryTarget.Item ->
+                                target.item.parentId
+                                    .takeIf { it != dest.id }
+                                    ?.let { parentId ->
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = target.item.id,
+                                            isFolder = false,
+                                            name = target.item.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+                        }
+                    }
+                    runReversibleBulkOperation(
+                        bulkVerbMoving,
+                        bulkPastMoved,
+                        count,
+                        true,
+                        { result ->
+                            val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                            if (succeeded.isNotEmpty()) {
+                                InventoryUndoCommand.Move(
+                                    entries = succeeded,
+                                    destinationFolderId = dest.id,
+                                    destinationName = dest.name,
+                                )
+                            } else {
+                                null
+                            }
+                        },
+                    ) { onProgress ->
                         host.session.moveInventoryTargetsBulkAsync(
                             folderIds = folderIds,
                             itemIds = itemIds,

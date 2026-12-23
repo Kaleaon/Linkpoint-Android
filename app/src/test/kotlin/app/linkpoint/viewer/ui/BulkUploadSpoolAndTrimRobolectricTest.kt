@@ -15,6 +15,7 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -299,7 +301,7 @@ class BulkUploadSpoolAndTrimRobolectricTest {
     fun partialUploadPreservesUserSkippedSpoolAndBatchFilesUntilUnSkippedAndUploaded() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val host = createHost(app, "bulk_partial_skip_spool_test")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val tempDir = File(app.cacheDir, "bulk_partial_skip_inputs_${System.nanoTime()}").apply { val _ = mkdirs() }
         val stagedBatchDir = File(app.cacheDir, "inbound_share_batch_${System.nanoTime()}").apply { val _ = mkdirs() }
         val uploadedPayloads = mutableListOf<Pair<String, ByteArray>>()
@@ -366,7 +368,7 @@ class BulkUploadSpoolAndTrimRobolectricTest {
                 compatibleCount = 1,
             )
 
-            var uploadFinished = false
+            val firstUploadFinished = CompletableDeferred<Unit>()
             controller.quoteAndConfirm(
                 onlyFailed = false,
                 hasUploadCap = true,
@@ -377,7 +379,7 @@ class BulkUploadSpoolAndTrimRobolectricTest {
                 permMask = 0,
                 balanceLinden = 100,
                 onStartUploading = {},
-                onFinishUploading = { uploadFinished = true },
+                onFinishUploading = { val _ = firstUploadFinished.complete(Unit) },
                 onStatusNotice = {},
                 onClearUploadError = {},
                 onReceiptAdded = {},
@@ -386,12 +388,8 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             assertNotNull("Expected bulk payment confirmation modal for first item", firstPayment)
             firstPayment!!.onConfirmUpload()
 
-            repeat(100) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                if (uploadFinished) return@repeat
-                delay(20)
-            }
-            assertTrue("First partial upload did not finish", uploadFinished)
+            withTimeout(5_000L) { firstUploadFinished.await() }
+            assertTrue("First partial upload did not finish", firstUploadFinished.isCompleted)
             assertTrue("Expected Completed quoteState, got ${controller.quoteState}", controller.quoteState is BatchUploadQuoteState.Completed)
             assertEquals(1, uploadedPayloads.size)
 
@@ -421,7 +419,7 @@ class BulkUploadSpoolAndTrimRobolectricTest {
                 totalPriceLinden = 0,
                 compatibleCount = 1,
             )
-            uploadFinished = false
+            val secondUploadFinished = CompletableDeferred<Unit>()
             controller.quoteAndConfirm(
                 onlyFailed = false,
                 hasUploadCap = true,
@@ -432,7 +430,7 @@ class BulkUploadSpoolAndTrimRobolectricTest {
                 permMask = 0,
                 balanceLinden = 100,
                 onStartUploading = {},
-                onFinishUploading = { uploadFinished = true },
+                onFinishUploading = { val _ = secondUploadFinished.complete(Unit) },
                 onStatusNotice = {},
                 onClearUploadError = {},
                 onReceiptAdded = {},
@@ -441,12 +439,8 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             assertNotNull("Expected bulk payment confirmation modal for unskipped item", secondPayment)
             secondPayment!!.onConfirmUpload()
 
-            repeat(100) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                if (uploadFinished) return@repeat
-                delay(20)
-            }
-            assertTrue("Second upload did not finish", uploadFinished)
+            withTimeout(5_000L) { secondUploadFinished.await() }
+            assertTrue("Second upload did not finish", secondUploadFinished.isCompleted)
             assertEquals(2, uploadedPayloads.size)
             assertTrue("Second uploaded payload must match preserved spool bytes", expectedSecondBytes.contentEquals(uploadedPayloads[1].second))
 

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
+import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -91,12 +92,12 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
-import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -255,32 +256,44 @@ internal fun DesktopMenuBar(
     val density = look.densityTokens
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
-    val isRoundedBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
     )
-    val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isGloss = isGlossTreatment && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-    val triggerMinHeight = if (isGloss) {
+    val triggerMinHeight = if (isGlossTreatment) {
         (menuBarChrome.height - 4.dp).coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     } else {
         28.dp
     }
-    val aeroGlossColors = if (isGloss) {
-        resolveFrutigerAeroGlossColors(cs, lp)
+    val barContainerColor = if (isGlossTreatment) {
+        cs.surfaceContainerHigh
     } else {
-        null
-    }
-    val aeroColors = if (aeroGlossColors != null) {
-        resolveFrutigerAeroShellContrastColors(cs, aeroGlossColors.highlight)
-    } else {
-        null
+        cs.surfaceContainer
     }
     val aquaMenuColors = if (isAquaPorcelain) {
         resolveMacAquaMenuBarColors(cs)
     } else {
         null
+    }
+    val baseBarColors = resolveDesktopBarForegroundColors(
+        surfaceTreatment = state.look.surfaceTreatment,
+        barContainerColor = barContainerColor,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+    )
+    val barColors = if (aquaMenuColors != null) {
+        baseBarColors.copy(
+            primaryText = aquaMenuColors.contentColor,
+            secondaryText = aquaMenuColors.secondaryContentColor,
+            accentText = aquaMenuColors.balanceColor,
+        )
+    } else {
+        baseBarColors
     }
     val barBorder = if (isGloss) {
         null
@@ -291,41 +304,16 @@ internal fun DesktopMenuBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = menuBarChrome.height)
-            .then(
-                when {
-                    isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-
-                    isRoundedBevel -> Modifier.roundedTactileBevel(
-                        cornerRadius = 0.dp,
-                        bottomCornerRadius = 0.dp,
-                        raised = true,
-                        drawRim = barBorder == null,
-                        rimColor = cs.outlineVariant,
-                        omitBottomEdgeWhenFlat = false,
-                    )
-
-                    aeroGlossColors != null -> Modifier.frutigerAeroGloss(
-                        base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
-                        accent = aeroGlossColors.accent,
-                        highlight = aeroGlossColors.highlight,
-                        cornerRadius = 0.dp,
-                        glassEnabled = glassEnabled,
-                    )
-
-                    isAquaPorcelain -> Modifier.macAquaPinstripe()
-
-                    else -> Modifier
-                },
-            )
+            .then(if (isAquaPorcelain) Modifier.macAquaPinstripe() else Modifier)
             .testTag("desktop_menu_bar"),
         shape = RectangleShape,
-        containerColor = if (isGloss || isAquaPorcelain) Color.Transparent else cs.surfaceContainer,
-        contentColor = aeroColors?.headerTitleColor ?: aquaMenuColors?.contentColor ?: cs.onSurface,
+        containerColor = if (isAquaPorcelain) Color.Transparent else barContainerColor,
+        contentColor = barColors.primaryText,
         border = barBorder,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = !isAquaPorcelain,
     ) {
         Row(
             modifier = Modifier
@@ -338,15 +326,15 @@ internal fun DesktopMenuBar(
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
-                glossedContentColor = aeroColors?.headerTitleColor ?: aquaMenuColors?.contentColor,
-                glossedExpandedContentColor = aeroColors?.activeTabForeground,
+                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                barContentColor = barColors.primaryText,
+                barExpandedContentColor = barColors.expandedContent,
                 triggerMinHeight = triggerMinHeight,
                 modifier = Modifier.weight(1f),
             )
             DesktopMenuTelemetryStrip(
                 state = state,
-                aeroColors = aeroColors,
-                aquaMenuColors = aquaMenuColors,
+                barColors = barColors,
             )
         }
     }
@@ -361,17 +349,18 @@ internal fun DesktopMenuBar(
 internal fun DesktopMenuButtonsRow(
     desktopChrome: DesktopChromeState,
     modifier: Modifier = Modifier,
-    glossedContentColor: Color? = null,
-    glossedExpandedContentColor: Color? = null,
+    isDesktopFloatersMode: Boolean = false,
+    barContentColor: Color? = null,
+    barExpandedContentColor: Color? = null,
     triggerMinHeight: Dp = 28.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val layout = LocalLinkpointLayout.current
+    val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
-    val isBevel = isSharpBevel || isRoundedBevel
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
@@ -409,7 +398,17 @@ internal fun DesktopMenuButtonsRow(
                     if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
                         val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
                     }
-                    result.invokedAction?.let(dispatchAction)
+                    val action = result.invokedAction
+                    if (action != null) {
+                        resolveDesktopMenuActionSound(
+                            action = action,
+                            floaters = desktopChrome.floaters,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )?.let(performUiAudio)
+                        dispatchAction(action)
+                    } else {
+                        result.sound?.let(performUiAudio)
+                    }
                     true
                 } else {
                     false
@@ -447,30 +446,14 @@ internal fun DesktopMenuButtonsRow(
                         isBevel && isOpen -> cs.surfaceContainerHigh
                         isBevel -> cs.surface
                         isOpen -> cs.primaryContainer
-                        else -> cs.surfaceContainer.copy(alpha = 0f)
+                        else -> Color.Transparent
                     },
                     contentColor = when {
                         isBevel -> cs.onSurface
-                        isOpen -> glossedExpandedContentColor ?: cs.onPrimaryContainer
-                        else -> glossedContentColor ?: cs.onSurface
+                        isOpen -> barExpandedContentColor ?: cs.onPrimaryContainer
+                        else -> barContentColor ?: cs.onSurface
                     },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = triggerVerticalPadding),
-                    frameModifier = when {
-                        isSharpBevel -> Modifier.bevel3DFrame(
-                            sunken = isOpen,
-                            doubleBevel = false,
-                            cornerRadius = 0.dp,
-                        )
-
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = layout.cornerSmall,
-                            raised = !isOpen,
-                            drawRim = true,
-                            rimColor = cs.outlineVariant,
-                        )
-
-                        else -> Modifier
-                    },
                     focusRequester = headerFocusRequesters[index],
                     onFocused = {
                         if (navState.focusedMenuIndex != index) {
@@ -538,7 +521,17 @@ internal fun DesktopMenuButtonsRow(
                             )
                             if (result.consumed) {
                                 navState = result.state
-                                result.invokedAction?.let(dispatchAction)
+                                val action = result.invokedAction
+                                if (action != null) {
+                                    resolveDesktopMenuActionSound(
+                                        action = action,
+                                        floaters = desktopChrome.floaters,
+                                        isDesktopFloatersMode = isDesktopFloatersMode,
+                                    )?.let(performUiAudio)
+                                    dispatchAction(action)
+                                } else {
+                                    result.sound?.let(performUiAudio)
+                                }
                                 true
                             } else {
                                 val forwarded = desktopChrome.onPreviewShortcutKeyEvent
@@ -651,11 +644,9 @@ internal fun DesktopMenuButtonsRow(
 @Composable
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
-    aeroColors: FrutigerAeroShellContrastColors? = null,
-    aquaMenuColors: MacAquaMenuBarColors? = null,
+    barColors: DesktopBarForegroundColors? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val telemetry = state.telemetry
@@ -668,21 +659,9 @@ internal fun DesktopMenuTelemetryStrip(
     val balanceLabel = state.balance.ifBlank { stringResource(R.string.commerce_linden_placeholder) }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
-    val balanceColor = when {
-        aeroColors != null -> ColorContrast.bestOnGlossedColor(
-            base = cs.surfaceContainerHigh,
-            highlight = lp.specularHighlight,
-            preferred = cs.primary,
-            alternate = aeroColors.headerTitleColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-
-        aquaMenuColors != null -> aquaMenuColors.balanceColor
-
-        else -> cs.primary
-    }
-    val regionColor = aeroColors?.headerTitleColor ?: aquaMenuColors?.contentColor ?: cs.onSurface
-    val secondaryTelemetryColor = aeroColors?.inactiveTabForeground ?: aquaMenuColors?.secondaryContentColor ?: cs.onSurfaceVariant
+    val balanceColor = barColors?.accentText ?: cs.primary
+    val regionColor = barColors?.primaryText ?: cs.onSurface
+    val secondaryTelemetryColor = barColors?.secondaryText ?: cs.onSurfaceVariant
 
     val isSharpBevel = LookResolver.isSharpBevel(look)
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(
@@ -804,7 +783,8 @@ internal fun DesktopTaskbar(
         DesktopDockAlignment.CENTER -> Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally)
         DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(compactGap, Alignment.End)
     }
-    val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isGloss = isGlossTreatment && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
@@ -813,16 +793,19 @@ internal fun DesktopTaskbar(
     } else {
         taskbarChrome.height
     }
-    val aeroGlossColors = if (isGloss) {
-        resolveFrutigerAeroGlossColors(cs, lp)
-    } else {
-        null
+    val barContainerColor = when {
+        isSharpBevel -> cs.surface
+        isGlossTreatment || isAquaPorcelain -> cs.surfaceContainerHigh
+        else -> cs.surfaceContainer
     }
-    val aeroColors = if (aeroGlossColors != null) {
-        resolveFrutigerAeroShellContrastColors(cs, aeroGlossColors.highlight)
-    } else {
-        null
-    }
+    val barColors = resolveDesktopBarForegroundColors(
+        surfaceTreatment = state.look.surfaceTreatment,
+        barContainerColor = barContainerColor,
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        glassEnabled = glassEnabled,
+    )
     val barBorder = if (isGloss) {
         null
     } else {
@@ -851,52 +834,26 @@ internal fun DesktopTaskbar(
             .fillMaxWidth()
             .safeBottomBarOrImePadding()
     }
-    val taskbarSurfaceTreatmentModifier = when {
-        isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-
-        isRoundedBevel -> Modifier.roundedTactileBevel(
-            cornerRadius = 0.dp,
-            bottomCornerRadius = 0.dp,
-            raised = true,
-            drawRim = barBorder == null,
-            rimColor = cs.outlineVariant,
-            omitBottomEdgeWhenFlat = true,
-        )
-
-        aeroGlossColors != null -> Modifier.frutigerAeroGloss(
-            base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
-            accent = aeroGlossColors.accent,
-            highlight = aeroGlossColors.highlight,
-            cornerRadius = 0.dp,
-            glassEnabled = glassEnabled,
-        )
-
-        isAquaPorcelain -> Modifier.macAquaPorcelainSurface(
-            cornerRadius = state.layout.cornerLarge,
-        )
-
-        else -> Modifier
-    }
-    val taskbarContainerColor = when {
-        isGloss -> Color.Transparent
-        isSharpBevel -> cs.surface
-        isAquaPorcelain -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
     val taskbarShadowElevation = if (isAquaPorcelain) state.look.cardElevation else 0.dp
     val controlShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.buttonShape
     val quickChatShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.quickChatShape
     val taskbarSurfaceModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = taskbarMinHeight)
-        .then(taskbarSurfaceTreatmentModifier)
+        .then(
+            if (isAquaPorcelain) {
+                Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+            } else {
+                Modifier
+            },
+        )
         .testTag("desktop_taskbar")
 
     DesktopTaskbarFrame(
         isAquaPorcelain = isAquaPorcelain,
         dockShape = dockShape,
-        containerColor = taskbarContainerColor,
-        contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
+        containerColor = barContainerColor,
+        contentColor = barColors.primaryText,
         border = barBorder,
         shadowElevation = taskbarShadowElevation,
         modifier = outerDockModifier,
@@ -907,7 +864,7 @@ internal fun DesktopTaskbar(
         ) {
             val fontScale = currentEffectiveFontScale()
             val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
-            val taskbarVerticalPadding = if (isFrutigerAero || isGloss) 4.dp else 6.dp
+            val taskbarVerticalPadding = if (isFrutigerAero || isGlossTreatment) 4.dp else 6.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -982,22 +939,6 @@ internal fun DesktopTaskbar(
                     maxWidth = widthCaps.chatMaxWidth,
                     height = DESKTOP_CHAT_INPUT_HEIGHT,
                     shape = quickChatShape,
-                    frameModifier = when {
-                        isSharpBevel -> Modifier.bevel3DFrame(
-                            sunken = true,
-                            doubleBevel = false,
-                            cornerRadius = 0.dp,
-                        )
-
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = state.layout.cornerSmall,
-                            raised = false,
-                            drawRim = true,
-                            rimColor = cs.outlineVariant,
-                        )
-
-                        else -> null
-                    },
                     submitFrameModifier = when {
                         isSharpBevel -> Modifier.bevel3DFrame(
                             sunken = false,
@@ -1051,22 +992,6 @@ internal fun DesktopTaskbar(
                             isMinimized = floater.isMinimized,
                             onClick = { desktop.onFloaterPillClick(floater.id) },
                             shape = controlShape,
-                            frameModifier = when {
-                                isSharpBevel -> Modifier.bevel3DFrame(
-                                    sunken = floater.isFocused,
-                                    doubleBevel = false,
-                                    cornerRadius = 0.dp,
-                                )
-
-                                isRoundedBevel -> Modifier.roundedTactileBevel(
-                                    cornerRadius = state.layout.cornerSmall,
-                                    raised = !floater.isFocused,
-                                    drawRim = true,
-                                    rimColor = if (floater.isFocused) cs.primary else cs.outlineVariant,
-                                )
-
-                                else -> null
-                            },
                             sound = pillSound,
                             modifier = Modifier
                                 .linkpointBringIntoViewOnFocus()
@@ -1084,28 +1009,12 @@ internal fun DesktopTaskbar(
                     shape = controlShape,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
-                    frameModifier = when {
-                        isSharpBevel -> Modifier.bevel3DFrame(
-                            sunken = desktop.camHudActive,
-                            doubleBevel = false,
-                            cornerRadius = 0.dp,
-                        )
-
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = state.layout.cornerSmall,
-                            raised = !desktop.camHudActive,
-                            drawRim = true,
-                            rimColor = if (desktop.camHudActive) cs.primary else cs.outlineVariant,
-                        )
-
-                        else -> null
-                    },
                     modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
                 ) { contentColor ->
                     Icon(
                         imageVector = LinkpointIcons.Media.Video,
                         contentDescription = null,
-                        tint = if (desktop.camHudActive || isGloss) contentColor else cs.onSurfaceVariant,
+                        tint = contentColor,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
@@ -1147,22 +1056,6 @@ internal fun DesktopTaskbar(
                             onClick = { desktop.onDockButtonClick(btn.id) },
                             shape = controlShape,
                             activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
-                            frameModifier = when {
-                                isSharpBevel -> Modifier.bevel3DFrame(
-                                    sunken = btn.active,
-                                    doubleBevel = false,
-                                    cornerRadius = 0.dp,
-                                )
-
-                                isRoundedBevel -> Modifier.roundedTactileBevel(
-                                    cornerRadius = state.layout.cornerSmall,
-                                    raised = !btn.active,
-                                    drawRim = true,
-                                    rimColor = if (btn.active) cs.primary else cs.outlineVariant,
-                                )
-
-                                else -> null
-                            },
                             sound = dockSound,
                             modifier = Modifier
                                 .linkpointBringIntoViewOnFocus()
@@ -1226,7 +1119,7 @@ private fun DesktopTaskbarFrame(
             useDefaultBorder = false,
             tonalElevation = 0.dp,
             shadowElevation = shadowElevation,
-            applySurfaceTreatment = false,
+            applySurfaceTreatment = true,
             content = content,
         )
     }
@@ -1246,6 +1139,38 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     -> true
 
     else -> false
+}
+
+/**
+ * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
+ * staying aligned with pointer deduplication rules so destination-backed actions routed through
+ * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) do not double-fire.
+ */
+internal fun resolveDesktopMenuActionSound(
+    action: DesktopMenuAction,
+    floaters: List<DesktopFloaterEntry>,
+    isDesktopFloatersMode: Boolean,
+): UiInteractionSound? = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    -> null
+
+    is DesktopMenuAction.ToggleFloater -> {
+        val isCurrentlyOpen = floaters
+            .firstOrNull { it.id == action.floaterId }
+            ?.isVisibleInViewMenu
+            ?: false
+        if (isCurrentlyOpen) {
+            UiInteractionSound.TOGGLE_OFF
+        } else if (!isDesktopFloatersMode && isDestinationBackedDesktopFloater(action.floaterId)) {
+            null
+        } else {
+            UiInteractionSound.TOGGLE_ON
+        }
+    }
+
+    else -> UiInteractionSound.BUTTON_TAP
 }
 
 internal fun navigateForDesktopFloater(
