@@ -272,7 +272,7 @@ internal fun WorldCameraPassthroughOverlay(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = containerSurfaceColor,
-                    border = BorderStroke(look.hudOverlayBorderWidth, colorScheme.error),
+                    border = look.borderStroke(colorScheme.error),
                     modifier = Modifier.testTag("ar_passthrough_recording_badge"),
                 ) {
                     Row(
