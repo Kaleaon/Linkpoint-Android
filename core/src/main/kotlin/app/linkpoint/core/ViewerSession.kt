@@ -14820,6 +14820,7 @@ class ViewerSession(
                         ),
                 )
             }
+            onNotecardCached?.invoke(newAssetId)
         }
         return newAssetId
     }
