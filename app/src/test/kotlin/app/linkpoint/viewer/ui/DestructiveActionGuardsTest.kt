@@ -128,7 +128,8 @@ class DestructiveActionGuardsTest {
             buildStudio.contains("deleteObject") && buildStudio.contains("ConfirmDestructiveDialog("),
         )
 
-        val parcelAdmin = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val parcelAdmin = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt")
         assertTrue(
             "ParcelAdminScreen must gate returnParcelObjects behind ConfirmDestructiveDialog",
             parcelAdmin.contains("returnParcelObjects") && parcelAdmin.contains("ConfirmDestructiveDialog("),

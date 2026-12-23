@@ -3,9 +3,18 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -25,8 +34,12 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -254,5 +267,103 @@ class LoginModeAndGridTilesComposeTest {
             "Expected inset-padded login content (${modeToggleBounds.top}) to sit below full-bleed backdrop top (${backdropBounds.top})",
             modeToggleBounds.top > backdropBounds.top,
         )
+    }
+
+    private fun collectModifierStrings(root: SemanticsNode): List<Pair<String, String>> {
+        val visitedLayoutInfos = LinkedHashSet<LayoutInfo>()
+        val rootLayoutInfo = root.layoutInfo
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            var current: LayoutInfo? = node.layoutInfo
+            while (current != null && visitedLayoutInfos.add(current)) {
+                if (current === rootLayoutInfo) break
+                current = current.parentInfo
+            }
+            stack.addAll(node.children)
+        }
+        return visitedLayoutInfos.flatMap { layoutInfo ->
+            layoutInfo.getModifierInfo().map { info ->
+                info.modifier.javaClass.simpleName to info.modifier.toString()
+            }
+        }
+    }
+
+    @Test
+    fun loginCardShellPreservesCornerMediumAndContentColorAcrossGlassToggles() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        val frostedPacks = listOf(
+            LayoutPacks.ORBITAL,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.PSP_XMB,
+        )
+        var activeLayout by mutableStateOf(frostedPacks.first())
+        var glassEnabled by mutableStateOf(true)
+        var observedContentColor by mutableStateOf(Color.Unspecified)
+        var expectedCardContentColor by mutableStateOf(Color.Unspecified)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activeLayout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val layout = LocalLinkpointLayout.current
+                    val look = LocalLinkpointLook.current
+                    expectedCardContentColor = look.cardContentColor
+                    LoginCardShell(
+                        layout = layout,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier.testTag("login_card_shell_glass_toggle"),
+                    ) {
+                        observedContentColor = LocalContentColor.current
+                        Text("Login Card Body")
+                    }
+                }
+            }
+        }
+
+        for (pack in frostedPacks) {
+            composeRule.runOnUiThread {
+                activeLayout = pack
+                glassEnabled = true
+            }
+            composeRule.waitForIdle()
+
+            val frostedNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
+            val frostedModifiers = collectModifierStrings(frostedNode.fetchSemanticsNode())
+            val liquidGlassEntries = frostedModifiers.filter { it.first == "ThemedLiquidGlassElement" }
+            assertEquals(
+                "Expected single ThemedLiquidGlassElement on ${pack.key} LoginCardShell when glassEnabled=true, got $frostedModifiers",
+                1,
+                liquidGlassEntries.size,
+            )
+            assertTrue(
+                "Expected ${pack.key} LoginCardShell glass radius ${pack.cornerMedium}, got ${liquidGlassEntries.single().second}",
+                liquidGlassEntries.single().second.contains("cornerRadius=${pack.cornerMedium}"),
+            )
+            assertEquals(
+                "Expected ${pack.key} LoginCardShell to provide look.cardContentColor when glassEnabled=true",
+                expectedCardContentColor,
+                observedContentColor,
+            )
+
+            composeRule.runOnUiThread {
+                glassEnabled = false
+            }
+            composeRule.waitForIdle()
+
+            val opaqueNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
+            val opaqueModifiers = collectModifierStrings(opaqueNode.fetchSemanticsNode())
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell not to attach ThemedLiquidGlassElement when glassEnabled=false",
+                opaqueModifiers.any { it.first == "ThemedLiquidGlassElement" },
+            )
+            assertEquals(
+                "Expected ${pack.key} LoginCardShell to keep look.cardContentColor when glassEnabled=false",
+                expectedCardContentColor,
+                observedContentColor,
+            )
+        }
     }
 }

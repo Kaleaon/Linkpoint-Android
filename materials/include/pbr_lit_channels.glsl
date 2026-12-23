@@ -25,6 +25,10 @@
             material.specularFactor = 1.0;
             material.specularColorFactor = vec3(1.0);
             material.ambientOcclusion = 1.0;
+            material.clearCoat = 0.0;
+            material.clearCoatRoughness = 0.0;
+            material.sheenColor = vec3(0.0);
+            material.sheenRoughness = 0.0;
         } else {
             float packedOcc = 1.0;
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
@@ -52,21 +56,32 @@
             float clampedIor = max(materialParams.uIor, 1.0);
             float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
             material.reflectance = 2.5 * iorRatio;
-            // KHR_materials_specular: packed RGBA uSpecularMap (RGB = sRGB specular color,
-            // A = linear specular factor) multiplies uSpecularColorFactor and uSpecularFactor.
+            // KHR_materials_specular: channel-masked uSpecularMap (bit 0 = linear alpha ->
+            // specularFactor, bit 1 = sRGB RGB -> specularColorFactor, 3.0 = packed RGBA).
             float specFactor = clamp(materialParams.uSpecularFactor, 0.0, 1.0);
             vec3 specColorFactor = max(materialParams.uSpecularColorFactor, vec3(0.0));
-            if (materialParams.uUseSpecularMap > 0.5) {
+            if (materialParams.uUseSpecularMap > 0.5 && materialParams.uSpecularChannelMask > 0.5) {
                 vec2 specUv = khrUv(uv, materialParams.uKhrSpecularXform, materialParams.uKhrSpecularRotation);
                 vec4 specTex = texture(materialParams_uSpecularMap, specUv);
-                if (materialParams.uUseSpecularMap > 1.5) {
-                    specTex.rgb = srgbToLinear(specTex.rgb);
+                float specMask = floor(materialParams.uSpecularChannelMask + 0.5);
+                bool useSpecAlpha = mod(specMask, 2.0) > 0.5;
+                bool useSpecRgb = specMask >= 1.5;
+                if (useSpecAlpha) {
+                    specFactor *= specTex.a;
                 }
-                specFactor *= specTex.a;
-                specColorFactor *= specTex.rgb;
+                if (useSpecRgb) {
+                    if (materialParams.uUseSpecularMap > 1.5) {
+                        specTex.rgb = srgbToLinear(specTex.rgb);
+                    }
+                    specColorFactor *= specTex.rgb;
+                }
             }
             material.specularFactor = specFactor;
             material.specularColorFactor = specColorFactor;
+            material.clearCoat = clamp(materialParams.uClearCoat, 0.0, 1.0);
+            material.clearCoatRoughness = clamp(materialParams.uClearCoatRoughness, 0.0, 1.0);
+            material.sheenColor = clamp(materialParams.uSheenColor, vec3(0.0), vec3(1.0));
+            material.sheenRoughness = clamp(materialParams.uSheenRoughness, 0.0, 1.0);
         }
         // Emissive (design §6, step 5): the resolved emissive factor times the
         // sRGB emissive texture sample (hardware-decoded via SRGB8_A8 when

@@ -30,6 +30,17 @@ internal object LayoutPackPrefsMigration {
 
     fun hasLegacyPrefs(sp: SharedPreferences): Boolean = LEGACY_PREFS_SENTINEL_KEYS.any { sp.contains(it) }
 
+    fun markFreshInstallMigrated(sp: SharedPreferences) {
+        if (hasLegacyPrefs(sp)) return
+        val missingLayoutFlag = !sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)
+        val missingPaletteFlag = !sp.contains(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3)
+        if (!missingLayoutFlag && !missingPaletteFlag) return
+        sp.edit {
+            if (missingLayoutFlag) putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+            if (missingPaletteFlag) putBoolean(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3, true)
+        }
+    }
+
     fun readLayoutKey(
         sp: SharedPreferences,
         startedWithEmptyPrefs: Boolean,
@@ -40,11 +51,11 @@ internal object LayoutPackPrefsMigration {
         if (sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)) {
             return DEFAULT_LAYOUT_KEY
         }
+        if (startedWithEmptyPrefs) {
+            sp.edit { putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true) }
+            return DEFAULT_LAYOUT_KEY
+        }
         if (hasLegacyPrefs(sp)) {
-            if (startedWithEmptyPrefs) {
-                sp.edit { putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true) }
-                return DEFAULT_LAYOUT_KEY
-            }
             sp.edit {
                 putString(KEY_LAYOUT, LEGACY_DEFAULT_LAYOUT_KEY)
                 putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
@@ -74,11 +85,11 @@ internal object LayoutPackPrefsMigration {
         if (sp.contains(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3)) {
             return DEFAULT_PALETTE_KEY
         }
+        if (startedWithEmptyPrefs) {
+            sp.edit { putBoolean(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3, true) }
+            return DEFAULT_PALETTE_KEY
+        }
         if (hasLegacyPrefs(sp)) {
-            if (startedWithEmptyPrefs) {
-                sp.edit { putBoolean(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3, true) }
-                return DEFAULT_PALETTE_KEY
-            }
             sp.edit {
                 putString(KEY_PALETTE, LEGACY_DEFAULT_PALETTE_KEY)
                 putBoolean(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3, true)

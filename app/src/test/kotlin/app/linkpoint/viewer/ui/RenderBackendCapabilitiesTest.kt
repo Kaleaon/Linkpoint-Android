@@ -896,4 +896,96 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2Thermal.sunMoonShadowSummaryKey)
     }
+
+    @Test
+    fun graphicsControlCapabilitiesGatesStereoPreviewAcrossTiersPowerAndThermalPrecedence() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 0,
+        )
+
+        // STANDARD and HIGH_END with normal power/thermal: stereo preview enabled.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (status in listOf(filamentStatus, gles3Status)) {
+                val cap = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                )
+                assertTrue(cap.stereoPreviewEnabled)
+                assertNull(cap.stereoPreviewBadgeKey)
+                assertTrue(cap.effectiveStereoPreviewChecked(true))
+                assertFalse(cap.effectiveStereoPreviewChecked(false))
+                assertEquals(StereoPreviewSummaryKey.ENABLED, cap.stereoPreviewSummaryKey(true))
+                assertEquals(StereoPreviewSummaryKey.DISABLED, cap.stereoPreviewSummaryKey(false))
+            }
+        }
+
+        // CONSTRAINED tier: disabled with CONSTRAINED_TIER badge; stored rawEnabled=true still yields effective false.
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+        )
+        assertFalse(constrained.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.stereoPreviewBadgeKey)
+        assertFalse(constrained.effectiveStereoPreviewChecked(true))
+        assertEquals(StereoPreviewSummaryKey.CONSTRAINED_TIER, constrained.stereoPreviewSummaryKey(true))
+        assertEquals(StereoPreviewSummaryKey.CONSTRAINED_TIER, constrained.stereoPreviewSummaryKey(false))
+
+        // Thermal throttling on STANDARD: disabled with THERMAL_THROTTLING badge.
+        val thermal = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertFalse(thermal.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermal.stereoPreviewBadgeKey)
+        assertFalse(thermal.effectiveStereoPreviewChecked(true))
+        assertEquals(StereoPreviewSummaryKey.THERMAL_THROTTLING, thermal.stereoPreviewSummaryKey(true))
+
+        // Battery Saver on HIGH_END: disabled with BATTERY_SAVER badge.
+        val battery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = true,
+            thermalProtectionActive = false,
+        )
+        assertFalse(battery.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, battery.stereoPreviewBadgeKey)
+        assertFalse(battery.effectiveStereoPreviewChecked(true))
+        assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, battery.stereoPreviewSummaryKey(true))
+
+        // Precedence: THERMAL_THROTTLING overrides CONSTRAINED_TIER; BATTERY_SAVER overrides both.
+        val constrainedThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertFalse(constrainedThermal.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, constrainedThermal.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.THERMAL_THROTTLING, constrainedThermal.stereoPreviewSummaryKey(true))
+
+        val allThree = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+        )
+        assertFalse(allThree.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, allThree.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, allThree.stereoPreviewSummaryKey(true))
+    }
 }
