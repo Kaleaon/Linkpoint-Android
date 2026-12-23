@@ -110,6 +110,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -158,6 +159,7 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -218,7 +220,7 @@ fun LoginScreen(host: ViewerHost) {
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
     var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
-    var biometricUnlockToken by rememberSaveable { mutableStateOf(0L) }
+    var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
     val passwordFocusRequester = remember { FocusRequester() }
@@ -969,7 +971,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("login_header_editorial"),
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1409,15 +1414,25 @@ private fun ColumnScope.LoginBrandHeader(
         Column(Modifier.weight(1f)) {
             val context = LocalContext.current
             val appVersion = remember(context) { AppVersion.read(context) }
+            val typography = MaterialTheme.typography
+            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
             Text(
                 text = brandHeader,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+                } else {
+                    typography.headlineMedium
+                },
                 color = cs.primary,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+                } else {
+                    typography.labelMedium
+                },
                 color = cs.onSurfaceVariant,
             )
         }
@@ -4489,16 +4504,29 @@ internal fun LoginCardShell(
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+
+                NavChrome.STARGATE_COMMAND -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = look.cardSurface,
+                    )
+                    modifier.stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                        chamferSize = layout.cornerLarge,
+                    )
+                }
+
                 else -> modifier
             }
-            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 modifier = decoratedMod,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = if (isBeveled) null else look.cardBorder,
+                border = resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
@@ -4510,6 +4538,18 @@ internal fun LoginCardShell(
             }
         }
     }
+}
+
+internal fun resolveLoginCardShellBorder(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+): androidx.compose.foundation.BorderStroke? = when (layout.navChrome) {
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.STARGATE_COMMAND,
+    -> null
+
+    else -> look.cardBorder
 }
 
 internal data class WinampLoginHeaderColors(

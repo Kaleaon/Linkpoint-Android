@@ -1,0 +1,622 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.viewer.PrivacyShieldState
+import app.linkpoint.viewer.QuickReplySendResult
+import app.linkpoint.viewer.QuickReplyToastCandidate
+import app.linkpoint.viewer.QuickReplyToastContext
+import app.linkpoint.viewer.QuickReplyToastController
+import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.AutoPilotFloatingChip
+import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.HingeBoundsPx
+import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
+import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.OfflineOutboxReadyBanner
+import app.linkpoint.viewer.ui.TopOverlayStack
+import app.linkpoint.viewer.ui.WindowPostureState
+import app.linkpoint.viewer.ui.resolveMinHingeGapDp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+/**
+ * Behavioral Robolectric Compose tests verifying that [HingeSafeOverlayFrame], [TopOverlayStack],
+ * [QuickReplyToastHost], [OfflineOutboxReadyBanner], [AutoPilotFloatingChip], and
+ * [LinkpointSnackbarHost] stay clear of vertical and horizontal hinges in `BOOK` (LTR/RTL) and
+ * `TABLETOP` postures, preserve drafts/focus across live posture changes, and pass touches outside
+ * visible card bounds through to the screen below.
+ */
+@RunWith(RobolectricTestRunner::class)
+class HingeSafeOverlayFrameComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun assertDisjointFromBookHinge(
+        label: String,
+        boundsDp: DpRect,
+        density: Density,
+        hingeBoundsPx: HingeBoundsPx,
+        posture: WindowPostureState,
+        layoutDirection: LayoutDirection,
+    ) {
+        val leftPx = with(density) { boundsDp.left.toPx() }
+        val topPx = with(density) { boundsDp.top.toPx() }
+        val rightPx = with(density) { boundsDp.right.toPx() }
+        val bottomPx = with(density) { boundsDp.bottom.toPx() }
+
+        assertTrue("$label must have positive width (got ${rightPx - leftPx}px)", rightPx > leftPx)
+        assertTrue("$label must have positive height (got ${bottomPx - topPx}px)", bottomPx > topPx)
+
+        val minGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
+        val rawGap = (hingeBoundsPx.right - hingeBoundsPx.left).toFloat().coerceAtLeast(0f)
+        val effectiveGap = maxOf(rawGap, minGapPx)
+        val midpoint = (hingeBoundsPx.left + hingeBoundsPx.right) * 0.5f
+        val safeGapStart = if (rawGap < effectiveGap) midpoint - effectiveGap * 0.5f else hingeBoundsPx.left.toFloat()
+        val safeGapEnd = safeGapStart + effectiveGap
+
+        if (layoutDirection == LayoutDirection.Rtl) {
+            assertTrue(
+                "$label in BOOK RTL must stay left of hinge gap (rightPx=$rightPx, safeGapStart=$safeGapStart)",
+                rightPx <= safeGapStart + 1f,
+            )
+        } else {
+            assertTrue(
+                "$label in BOOK LTR must stay right of hinge gap (leftPx=$leftPx, safeGapEnd=$safeGapEnd)",
+                leftPx >= safeGapEnd - 1f,
+            )
+        }
+    }
+
+    private fun offerQuickReplyToast(
+        controller: QuickReplyToastController,
+        conversationKey: String,
+        title: String,
+        text: String,
+        peerId: UUID = UUID.randomUUID(),
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val _ = controller.offer(
+            candidate = QuickReplyToastCandidate(
+                kind = QuickReplyToastKind.PRIVATE_IM,
+                conversationKey = conversationKey,
+                senderId = peerId.toString(),
+                messageTimestampMs = nowMs,
+            ),
+            title = title,
+            text = text,
+            context = QuickReplyToastContext(
+                appInForeground = true,
+                doNotDisturb = false,
+                nowMs = nowMs,
+            ),
+            replyTargetId = peerId,
+            replyPeerName = title,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun topOverlayStackAndQuickReplyAvoidVerticalHingeInBookLtrAndRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val conversationKey = "im:book-test"
+        offerQuickReplyToast(
+            controller = app.host.quickReplyToasts,
+            conversationKey = conversationKey,
+            title = "Ada Resident",
+            text = "Meet at the sandbox?",
+        )
+
+        val hinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            HingeSafeOverlayFrame(
+                                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                                paneContentAlignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { overlayMetrics ->
+                                TopOverlayStack(
+                                    host = app.host,
+                                    privacyShield = PrivacyShieldState(),
+                                    maxHeightDp = if (
+                                        overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                                    ) {
+                                        overlayMetrics.paneHeightDp
+                                    } else {
+                                        Dp.Unspecified
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val ltrStackBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge(
+                "TopOverlayStack BOOK LTR",
+                ltrStackBounds,
+                density,
+                hinge,
+                bookPosture,
+                LayoutDirection.Ltr,
+            )
+            val ltrFieldBounds = composeRule.onNodeWithTag("quick_reply_field_$conversationKey").getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge(
+                "QuickReply field BOOK LTR",
+                ltrFieldBounds,
+                density,
+                hinge,
+                bookPosture,
+                LayoutDirection.Ltr,
+            )
+
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val rtlStackBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge(
+                "TopOverlayStack BOOK RTL",
+                rtlStackBounds,
+                density,
+                hinge,
+                bookPosture,
+                LayoutDirection.Rtl,
+            )
+            val rtlFieldBounds = composeRule.onNodeWithTag("quick_reply_field_$conversationKey").getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge(
+                "QuickReply field BOOK RTL",
+                rtlFieldBounds,
+                density,
+                hinge,
+                bookPosture,
+                LayoutDirection.Rtl,
+            )
+        } finally {
+            app.host.quickReplyToasts.clear()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun topOverlayStackCapsHeightToUpperPaneInTabletopPosture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        offerQuickReplyToast(
+            controller = app.host.quickReplyToasts,
+            conversationKey = "im:tabletop-1",
+            title = "Resident One",
+            text = "First stacked quick reply message with plenty of text to take vertical height.",
+        )
+        offerQuickReplyToast(
+            controller = app.host.quickReplyToasts,
+            conversationKey = "im:tabletop-2",
+            title = "Resident Two",
+            text = "Second stacked quick reply message that pushes the stack toward the crease.",
+        )
+        offerQuickReplyToast(
+            controller = app.host.quickReplyToasts,
+            conversationKey = "im:tabletop-3",
+            title = "Resident Three",
+            text = "Third stacked quick reply message verifying upper-pane height cap in tabletop mode.",
+        )
+
+        val hinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        lateinit var density: Density
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            HingeSafeOverlayFrame(
+                                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                                paneContentAlignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { overlayMetrics ->
+                                TopOverlayStack(
+                                    host = app.host,
+                                    privacyShield = PrivacyShieldState(),
+                                    maxHeightDp = if (
+                                        overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                                    ) {
+                                        overlayMetrics.paneHeightDp
+                                    } else {
+                                        Dp.Unspecified
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val stackBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+            val bottomPx = with(density) { stackBounds.bottom.toPx() }
+            assertTrue(
+                "TopOverlayStack bottom ($bottomPx px) must stay above tabletop hinge top (${hinge.top}px)",
+                bottomPx <= hinge.top + 1f,
+            )
+        } finally {
+            app.host.quickReplyToasts.clear()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun quickReplyDraftAndFocusSurviveLivePostureTransitions() {
+        val controller = QuickReplyToastController()
+        val conversationKey = "im:live-transition"
+        offerQuickReplyToast(
+            controller = controller,
+            conversationKey = conversationKey,
+            title = "Kai Resident",
+            text = "Still coming over?",
+        )
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            QuickReplyToastHost(
+                                controller = controller,
+                                onSend = { _, _ -> QuickReplySendResult.Sent },
+                                onOpen = {},
+                                applyTopInsetPadding = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val fieldTag = "quick_reply_field_$conversationKey"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(fieldTag).performClick()
+        composeRule.onNodeWithTag(fieldTag).performTextInput("On my way!")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("On my way!")
+
+        // FLAT -> BOOK: draft and focus must survive
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("On my way!")
+
+        // BOOK -> TABLETOP: draft and focus must survive
+        composeRule.runOnUiThread { posture = tabletopPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("On my way!")
+
+        // TABLETOP -> FLAT: draft and focus must survive
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("On my way!")
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun offlineOutboxBannerAndAutoPilotChipAvoidHingeAndAllowTouchPassThrough() {
+        val hinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var showChip by mutableStateOf(false)
+        var backgroundClicks by mutableIntStateOf(0)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        ThemedButton(
+                            onClick = { backgroundClicks++ },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .testTag("underlying_screen_button"),
+                        ) {
+                            Text("Underlying Action")
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (!showChip) {
+                                OfflineOutboxReadyBanner(
+                                    pendingCount = 3,
+                                    onReview = {},
+                                    onDismiss = {},
+                                )
+                            } else {
+                                AutoPilotFloatingChip(
+                                    autoPilot = AutoPilotState.WalkingTo(
+                                        label = "Sandbox Plaza",
+                                        targetX = 128f,
+                                        targetY = 128f,
+                                        targetZ = 25f,
+                                        distanceMeters = 42f,
+                                    ),
+                                    onStop = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bannerLtr = composeRule.onNodeWithTag("offline_outbox_ready_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "OfflineOutboxReadyBanner BOOK LTR",
+            bannerLtr,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // Touches outside visible banner bounds must pass through to underlying screen
+        val _ = composeRule.onNodeWithTag("underlying_screen_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backgroundClicks)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val bannerRtl = composeRule.onNodeWithTag("offline_outbox_ready_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "OfflineOutboxReadyBanner BOOK RTL",
+            bannerRtl,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            showChip = true
+        }
+        composeRule.waitForIdle()
+        val chipLtr = composeRule.onNodeWithTag("autopilot_status_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "AutoPilotFloatingChip BOOK LTR",
+            chipLtr,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val chipRtl = composeRule.onNodeWithTag("autopilot_status_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "AutoPilotFloatingChip BOOK RTL",
+            chipRtl,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun linkpointSnackbarHostAvoidsVerticalHingeInBookLtrRtlAndStartRailOffsetScaffold() {
+        val hinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 1200)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var showStartRail by mutableStateOf(false)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snackbarHostState.showSnackbar(
+                    message = "Landmark removed",
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (showStartRail) {
+                            Box(
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .fillMaxHeight()
+                                    .testTag("wide_start_nav_rail"),
+                            )
+                        }
+                        Scaffold(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            snackbarHost = {
+                                LinkpointSnackbarHost(hostState = snackbarHostState)
+                            },
+                        ) { _ ->
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full-width BOOK LTR
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed()
+        val ltrBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "LinkpointSnackbarHost BOOK LTR",
+            ltrBounds,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // Verify 48dp minimum touch targets on action and dismiss buttons
+        val actionBounds = composeRule.onNodeWithTag("undo_snackbar_action").getUnclippedBoundsInRoot()
+        assertTrue((actionBounds.right - actionBounds.left) >= 48.dp)
+        assertTrue((actionBounds.bottom - actionBounds.top) >= 48.dp)
+        val dismissBounds = composeRule.onNodeWithTag("undo_snackbar_dismiss").getUnclippedBoundsInRoot()
+        assertTrue((dismissBounds.right - dismissBounds.left) >= 48.dp)
+        assertTrue((dismissBounds.bottom - dismissBounds.top) >= 48.dp)
+
+        // Wide start rail offset in BOOK LTR
+        composeRule.runOnUiThread { showStartRail = true }
+        composeRule.waitForIdle()
+        val railLtrBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "LinkpointSnackbarHost Rail-Offset BOOK LTR",
+            railLtrBounds,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // Wide start rail offset in BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val railRtlBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "LinkpointSnackbarHost Rail-Offset BOOK RTL",
+            railRtlBounds,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+
+        // FLAT posture preserves full-width snackbar layout
+        composeRule.runOnUiThread {
+            showStartRail = false
+            direction = LayoutDirection.Ltr
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val flatBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        val flatWidthPx = with(density) { (flatBounds.right - flatBounds.left).toPx() }
+        assertTrue(
+            "FLAT snackbar should span full width minus 24dp padding (got ${flatWidthPx}px)",
+            flatWidthPx >= 800f,
+        )
+    }
+}
