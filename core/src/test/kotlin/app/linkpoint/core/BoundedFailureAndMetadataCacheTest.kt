@@ -83,6 +83,32 @@ class BoundedFailureAndMetadataCacheTest {
     }
 
     @Test
+    fun boundedFailureCacheTombstonesExpireAfterCooldownWithBackoff() {
+        var nowMs = 1_000L
+        val cache = BoundedFailureCache<UUID>(maxEntries = 4, clock = { nowMs }, retryAfterMs = 30_000L)
+        val key = UUID.randomUUID()
+        assertNotNull(cache.record(key, IOException("transient")))
+        assertNotNull(cache.get(key))
+        assertTrue(cache.contains(key))
+
+        // Still cooling down just before the base delay.
+        nowMs += 29_999L
+        assertNotNull(cache.get(key))
+
+        // Cooldown expired: retry allowed (tombstones must not be permanent).
+        nowMs += 1L
+        assertNull(cache.get(key))
+        assertFalse(cache.contains(key))
+
+        // A second failure backs off to double the base delay.
+        assertNotNull(cache.record(key, IOException("again")))
+        nowMs += 30_000L
+        assertNotNull("second failure must still cool down at base delay", cache.get(key))
+        nowMs += 30_000L
+        assertNull(cache.get(key))
+    }
+
+    @Test
     fun capabilityAssetCacheEvictsFailedDeferredsShortCircuitsAndClearsOnTrimAndLimitUpdate() = runBlocking {
         val httpCalls = AtomicInteger(0)
         val shouldFail = AtomicBoolean(true)

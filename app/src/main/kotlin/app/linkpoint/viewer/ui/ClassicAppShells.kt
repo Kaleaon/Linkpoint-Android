@@ -297,11 +297,15 @@ internal fun WinampClassicShell(
                     }
 
                     if (state.isDesktopMode) {
+                        val winampMenuHeight = app.linkpoint.viewer.theme.LookResolver.resolveDesktopMenuBarChrome(
+                            desktopAdaptation = state.look.desktopAdaptation,
+                            isSharpBevel = true,
+                        ).height
                         Row(
                             modifier = Modifier
                                 .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
-                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -375,7 +379,7 @@ private fun LiveWinampEqVisualizer(
                 .distinctUntilChanged()
         }
         val collectedFps by fpsFlow.collectAsStateWithLifecycle(
-            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
+            initialValue = null,
         )
         collectedFps
     }

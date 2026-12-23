@@ -368,19 +368,8 @@ internal fun DesktopOverlayModalContainer(
 
 @Composable
 private fun desktopFloaterTitle(panelDef: LpPanelDef): String = when (panelDef.id) {
-    "chat" -> stringResource(R.string.tab_chat)
     "friends" -> stringResource(R.string.tab_people)
-    "radar" -> stringResource(R.string.tab_radar)
-    "map" -> stringResource(R.string.tab_map)
-    "inventory" -> stringResource(R.string.tab_inventory)
-    "outfits" -> stringResource(R.string.tab_outfits)
-    "objects" -> stringResource(R.string.tab_objects)
-    "parcel" -> stringResource(R.string.tab_parcel)
-    "search" -> stringResource(R.string.shell_split_cockpit_pane_search)
-    "voice" -> stringResource(R.string.shell_split_cockpit_pane_voice)
-    "transactions" -> stringResource(R.string.tab_transactions)
-    "mute_list" -> stringResource(R.string.tab_mute_list)
-    else -> panelDef.title
+    else -> stringResource(panelDef.titleRes)
 }
 
 @Composable
