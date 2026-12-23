@@ -3796,6 +3796,45 @@ class ViewerHost(
     }
 
     /**
+     * Extracts only the [ObjectPropertiesInfo] entries belonging to the local avatar's currently
+     * attached body and HUD objects from [allProperties]. Used to scope UI observation and
+     * complexity evaluation so unrelated region object metadata flushes do not trigger work.
+     */
+    internal fun filterLocalAttachmentObjectProperties(
+        allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
+    ): Map<UUID, ObjectPropertiesInfo> {
+        if (allProperties.isEmpty()) return emptyMap()
+        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
+        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
+        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
+        for (obj in bodyAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        for (obj in hudAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        return filtered
+    }
+
+    /**
+     * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
+     * body and HUD attachments. Emits only when the local avatar's attachments or their metadata
+     * actually change, ignoring unrelated region object metadata flushes.
+     */
+    val localAttachmentObjectProperties: Flow<Map<UUID, ObjectPropertiesInfo>> by lazy {
+        combine(
+            session.scene.selfAttachmentRevision,
+            session.objectProperties,
+        ) { _, allProps ->
+            filterLocalAttachmentObjectProperties(allProps)
+        }.distinctUntilChanged()
+    }
+
+    /**
      * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
      * when it matches the current scene's body attachments and falling back to evaluating
      * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
@@ -3804,6 +3843,7 @@ class ViewerHost(
      */
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+        localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
     ): AvatarComplexityReport? {
         val selfId = session.selfId
         val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
@@ -3817,6 +3857,7 @@ class ViewerHost(
         ) {
             return rendererReport
         }
+        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
         return AvatarComplexity.evaluate(
             avatar = selfAvatar,
             bodyAttachments = bodyAttachments,
@@ -3830,7 +3871,10 @@ class ViewerHost(
             },
             maxComplexity = maxAvatarComplexity.value,
             isSelf = true,
-            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+            nameLookup = { obj ->
+                obj.fullId?.let { resolvedProps[it]?.name }
+                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+            },
         )
     }
 
