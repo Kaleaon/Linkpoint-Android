@@ -57,6 +57,7 @@ enum class CameraPermissionReason {
     CAMERA_PASSTHROUGH,
     LIVE_FACE_PUPPETEERING,
     EEP_LIGHTING_MATCH,
+    COLOR_EYEDROPPER,
 }
 
 internal enum class RuntimePermissionAction {
@@ -110,6 +111,7 @@ internal fun cameraRecoveryConfig(
         CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_title
         CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_title
         CameraPermissionReason.EEP_LIGHTING_MATCH -> R.string.camera_permission_recovery_eep_lighting_title
+        CameraPermissionReason.COLOR_EYEDROPPER -> R.string.camera_permission_recovery_color_eyedropper_title
     },
     bodyRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_body
@@ -117,6 +119,7 @@ internal fun cameraRecoveryConfig(
         CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_body
         CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_body
         CameraPermissionReason.EEP_LIGHTING_MATCH -> R.string.camera_permission_recovery_eep_lighting_body
+        CameraPermissionReason.COLOR_EYEDROPPER -> R.string.camera_permission_recovery_color_eyedropper_body
     },
     dialogTag = "camera_permission_recovery_dialog",
     openSettingsTag = "camera_permission_open_settings_button",
