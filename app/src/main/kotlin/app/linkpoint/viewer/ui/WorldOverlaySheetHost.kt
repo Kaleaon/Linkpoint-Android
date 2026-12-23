@@ -512,6 +512,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                     },
                                     onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                                    onOpenCommandPaletteVoice = {
+                                        selectedPick = null
+                                        camControlsExpanded = false
+                                        commandPaletteStartVoice = true
+                                        activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    },
                                     modifier = Modifier
                                         .then(
                                             if (chatMiniFeedExpanded) {
@@ -1372,7 +1378,29 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
         with(metrics) {
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
             if (!zenMode && pick == null) {
-                if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
+                if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                    WorldCommandPaletteSheet(
+                        host = host,
+                        startVoiceOnOpen = commandPaletteStartVoice,
+                        onDismiss = {
+                            commandPaletteStartVoice = false
+                            activeTool = ActiveWorldTool.NONE
+                        },
+                        onDispatchShortcutAction = { actionId ->
+                            dispatchCommandPaletteShortcut(
+                                actionId = actionId,
+                                host = host,
+                                onOpenMoreDestination = onOpenMoreDestination,
+                                onOpenWorldMap = onOpenWorldMap,
+                                onOpenWorldTool = { tool -> openTool(tool) },
+                            )
+                        },
+                        modifier = Modifier.predictiveBackSheetPreview(
+                            progress = worldBackPreviewState.progress,
+                            reducedMotion = worldReducedMotion,
+                        ),
+                    )
+                } else if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {
