@@ -675,4 +675,136 @@ class MeshFetcherTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun requestRecordsCoalescedJoinsOnInFlightDecodeAndPutIfAbsentRaceWithoutDoubleCountingRamHits() = runBlocking {
+        val asset = twoLodAsset()
+        val decodeEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseDecode = java.util.concurrent.CountDownLatch(1)
+        val decodeCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val (f, scope) = fetcher(asset = asset)
+        f.meshDecoder = { bytes, lod, maxInflated ->
+            val _ = decodeCalls.incrementAndGet()
+            decodeEntered.countDown()
+            assertTrue(releaseDecode.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+        }
+        try {
+            val meshId = UUID.randomUUID()
+            // Start first decode for high_lod; wait until download completed and decode is in-flight.
+            val d1 = f.request(meshId, preferredLod = "high_lod")!!
+            assertTrue(decodeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Join the in-flight decode job twice: must increment coalescedJoins, never ramHits.
+            val d2 = f.request(meshId, preferredLod = "high_lod")!!
+            val d3 = f.request(meshId, preferredLod = "high_lod")!!
+            assertSame(d1, d2)
+            assertSame(d1, d3)
+
+            val inFlightSnap = f.telemetrySnapshot()
+            assertEquals("Expected 2 coalesced joins for in-flight decode", 2L, inFlightSnap.coalescedJoins)
+            assertEquals("In-flight decode join must not increment ramHits", 0L, inFlightSnap.ramHits)
+
+            releaseDecode.countDown()
+            assertEquals("high_lod", withTimeout(5_000L) { d1.await().getOrThrow() }.lod)
+            assertEquals(1, decodeCalls.get())
+
+            // Warm decoded RAM hit increments ramHits by exactly 1.
+            val warm = f.request(meshId, preferredLod = "high_lod")!!
+            assertSame(d1, warm)
+            val warmSnap = f.telemetrySnapshot()
+            assertEquals(1L, warmSnap.ramHits)
+            assertEquals(2L, warmSnap.coalescedJoins)
+
+            // Now race multiple threads requesting a NEW LOD (lowest_lod) while raw bytes are
+            // already in download RAM cache. This exercises both decoded.putIfAbsent races and
+            // ensures one request never increments both download and decode ramHits.
+            val racers = 8
+            val lodDecodeGate = java.util.concurrent.CountDownLatch(1)
+            f.meshDecoder = { bytes, lod, maxInflated ->
+                assertTrue(lodDecodeGate.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+            }
+            val startLatch = java.util.concurrent.CountDownLatch(1)
+            val readyLatch = java.util.concurrent.CountDownLatch(racers)
+            val results = java.util.concurrent.CopyOnWriteArrayList<Deferred<Result<app.linkpoint.core.scene.LlMesh.Decoded>>>()
+            val threads = List(racers) {
+                Thread {
+                    readyLatch.countDown()
+                    assertTrue(startLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    results += f.request(meshId, preferredLod = "lowest_lod")!!
+                }.apply { start() }
+            }
+            assertTrue(readyLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            startLatch.countDown()
+            threads.forEach { it.join(5_000L) }
+            lodDecodeGate.countDown()
+
+            val winningLod = results.first()
+            assertTrue("All LOD racers must coalesce onto the same Deferred", results.all { it === winningLod })
+            assertEquals("lowest_lod", withTimeout(5_000L) { winningLod.await().getOrThrow() }.lod)
+
+            val afterRaceSnap = f.telemetrySnapshot()
+            val addedCoalesced = afterRaceSnap.coalescedJoins - warmSnap.coalescedJoins
+            val addedRamHits = afterRaceSnap.ramHits - warmSnap.ramHits
+            assertEquals(
+                "All losing LOD racers must be accounted for in coalescedJoins",
+                (racers - 1).toLong(),
+                addedCoalesced,
+            )
+            assertTrue(
+                "ramHits added across $racers concurrent requests must never exceed $racers (no double-counting), got $addedRamHits",
+                addedRamHits <= racers.toLong(),
+            )
+        } finally {
+            releaseDecode.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun requestNeverDoubleCountsRamHitsWhenDownloadAndDecodeCompleteConcurrently() = runBlocking {
+        val asset = twoLodAsset()
+        val (f, scope) = fetcher(asset = asset)
+        try {
+            val meshId = UUID.randomUUID()
+            // Warm both download cache and high_lod decode cache.
+            val _ = withTimeout(5_000L) { f.request(meshId, preferredLod = "high_lod")!!.await().getOrThrow() }
+            val baseline = f.telemetrySnapshot()
+
+            // Repeatedly request the cached LOD from multiple threads; each request must add at most 1 ramHit.
+            val requestsPerThread = 16
+            val threadCount = 4
+            val totalRequests = requestsPerThread * threadCount
+            val startLatch = java.util.concurrent.CountDownLatch(1)
+            val readyLatch = java.util.concurrent.CountDownLatch(threadCount)
+            val threads = List(threadCount) {
+                Thread {
+                    readyLatch.countDown()
+                    assertTrue(startLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    repeat(requestsPerThread) {
+                        val d = f.request(meshId, preferredLod = "high_lod")!!
+                        assertTrue(d.isCompleted)
+                    }
+                }.apply { start() }
+            }
+            assertTrue(readyLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            startLatch.countDown()
+            threads.forEach { it.join(5_000L) }
+
+            val after = f.telemetrySnapshot()
+            assertEquals(
+                "Each warm request must increment ramHits exactly once",
+                totalRequests.toLong(),
+                after.ramHits - baseline.ramHits,
+            )
+            assertEquals(
+                "Warm requests must not increment coalescedJoins",
+                0L,
+                after.coalescedJoins - baseline.coalescedJoins,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -845,6 +845,108 @@ class WorldInputTest {
         assertTrue(reparsed.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_J)) == true)
         assertTrue(reparsed.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_K, ctrl = true)) == true)
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, reparsed.gamepadBindings[WorldAction.PRIMARY_FIRE])
+        assertTrue(customized.serialize().lineSequence().first() == "v=3")
+    }
+
+    @Test
+    fun v2InputConfigMigratesLegacySitAndQuickMenuDefaultsToV3WhilePreservingCustomBindings() {
+        val legacyCtrlShiftS = KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true).serialize()
+        val legacyAltShiftS = KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true).serialize()
+        val legacyCtrlF = KeyChord(KeyEvent.KEYCODE_F, ctrl = true).serialize()
+        val legacyV2Defaults = """
+            v=2
+            deadzone=0.22
+            k.SIT_OR_STAND=$legacyCtrlShiftS
+            k.SIT_ON_GROUND=$legacyAltShiftS
+            k.OPEN_QUICK_MENU=$legacyCtrlF
+            g.SIT_OR_STAND=${KeyEvent.KEYCODE_BUTTON_L1}
+            g.OPEN_QUICK_MENU=${KeyEvent.KEYCODE_BUTTON_START}
+        """.trimIndent()
+
+        val migrated = InputConfig.parse(legacyV2Defaults)
+        assertEquals(0.22f, migrated.stickDeadzone, 1e-4f)
+        assertEquals(
+            listOf(app.linkpoint.viewer.ui.DesktopShortcutCatalog.SIT_OR_STAND_CHORD),
+            migrated.keyBindings[WorldAction.SIT_OR_STAND],
+        )
+        assertEquals(emptyList<KeyChord>(), migrated.keyBindings[WorldAction.SIT_ON_GROUND])
+        assertEquals(emptyList<KeyChord>(), migrated.keyBindings[WorldAction.OPEN_QUICK_MENU])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L1, migrated.gamepadBindings[WorldAction.SIT_OR_STAND])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_START, migrated.gamepadBindings[WorldAction.OPEN_QUICK_MENU])
+        assertTrue(migrated.serialize().startsWith("v=3"))
+
+        // Custom v=2 bindings for the same actions must remain untouched.
+        val customSit = KeyChord(KeyEvent.KEYCODE_S, ctrl = true, alt = true)
+        val customGroundSit = KeyChord(KeyEvent.KEYCODE_G, shift = true, alt = true)
+        val customQuickMenu = KeyChord(KeyEvent.KEYCODE_Q, alt = true)
+        val customV2Payload = """
+            v=2
+            k.SIT_OR_STAND=${customSit.serialize()}
+            k.SIT_ON_GROUND=${customGroundSit.serialize()}
+            k.OPEN_QUICK_MENU=${customQuickMenu.serialize()}
+        """.trimIndent()
+
+        val preserved = InputConfig.parse(customV2Payload)
+        assertEquals(listOf(customSit), preserved.keyBindings[WorldAction.SIT_OR_STAND])
+        assertEquals(listOf(customGroundSit), preserved.keyBindings[WorldAction.SIT_ON_GROUND])
+        assertEquals(listOf(customQuickMenu), preserved.keyBindings[WorldAction.OPEN_QUICK_MENU])
+
+        // Explicit v=3 configs must not re-run v=2 migration even if the user manually chose Ctrl+F.
+        val explicitV3Payload = """
+            v=3
+            k.OPEN_QUICK_MENU=$legacyCtrlF
+        """.trimIndent()
+        val parsedV3 = InputConfig.parse(explicitV3Payload)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_F, ctrl = true)),
+            parsedV3.keyBindings[WorldAction.OPEN_QUICK_MENU],
+        )
+    }
+
+    @Test
+    fun defaultWorldKeysAndDesktopShortcutCatalogHaveZeroUnintendedCollisions() {
+        val seenWorldChords = HashMap<KeyChord, WorldAction>()
+        for ((action, chords) in InputConfig.DEFAULT_SL_KEYS) {
+            for (chord in chords) {
+                val previous = seenWorldChords.put(chord, action)
+                assertEquals(
+                    "Duplicate default WorldInput chord ${chord.displayLabel()} between $previous and $action",
+                    null,
+                    previous,
+                )
+            }
+        }
+
+        val seenDesktopChords = HashMap<KeyChord, String>()
+        for (entry in app.linkpoint.viewer.ui.DesktopShortcutCatalog.ALL) {
+            val chord = entry.chord ?: continue
+            val previous = seenDesktopChords.put(chord, entry.label)
+            assertEquals(
+                "Duplicate DesktopShortcutCatalog chord ${chord.displayLabel()} between $previous and ${entry.label}",
+                null,
+                previous,
+            )
+        }
+
+        for ((action, chords) in InputConfig.DEFAULT_SL_KEYS) {
+            for (chord in chords) {
+                val conflict = app.linkpoint.viewer.ui.DesktopShortcutCatalog.findConflict(action, chord)
+                assertEquals(
+                    "Default WorldAction.$action chord ${chord.displayLabel()} collides with desktop shortcut ${conflict?.label}",
+                    null,
+                    conflict,
+                )
+            }
+        }
+
+        assertEquals(
+            listOf(app.linkpoint.viewer.ui.DesktopShortcutCatalog.SIT_OR_STAND_CHORD),
+            InputConfig.DEFAULT_SL_KEYS[WorldAction.SIT_OR_STAND],
+        )
+        assertEquals(emptyList<KeyChord>(), InputConfig.DEFAULT_SL_KEYS[WorldAction.SIT_ON_GROUND])
+        assertEquals(emptyList<KeyChord>(), InputConfig.DEFAULT_SL_KEYS[WorldAction.OPEN_QUICK_MENU])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L1, InputConfig.DEFAULT_GAMEPAD_BUTTONS[WorldAction.SIT_OR_STAND])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_START, InputConfig.DEFAULT_GAMEPAD_BUTTONS[WorldAction.OPEN_QUICK_MENU])
     }
 
     @Test
@@ -1606,12 +1708,13 @@ class WorldInputTest {
             assertFalse(controller.axes.value.primaryFire)
 
             // Ctrl or Alt combinations must never fall back to movement:
-            // Shift+Ctrl+S -> SIT_OR_STAND, Shift+Alt+S -> SIT_ON_GROUND, Shift+Ctrl+W / Shift+Alt+W -> unbound.
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            // Shift+Alt+S -> SIT_OR_STAND; Shift+Ctrl+S (Take Snapshot), Ctrl+F (Search), Shift+Ctrl+W, and Shift+Alt+W are unbound in WorldInput.
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
             assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true, ctrl = true))
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, alt = true))
             assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
-            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.SIT_ON_GROUND), emittedActions)
+            assertEquals(listOf(WorldAction.SIT_OR_STAND), emittedActions)
 
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true, ctrl = true))
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true, alt = true))
@@ -1669,7 +1772,9 @@ class WorldInputTest {
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_C, down = false))
 
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, alt = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true, ctrl = true))
             assertEquals(listOf(WorldAction.TOGGLE_FLY, WorldAction.SIT_OR_STAND), emittedActions)
 
             // Gamepad left stick & buttons also remain active while docked panel is open.

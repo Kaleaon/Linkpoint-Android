@@ -218,6 +218,46 @@ class ShellErgonomicsAndA11yContractTest {
                 maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
             ),
         )
+
+        // Press (dockRailWidthDp = 300) resolves to 150.dp and scales within text-rail and viewport caps.
+        val pressGeometry = LpLayoutModel.geometryFor("press")
+        val pressBaseWidth = resolveTextOnlyPackRailBaseWidth(pressGeometry)
+        assertEquals(150.dp, pressBaseWidth)
+
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            for (viewportWidth in listOf(680.dp, 840.dp, 1280.dp)) {
+                val adaptive =
+                    computeAdaptiveRailWidth(
+                        baseWidth = pressBaseWidth,
+                        fontScale = fontScale,
+                        windowWidthDp = viewportWidth,
+                        maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+                    )
+                assertTrue(
+                    "Press text-only adaptive rail width $adaptive must be >= $pressBaseWidth",
+                    adaptive >= pressBaseWidth,
+                )
+                assertTrue(
+                    "Press text-only adaptive rail width $adaptive must be <= $SHELL_TEXT_RAIL_MAX_WIDTH",
+                    adaptive <= SHELL_TEXT_RAIL_MAX_WIDTH,
+                )
+                assertTrue(
+                    "Press text-only adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                    adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                )
+            }
+        }
+
+        // At 200% font scale on a 680dp tablet, Press caps at 220dp leaving 460dp for main content.
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_WIDTH,
+            computeAdaptiveRailWidth(
+                baseWidth = pressBaseWidth,
+                fontScale = 2.0f,
+                windowWidthDp = 680.dp,
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+            ),
+        )
     }
 
     @Test
@@ -933,6 +973,11 @@ class ShellErgonomicsAndA11yContractTest {
             "PressEditorialShell compact active tab label must use cs.primary color",
             Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
                 .find(pressBody) != null,
+        )
+        assertTrue(
+            "PressEditorialShell wide text-only rail must use resolveTextOnlyPackRailBaseWidth and SHELL_TEXT_RAIL_MAX_WIDTH",
+            "baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry)" in pressBody &&
+                "maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH" in pressBody,
         )
 
         // 12. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the

@@ -1,0 +1,277 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
+import app.linkpoint.viewer.ui.components.SearchableTranscriptItem
+import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
+import app.linkpoint.viewer.ui.components.TranscriptSearchState
+import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import java.util.UUID
+
+internal data class TranscriptMessage(
+    val id: Long,
+    val timestampMs: Long,
+    val outgoing: Boolean,
+    val senderHeader: String,
+    val bodyText: String,
+    val senderId: UUID?,
+    val actionSenderName: String,
+    val isObject: Boolean,
+    val isHistorical: Boolean,
+    val isSystem: Boolean = false,
+    val namesHidden: Boolean = false,
+)
+
+internal fun ChatEntry.toTranscriptMessage(
+    hideNames: Boolean = false,
+    localizedFallback: String = "Resident",
+    selfId: UUID? = null,
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+): TranscriptMessage {
+    val sanitizedSenderId =
+        if (kind == ChatKind.SYSTEM) {
+            null
+        } else {
+            fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+        }
+    val isObject = kind == ChatKind.OBJECT_IM
+    val displaySender = NearbyChatNamePolicy.displaySender(
+        name = fromName,
+        senderId = sanitizedSenderId,
+        selfId = selfId,
+        isObject = isObject,
+        canShowNames = !hideNames || kind == ChatKind.SYSTEM,
+        localizedFallback = localizedFallback,
+    )
+    val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+        fromName = displaySender,
+        outgoing = outgoing,
+        labels = labels,
+    )
+    return TranscriptMessage(
+        id = id,
+        timestampMs = timestampMs,
+        outgoing = outgoing,
+        senderHeader = senderHeader,
+        bodyText = AccessibleControlsDefaults.formatChatBodyText(this, labels),
+        senderId = sanitizedSenderId,
+        actionSenderName = displaySender,
+        isObject = isObject,
+        isHistorical = isHistorical,
+        isSystem = kind == ChatKind.SYSTEM,
+        namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
+            sanitizedSenderId != selfId,
+    )
+}
+
+internal fun GroupChatEntry.toTranscriptMessage(
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    residentFallback: String = "Resident",
+): TranscriptMessage {
+    val trimmedSender = fromName.trim()
+    return TranscriptMessage(
+        id = id,
+        timestampMs = timestampMs,
+        outgoing = outgoing,
+        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+            fromName = fromName,
+            outgoing = outgoing,
+            labels = labels,
+        ),
+        bodyText = text,
+        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
+        actionSenderName = trimmedSender.ifBlank {
+            if (outgoing) labels.youSender else residentFallback
+        },
+        isObject = false,
+        isHistorical = isHistorical,
+    )
+}
+
+internal fun ConferenceChatEntry.toTranscriptMessage(
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    residentFallback: String = "Resident",
+): TranscriptMessage {
+    val trimmedSender = fromName.trim()
+    return TranscriptMessage(
+        id = id,
+        timestampMs = timestampMs,
+        outgoing = outgoing,
+        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+            fromName = fromName,
+            outgoing = outgoing,
+            labels = labels,
+        ),
+        bodyText = text,
+        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
+        actionSenderName = trimmedSender.ifBlank {
+            if (outgoing) labels.youSender else residentFallback
+        },
+        isObject = false,
+        isHistorical = false,
+    )
+}
+
+internal fun canSendImForMessage(
+    readOnly: Boolean,
+    hasSendImHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+): Boolean = !readOnly &&
+    hasSendImHandler &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId
+
+internal fun openDirectImThread(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+) {
+    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+}
+
+@Composable
+internal fun rememberTranscriptSearchMatchesForMessages(
+    messages: List<TranscriptMessage>,
+    translationStates: Map<Long, MessageTranslationState>,
+    mutedIds: Set<UUID>,
+    resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)?,
+    searchState: TranscriptSearchState,
+    listState: LazyListState,
+): List<TranscriptSearchMatch> {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val searchableItems = remember(messages, translationStates, mutedIds, resolveContactSet) {
+        messages.mapIndexed { idx, msg ->
+            val senderId = msg.senderId
+            val isMuted = senderId != null && senderId in mutedIds
+            val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
+                resolveContactSet?.invoke(senderId, isMuted)
+            } else {
+                null
+            }
+            val effectiveSenderHeader = if (msg.namesHidden) {
+                msg.senderHeader
+            } else {
+                senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
+            }
+            val translatedEntry = translationStates[msg.id] as? MessageTranslationState.Translated
+            val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
+                translatedEntry.translatedText
+            } else {
+                msg.bodyText
+            }
+            SearchableTranscriptItem(
+                messageIndex = idx,
+                messageId = msg.id,
+                senderHeader = effectiveSenderHeader,
+                displayBody = displayBody,
+            )
+        }
+    }
+    val matches = remember(searchableItems, searchState.query, searchState.isOpen) {
+        if (searchState.isOpen) {
+            computeTranscriptSearchMatches(searchableItems, searchState.query)
+        } else {
+            emptyList()
+        }
+    }
+    LaunchedEffect(searchState.isOpen, searchState.query, matches) {
+        searchState.syncMatches(matches)
+    }
+    val activeMatch = matches.getOrNull(searchState.activeMatchIndex)
+    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex) {
+        val targetIndex = activeMatch?.messageIndex ?: return@LaunchedEffect
+        if (searchState.isOpen && targetIndex in messages.indices) {
+            if (reducedMotion) {
+                listState.scrollToItem(targetIndex)
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
+        }
+    }
+    return matches
+}
+
+internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
+
+/**
+ * Whether the IM/conference switcher strip renders: on the list it
+ * follows the chips look; inside an open thread it is navigation and
+ * shows whenever another entry exists to switch to.
+ */
+internal fun imSwitcherStripVisible(
+    totalEntries: Int,
+    inThread: Boolean,
+    chipsLook: Boolean,
+): Boolean = totalEntries > 0 && if (inThread) totalEntries > 1 else chipsLook
+
+/**
+ * Index of the open entry in the switcher strip's combined
+ * conferences-then-threads ordering, or null on the list / when the
+ * open entry is no longer present.
+ */
+internal fun imSwitcherActiveIndex(
+    conferenceIds: List<UUID>,
+    threadPeerIds: List<UUID>,
+    openConferenceId: UUID?,
+    openPeerId: UUID?,
+): Int? {
+    if (openConferenceId != null) {
+        return conferenceIds.indexOf(openConferenceId).takeIf { it >= 0 }
+    }
+    if (openPeerId != null) {
+        return threadPeerIds.indexOf(openPeerId).takeIf { it >= 0 }
+            ?.plus(conferenceIds.size)
+    }
+    return null
+}
+
+internal data class PartitionedSwitcherIndices(
+    val inline: List<Int>,
+    val overflow: List<Int>,
+)
+
+/**
+ * Splits dynamic conversation switcher indices into inline wrapping chips (capped at [maxInline]
+ * so the strip stays compact) and overflow entries for [ThemedOverflowActionMenu], always keeping
+ * [activeIndex] visible inline when present.
+ */
+internal fun partitionImSwitcherIndices(
+    totalCount: Int,
+    activeIndex: Int?,
+    maxInline: Int = IM_THREAD_SWITCHER_MAX_INLINE,
+): PartitionedSwitcherIndices {
+    if (totalCount <= 0) {
+        return PartitionedSwitcherIndices(inline = emptyList(), overflow = emptyList())
+    }
+    val allIndices = (0 until totalCount).toList()
+    if (maxInline <= 0 || totalCount <= maxInline) {
+        return PartitionedSwitcherIndices(inline = allIndices, overflow = emptyList())
+    }
+    val inline = allIndices.take(maxInline).toMutableList()
+    if (activeIndex != null && activeIndex in maxInline until totalCount) {
+        inline[maxInline - 1] = activeIndex
+    }
+    val inlineSet = inline.toSet()
+    val overflow = allIndices.filterNot { it in inlineSet }
+    return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
+}

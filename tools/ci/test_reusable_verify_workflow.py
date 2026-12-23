@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -135,6 +137,106 @@ def _load_workflow(path: Path) -> dict:
 
 def _load_reusable_verify_jobs() -> dict:
     return _load_workflow(REUSABLE_VERIFY_YML)["jobs"]
+
+
+_GRADLE_UNIT_TEST_TASK_RE = re.compile(
+    r"(?:^|[\s(\"'=]):([A-Za-z0-9_-]+):(test|settingsTest|test[A-Za-z0-9_]*UnitTest)\b"
+)
+_GRADLE_LINT_TASK_RE = re.compile(
+    r"(?:^|[\s(\"'=]):([A-Za-z0-9_-]+):(lint[A-Z][A-Za-z0-9_]*)\b"
+)
+_EXCLUDED_GRADLE_TASK_RE = re.compile(r"(?:^|\s)-x\s+:?([A-Za-z0-9_:-]+)\b")
+_RESULTS_DIR_FLAG_RE = re.compile(
+    r"--results(?:-dir)?(?:\s+|=)(?:'([^']+)'|\"([^\"]+)\"|([^\s\\]+))"
+)
+
+
+def _extract_job_gradle_tasks(job: dict) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Return (unit_test_tasks, lint_tasks) as sets of (module, task_name) for a job."""
+    unit_test_tasks: set[tuple[str, str]] = set()
+    lint_tasks: set[tuple[str, str]] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        run_script = str(step.get("run") or "")
+        if "./gradlew" not in run_script:
+            continue
+        unfolded = re.sub(r"\\\r?\n", " ", run_script)
+        excluded_tokens = set(_EXCLUDED_GRADLE_TASK_RE.findall(unfolded))
+        for match in _GRADLE_UNIT_TEST_TASK_RE.finditer(unfolded):
+            module, task = match.group(1), match.group(2)
+            if f"{module}:{task}" not in excluded_tokens and task not in excluded_tokens:
+                unit_test_tasks.add((module, task))
+        for match in _GRADLE_LINT_TASK_RE.finditer(unfolded):
+            module, task = match.group(1), match.group(2)
+            if f"{module}:{task}" not in excluded_tokens and task not in excluded_tokens:
+                lint_tasks.add((module, task))
+    return unit_test_tasks, lint_tasks
+
+
+def _extract_junit_results_dirs(job: dict) -> set[str]:
+    """Return all --results-dir / --results paths passed to report_junit.py in a job."""
+    dirs: set[str] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        run_script = str(step.get("run") or "")
+        if "report_junit.py" not in run_script:
+            continue
+        unfolded = re.sub(r"\\\r?\n", " ", run_script)
+        for match in _RESULTS_DIR_FLAG_RE.finditer(unfolded):
+            value = next(g for g in match.groups() if g is not None)
+            dirs.add(value.rstrip("/"))
+    return dirs
+
+
+def _extract_failure_upload_paths(job: dict) -> set[str]:
+    """Return all artifact upload path entries from failure/cancelled upload-artifact steps."""
+    paths: set[str] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        uses = str(step.get("uses") or "")
+        if not uses.startswith("actions/upload-artifact@"):
+            continue
+        step_if = str(step.get("if") or "")
+        if "failure()" not in step_if and "always()" not in step_if:
+            continue
+        raw_path = str(step.get("with", {}).get("path") or "")
+        for line in raw_path.splitlines():
+            stripped = line.strip()
+            if stripped:
+                paths.add(stripped)
+    return paths
+
+
+def _find_task_to_report_parity_gaps(job_id: str, job: dict) -> list[str]:
+    """Return human-readable parity errors for unit test JUnit reporting and lint uploads."""
+    errors: list[str] = []
+    unit_test_tasks, lint_tasks = _extract_job_gradle_tasks(job)
+
+    if unit_test_tasks:
+        reported_dirs = _extract_junit_results_dirs(job)
+        for module, task in sorted(unit_test_tasks):
+            expected_dir = f"{module}/build/test-results/{task}"
+            if expected_dir not in reported_dirs:
+                errors.append(
+                    f"{job_id}: runs :{module}:{task} but report_junit.py is missing "
+                    f"--results-dir {expected_dir} (found {sorted(reported_dirs)})"
+                )
+
+    if lint_tasks:
+        uploaded_paths = _extract_failure_upload_paths(job)
+        lint_modules = sorted({module for module, _ in lint_tasks})
+        for module in lint_modules:
+            expected_lint_glob = f"{module}/build/reports/lint-results-*.*"
+            if expected_lint_glob not in uploaded_paths:
+                errors.append(
+                    f"{job_id}: runs Android Lint for :{module} but failure/cancelled artifact "
+                    f"upload is missing {expected_lint_glob} (found {sorted(uploaded_paths)})"
+                )
+
+    return errors
 
 
 class ReusableVerifyWorkflowTest(unittest.TestCase):
@@ -285,16 +387,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
                 config_save_if = str(config_saves[0].get("if") or "")
                 self.assertIn(
-                    "success()",
-                    config_save_if,
-                    f"{job_id}: config cache save must be gated on success()",
-                )
-                self.assertNotIn(
-                    "always()",
-                    config_save_if,
-                    f"{job_id}: config cache save must not use always()",
-                )
-                self.assertIn(
                     "github.event_name != 'pull_request'",
                     config_save_if,
                     f"{job_id}: config cache save must skip pull_request events",
@@ -303,23 +395,90 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 if job_id == "app-build":
                     self.assertIn(
+                        "success()",
+                        config_save_if,
+                        "app-build: self-repairing v3 config cache save must remain gated on success()",
+                    )
+                    self.assertNotIn(
+                        "always()",
+                        config_save_if,
+                        "app-build: self-repairing v3 config cache save must not use always()",
+                    )
+                    self.assertIn(
                         f"gradle-config-cache-v3-${{{{ runner.os }}}}-app-build-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}-",
                         str(config_restores[0]["with"].get("restore-keys") or ""),
                     )
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
+                else:
+                    self.assertIn(
+                        "always()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must use always() to survive downstream test/lint failures",
+                    )
+                    self.assertIn(
+                        "!cancelled()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must skip cancelled runs",
+                    )
+                    self.assertNotIn(
+                        "success()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must not require full job success()",
+                    )
+                    self.assertIn(
+                        "steps.check-config-cache.outputs.has_entries == 'true'",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must require local non-empty check",
+                    )
+
+                    check_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-config-cache"
+                    ]
+                    self.assertEqual(len(check_steps), 1, f"{job_id}: expected 1 check-config-cache step")
+                    check_idx, check_step = check_steps[0]
+                    save_idx = next(
+                        idx for idx, s in enumerate(steps) if s is config_saves[0]
+                    )
+                    self.assertLess(
+                        check_idx,
+                        save_idx,
+                        f"{job_id}: check-config-cache must run before Save Gradle configuration cache",
+                    )
+                    check_if = str(check_step.get("if") or "")
+                    self.assertIn("always()", check_if)
+                    self.assertIn("!cancelled()", check_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_if)
+                    self.assertIn("steps.restore-config-cache.outcome == 'success'", check_if)
+                    self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_if)
+                    check_run = str(check_step.get("run") or "")
+                    self.assertIn("! -name '*.lock'", check_run)
+                    self.assertIn("! -name 'gc.properties'", check_run)
+                    self.assertIn("has_entries=true", check_run)
+                    self.assertIn("has_entries=false", check_run)
+                    if job_id == "import-build-compile":
+                        self.assertIn(
+                            "${RUNNER_TEMP}/import-build-verify/import-build/.gradle/configuration-cache",
+                            check_run,
+                        )
+                    else:
+                        self.assertIn(".gradle/configuration-cache", check_run)
+
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
+                    self.assertIn("needs.preflight.outputs.app == 'true'", check_if)
                 if job_id == "app-instrumentation":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-instrumentation-tests.outcome == 'success'",
                         config_save_if,
-                        "app-instrumentation: config cache save must require test step success",
+                        "app-instrumentation: config cache save must not require test step success",
                     )
                 if job_id == "app-macrobenchmark":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-macrobenchmark-tests.outcome == 'success'",
                         config_save_if,
-                        "app-macrobenchmark: config cache save must require test step success",
+                        "app-macrobenchmark: config cache save must not require test step success",
                     )
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
@@ -417,7 +576,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         job_label: str,
         steps: list,
         config_scope: str,
+        build_cache_scopes: tuple[str, ...] = ("app-build", "core"),
     ) -> None:
+        self.assertTrue(build_cache_scopes, f"{job_label}: build_cache_scopes must be non-empty")
         for step in steps:
             if not isinstance(step, dict):
                 continue
@@ -469,7 +630,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         build_restore_idx, build_restore = build_restores[0]
         expected_build_key = (
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{build_cache_scopes[0]}-"
             "${{ github.sha }}-${{ github.run_attempt }}"
         )
         self.assertEqual(build_restore.get("id"), "restore-build-cache")
@@ -481,8 +642,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             if line.strip()
         ]
         expected_fallbacks = [
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-            "gradle-build-cache-v2-${{ runner.os }}-core-",
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{scope}-"
+            for scope in build_cache_scopes
         ]
         self.assertEqual(actual_fallbacks, expected_fallbacks)
 
@@ -1065,6 +1226,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_bench_cmd = str(run_bench_steps[0].get("run") or "")
         for expected_flag in (
             ":core:benchmarkTest",
+            ":world:benchmarkTest",
             ":app:benchmarkTest",
             "--continue",
             "--dependency-verification=strict",
@@ -1305,16 +1467,48 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
                 save_if = str(save_step.get("if") or "")
-                self.assertIn("success()", save_if)
-                self.assertNotIn("always()", save_if)
-                if required_test_step_id is not None:
-                    self.assertIn(
-                        f"steps.{required_test_step_id}.outcome == 'success'",
-                        save_if,
-                    )
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
+                if job_id == "app-macrobenchmark":
+                    self.assertIn("always()", save_if)
+                    self.assertIn("!cancelled()", save_if)
+                    self.assertNotIn("success()", save_if)
+                    self.assertIn("steps.app-macrobenchmark-check.outcome == 'success'", save_if)
+                    self.assertNotIn("steps.app-macrobenchmark-tests.outcome == 'success'", save_if)
+                elif job_id == "app-instrumentation":
+                    self.assertIn("always()", save_if)
+                    self.assertIn("!cancelled()", save_if)
+                    self.assertNotIn("success()", save_if)
+                    self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                    self.assertNotIn("steps.app-instrumentation-tests.outcome == 'success'", save_if)
+                    check_ccache_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-ccache"
+                    ]
+                    self.assertEqual(len(check_ccache_steps), 1)
+                    check_ccache_idx, check_ccache_step = check_ccache_steps[0]
+                    self.assertLess(check_ccache_idx, save_idx)
+                    check_ccache_if = str(check_ccache_step.get("if") or "")
+                    self.assertIn("always()", check_ccache_if)
+                    self.assertIn("!cancelled()", check_ccache_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
+                    self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                    check_ccache_run = str(check_ccache_step.get("run") or "")
+                    self.assertIn(".cache/ccache", check_ccache_run)
+                    self.assertIn("has_entries=true", check_ccache_run)
+                    self.assertIn("has_entries=false", check_ccache_run)
+                else:
+                    self.assertIn("success()", save_if)
+                    self.assertNotIn("always()", save_if)
+                    if required_test_step_id is not None:
+                        self.assertIn(
+                            f"steps.{required_test_step_id}.outcome == 'success'",
+                            save_if,
+                        )
 
                 gradle_steps = [
                     (idx, s)
@@ -1671,7 +1865,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self._assert_read_only_refresh_gradle_caches(
             "refresh-macrobenchmark-baseline",
             steps,
-            "app-macrobenchmark",
+            "app-macrobenchmark-full",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-macrobenchmark-baseline",
@@ -1721,12 +1916,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             save_paths,
             {".gradle/configuration-cache", "~/.cache/ccache"},
         )
-        for s in save_steps:
-            self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
+        save_keys_by_path = {
+            s.get("with", {}).get("path"): str(s.get("with", {}).get("key") or "")
+            for s in save_steps
+        }
+        self.assertIn("baseline-profile-refresh", save_keys_by_path[".gradle/configuration-cache"])
+        self.assertIn("app-macrobenchmark", save_keys_by_path["~/.cache/ccache"])
         self._assert_read_only_refresh_gradle_caches(
             "generate-baseline-profile",
             steps,
-            "app-macrobenchmark",
+            "baseline-profile-refresh",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "generate-baseline-profile",
@@ -1785,6 +1985,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn(":world:benchmarkTest", jvm_runs)
+        self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
@@ -1807,6 +2009,73 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
         self.assertNotIn("run-opensim-workload", opensim_raw)
         self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
+
+    def test_verification_jobs_have_gradle_task_to_report_parity(self) -> None:
+        checked_jobs = (
+            "core-and-mockgrid",
+            "app-test-and-lint",
+            "app-lint-debug",
+            "app-lint-release",
+            "wear-test-and-lint",
+        )
+        for job_id in checked_jobs:
+            with self.subTest(job=job_id):
+                job = self._jobs[job_id]
+                unit_test_tasks, lint_tasks = _extract_job_gradle_tasks(job)
+                self.assertTrue(
+                    unit_test_tasks or lint_tasks,
+                    f"{job_id}: expected at least one Gradle unit test or Android Lint task",
+                )
+                gaps = _find_task_to_report_parity_gaps(job_id, job)
+                self.assertEqual(gaps, [], "\n".join(gaps))
+
+        # Explicit module coverage guards for :app and :world in app-test-and-lint and app-lint-release.
+        app_test_dirs = _extract_junit_results_dirs(self._jobs["app-test-and-lint"])
+        self.assertIn("app/build/test-results/testDebugUnitTest", app_test_dirs)
+        self.assertIn("world/build/test-results/testDebugUnitTest", app_test_dirs)
+
+        release_lint_job = self._jobs["app-lint-release"]
+        release_upload_steps = [
+            s
+            for s in release_lint_job["steps"]
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(release_upload_steps), 1)
+        self.assertEqual(release_upload_steps[0].get("if"), "failure() || cancelled()")
+        release_lint_paths = _extract_failure_upload_paths(release_lint_job)
+        self.assertIn("app/build/reports/lint-results-*.*", release_lint_paths)
+        self.assertIn("world/build/reports/lint-results-*.*", release_lint_paths)
+
+    def test_task_to_report_parity_detects_missing_app_or_world_reports(self) -> None:
+        for removed_dir in (
+            "app/build/test-results/testDebugUnitTest",
+            "world/build/test-results/testDebugUnitTest",
+        ):
+            with self.subTest(removed_junit_dir=removed_dir):
+                mutated_job = copy.deepcopy(self._jobs["app-test-and-lint"])
+                for step in mutated_job["steps"]:
+                    if isinstance(step, dict) and "report_junit.py" in str(step.get("run") or ""):
+                        step["run"] = step["run"].replace(f"--results-dir {removed_dir}", "")
+                gaps = _find_task_to_report_parity_gaps("app-test-and-lint", mutated_job)
+                self.assertTrue(
+                    any(removed_dir in gap for gap in gaps),
+                    f"Expected parity check to flag missing {removed_dir}, got {gaps}",
+                )
+
+        for removed_lint_path in (
+            "app/build/reports/lint-results-*.*",
+            "world/build/reports/lint-results-*.*",
+        ):
+            with self.subTest(removed_release_lint_path=removed_lint_path):
+                mutated_job = copy.deepcopy(self._jobs["app-lint-release"])
+                for step in mutated_job["steps"]:
+                    if isinstance(step, dict) and str(step.get("uses") or "").startswith("actions/upload-artifact@"):
+                        step["with"]["path"] = step["with"]["path"].replace(removed_lint_path, "")
+                gaps = _find_task_to_report_parity_gaps("app-lint-release", mutated_job)
+                self.assertTrue(
+                    any(removed_lint_path in gap for gap in gaps),
+                    f"Expected parity check to flag missing {removed_lint_path}, got {gaps}",
+                )
 
 
 if __name__ == "__main__":
