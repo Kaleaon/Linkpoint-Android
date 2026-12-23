@@ -1379,20 +1379,23 @@ class DesktopChromeComposeRobolectricTest {
                 val _ = toggleNode.assertIsDisplayed().assertTextEquals(expectedLabel)
                 val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
 
+                val expectedBaseWidth = resolveDesktopCameraHudMinWidth(
+                    LookResolver.listSpacingFor(LayoutPacks.DEFAULT),
+                )
                 assertTrue(
-                    "Camera HUD width must be >= 184dp at ${scale}x/$expectedLabel (was ${hudBounds.width})",
-                    hudBounds.width >= DESKTOP_CAMERA_HUD_WIDTH - 1.dp,
+                    "Camera HUD width must be >= $expectedBaseWidth at ${scale}x/$expectedLabel (was ${hudBounds.width})",
+                    hudBounds.width >= expectedBaseWidth - 1.dp,
                 )
                 assertTrue(
                     "Mode toggle must preserve >= 48dp touch height at ${scale}x/$expectedLabel (was ${toggleBounds.height})",
                     toggleBounds.height >= 47.5.dp,
                 )
                 if (scale == 1.0f) {
-                    assertEquals(DESKTOP_CAMERA_HUD_WIDTH.value, hudBounds.width.value, 1f)
+                    assertEquals(expectedBaseWidth.value, hudBounds.width.value, 1f)
                 } else if (scale >= 2.0f && mode == CameraMode.MOUSELOOK) {
                     assertTrue(
-                        "Camera HUD must expand wider than 184dp for 2.0x LOOK toggle (was ${hudBounds.width})",
-                        hudBounds.width > DESKTOP_CAMERA_HUD_WIDTH,
+                        "Camera HUD must expand wider than $expectedBaseWidth for 2.0x LOOK toggle (was ${hudBounds.width})",
+                        hudBounds.width > expectedBaseWidth,
                     )
                 }
             }

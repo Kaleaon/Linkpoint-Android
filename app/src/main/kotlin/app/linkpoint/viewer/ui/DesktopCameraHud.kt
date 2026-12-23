@@ -160,6 +160,16 @@ internal fun resolveDesktopCameraHudBorder(
 }
 
 /**
+ * Resolves the minimum panel width for [DesktopCameraHud] so that the 3x2 grid always preserves
+ * [HUD_MIN_TOUCH_TARGET] width per control even on spacious layout packs whose
+ * `densityTokens.listSpacing` exceeds the compact 4dp gap.
+ */
+internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
+    DESKTOP_CAMERA_HUD_WIDTH,
+    16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2,
+)
+
+/**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
  * taskbar. Uses [LayoutPack.cameraHud] tokens (`panelRadius`, `buttonRadius`, `shadow`) and
  * renders a 3x2 grid:
@@ -185,12 +195,13 @@ internal fun DesktopCameraHud(
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
     val density = LocalDensity.current
+    val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
     val panelWidthModifier = if (density.fontScale > 1.0f) {
         Modifier
-            .widthIn(min = DESKTOP_CAMERA_HUD_WIDTH)
+            .widthIn(min = minHudWidth)
             .width(IntrinsicSize.Max)
     } else {
-        Modifier.width(DESKTOP_CAMERA_HUD_WIDTH)
+        Modifier.width(minHudWidth)
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
