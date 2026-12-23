@@ -167,6 +167,48 @@ class SharedProjectedWorldLabelCoordinator {
             }
         }
 
+    @Volatile var showVoiceCaptionBubbles: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var allowVoiceCaptionBubbles: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (value.isEmpty()) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var voiceCaptionFadeDurationMs: Long = WorldLabelProjector.DEFAULT_VOICE_CAPTION_FADE_DURATION_MS
+        set(value) {
+            val clamped = value.coerceAtLeast(1_000L)
+            if (field != clamped) {
+                field = clamped
+                lastProjectedLabelsNanos = 0L
+            }
+        }
+
     /** Reset throttle state and clear any published projected labels (called when rendering stops). */
     fun reset() {
         lastProjectedLabelsNanos = 0L
@@ -310,6 +352,10 @@ class SharedProjectedWorldLabelCoordinator {
         val showBubbles = showChatBubbleLabels
         val allowBubbles = allowChatBubbleLabels
         val includeBubbles = showBubbles && allowBubbles
+        val showVoiceBubbles = showVoiceCaptionBubbles
+        val allowVoiceBubbles = allowVoiceCaptionBubbles
+        val activeVoiceInputs = voiceCaptionInputs
+        val includeVoiceBubbles = showVoiceBubbles && allowVoiceBubbles && activeVoiceInputs.isNotEmpty()
         val hasScriptErrors = scriptDebugGroups.isNotEmpty()
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -324,7 +370,7 @@ class SharedProjectedWorldLabelCoordinator {
             }
             return
         }
-        if (!allowHover && !allowAvatars && !includeBubbles) {
+        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
@@ -348,7 +394,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowHover || allowAvatars || includeBubbles) {
+        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles) {
             val worldLabels = WorldLabelProjector.projectLabels(
                 scene = scene,
                 selfAvatarId = selfAvatarId,
@@ -383,6 +429,10 @@ class SharedProjectedWorldLabelCoordinator {
                 avatarComplexityProvider = avatarComplexityProvider,
                 maxAvatarComplexity = maxAvatarComplexity,
                 localTypingPeerIds = localTypingPeerIds,
+                showVoiceCaptionBubbles = showVoiceBubbles,
+                allowVoiceCaptionBubbles = allowVoiceBubbles,
+                voiceCaptionInputs = activeVoiceInputs,
+                voiceCaptionFadeDurationMs = voiceCaptionFadeDurationMs,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -483,7 +533,8 @@ class SharedProjectedWorldLabelCoordinator {
         val allowHover = showHoverTextLabels
         val allowAvatars = (showAvatarNameplateLabels && allowAvatarNameplateLabels) || showComplexityXRay
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
-        val filtered = if (!allowHover && !allowAvatars && !allowBubbles) {
+        val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
+        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles) {
             emptyList()
         } else {
             current.mapNotNull { label ->
@@ -510,6 +561,8 @@ class SharedProjectedWorldLabelCoordinator {
                     }
 
                     ProjectedWorldLabelKind.CHAT_BUBBLE -> label.takeIf { allowBubbles }
+
+                    ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE -> label.takeIf { allowVoiceBubbles }
                 }
             }
         }

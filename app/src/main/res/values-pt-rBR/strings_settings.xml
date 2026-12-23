@@ -675,6 +675,7 @@
     <string name="settings_cache_shared_bug_reports_label">Relatórios de diagnóstico de erros</string>
     <string name="settings_cache_shared_build_studio_projects_label">Projetos do Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Transcrições de chat legadas</string>
+    <string name="settings_cache_shared_exports_label">Exportações compartilhadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
@@ -690,7 +691,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Texturas locais do Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro de faixas</string>
     <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">Cache de sons da interface</string>
     <string name="settings_cache_shared_unknown_contributor_label">Outro armazenamento do app</string>
+    <string name="settings_cache_shared_update_apks_label">Pacotes de atualização do aplicativo</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartilhada do WebView</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
