@@ -1003,11 +1003,8 @@ internal fun Main(
                                 activeMoreSubscreen = shellActiveMore,
                             )
                             val persistentRadarMapVisible =
-                                (
-                                    !effectiveDestination.isDetailSplitDestination() ||
-                                        effectiveDestination == NavDestination.RADAR ||
-                                        effectiveDestination == NavDestination.MAP
-                                    ) &&
+                                !effectiveDestination.isDetailSplitDestination() &&
+                                    allowedSidePaneModesFor(effectiveDestination).size > 1 &&
                                     isSwitchableSecondaryPaneVisible(
                                         destination = effectiveDestination,
                                         availWidthDp = currentWindowClassForKeys.widthDp,
@@ -1029,7 +1026,10 @@ internal fun Main(
                                     paneMode = persistentSidePaneMode,
                                     hasExplicitModeForDestination = explicitSidePaneModeDestination == currentDestination,
                                 )
-                                persistentSidePaneMode = currentEffectiveMode.next()
+                                persistentSidePaneMode = nextAllowedSidePaneMode(
+                                    destination = currentDestination,
+                                    currentMode = currentEffectiveMode,
+                                )
                                 explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
@@ -1213,18 +1213,25 @@ internal fun Main(
                                         containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = {
-                                            val currentEffectiveMode = resolveEffectiveSidePaneMode(
-                                                destination = currentDestination,
-                                                paneMode = persistentSidePaneMode,
-                                                hasExplicitModeForDestination =
-                                                explicitSidePaneModeDestination == currentDestination,
-                                            )
-                                            persistentSidePaneMode = currentEffectiveMode.next()
-                                            explicitSidePaneModeDestination = currentDestination
+                                            if (allowedSidePaneModesFor(currentDestination).size > 1) {
+                                                val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                                    destination = currentDestination,
+                                                    paneMode = persistentSidePaneMode,
+                                                    hasExplicitModeForDestination =
+                                                    explicitSidePaneModeDestination == currentDestination,
+                                                )
+                                                persistentSidePaneMode = nextAllowedSidePaneMode(
+                                                    destination = currentDestination,
+                                                    currentMode = currentEffectiveMode,
+                                                )
+                                                explicitSidePaneModeDestination = currentDestination
+                                            }
                                         },
                                         onSelectPaneMode = {
-                                            persistentSidePaneMode = it
-                                            explicitSidePaneModeDestination = currentDestination
+                                            if (it in allowedSidePaneModesFor(currentDestination)) {
+                                                persistentSidePaneMode = it
+                                                explicitSidePaneModeDestination = currentDestination
+                                            }
                                         },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
@@ -1847,6 +1854,7 @@ private fun RootModalDialogs(
         )
     }
     ExternalTeleportConfirmDialog(host)
+    PreTeleportReadinessSheet(host)
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
@@ -3321,8 +3329,9 @@ internal fun ShellHeaderRow(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
+    collapseToSingleLine: Boolean = state.isCompactHeight,
 ) {
-    val compactHeight = state.isCompactHeight
+    val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val scaledTitleLineHeightDp = with(density) {
@@ -3828,12 +3837,13 @@ private fun PolishedGlassShell(
                                     items = NavDestination.COMPACT_ITEMS,
                                     selectedItem = state.selectedDestination.compactSelection(),
                                     contentPadding = PaddingValues(
-                                        horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                        horizontal = 10.dp,
                                         vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
                                     ),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    overflowFadeColor = cs.surfaceContainerHigh,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -3844,11 +3854,11 @@ private fun PolishedGlassShell(
                                         itemModifier
                                             .minimumInteractiveComponentSize()
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                            .clip(dockPillShape)
-                                            .background(pillBg)
+                                            .clip(navShape)
+                                            .background(pillBg, navShape)
                                             .shellTabSelectable(
                                                 selected = active,
-                                                shape = dockPillShape,
+                                                shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
                                             ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -296,11 +295,13 @@ fun AdaptiveSplitCockpitPane(
             val toolsCd = stringResource(R.string.shell_root_split_cockpit_tools_cd)
             val toolsLabel = stringResource(R.string.shell_root_split_cockpit_tools)
             Box {
-                Surface(
+                ThemedSurface(
                     shape = look.chipShape,
-                    color = headerContentTint.copy(alpha = 0.12f),
+                    containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
                     border = BorderStroke(look.controlBorderWidth, headerContentTint.copy(alpha = 0.45f)),
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()

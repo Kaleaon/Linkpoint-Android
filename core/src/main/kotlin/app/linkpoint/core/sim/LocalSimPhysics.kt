@@ -2,6 +2,8 @@ package app.linkpoint.core.sim
 
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -53,6 +55,7 @@ object LocalSimPhysics {
         val sx: Float,
         val sy: Float,
         val sz: Float,
+        val rotation: Quat = Quat.IDENTITY,
     ) {
         val minX: Float get() = x - sx * 0.5f
         val maxX: Float get() = x + sx * 0.5f
@@ -83,6 +86,7 @@ object LocalSimPhysics {
         val sitLocalY: Float = 0f,
         val sitLocalZ: Float = 0f,
         val supportHeight: Float = 0f,
+        val sitLocalRotation: Quat = Quat.IDENTITY,
     ) {
         val isSeated: Boolean get() = seatedOnLocalId != 0L || sittingOnGround
         val halfHeight: Float
@@ -122,6 +126,13 @@ object LocalSimPhysics {
     /** Default parent-local Z offset placing a seated avatar on top of [prim]. */
     fun defaultSitOffsetZ(prim: PrimCollider): Float = prim.sz * 0.5f + DEFAULT_SIT_CLEARANCE
 
+    /** Compute parent-local seated rotation so `primRotation * sitLocalRotation` yields world [worldYaw]. */
+    fun sitLocalRotationFor(primRotation: Quat, worldYaw: Float): Quat {
+        val primRot = primRotation.normalized()
+        val worldRot = Quat.aroundZ(Messages.wrapAngle(worldYaw))
+        return (primRot.inverse() * worldRot).normalized()
+    }
+
     /** Transition an avatar into seated state parented to [prim]. */
     fun sitOnPrim(
         state: AvatarPhysicsState,
@@ -134,13 +145,16 @@ object LocalSimPhysics {
         val localX = if (hasCustomOffset) offsetX else 0f
         val localY = if (hasCustomOffset) offsetY else 0f
         val localZ = if (hasCustomOffset) offsetZ else defaultSitOffsetZ(prim)
+        val primRot = prim.rotation.normalized()
+        val worldOffset = primRot.rotate(Vec3(localX, localY, localZ))
+        val sitLocalRotation = sitLocalRotationFor(primRot, state.yaw)
         val savedStandX = if (state.isSeated) state.standX else state.x
         val savedStandY = if (state.isSeated) state.standY else state.y
         val savedStandZ = if (state.isSeated) state.standZ else state.z
         return state.copy(
-            x = prim.x + localX,
-            y = prim.y + localY,
-            z = prim.z + localZ,
+            x = prim.x + worldOffset.x,
+            y = prim.y + worldOffset.y,
+            z = prim.z + worldOffset.z,
             vx = 0f,
             vy = 0f,
             vz = 0f,
@@ -156,6 +170,7 @@ object LocalSimPhysics {
             sitLocalX = localX,
             sitLocalY = localY,
             sitLocalZ = localZ,
+            sitLocalRotation = sitLocalRotation,
             supportHeight = prim.maxZ,
         )
     }
@@ -218,6 +233,7 @@ object LocalSimPhysics {
                 sitLocalX = 0f,
                 sitLocalY = 0f,
                 sitLocalZ = 0f,
+                sitLocalRotation = Quat.IDENTITY,
                 supportHeight = supportHeight,
             )
         }
@@ -248,6 +264,7 @@ object LocalSimPhysics {
                 sitLocalX = 0f,
                 sitLocalY = 0f,
                 sitLocalZ = 0f,
+                sitLocalRotation = Quat.IDENTITY,
                 supportHeight = supportHeight,
             )
         }

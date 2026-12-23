@@ -227,6 +227,8 @@ data class SharedRenderPoolStats(
     val asyncStreamsCompleted: Long = 0L,
     val asyncPrefetchesCompleted: Long = 0L,
     val failedStreams: Long = 0L,
+    val workerPoolCoreSize: Int = 0,
+    val workerPoolMaxSize: Int = 0,
 )
 
 /**
@@ -883,6 +885,8 @@ class SharedRenderResourcePool(
             asyncStreamsCompleted = streamStats.asyncStreamsCompleted,
             asyncPrefetchesCompleted = streamStats.asyncPrefetchesCompleted,
             failedStreams = streamStats.failedStreams,
+            workerPoolCoreSize = streamStats.workerPoolCoreSize,
+            workerPoolMaxSize = streamStats.workerPoolMaxSize,
         )
     }
 

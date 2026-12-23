@@ -173,22 +173,28 @@ class EnvironmentRenderer(
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
+    private var skyIndexCount = 0
     private var waterEntity = 0
     private var waterVb: VertexBuffer? = null
     private var waterIb: IndexBuffer? = null
+    private var waterIndexCount = 0
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
+    private var cloudIndexCount = 0
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
+    private var starIndexCount = 0
     private var auroraSkyEntity = 0
     private var auroraSkyVb: VertexBuffer? = null
     private var auroraSkyIb: IndexBuffer? = null
+    private var auroraSkyIndexCount = 0
     private var auroraSkyInScene = false
     private var godRaysEntity = 0
     private var godRaysVb: VertexBuffer? = null
     private var godRaysIb: IndexBuffer? = null
+    private var godRaysIndexCount = 0
     private var godRaysInScene = false
     private var skyInScene = false
     private var waterInScene = false
@@ -212,6 +218,32 @@ class EnvironmentRenderer(
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
     val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+
+    /** Active sky, clouds, stars, aurora, god-rays, and region water draw calls currently in the scene. */
+    val activeDrawCalls: Int
+        get() {
+            var calls = 0
+            if (skyInScene && skyIndexCount > 0) calls++
+            if (cloudInScene && cloudIndexCount > 0) calls++
+            if (starInScene && starIndexCount > 0) calls++
+            if (waterInScene && waterIndexCount > 0) calls++
+            if (auroraSkyInScene && auroraSkyIndexCount > 0) calls++
+            if (godRaysInScene && godRaysIndexCount > 0) calls++
+            return calls
+        }
+
+    /** Total triangles across active sky, clouds, stars, aurora, god-rays, and region water entities. */
+    val activeTriangleCount: Int
+        get() {
+            var tris = 0
+            if (skyInScene) tris += skyIndexCount / 3
+            if (cloudInScene) tris += cloudIndexCount / 3
+            if (starInScene) tris += starIndexCount / 3
+            if (waterInScene) tris += waterIndexCount / 3
+            if (auroraSkyInScene) tris += auroraSkyIndexCount / 3
+            if (godRaysInScene) tris += godRaysIndexCount / 3
+            return tris
+        }
 
     fun setLayerVisibility(
         showSky: Boolean,
@@ -409,6 +441,7 @@ class EnvironmentRenderer(
         skyEntity = e
         skyVb = vb
         skyIb = ib
+        skyIndexCount = idx.size
     }
 
     /**
@@ -444,6 +477,7 @@ class EnvironmentRenderer(
         cloudEntity = e
         cloudVb = vb
         cloudIb = ib
+        cloudIndexCount = idx.size
     }
 
     /**
@@ -487,6 +521,7 @@ class EnvironmentRenderer(
         starEntity = e
         starVb = vb
         starIb = ib
+        starIndexCount = quads.indices.size
     }
 
     private fun buildWater() {
@@ -528,6 +563,7 @@ class EnvironmentRenderer(
         waterEntity = e
         waterVb = vb
         waterIb = ib
+        waterIndexCount = 6
     }
 
     private fun buildAuroraSky() {
@@ -555,6 +591,7 @@ class EnvironmentRenderer(
         auroraSkyEntity = e
         auroraSkyVb = vb
         auroraSkyIb = ib
+        auroraSkyIndexCount = idx.size
     }
 
     private fun buildGodRays() {
@@ -596,6 +633,7 @@ class EnvironmentRenderer(
         godRaysEntity = e
         godRaysVb = vb
         godRaysIb = ib
+        godRaysIndexCount = idx.size
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {

@@ -62,8 +62,11 @@ class AvatarRenderSettingsComposeRobolectricTest {
             }
         }
 
-        // Toggle Always show Friends normally.
-        composeRule.onNodeWithTag("avatar_render_always_show_friends_toggle").assertExists().performClick()
+        // Toggle Always show Friends normally and verify crowd & safety limits disclosure.
+        composeRule.onNodeWithTag("avatar_render_always_show_friends_toggle")
+            .assertExists()
+            .assertTextContains("within active device crowd and safety limits", substring = true)
+            .performClick()
         composeRule.runOnIdle {
             assertTrue(host.alwaysShowFriends.value)
             assertTrue(host.prefs.alwaysShowFriends)
@@ -186,7 +189,10 @@ class AvatarRenderSettingsComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("quick_prefs_always_show_friends").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_prefs_always_show_friends")
+            .performScrollTo()
+            .assertTextContains("within active device crowd and safety limits", substring = true)
+            .performClick()
         composeRule.runOnIdle {
             assertTrue(host.alwaysShowFriends.value)
         }
