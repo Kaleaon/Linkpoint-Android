@@ -1342,6 +1342,94 @@ class ThemedModalChromeContractTest {
         }
     }
 
+    @Test
+    fun frostedModalChromeTokensMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects)
+                val tokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+
+                val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = tokens.opaqueSurfaceRef,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef
+                }
+                val frostedModalTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseWithOverlay,
+                    alpha = 0.88f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                val modalEnvelope = listOf(tokens.opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedModalTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+
+                for (bg in modalEnvelope) {
+                    assertMinContrast("$tag frosted modal contentColor", tokens.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    if (tokens.subtitleBackgroundRef == tokens.opaqueSurfaceRef) {
+                        assertMinContrast("$tag frosted modal subtitleColor", tokens.subtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    }
+                    assertMinContrast("$tag frosted modal dismissContent", tokens.dismissContent, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag frosted modal borderColor", tokens.borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$tag frosted modal dragHandleColor", tokens.dragHandleColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    if (tokens.panelStyle.headerBackground == Color.Transparent &&
+                        tokens.panelStyle.closeStyle != PanelCloseStyle.BEVELED_SQUARE
+                    ) {
+                        assertMinContrast(
+                            "$tag frosted modal closeIconTint",
+                            tokens.panelStyle.closeIconTint,
+                            bg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+
+                // Opaque fallback when glassEnabled = false
+                val opaqueTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = false,
+                )
+                assertEquals("$tag glassEnabled=false must use opaque surfaceColor", opaqueTokens.opaqueSurfaceRef, opaqueTokens.surfaceColor)
+                assertMinContrast("$tag opaque modal contentColor", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque modal dismissContent", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+            }
+        }
+    }
+
     private val bareThemedChipCallRegex = Regex("""(?<![A-Za-z0-9_.])ThemedChip\s*\(""")
     private val bareThemedFilledTonalIconButtonCallRegex = Regex(
         """(?<![A-Za-z0-9_.])ThemedFilledTonalIconButton\s*\(""",

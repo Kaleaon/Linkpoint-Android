@@ -1659,6 +1659,8 @@ class ViewerSession(
         activeSubtreePrefetchPinCounts.size
     }
 
+    internal fun inventoryCrawlQueueRebuildCountForTest(): Int = inventoryFetchHandler.inventoryCrawlQueueRebuildCountForTest()
+
     internal fun pinSubtreeFoldersForPrefetchLocked(
         scopePins: MutableSet<UUID>,
         folderIds: Iterable<UUID>,
@@ -2904,6 +2906,10 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
+    internal val _telehubState = MutableStateFlow(TelehubState())
+
+    /** Reactive region Telehub state from incoming `TelehubInfo` (`Low 10`) replies. */
+    val telehubState: StateFlow<TelehubState> = _telehubState.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -2986,6 +2992,7 @@ class ViewerSession(
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
     private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
+    private val taskDropFolderRefreshJobs = ConcurrentHashMap<UUID, Job>()
 
     private class PendingTerrainDownload(
         val filename: String,
@@ -3086,6 +3093,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskDropFolderRefreshJobs() {
+        val jobs = taskDropFolderRefreshJobs.values.toList()
+        taskDropFolderRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -3094,6 +3109,7 @@ class ViewerSession(
         }
         cancelScriptRunningQueryJobs()
         cancelTaskInventoryRefreshJobs()
+        cancelTaskDropFolderRefreshJobs()
     }
 
     /**
@@ -4009,6 +4025,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         _knownGroupNames.value = emptyMap()
         clearLandStatState()
         _offers.value = emptyList()
@@ -6503,6 +6520,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -9713,6 +9731,8 @@ class ViewerSession(
                 _estateCovenant.value = m.info
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
             }
+
+            is Incoming.TelehubInfo -> handleTelehubInfoInternal(m)
 
             is Incoming.LandStatReply -> {
                 synchronized(landStatLock) {
@@ -19718,12 +19738,9 @@ class ViewerSession(
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
-        val cofId = currentOutfitFolderId()
         val removedIds = existingList.map { it.itemId }.toSet()
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            if (cofId != null) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, removedIds)
-            }
+            val _ = cofCoordinator.removeLinksMatching(removedIds)
         }
         val removedLabel = if (existingList.size == 1) {
             existingList.first().name.ifBlank { wearableType.label }
@@ -19812,18 +19829,13 @@ class ViewerSession(
         if (committedMatched) {
             val slot = matchedSlot!!
             val targetWearable = matchedTargetWearable!!
-            val cofId = currentOutfitFolderId()
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
             val token = mutationToken
             var handedOffToCofSync = false
             try {
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     try {
-                        val shouldSyncOrder = if (cofId != null) {
-                            cofCoordinator.removeLinksMatching(cofId, targetIds)
-                        } else {
-                            false
-                        }
+                        val shouldSyncOrder = cofCoordinator.removeLinksMatching(targetIds)
                         if (shouldSyncOrder && matchedStackableOrder.isNotEmpty()) {
                             val _ = syncStackableLayerOrders(matchedStackableOrder)
                         }
@@ -20397,12 +20409,8 @@ class ViewerSession(
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
         }
-        if (cofId != null) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, allCofRemovalTargets)
-            }
-        } else {
-            syncAppearanceToGrid()
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
         }
 
         val itemWord = if (removedCount == 1) "clothing item" else "clothing items"
@@ -23312,7 +23320,7 @@ class ViewerSession(
      * [appearanceSyncState] without re-uploading a Shape asset.
      */
     private suspend fun syncWearableAppearanceToGrid(
-        visualParams: ByteArray,
+        visualParams: ByteArray?,
         successOutcome: AppearanceSyncSuccessReason,
         editedWearableType: WearableType? = null,
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
@@ -23538,8 +23546,26 @@ class ViewerSession(
      * parameter baseline in [scene], commit that result as the new persisted baseline, and update
      * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
      * locally without leaking to the simulator.
+     *
+     * For multi-layer stackable wearables ([WearableType.allowsMultipleLayers]), when [savedItemId]
+     * does not match the outermost worn layer with a non-null `assetId` (such as an inner stacked
+     * clothing layer or a layer concurrently detached before commit), leaves [scene] untouched and
+     * returns `null` so non-SSA bakes defer to bottom-to-top stack recomputation in
+     * [performLegacyBake].
      */
-    private fun commitSavedWearableVisualParams(savedWearable: LLWearable): ByteArray {
+    private fun commitSavedWearableVisualParams(
+        savedWearable: LLWearable,
+        savedItemId: UUID? = null,
+    ): ByteArray? {
+        val wearableType = savedWearable.wearableType
+        if (wearableType != null && wearableType.allowsMultipleLayers && savedItemId != null) {
+            val outermostLayer = wornWearables.value[wearableType]
+                .orEmpty()
+                .lastOrNull { it.assetId != Messages.NULL_UUID }
+            if (outermostLayer?.itemId != savedItemId) {
+                return null
+            }
+        }
         val myId = selfId
         val prev = scene.avatarAppearance(myId)
         val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
@@ -23945,7 +23971,10 @@ class ViewerSession(
             updatedWearables
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = preparedWearable,
+            savedItemId = targetItemId,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
@@ -24090,7 +24119,10 @@ class ViewerSession(
             }
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = prepared,
+            savedItemId = newItem.id,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
@@ -31324,30 +31356,60 @@ class ViewerSession(
         system("Created script \"$name\" in object #$localId")
     }
 
+    private fun scheduleTaskDropFolderRefresh(
+        folderId: UUID,
+        expectedCircuit: Circuit,
+        delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
+    ) {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
+            delay(delayMs)
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                try {
+                    fetchInventoryFolder(folderId, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort reconciliation; source folder remains marked stale for manual retry.
+                }
+            }
+        }
+        taskDropFolderRefreshJobs.put(folderId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskDropFolderRefreshJobs.remove(folderId, refreshJob)
+        }
+        val _ = refreshJob.start()
+    }
+
     /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
+        require(!item.isLink) { "Inventory links cannot be added to objects." }
+        val invState = _inventory.value
+        require(!invState.isItemInTrash(item)) { "Move this item out of Trash before adding it to an object." }
+        require(InventoryItem.isTaskDroppableAssetType(item.assetType)) {
+            "This item type cannot be added to objects."
+        }
         requireCanModifyTaskObject(localId)
-        circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.updateTaskInventory(reqAgentId, reqSessionId, localId, item))
         val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
         if (shouldRefreshSourceFolder) {
             markInventoryFolderStale(item.parentId)
         }
-        scope.launch {
-            delay(TASK_INVENTORY_REFRESH_DELAY_MS)
-            if (state.value == ConnectionState.CONNECTED) {
-                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-                if (shouldRefreshSourceFolder) {
-                    try {
-                        fetchInventoryFolder(item.parentId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // Best-effort reconciliation; source folder remains marked stale for manual retry.
-                    }
-                }
-            }
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
+        if (shouldRefreshSourceFolder) {
+            scheduleTaskDropFolderRefresh(
+                folderId = item.parentId,
+                expectedCircuit = expectedCircuit,
+            )
         }
         system(
             if (item.canOwnerCopy) {
@@ -33517,6 +33579,21 @@ class ViewerSession(
         circuit!!.send(Messages.requestRegionInfo(agentId, sessionId))
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
     }
+
+    /** Request live `TelehubInfo` (`Low 10`) status via `EstateOwnerMessage("telehub", ["info ui"])`. */
+    fun requestTelehubInfo() = requestTelehubInfoInternal()
+
+    /** Connect an in-world object as the region's Telehub via `EstateOwnerMessage("telehub", ["connect", objectId])`. */
+    fun connectTelehub(objectId: UUID) = connectTelehubInternal(objectId)
+
+    /** Disconnect the region's active Telehub via `EstateOwnerMessage("telehub", ["delete"])`. */
+    fun disconnectTelehub() = disconnectTelehubInternal()
+
+    /** Add a Telehub spawnpoint from an in-world object via `EstateOwnerMessage("telehub", ["spawnpoint add", objectId])`. */
+    fun addTelehubSpawnPoint(objectId: UUID) = addTelehubSpawnPointInternal(objectId)
+
+    /** Remove a Telehub spawnpoint by 0-based index via `EstateOwnerMessage("telehub", ["spawnpoint remove", index])`. */
+    fun removeTelehubSpawnPoint(index: Int) = removeTelehubSpawnPointInternal(index)
 
     /**
      * Add or remove an avatar or group from an estate access list using `estateaccessdelta`.
@@ -38111,6 +38188,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         resetAppearanceEditingDirty()
         resetMapStateCoalescing()
