@@ -93,6 +93,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -895,7 +896,12 @@ private fun PipBoyCommandButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .audioClickable(
+                enabled = enabled,
+                role = Role.Button,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp)
             .background(bg)
             .border(border)
@@ -981,7 +987,11 @@ internal fun PipBoyInventoryInspectorPane(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .background(cs.surfaceContainerLow)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .audioClickable(
+                        role = Role.Button,
+                        hapticEffect = HapticEffect.CHIP_TAP,
+                        onClick = onToggleExpanded,
+                    )
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$toggleCd: $headerTitle"
                     }
@@ -1482,7 +1492,12 @@ private fun PipBoyInspectorActionButton(
                     Modifier
                 },
             )
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .audioClickable(
+                enabled = enabled,
+                role = Role.Button,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp)
             .background(bg)
             .border(BorderStroke(look.panelBorder?.width ?: 1.dp, cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f)))
@@ -1558,6 +1573,7 @@ internal fun PipBoyInventoryThumbTabs(
                             selected = selected,
                             role = Role.Tab,
                             sound = UiInteractionSound.TAB_SWITCH,
+                            hapticEffect = HapticEffect.SELECTION_TICK,
                             onClick = { onSelect(entry.id) },
                         )
                         .testTag("inventory_tab_${entry.id}"),

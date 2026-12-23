@@ -494,6 +494,7 @@ fun ThemedSegmentedSubViewBar(
                                     enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
+                                    hapticEffect = HapticEffect.SELECTION_TICK,
                                     onClick = { onSelect(entry.id) },
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
@@ -588,6 +589,7 @@ internal fun ThemedHairlineChipTab(
             role = Role.Tab,
             sound = if (playInteractionSound) UiInteractionSound.SELECTION_TICK else null,
             suppressWhenSelected = false,
+            hapticEffect = HapticEffect.SELECTION_TICK,
             onClick = onClick,
         )
     } else {
@@ -597,6 +599,7 @@ internal fun ThemedHairlineChipTab(
             enabled = enabled,
             role = Role.Button,
             sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+            hapticEffect = HapticEffect.CHIP_TAP,
             onClick = onClick,
         )
     }
