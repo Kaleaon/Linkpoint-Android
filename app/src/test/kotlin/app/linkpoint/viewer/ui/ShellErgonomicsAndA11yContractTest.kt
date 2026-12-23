@@ -258,6 +258,101 @@ class ShellErgonomicsAndA11yContractTest {
                 maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
             ),
         )
+
+        // Terminal (dockRailWidthDp = 300) resolves to 150.dp and scales within text-rail and viewport caps.
+        val terminalGeometry = LpLayoutModel.geometryFor("terminal")
+        assertEquals(300, terminalGeometry.dockRailWidthDp)
+        val terminalBaseWidth = resolveTextOnlyPackRailBaseWidth(terminalGeometry)
+        assertEquals(150.dp, terminalBaseWidth)
+
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            for (viewportWidth in listOf(680.dp, 840.dp, 1280.dp)) {
+                val adaptive =
+                    computeAdaptiveRailWidth(
+                        baseWidth = terminalBaseWidth,
+                        fontScale = fontScale,
+                        windowWidthDp = viewportWidth,
+                        maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+                    )
+                assertTrue(
+                    "Terminal text-only adaptive rail width $adaptive must be >= $terminalBaseWidth",
+                    adaptive >= terminalBaseWidth,
+                )
+                assertTrue(
+                    "Terminal text-only adaptive rail width $adaptive must be <= $SHELL_TEXT_RAIL_MAX_WIDTH",
+                    adaptive <= SHELL_TEXT_RAIL_MAX_WIDTH,
+                )
+                assertTrue(
+                    "Terminal text-only adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                    adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                )
+            }
+        }
+
+        // At 200% font scale on a 680dp tablet, Terminal caps at 220dp leaving 460dp for main content.
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_WIDTH,
+            computeAdaptiveRailWidth(
+                baseWidth = terminalBaseWidth,
+                fontScale = 2.0f,
+                windowWidthDp = 680.dp,
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveTerminalRailChromeBudget_budgetsNavHeaderAndMergedCompactChromeAccurately() {
+        val unmerged = resolveTerminalRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+        )
+        assertEquals(24.dp, unmerged.baseHeaderHeight)
+        assertEquals(24.dp, unmerged.minHeaderHeight)
+        assertEquals(0.dp, unmerged.extraFixedHeight)
+
+        val tabletMetrics = computeFitRailMetrics(
+            availableHeight = 792.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 48.dp,
+            baseHeaderHeight = unmerged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = unmerged.minHeaderHeight,
+            extraFixedHeight = unmerged.extraFixedHeight,
+        )
+        assertFalse("Standard tablet Terminal rail must fit without scrolling", tabletMetrics.requiresScroll)
+        assertEquals(0, tabletMetrics.compressionPass)
+        assertEquals(48.dp, tabletMetrics.itemHeight)
+        assertEquals(24.dp, tabletMetrics.headerHeight)
+
+        val merged = resolveTerminalRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+        )
+        assertEquals(72.dp, merged.baseHeaderHeight)
+        assertEquals(72.dp, merged.minHeaderHeight)
+        assertEquals(9.dp, merged.extraFixedHeight)
+
+        // Compact landscape viewport (840x412dp with 8dp total vertical content padding -> 404dp available)
+        // must preserve the 72dp merged header floor (48dp trigger + 24dp NAV) and 48dp item touch targets.
+        val compactLandscapeMetrics = computeFitRailMetrics(
+            availableHeight = 404.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 48.dp,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = merged.minHeaderHeight,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertTrue("Compact landscape 412dp Terminal rail must require scroll", compactLandscapeMetrics.requiresScroll)
+        assertEquals(72.dp, compactLandscapeMetrics.headerHeight)
+        assertEquals(48.dp, compactLandscapeMetrics.itemHeight)
+        assertEquals(
+            48.dp * NavDestination.ALL_ITEMS.size + 72.dp + 2.dp * NavDestination.ALL_ITEMS.size + 9.dp,
+            compactLandscapeMetrics.totalHeight,
+        )
     }
 
     @Test
@@ -1000,6 +1095,18 @@ class ShellErgonomicsAndA11yContractTest {
             "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
             Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
                 .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell wide text-only rail must use resolveTextOnlyPackRailBaseWidth and SHELL_TEXT_RAIL_MAX_WIDTH",
+            "baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry)" in terminalBody &&
+                "maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must budget merged rail header chrome via resolveTerminalRailChromeBudget",
+            "resolveTerminalRailChromeBudget(" in terminalBody &&
+                "baseHeaderHeight = railBudget.baseHeaderHeight" in terminalBody &&
+                "minHeaderHeight = railBudget.minHeaderHeight" in terminalBody &&
+                "extraFixedHeight = railBudget.extraFixedHeight" in terminalBody,
         )
 
         // 13. BrutalistShell omits four-sided borders on ShellBottomBarContainer and compact ShellTabSurface,

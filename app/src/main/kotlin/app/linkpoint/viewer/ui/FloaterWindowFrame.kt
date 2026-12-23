@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
@@ -647,7 +645,7 @@ internal fun FloaterWindowFrame(
                         if (canClose) {
                             FloaterCaptionButton(
                                 chrome = chrome,
-                                icon = Icons.Filled.Close,
+                                icon = LinkpointIcons.Action.Close,
                                 contentDescription = closeCd,
                                 chromeTestTag = "floater_close_chrome_$panelId",
                                 sound = UiInteractionSound.DRAWER_CLOSE,
@@ -745,7 +743,7 @@ internal fun FloaterWindowFrame(
                                 contentAlignment = Alignment.BottomEnd,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DragHandle,
+                                    imageVector = LinkpointIcons.Layout.DragHandle,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier
