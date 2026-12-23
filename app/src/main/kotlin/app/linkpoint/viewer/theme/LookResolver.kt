@@ -336,7 +336,6 @@ data class LcarsChromeTokens(
     val loginSweepBarHeight: Dp = 10.dp,
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
-    val panelSpineElbowHeight: Dp = 28.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
@@ -355,7 +354,14 @@ data class LcarsChromeTokens(
         topEnd = 5.dp,
         bottomEnd = 5.dp,
     ),
-)
+) {
+    /**
+     * Total horizontal width required by `LcarsPanelSpine`, combining the vertical spine
+     * ([wideSpineWidth]) with the concave elbow sweep bar overhang ([panelSpineSweepBarHeight]).
+     */
+    val panelSpineTotalWidth: Dp
+        get() = wideSpineWidth + panelSpineSweepBarHeight
+}
 
 /**
  * Titlebar action button chrome grammar for desktop floaters, matching
@@ -840,7 +846,6 @@ object LookResolver {
             loginSweepBarHeight = 10.dp * scale,
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
-            panelSpineElbowHeight = 28.dp * scale,
             panelSpineSweepBarHeight = 8.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,
@@ -918,8 +923,9 @@ object LookResolver {
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
      * modular rhythm when [LayoutPack.navChrome] is [NavChrome.SWISS_GRID], honoring
-     * [NavChrome.FRUTIGER_AERO] spacing overrides, and clamping positive [LayoutLook.gap] to
-     * `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
+     * [NavChrome.FRUTIGER_AERO] and [NavChrome.BOTTOM_TERMINAL] spacing overrides, and clamping
+     * positive [LayoutLook.gap] to `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as
+     * Brutalist `4.dp`).
      */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
@@ -936,6 +942,10 @@ object LookResolver {
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
+            )
+
+            layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
@@ -1269,9 +1279,10 @@ object LookResolver {
 
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
@@ -1288,7 +1299,9 @@ object LookResolver {
 
     /** Resolves semantic slider track style for a [LayoutPack]. */
     fun sliderTrackStyleFor(layout: LayoutPack): SliderTrackStyle = when (layout.navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
+        NavChrome.PIP_BOY -> SliderTrackStyle.SEGMENTED_BLOCKS
+
+        NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
 
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
@@ -1359,7 +1372,15 @@ object LookResolver {
     fun controlProfileFor(layout: LayoutPack): SkinControlProfile {
         val trackStyle = sliderTrackStyleFor(layout)
         return when (layout.navChrome) {
-            NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
+            NavChrome.PIP_BOY -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
+                checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
+                radioStyle = RadioControlStyle.TERMINAL_RING,
+                sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
                 checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
                 radioStyle = RadioControlStyle.TERMINAL_RING,

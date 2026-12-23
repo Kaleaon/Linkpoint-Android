@@ -406,6 +406,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
                 config_save_if = str(config_saves[0].get("if") or "")
                 self.assertIn(
+                    "always()",
+                    config_save_if,
+                    f"{job_id}: config cache save must use always() to survive downstream test/lint failures",
+                )
+                self.assertIn(
+                    "!cancelled()",
+                    config_save_if,
+                    f"{job_id}: config cache save must skip cancelled runs",
+                )
+                self.assertNotIn(
+                    "success()",
+                    config_save_if,
+                    f"{job_id}: config cache save must not gate on success()",
+                )
+                self.assertIn(
                     "github.event_name != 'pull_request'",
                     config_save_if,
                     f"{job_id}: config cache save must skip pull_request events",
@@ -414,36 +429,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 if job_id == "app-build":
                     self.assertIn(
-                        "success()",
-                        config_save_if,
-                        "app-build: self-repairing v3 config cache save must remain gated on success()",
-                    )
-                    self.assertNotIn(
-                        "always()",
-                        config_save_if,
-                        "app-build: self-repairing v3 config cache save must not use always()",
-                    )
-                    self.assertIn(
                         f"gradle-config-cache-v3-${{{{ runner.os }}}}-app-build-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}-",
                         str(config_restores[0]["with"].get("restore-keys") or ""),
                     )
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
                 else:
-                    self.assertIn(
-                        "always()",
-                        config_save_if,
-                        f"{job_id}: v2 config cache save must use always() to survive downstream test/lint failures",
-                    )
-                    self.assertIn(
-                        "!cancelled()",
-                        config_save_if,
-                        f"{job_id}: v2 config cache save must skip cancelled runs",
-                    )
-                    self.assertNotIn(
-                        "success()",
-                        config_save_if,
-                        f"{job_id}: v2 config cache save must not require full job success()",
-                    )
                     self.assertIn(
                         "steps.check-config-cache.outputs.has_entries == 'true'",
                         config_save_if,
@@ -483,7 +473,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         )
                     else:
                         self.assertIn(".gradle/configuration-cache", check_run)
-
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
                     self.assertIn("needs.preflight.outputs.app == 'true'", check_if)
@@ -1208,6 +1197,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             preflight_runs,
             "preflight must not run serial unittest discover steps",
         )
+        self.assertNotIn(
+            "run_helper_tests.py",
+            preflight_runs,
+            "preflight must not run helper tests inline",
+        )
 
         self.assertIn("ci-helper-tests", self._jobs)
         helper_job = self._jobs["ci-helper-tests"]
@@ -1230,8 +1224,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for step in helper_steps
             if isinstance(step, dict)
         )
-        self.assertIn("python3 -m unittest discover -s tools/ci", helper_runs)
-        self.assertIn("python3 -m unittest discover -s tools/opensim", helper_runs)
+        self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)
@@ -1263,8 +1256,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
+            benchmarks_job.get("needs"),
+            ["preflight", "core-and-mockgrid", "app-test-and-lint"],
+        )
+        self.assertEqual(
             benchmarks_job.get("if"),
-            "needs.preflight.outputs.benchmarks == 'true'",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -1329,7 +1326,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["preflight"])
+        self.assertEqual(macro_job.get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
@@ -1519,21 +1516,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
                 save_if = str(save_step.get("if") or "")
+                self.assertIn("always()", save_if)
+                self.assertIn("!cancelled()", save_if)
+                self.assertNotIn("success()", save_if)
+                if required_test_step_id is not None:
+                    self.assertNotIn(
+                        f"steps.{required_test_step_id}.outcome == 'success'",
+                        save_if,
+                    )
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
                 if job_id == "app-macrobenchmark":
-                    self.assertIn("always()", save_if)
-                    self.assertIn("!cancelled()", save_if)
-                    self.assertNotIn("success()", save_if)
                     self.assertIn("steps.app-macrobenchmark-check.outcome == 'success'", save_if)
-                    self.assertNotIn("steps.app-macrobenchmark-tests.outcome == 'success'", save_if)
                 elif job_id == "app-instrumentation":
-                    self.assertIn("always()", save_if)
-                    self.assertIn("!cancelled()", save_if)
-                    self.assertNotIn("success()", save_if)
                     self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
-                    self.assertNotIn("steps.app-instrumentation-tests.outcome == 'success'", save_if)
                     check_ccache_steps = [
                         (idx, s)
                         for idx, s in enumerate(steps)
@@ -1553,14 +1550,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn(".cache/ccache", check_ccache_run)
                     self.assertIn("has_entries=true", check_ccache_run)
                     self.assertIn("has_entries=false", check_ccache_run)
-                else:
-                    self.assertIn("success()", save_if)
-                    self.assertNotIn("always()", save_if)
-                    if required_test_step_id is not None:
-                        self.assertIn(
-                            f"steps.{required_test_step_id}.outcome == 'success'",
-                            save_if,
-                        )
 
                 gradle_steps = [
                     (idx, s)

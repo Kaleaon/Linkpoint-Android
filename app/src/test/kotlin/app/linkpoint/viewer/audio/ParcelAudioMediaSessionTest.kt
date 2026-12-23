@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.audio
 
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.ViewerService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -373,6 +376,144 @@ class ParcelAudioMediaSessionTest {
                 awaitingPostReconnectParcel = false,
                 connectionState = ConnectionState.DISCONNECTED,
                 hasParcelData = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `headset PTT standby keeps MediaSession active when parcel audio is stopped and swaps cleanly`() {
+        val createdSessions = mutableListOf<FakeManagedSession>()
+        val standbyPlayer = createStubPlayer()
+        val controller = ParcelAudioMediaSessionController(
+            sessionFactory = { player ->
+                FakeManagedSession(player).also { createdSessions += it }
+            },
+            onPlayCommand = {},
+            onPauseCommand = {},
+            onStopCommand = {},
+            standbyPlayerFactory = { standbyPlayer },
+        )
+
+        // Parcel audio stopped, but background headset PTT standby is active.
+        controller.sync(
+            player = null,
+            active = false,
+            meta = StreamMeta(),
+            parcelName = null,
+            regionName = null,
+            fallbackTitle = "Parcel audio",
+            isPlaying = false,
+            headsetPttStandby = true,
+        )
+
+        assertTrue(controller.isSessionActive)
+        assertTrue(controller.isStandbySessionActive)
+        assertEquals(1, createdSessions.size)
+        assertFalse(controller.notificationState.value.active)
+        assertNull(controller.notificationState.value.metadata)
+
+        // Repeated standby sync reuses the existing standby session without recreating it.
+        controller.sync(
+            player = null,
+            active = false,
+            meta = StreamMeta(),
+            parcelName = null,
+            regionName = null,
+            fallbackTitle = "Parcel audio",
+            isPlaying = false,
+            headsetPttStandby = true,
+        )
+        assertEquals(1, createdSessions.size)
+        assertEquals(0, createdSessions[0].releaseCount)
+
+        // Starting parcel audio replaces the standby session cleanly.
+        val realPlayer = createStubPlayer()
+        controller.sync(
+            player = realPlayer,
+            active = true,
+            meta = StreamMeta(nowPlaying = "Track A"),
+            parcelName = "Club",
+            regionName = "Grid",
+            fallbackTitle = "Parcel audio",
+            isPlaying = true,
+            headsetPttStandby = true,
+        )
+        assertTrue(controller.isSessionActive)
+        assertFalse(controller.isStandbySessionActive)
+        assertEquals(2, createdSessions.size)
+        assertEquals(1, createdSessions[0].releaseCount)
+        assertTrue(controller.notificationState.value.active)
+
+        // Stopping parcel audio while standby remains true transitions back to standby without notification.
+        controller.sync(
+            player = null,
+            active = false,
+            meta = StreamMeta(),
+            parcelName = null,
+            regionName = null,
+            fallbackTitle = "Parcel audio",
+            isPlaying = false,
+            headsetPttStandby = true,
+        )
+        assertTrue(controller.isSessionActive)
+        assertTrue(controller.isStandbySessionActive)
+        assertEquals(3, createdSessions.size)
+        assertEquals(1, createdSessions[1].releaseCount)
+        assertFalse(controller.notificationState.value.active)
+
+        // Ending headset PTT standby releases the standby session cleanly.
+        controller.sync(
+            player = null,
+            active = false,
+            meta = StreamMeta(),
+            parcelName = null,
+            regionName = null,
+            fallbackTitle = "Parcel audio",
+            isPlaying = false,
+            headsetPttStandby = false,
+        )
+        assertFalse(controller.isSessionActive)
+        assertFalse(controller.isStandbySessionActive)
+        assertEquals(1, createdSessions[2].releaseCount)
+    }
+
+    @Test
+    fun `viewerService microphone FGS helper tracks active microphone type and timeout`() {
+        assertTrue(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = false,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                voiceActive = true,
+                microphoneTimedOut = false,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = true,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = false,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = false,
             ),
         )
     }

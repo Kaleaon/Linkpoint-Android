@@ -18,10 +18,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -469,16 +471,18 @@ class PowerAndWifiLockManager(
         val cleanReason = reason.trim().ifBlank { "handshake" }
         val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
         synchronized(lock) {
-            activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
-            if (handle != null) {
-                val candidateDeadlineMs = clockMs() + boundedTimeoutMs
-                if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
-                    val acquired = runCatching { handle.acquire(boundedTimeoutMs) }.isSuccess
-                    if (acquired) {
-                        wakeLockDeadlineMs = candidateDeadlineMs
-                    }
+            if (handle == null) return
+            val candidateDeadlineMs = clockMs() + boundedTimeoutMs
+            var acquired = false
+            if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
+                acquired = runCatching { handle.acquire(boundedTimeoutMs) }.isSuccess
+                if (acquired) {
+                    wakeLockDeadlineMs = candidateDeadlineMs
                 }
+            }
+            if (acquired || handle.isHeld) {
+                activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             }
         }
     }
@@ -487,13 +491,26 @@ class PowerAndWifiLockManager(
     fun releaseHandshakeWakeLock(reason: String) {
         val cleanReason = reason.trim().ifBlank { "handshake" }
         synchronized(lock) {
-            val count = activeWakeReasons[cleanReason] ?: 0
+            val count = activeWakeReasons[cleanReason] ?: return
             if (count <= 1) {
                 activeWakeReasons.remove(cleanReason)
             } else {
                 activeWakeReasons[cleanReason] = count - 1
             }
             if (activeWakeReasons.isEmpty()) {
+                releaseWakeLockLocked()
+            }
+        }
+    }
+
+    /**
+     * Removes all tracked references for [reason] atomically; releases the underlying wake lock
+     * when no reasons remain.
+     */
+    fun clearWakeLockReason(reason: String) {
+        val cleanReason = reason.trim().ifBlank { "handshake" }
+        synchronized(lock) {
+            if (activeWakeReasons.remove(cleanReason) != null && activeWakeReasons.isEmpty()) {
                 releaseWakeLockLocked()
             }
         }
@@ -647,14 +664,15 @@ internal fun syncReconnectWakeLockForState(
 ): Boolean = when {
     state == ConnectionState.RECONNECTING && isOnline -> {
         if (!currentlyHeld) {
+            locks.clearWakeLockReason(SESSION_RECONNECTING_WAKE_LOCK_REASON)
             locks.acquireHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
         }
-        true
+        locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON)
     }
 
     else -> {
-        if (currentlyHeld) {
-            locks.releaseHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
+        if (currentlyHeld || SESSION_RECONNECTING_WAKE_LOCK_REASON in locks.activeWakeLockReasons) {
+            locks.clearWakeLockReason(SESSION_RECONNECTING_WAKE_LOCK_REASON)
         }
         false
     }
@@ -729,6 +747,7 @@ internal fun shouldStartForegroundServiceInSync(
 
 internal const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 internal const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS
+internal const val BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS = 3_500L
 
 /**
  * Platform abstraction over [AlarmManager] one-shot `ELAPSED_REALTIME_WAKEUP` alarms so
@@ -816,11 +835,12 @@ internal class BackgroundKeepaliveScheduler(
     private val isAgentPausedProvider: () -> Boolean,
     private val isOnlineProvider: () -> Boolean,
     private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
-    private val onHeartbeat: () -> Unit,
-    private val wakeAutoReconnect: () -> Unit,
+    private val onHeartbeat: suspend () -> Unit,
+    private val wakeAutoReconnect: suspend () -> Unit,
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val intervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+    private val workTimeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
 ) {
     private val lock = Any()
     private var armed = false
@@ -860,9 +880,10 @@ internal class BackgroundKeepaliveScheduler(
     }
 
     /**
-     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs [onHeartbeat] and
-     * [wakeAutoReconnect] under a bounded 5,000ms `"background_keepalive"` wake lock, releases
-     * the wake lock immediately, and schedules the next one-shot alarm if still eligible.
+     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs suspending
+     * [onHeartbeat] and [wakeAutoReconnect] under a bounded 5,000ms `"background_keepalive"` wake
+     * lock capped by an inner [workTimeoutMs] budget so woken network loops flush before the wake
+     * lock releases, then reconciles scheduling and invokes [onComplete] exactly once.
      */
     fun onAlarmTriggered(onComplete: () -> Unit = {}) {
         val completeOnce = AtomicBoolean(false)
@@ -887,8 +908,13 @@ internal class BackgroundKeepaliveScheduler(
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON,
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS,
                         ) {
-                            onHeartbeat()
-                            wakeAutoReconnect()
+                            val budgetMs = workTimeoutMs.coerceIn(1L, BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS - 1L)
+                            val _ = withTimeoutOrNull(budgetMs) {
+                                coroutineScope {
+                                    val _ = launch { onHeartbeat() }
+                                    val _ = launch { wakeAutoReconnect() }
+                                }
+                            }
                         }
                     } catch (ce: CancellationException) {
                         throw ce
