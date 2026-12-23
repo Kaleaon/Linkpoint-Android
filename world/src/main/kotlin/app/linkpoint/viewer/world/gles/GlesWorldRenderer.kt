@@ -254,6 +254,7 @@ class GlesWorldRenderer(
     private var envPasses: GlesEnvironmentPasses? = null
     private var skyIblManager: GlesSkyIblManager? = null
     private var lastAppliedDynamicSkyIbl: Boolean? = null
+    private var lastAllowedDynamicSkyIblRebuild: Boolean? = null
     private var enclosingLocalProbeObj: SimObject? = null
     private val localProbeAmbiance = LocalReflectionProbeAmbiance()
     private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
@@ -1666,12 +1667,19 @@ class GlesWorldRenderer(
             }
         val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
         val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = es3Pipeline)
-        val skyIbl = if (es3Pipeline) GlesSkyIblManager().also { it.initGlResources() } else null
+        val skyIbl = if (es3Pipeline) {
+            GlesSkyIblManager(
+                cubemapSize = RenderTierPolicy.forTier(deviceTier).skyCubemapSize,
+            ).also { it.initGlResources() }
+        } else {
+            null
+        }
         textures = texCache
         shaders = lib
         envPasses = env
         skyIblManager = skyIbl
         lastAppliedDynamicSkyIbl = null
+        lastAllowedDynamicSkyIblRebuild = null
         hudPass = hud
         postBloomPass = post
         waterReflectionPass = waterRefl
@@ -2069,6 +2077,7 @@ class GlesWorldRenderer(
             cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
             mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,
             legacyBumpTextureBytes = legacyBumpCache.estimatedGpuBytes,
+            skyIblTextureBytes = skyIblManager?.estimatedGpuBytes ?: 0L,
             sharedGeometryCacheBytes = sharedGeometryBytes,
             ownedDrawnGeometryBytes = ownedDrawnGeometryTracker.totalBytes,
             environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,
@@ -2254,11 +2263,28 @@ class GlesWorldRenderer(
             )
         }
         val dynamicIblFlag = dynamicSkyIbl
-        if (envSynced || lastAppliedDynamicSkyIbl != dynamicIblFlag) {
+        val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
+            dynamicSkyIbl = dynamicIblFlag,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetAllowsDynamicIblRebuilds = currentBudget.allowDynamicIblRebuilds,
+            isGpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        if (envSynced ||
+            lastAppliedDynamicSkyIbl != dynamicIblFlag ||
+            lastAllowedDynamicSkyIblRebuild != allowDynamicIblRebuild
+        ) {
             lastAppliedDynamicSkyIbl = dynamicIblFlag
-            skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicIblFlag)
+            lastAllowedDynamicSkyIblRebuild = allowDynamicIblRebuild
+            skyIblManager?.syncEnvironment(
+                sample = latestEnvSample,
+                ambient = lighting.ambient,
+                dynamicEnabled = dynamicIblFlag,
+                allowRebuild = allowDynamicIblRebuild,
+            )
         }
-        val _ = skyIblManager?.pollAndUpload()
+        if (allowDynamicIblRebuild) {
+            val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = true)
+        }
         val rippleConfig = resolveGlesWaterRippleConfig(
             deviceTier = deviceTier,
             presetLevel = currentGraphicsPreset().level,
@@ -4299,6 +4325,9 @@ class GlesWorldRenderer(
                     shadowDetail = activeShadowDetail,
                     batterySaverEnabled = effectiveBatterySaver,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    allowSpotShadows = currentBudget.allowSpotShadows,
+                    sunCascadeReduction = currentBudget.sunCascadeReduction,
+                    deviceTier = deviceTier,
                 )
             }
         env.renderProjectorShadowMap(
@@ -4320,6 +4349,7 @@ class GlesWorldRenderer(
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = shadowRenderTerrain,
+            allowSpotShadows = currentBudget.allowSpotShadows,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
@@ -4490,12 +4520,16 @@ class GlesWorldRenderer(
                     nowNanos = frameTimeNanos,
                     forceImmediate = forceScaleUpdate,
                 )
+            val thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL
+            val postProcessingSupported =
+                isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
             val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
                 isGlesOptionalPostAllowed(
                     batterySaverEnabled = effectiveBatterySaver,
                     deviceTier = deviceTier,
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    thermalThrottling = thermalThrottling,
                 ) && !pictureInPictureMode
             val isScaled = softwareRendererCaps.allowOffscreenPostProcessing &&
                 shouldUseGlesOffscreenScaledScene(
@@ -4506,8 +4540,19 @@ class GlesWorldRenderer(
                     fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
                     allowOptionalPost = allowOptionalPost,
                 )
-            val activeSsaoQuality = ssaoQuality
-            val activeSsrEnabled = ssrEnabled
+            val resolvedQualityPost = resolveGlesQualityPostOptions(
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+                dynamicSkyIbl = dynamicSkyIbl,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = thermalThrottling,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                deviceTier = deviceTier,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                postProcessingSupported = postProcessingSupported,
+            )
+            val activeSsaoQuality = resolvedQualityPost.ssaoQuality
+            val activeSsrEnabled = resolvedQualityPost.ssrEnabled
             val activeAdaptiveExposure = adaptiveExposureEnabled
             val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
             val depthTexUnsupported = post?.isDepthTexUnsupported == true
@@ -6425,6 +6470,22 @@ class GlesWorldRenderer(
             } else {
                 val iblParamsLoc = prog.uniform("uIblParams")
                 if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
+                val envLoc = prog.uniform("uIblEnvMap")
+                if (envLoc >= 0) {
+                    if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
+                    }
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+                    GLES20.glUniform1i(envLoc, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
+                }
+                val lutLoc = prog.uniform("uBrdfLut")
+                if (lutLoc >= 0) {
+                    if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+                    }
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                    GLES20.glUniform1i(lutLoc, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+                }
                 if (drawShadowState.shouldActivateTextureUnit(0)) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 }
@@ -7268,6 +7329,7 @@ class GlesWorldRenderer(
                 waterReflectionPass?.releaseTargets()
             },
             releaseShadowTargets = { envPasses?.releaseShadowTargets() },
+            trimSkyIbl = { aggressive -> skyIblManager?.trimMemory(aggressive) },
             refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
         )
         refreshStatsAfterTrim()
@@ -7327,6 +7389,7 @@ class GlesWorldRenderer(
         envPasses?.updateDeviceTier(nextTier)
         shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
+        skyIblManager?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         var effectiveArcChanged = false
         lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
