@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -370,7 +370,7 @@ internal fun InboundShareDestinationSheetContent(
                     .testTag("inbound_share_dest_notecard"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Description,
+                    imageVector = LinkpointIcons.Inventory.Notecard,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),

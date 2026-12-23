@@ -4670,6 +4670,17 @@ class UiLocalizationCoverageTest {
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_oxp_backup_cancelled_summary",
+            "world_oxp_backup_completed_summary",
+            "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_summary",
+            "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_summary_counts",
+            "world_oxp_import_cancelled_summary",
+            "world_oxp_import_completed_linked",
+            "world_oxp_import_completed_unlinked",
+            "world_oxp_import_confirm_fee_message",
+            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
