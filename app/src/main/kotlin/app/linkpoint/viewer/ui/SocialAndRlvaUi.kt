@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -36,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -169,7 +167,7 @@ fun RlvaAuditSheet(
 
         ThemedHudChip(
             label = stringResource(R.string.social_rlva_disable),
-            icon = Icons.Filled.Shield,
+            icon = LinkpointIcons.System.PermissionsShield,
             onClick = {
                 host.setRlvaEnabled(false)
                 onClose()
@@ -204,7 +202,7 @@ fun RlvaLockedModalPlaceholder(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Lock,
+                imageVector = LinkpointIcons.System.Locked,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(24.dp),
@@ -227,7 +225,7 @@ fun RlvaLockedModalPlaceholder(
         )
         ThemedHudChip(
             label = stringResource(R.string.social_rlva_disable),
-            icon = Icons.Filled.Shield,
+            icon = LinkpointIcons.System.PermissionsShield,
             onClick = onDisableRlva,
             modifier = Modifier
                 .fillMaxWidth()
@@ -435,7 +433,7 @@ fun LovenseControlSheet(
         if (status.panicStopped) {
             ThemedHudChip(
                 label = stringResource(R.string.settings_lovense_resume_action),
-                icon = Icons.Filled.PlayArrow,
+                icon = LinkpointIcons.Media.Play,
                 active = true,
                 accent = cs.primary,
                 onClick = { host.resumeLovense() },
