@@ -2827,7 +2827,7 @@ object GlesShaderCatalog {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
-            uniform vec3 uSpecularMapParams;
+            uniform vec4 uSpecularMapParams;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
@@ -2953,11 +2953,11 @@ object GlesShaderCatalog {
                     occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                 }
                 vec4 specTex = vec4(1.0);
-                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
                     vec2 specUv = khrUv(vUv, uKhrSpecularXform, uKhrSpecularRot);
                     vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uSpecularMapParams.y));
                     specTex = ${d.texFn}(uSpecularMap, specSampleUv);
-                    if (uSpecularMapParams.z > 0.5) {
+                    if (uSpecularMapParams.z > 0.5 && floor(uSpecularMapParams.w + 0.5) >= 1.5) {
                         specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));
                     }
                 }
@@ -2986,9 +2986,14 @@ object GlesShaderCatalog {
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
                     vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
                     float specularFactor = clamp(uGltfSpecular.a, 0.0, 1.0);
-                    if (uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5) {
-                        specularColorFactor *= specTex.rgb;
-                        specularFactor *= specTex.a;
+                    if (uLegacySpecularMode <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
+                        float specMask = floor(uSpecularMapParams.w + 0.5);
+                        if (specMask >= 1.5) {
+                            specularColorFactor *= specTex.rgb;
+                        }
+                        if (mod(specMask, 2.0) > 0.5) {
+                            specularFactor *= specTex.a;
+                        }
                     }
                     vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * specularColorFactor, vec3(1.0)) * specularFactor;
                     vec3 F0 = mix(dielectricF0, albedoLin, metallic);
