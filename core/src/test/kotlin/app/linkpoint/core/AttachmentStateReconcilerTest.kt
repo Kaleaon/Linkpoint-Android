@@ -2300,6 +2300,149 @@ class AttachmentStateReconcilerTest {
         assertTrue("Unrelated optimistic COF add must not be cleared", reconciler.isPendingOptimisticCofAdd(unrelatedId))
     }
 
+    @Test
+    fun `omitted or truncated AvatarAppearance AttachmentBlock preserves region transition grace window and RLVa locks`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val collarItemId = UUID.randomUUID()
+        val collarObjFullId = UUID.randomUUID()
+
+        fun encodeOmittedAttachmentBlock(cofVersion: Int): Outgoing = Outgoing(
+            Msg.AvatarAppearance,
+            WireWriter()
+                .uuid(agentId)
+                .bool(false)
+                .bin2(ByteArray(0)) // TextureEntry
+                .u8(0) // VisualParam count
+                .u8(1) // AppearanceData count
+                .u8(1) // AppearanceVersion
+                .s32(cofVersion)
+                .u32(0L) // Flags
+                .u8(1) // AppearanceHover count
+                .vec3(0f, 0f, 0.20f)
+                .toByteArray(),
+            true,
+        )
+
+        fun encodeTruncatedAttachmentBlock(cofVersion: Int): Outgoing = Outgoing(
+            Msg.AvatarAppearance,
+            WireWriter()
+                .uuid(agentId)
+                .bool(false)
+                .bin2(ByteArray(0)) // TextureEntry
+                .u8(0) // VisualParam count
+                .u8(1) // AppearanceData count
+                .u8(1) // AppearanceVersion
+                .s32(cofVersion)
+                .u32(0L) // Flags
+                .u8(1) // AppearanceHover count
+                .vec3(0f, 0f, 0.20f)
+                .u8(1) // AttachmentBlock count = 1
+                .uuid(collarObjFullId) // missing 1-byte attachment point -> truncated
+                .toByteArray(),
+            true,
+        )
+
+        TestSim(agentId).use { sim1 ->
+            TestSim(agentId).use { sim2 ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.regionTransitionAttachmentGraceMs = 30_000L
+                try {
+                    session.connect(buildLogin(sim1, rootId, cofId))
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                    sim1.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 201L,
+                                fullId = collarObjFullId,
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(1),
+                                nameValue = "AttachItemID STRING RW SV $collarItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "collar tracked in sim1") { collarItemId in it }
+                    sim1.inject(
+                        encodeAvatarAppearance(
+                            avatarId = agentId,
+                            cofVersion = 1,
+                            attachments = listOf(collarObjFullId to 1),
+                        ),
+                    )
+                    val _ = session.scene.awaitSceneValue(what = "sim1 appearance with collar") { s ->
+                        s.avatarAppearance(agentId)?.takeIf { it.cofVersion == 1 && it.attachments == listOf(collarObjFullId to 1) }
+                    }
+                    val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+                    session.setRlvaEnabled(true)
+                    applyRlvaCommand(session, collarObjFullId, "RLV Collar", "@detach=n")
+                    assertTrue(session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId)))
+
+                    // Enter region transition to sim2 without re-rezzing the collar yet.
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = sim2.socket.localPort,
+                        seedCapability = "",
+                        startCapabilities = false,
+                    )
+                    assertTrue(session.attachmentStateReconciler.hasActiveRegionTransition())
+                    // Populate self avatar in sim2's scene so early finalization depends strictly on AttachmentBlock presence.
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                    // Re-seed cached attachments on sim2's fresh scene so we can also verify SceneStore preservation.
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = agentId,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = ByteArray(0),
+                        appearanceVersion = 1,
+                        cofVersion = 1,
+                        hoverHeight = Vec3(0f, 0f, 0.20f),
+                        attachments = listOf(collarObjFullId to 1),
+                    )
+
+                    // 1) AvatarAppearance omitting AttachmentBlock must NOT finalize transition or prune attachments/RLVa locks.
+                    sim2.inject(encodeOmittedAttachmentBlock(cofVersion = 2))
+                    val afterOmitted = session.scene.awaitSceneValue(what = "sim2 cofVersion 2") { s ->
+                        s.avatarAppearance(agentId)?.takeIf { it.cofVersion == 2 }
+                    }
+                    assertEquals(listOf(collarObjFullId to 1), afterOmitted.attachments)
+                    assertTrue(
+                        "Omitted AttachmentBlock must keep region transition grace window active",
+                        session.attachmentStateReconciler.hasActiveRegionTransition(),
+                    )
+                    assertTrue("Omitted AttachmentBlock must preserve worn collar", collarItemId in session.wornAttachmentIds.value)
+                    assertTrue("Omitted AttachmentBlock must preserve RLVa lock", session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId)))
+
+                    // 2) AvatarAppearance with truncated AttachmentBlock must also preserve transition, cached attachments, and RLVa lock.
+                    sim2.inject(encodeTruncatedAttachmentBlock(cofVersion = 3))
+                    val afterTruncated = session.scene.awaitSceneValue(what = "sim2 cofVersion 3") { s ->
+                        s.avatarAppearance(agentId)?.takeIf { it.cofVersion == 3 }
+                    }
+                    assertEquals(listOf(collarObjFullId to 1), afterTruncated.attachments)
+                    assertTrue(
+                        "Truncated AttachmentBlock must keep region transition grace window active",
+                        session.attachmentStateReconciler.hasActiveRegionTransition(),
+                    )
+                    assertTrue("Truncated AttachmentBlock must preserve worn collar", collarItemId in session.wornAttachmentIds.value)
+                    assertTrue("Truncated AttachmentBlock must preserve RLVa lock", session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId)))
+
+                    // 3) Explicit empty AttachmentBlock (attachCount == 0) must finalize the transition early as before.
+                    sim2.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 4, attachments = emptyList()))
+                    val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "explicit empty AttachmentBlock finalizes transition") { !it }
+                    assertTrue(session.scene.avatarAppearance(agentId)?.attachments.orEmpty().isEmpty())
+                    assertFalse("Explicit empty AttachmentBlock must prune unconfirmed collar", collarItemId in session.wornAttachmentIds.value)
+                    assertFalse("Explicit empty AttachmentBlock must release unconfirmed collar RLVa lock", session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId)))
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private class TestSim(val agent: UUID) : AutoCloseable {
