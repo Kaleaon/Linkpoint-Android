@@ -320,6 +320,15 @@
     <string name="inventory_preview_stop">Stop</string>
     <string name="inventory_sheet_edit_script">Edit Script</string>
     <string name="inventory_sheet_view_script">View Script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Permanently delete %1$d item in Trash? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d items in Trash? This cannot be undone.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Trash is empty</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d item in Trash</item>
+        <item quantity="other">%1$d items in Trash</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancel</string>
     <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
     <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>
@@ -720,10 +729,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teleport Set</string>
     <string name="social_contact_sets_title">Contact Sets</string>
+    <string name="social_contacts_add_contact">Add Contact</string>
+    <string name="social_contacts_add_dialog_hint">Pick an unsaved friend or recent resident, or enter a resident name and UUID.</string>
+    <string name="social_contacts_add_dialog_title">Add Contact</string>
+    <string name="social_contacts_add_error_empty_name">Enter a resident name.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Enter a valid resident UUID.</string>
+    <string name="social_contacts_add_manual_section">Or enter resident details</string>
+    <string name="social_contacts_add_name_label">Resident name</string>
+    <string name="social_contacts_add_note_label">Note (optional)</string>
+    <string name="social_contacts_add_pick_section">Friends &amp; recent residents</string>
+    <string name="social_contacts_add_uuid_label">Resident UUID</string>
+    <string name="social_contacts_blocked_empty">No blocked residents, objects, or groups.</string>
+    <string name="social_contacts_blocked_filter_empty">No blocked entries match “%1$s”.</string>
+    <string name="social_contacts_clear_search">Clear search</string>
     <string name="social_contacts_delete_cd">Delete contact %1$s</string>
-    <string name="social_contacts_empty_hint">Save friends from the People tab to keep them here.</string>
+    <string name="social_contacts_edit_cd">Edit contact %1$s</string>
+    <string name="social_contacts_empty_hint">Save notes and external links for residents here. Tap Add Contact to save your first contact.</string>
+    <string name="social_contacts_filter_empty">No contacts match “%1$s”.</string>
+    <string name="social_contacts_groups_empty">You have not joined any groups yet.</string>
+    <string name="social_contacts_groups_filter_empty">No groups match “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">No note or links</string>
     <string name="social_contacts_open_profile_cd">Open profile for %1$s</string>
+    <string name="social_contacts_search_label">Search directory</string>
+    <string name="social_contacts_search_placeholder">Search contacts, notes, or links</string>
     <string name="social_contacts_send_im_cd">Send IM to %1$s</string>
     <string name="social_display_name_format_display_and_username">Display Name (username)</string>
     <string name="social_display_name_format_display_only">Display Name only</string>

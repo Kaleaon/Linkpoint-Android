@@ -220,7 +220,8 @@ internal fun resolveSplitCockpitSubViewKey(
     SplitCockpitPane.PEOPLE -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.RECENT.name, PeopleHubTab.CONTACTS.name -> null
+        PeopleHubTab.CONTACTS.name -> ScreenSubViewRegistry.SCREEN_CONTACTS
+        PeopleHubTab.RECENT.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 

@@ -15,6 +15,7 @@ from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     UI_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
     find_collect_as_state_violations,
@@ -723,6 +724,45 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertTrue(any("decorFitsSystemWindows = false" in v for v in violations))
             self.assertTrue(any("contentWindowInsets" in v for v in violations))
             self.assertTrue(any("ThemedBottomSheet" in v and "archetype" in v for v in violations))
+
+    def test_check_repo_scans_world_main_tree_for_android10_version_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\nfun Clean() {}\n",
+                encoding="utf-8",
+            )
+            world_dir = root / WORLD_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/world"
+            world_dir.mkdir(parents=True)
+            (world_dir / "ModernWorldApi.kt").write_text(
+                "package app.linkpoint.viewer.world\n"
+                "val ok = Build.VERSION_CODES.R\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(ui_count, 1)
+            self.assertEqual(main_count, 2)
+
+            for code in ("O", "O_MR1", "P", "Q"):
+                with self.subTest(version_code=code):
+                    legacy_file = world_dir / "LegacyWorldApi.kt"
+                    legacy_file.write_text(
+                        "package app.linkpoint.viewer.world\n"
+                        f"val bad = Build.VERSION_CODES.{code}\n",
+                        encoding="utf-8",
+                    )
+                    violations, _, scanned_main_count = check_repo(root)
+                    self.assertEqual(scanned_main_count, 3)
+                    self.assertEqual(len(violations), 1)
+                    self.assertIn(
+                        "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyWorldApi.kt:2:",
+                        violations[0],
+                    )
+                    self.assertIn(f"Build.VERSION_CODES.{code}", violations[0])
 
 
 if __name__ == "__main__":
