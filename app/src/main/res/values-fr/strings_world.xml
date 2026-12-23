@@ -2692,6 +2692,7 @@
     <string name="world_live_face_camera_denied">L’autorisation caméra est requise pour l’animation faciale en direct. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_camera_error">Caméra faciale en direct mise en pause suite à une erreur caméra. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_battery">Caméra faciale en direct mise en pause en mode économie de batterie. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_paused_low_memory">Caméra faciale en direct mise en pause par manque de mémoire. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_privacy">Caméra faciale en direct mise en pause lorsque le bouclier de confidentialité est actif. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_thermal">Caméra faciale en direct mise en pause en raison de la chaleur. La synchronisation labiale vocale reste active.</string>
     <string name="world_lsl_preproc_button">Préprocesseur</string>
@@ -3578,6 +3579,7 @@
     <string name="world_poser_capture_mode_face">Visage</string>
     <string name="world_poser_capture_no_face">Aucune expression faciale détectée. Essayez un meilleur éclairage face à la caméra.</string>
     <string name="world_poser_capture_no_pose">Aucune pose corporelle nette détectée. Essayez un meilleur éclairage ou une vue plus complète du sujet.</string>
+    <string name="world_poser_capture_paused_low_memory">Capture caméra en direct mise en pause par manque de mémoire.</string>
     <string name="world_poser_capture_pick_photo">Choisir une photo</string>
     <string name="world_poser_capture_pose_action">Capturer une pose</string>
     <string name="world_poser_capture_processing">Détection des repères de pose 3D…</string>

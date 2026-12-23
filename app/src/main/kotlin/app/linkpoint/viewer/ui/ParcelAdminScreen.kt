@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
@@ -64,7 +64,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -119,7 +118,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -691,9 +689,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
         val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = p?.name?.ifBlank { stringResource(R.string.settings_parcel_admin_title_fallback) }
@@ -1005,7 +1010,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                        .shellOverlayBottomPadding(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
@@ -3786,131 +3795,6 @@ internal fun ParcelTextureSelectorRow(
                     Text(stringResource(R.string.settings_parcel_admin_media_texture_clear))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ParcelSearchListingCard(
-    host: ViewerHost,
-    draft: ParcelEditDraft,
-    canManage: Boolean,
-    onDraftChange: (ParcelEditDraft) -> Unit,
-    onChooseSnapshot: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
-
-    ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .testTag("parcel_search_listing_card"),
-    ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_parcel_admin_search_show_directory),
-                checked = showDirectory,
-                onCheckedChange = { on ->
-                    if (canManage) {
-                        val nextFlags =
-                            if (on) {
-                                draft.flags or ParcelFlags.SHOW_DIRECTORY
-                            } else {
-                                draft.flags and ParcelFlags.SHOW_DIRECTORY.inv()
-                            }
-                        onDraftChange(draft.withFlags(nextFlags))
-                    }
-                },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_search_show_directory_switch"),
-            )
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
-                            enabled = canManage,
-                            role = Role.DropdownList,
-                            onClick = { categoryMenuExpanded = true },
-                        )
-                        .testTag("parcel_search_category_dropdown"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_parcel_admin_search_category),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = draft.searchCategory.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (canManage) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = categoryMenuExpanded,
-                    onDismissRequest = { categoryMenuExpanded = false },
-                ) {
-                    for (category in ParcelCategory.entries) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(category.label) },
-                            onClick = {
-                                categoryMenuExpanded = false
-                                if (canManage) {
-                                    onDraftChange(draft.withSearchCategory(category))
-                                }
-                            },
-                            modifier = Modifier.testTag("parcel_search_category_option_${category.code}"),
-                        )
-                    }
-                }
-            }
-            ParcelTextureSelectorRow(
-                host = host,
-                label = stringResource(R.string.settings_parcel_admin_search_snapshot),
-                textureId = draft.snapshotId,
-                canManage = canManage,
-                chooseTag = "parcel_search_snapshot_choose",
-                clearTag = "parcel_search_snapshot_clear",
-                valueTag = "parcel_search_snapshot_value",
-                onChoose = onChooseSnapshot,
-                onClear = {
-                    if (canManage) {
-                        onDraftChange(draft.withSnapshotId(null))
-                    }
-                },
-            )
         }
     }
 }

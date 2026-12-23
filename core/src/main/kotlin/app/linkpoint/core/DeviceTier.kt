@@ -5,6 +5,8 @@ import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.LocalGridServerConfig
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
 
@@ -169,6 +171,8 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
+    val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
@@ -421,6 +425,42 @@ data class DeviceTierDefaults(
             maxTotalUncompressedBytes = 64L * 1024L * 1024L,
             maxPrims = 16_384,
         )
+        val CONSTRAINED_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 1_024,
+        )
+        val STANDARD_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 2_048,
+        )
+        val HIGH_END_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val CONSTRAINED_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 4,
+            maxHttpQueueCapacity = 8,
+            maxHttpBodyBytes = 256 * 1024,
+            udpSocketBufferBytes = 256 * 1024,
+        )
+        val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 8,
+            maxHttpQueueCapacity = 16,
+            maxHttpBodyBytes = 512 * 1024,
+            udpSocketBufferBytes = 512 * 1024,
+        )
+        val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 16,
+            maxHttpQueueCapacity = 32,
+            maxHttpBodyBytes = 1 * 1024 * 1024,
+            udpSocketBufferBytes = 1 * 1024 * 1024,
+        )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -543,6 +583,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
+            localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -665,6 +707,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            oarReadLimits = STANDARD_OAR_READ_LIMITS,
+            localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -787,6 +831,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            oarReadLimits = HIGH_END_OAR_READ_LIMITS,
+            localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )
