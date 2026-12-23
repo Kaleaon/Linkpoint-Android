@@ -537,7 +537,7 @@ internal fun AlwaysRunToggleButton(
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .themedBorder(
                     color = when {
-                        !enabled -> if (look.hudOverlayBorderAlpha >= 1f) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.35f)
+                        !enabled -> cs.outlineVariant.copy(alpha = if (look.hudOverlayBorderAlpha >= 1f) 1f else 0.35f)
                         alwaysRun -> cs.hudOverlayBorderColor(look, cs.primary)
                         else -> cs.hudOverlayBorderColor(look)
                     },

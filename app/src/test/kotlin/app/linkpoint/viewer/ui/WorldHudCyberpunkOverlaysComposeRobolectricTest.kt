@@ -226,7 +226,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
         val lcarsLook = LookResolver.resolve(LayoutPacks.LCARS, lcarsCs, lcarsExtra)
         val lcarsChrome = resolveMinimapResidentCalloutChrome(LayoutPacks.LCARS, lcarsLook, lcarsCs)
-        assertEquals(lcarsLook.borderStroke(color = lcarsCs.hudOverlayBorderColor(lcarsLook)), lcarsChrome.border)
+        assertEquals(lcarsLook.borderStroke(color = lcarsCs.hudOverlayBorderColor(lcarsLook, minAlpha = 0.65f)), lcarsChrome.border)
     }
 
     @Test

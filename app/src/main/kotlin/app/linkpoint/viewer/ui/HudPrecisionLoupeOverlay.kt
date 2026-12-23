@@ -448,6 +448,7 @@ internal fun HudTapMacroNameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    textFieldModifier: Modifier = Modifier,
 ) {
     var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
     val canConfirm = draftName.trim().isNotEmpty()
@@ -472,6 +473,7 @@ internal fun HudTapMacroNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(textFieldModifier)
                         .testTag("world_hud_macro_name_input"),
                 )
             }

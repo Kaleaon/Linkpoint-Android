@@ -116,6 +116,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                 if (isSeated) {
                     val standLockedState = stringResource(R.string.world_rlva_locked_state)
                     val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+                    val look = LocalLinkpointLook.current
                     ThemedButton(
                         enabled = isStandUpButtonEnabled(
                             isConnected = isConnected,

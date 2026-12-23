@@ -216,7 +216,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look),
+        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
@@ -225,7 +225,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look),
+        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
@@ -276,7 +276,7 @@ internal fun resolveMinimapResidentCalloutChrome(
     } else {
         colorScheme.hudOverlaySurface(look)
     },
-    border = look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look)),
+    border = look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)),
 )
 
 @Composable

@@ -227,25 +227,23 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) scaled by
- * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`)
- * floor so Brutalist layouts render fully opaque (`1.0f`) while non-Brutalist packs preserve
- * >= 4.5:1 WCAG 2.1 AA text contrast over arbitrary 3D viewports across all 128 canonical
- * palette modes.
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
+ * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(
-    alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA),
-)
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
 
 /**
- * Returns a look-aware HUD overlay border color tinted from [baseColor] using
- * [ResolvedLook.hudOverlayBorderAlpha] (`1.0f` crisp borders in Brutalist mode, token-driven
- * translucent borders in other packs).
+ * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
+ * Resolves to crisp opaque `1.0f` borders in Brutalist mode and token-driven translucent borders
+ * in other layout packs.
  */
 fun ColorScheme.hudOverlayBorderColor(
     look: ResolvedLook,
     baseColor: Color = outlineVariant,
-): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha)
+    minAlpha: Float = look.hudOverlayBorderAlpha,
+): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha))
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.

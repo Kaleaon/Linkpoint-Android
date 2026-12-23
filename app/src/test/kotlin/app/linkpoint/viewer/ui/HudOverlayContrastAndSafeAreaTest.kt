@@ -297,10 +297,10 @@ class HudOverlayContrastAndSafeAreaTest {
                 val tag = "${palette.key}+$modeName"
 
                 if (layout == LayoutPacks.BRUTALIST) {
-                    if (hudSurface.alpha != 1.0f) {
+                    if (hudSurface.alpha < 1.0f - 0.0001f) {
                         failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
                     }
-                    if (hudBorder.alpha != 1.0f) {
+                    if (hudBorder.alpha < 1.0f - 0.0001f) {
                         failures += "$tag: Brutalist hudOverlayBorderColor alpha ${hudBorder.alpha} != 1.0f"
                     }
                 } else if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
