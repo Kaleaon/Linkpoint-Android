@@ -20,14 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
@@ -78,6 +72,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -390,7 +385,7 @@ internal fun OfflineGridServerHeroCard(
                     .testTag("offline_grid_hero_toggle_button"),
             ) {
                 Icon(
-                    imageVector = if (isRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -410,7 +405,7 @@ internal fun OfflineGridServerHeroCard(
                     .testTag("offline_grid_hero_account_setup_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Person,
+                    imageVector = LinkpointIcons.Avatar.Profile,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -714,7 +709,7 @@ internal fun OfflineGridRecoveryCard(
                     .testTag("offline_grid_recovery_retry_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Refresh,
+                    imageVector = LinkpointIcons.Action.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -947,7 +942,7 @@ internal fun OfflineGridAssetUploadCard(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("offline_grid_asset_add_button"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.offline_grid_asset_add_btn))
         }
@@ -1443,7 +1438,7 @@ internal fun OfflineGridPfsProjectPanel(
                     .testTag("offline_grid_pfs_recover_button"),
                 variant = ThemedButtonVariant.TONAL,
             ) {
-                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
                 Text(stringResource(R.string.offline_grid_pfs_recover_btn))
             }
@@ -1481,7 +1476,7 @@ internal fun OfflineGridPfsProjectPanel(
                     .testTag("offline_grid_pfs_save_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
                 Text(stringResource(R.string.offline_grid_pfs_save_btn))
             }
@@ -1558,7 +1553,7 @@ internal fun OfflineGridOarPanel(
                     .testTag("offline_grid_oar_export_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
                 Text(stringResource(R.string.offline_grid_oar_export_btn))
             }

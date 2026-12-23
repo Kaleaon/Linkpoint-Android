@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
     <string name="mcp_bridge_relay_status_off">Desativado</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · aguardando rede</string>
     <string name="mcp_bridge_relay_token_matches_bearer">O token de registro do relé deve ser separado do token Bearer local do MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">O token de registro do relé deve ter pelo menos 16 caracteres.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local ou de metadados de nuvem bloqueado.</string>
@@ -465,6 +466,8 @@
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">Em branco</string>
+    <string name="offline_build_studio_clear_texture">Limpar</string>
     <string name="offline_build_studio_create_prim">Criar prim</string>
     <string name="offline_build_studio_delete">Excluir</string>
     <string name="offline_build_studio_empty_scene">Ainda não há prims na cena local. Toque em Criar prim para começar.</string>
@@ -476,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Selecionar tudo</string>
     <string name="offline_build_studio_subtitle">Espaço local de prims · Sem conta ou rede</string>
+    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estúdio de construção offline</string>
     <string name="offline_build_studio_viewport_cd">Visualizador 3D do Estúdio de Construção Offline</string>
     <string name="offline_build_studio_viewport_fallback_body">A prévia 3D está pausada ou indisponível neste dispositivo. Os controles numéricos de Objeto, Textura e Alinhamento permanecem totalmente ativos.</string>

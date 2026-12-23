@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">연결 끊김</string>
     <string name="mcp_bridge_relay_status_off">꺼짐</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">다시 연결 중 (%1$s)… · %2$d초 후 재시도</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">오프라인 · 네트워크 대기 중</string>
     <string name="mcp_bridge_relay_token_matches_bearer">릴레이 등록 토큰은 로컬 MCP Bearer 토큰과 별개여야 합니다.</string>
     <string name="mcp_bridge_relay_token_too_short">릴레이 등록 토큰은 최소 16자여야 합니다.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">링크 로컬 또는 클라우드 메타데이터 호스트가 차단되었습니다.</string>
@@ -437,6 +438,8 @@
     <string name="offline_build_shape_sphere">구</string>
     <string name="offline_build_shape_torus">토러스</string>
     <string name="offline_build_studio_alpha">알파</string>
+    <string name="offline_build_studio_blank_texture">빈 텍스처</string>
+    <string name="offline_build_studio_clear_texture">지우기</string>
     <string name="offline_build_studio_create_prim">프림 생성</string>
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
@@ -446,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
+    <string name="offline_build_studio_texture_label">텍스처: %1$s</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
     <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>

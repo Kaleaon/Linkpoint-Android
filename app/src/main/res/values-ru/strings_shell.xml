@@ -306,6 +306,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Отключено</string>
     <string name="mcp_bridge_relay_status_off">Выкл.</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Переподключение (%1$s)… · повтор через %2$d с</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Нет сети · ожидание подключения</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Токен регистрации ретранслятора должен отличаться от локального токена Bearer MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">Токен регистрации ретранслятора должен содержать не менее 16 символов.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Заблокирован link-local хост или хост метаданных облака.</string>
@@ -479,6 +480,8 @@
     <string name="offline_build_shape_sphere">Сфера</string>
     <string name="offline_build_shape_torus">Тор</string>
     <string name="offline_build_studio_alpha">Альфа</string>
+    <string name="offline_build_studio_blank_texture">Пустая</string>
+    <string name="offline_build_studio_clear_texture">Очистить</string>
     <string name="offline_build_studio_create_prim">Создать прим</string>
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
@@ -491,6 +494,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
+    <string name="offline_build_studio_texture_label">Текстура: %1$s</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_build_studio_viewport_cd">3D-окно автономной студии строительства</string>
     <string name="offline_build_studio_viewport_fallback_body">3D-предпросмотр приостановлен или недоступен на этом устройстве. Числовые элементы управления объектом, текстурой и выравниванием полностью активны.</string>

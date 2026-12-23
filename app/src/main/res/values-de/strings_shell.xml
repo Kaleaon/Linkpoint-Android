@@ -290,6 +290,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Getrennt</string>
     <string name="mcp_bridge_relay_status_off">Aus</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Verbinde erneut (%1$s)… · neuer Versuch in %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · warte auf Netzwerk</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Das Relay-Registrierungstoken muss vom lokalen MCP-Bearer-Token getrennt sein.</string>
     <string name="mcp_bridge_relay_token_too_short">Das Relay-Registrierungstoken muss mindestens 16 Zeichen lang sein.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Link-Local- oder Cloud-Metadaten-Host blockiert.</string>
@@ -451,6 +452,8 @@
     <string name="offline_build_shape_sphere">Kugel</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Leer</string>
+    <string name="offline_build_studio_clear_texture">Löschen</string>
     <string name="offline_build_studio_create_prim">Prim erstellen</string>
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
@@ -461,6 +464,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
+    <string name="offline_build_studio_texture_label">Textur: %1$s</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
     <string name="offline_build_studio_viewport_cd">3D-Ansicht des Offline-Baustudios</string>
     <string name="offline_build_studio_viewport_fallback_body">Die 3D-Vorschau ist auf diesem Gerät pausiert oder nicht verfügbar. Numerische Objekt-, Textur- und Ausrichtungssteuerungen bleiben vollständig aktiv.</string>

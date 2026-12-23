@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Déconnecté</string>
     <string name="mcp_bridge_relay_status_off">Désactivé</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconnexion (%1$s)… · nouvel essai dans %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Hors ligne · en attente du réseau</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Le jeton d\'enregistrement du relais doit être distinct du jeton Bearer MCP local.</string>
     <string name="mcp_bridge_relay_token_too_short">Le jeton d\'enregistrement du relais doit comporter au moins 16 caractères.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Hôte link-local ou de métadonnées cloud bloqué.</string>
@@ -465,6 +466,8 @@
     <string name="offline_build_shape_sphere">Sphère</string>
     <string name="offline_build_shape_torus">Tore</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Vierge</string>
+    <string name="offline_build_studio_clear_texture">Effacer</string>
     <string name="offline_build_studio_create_prim">Créer une prim</string>
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
@@ -476,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
+    <string name="offline_build_studio_texture_label">Texture appliquée : %1$s</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_cd">Fenêtre 3D du studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'aperçu 3D est en pause ou indisponible sur cet appareil. Les commandes numériques Objet, Texture et Aligner restent pleinement actives.</string>

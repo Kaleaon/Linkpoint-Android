@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Disconnesso</string>
     <string name="mcp_bridge_relay_status_off">Spento</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Riconnessione (%1$s)… · nuovo tentativo tra %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · in attesa della rete</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Il token di registrazione del relay deve essere separato dal token Bearer MCP locale.</string>
     <string name="mcp_bridge_relay_token_too_short">Il token di registrazione del relay deve contenere almeno 16 caratteri.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local o di metadati cloud bloccato.</string>
@@ -465,6 +466,8 @@
     <string name="offline_build_shape_sphere">Sfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">Vuota</string>
+    <string name="offline_build_studio_clear_texture">Cancella</string>
     <string name="offline_build_studio_create_prim">Crea prim</string>
     <string name="offline_build_studio_delete">Elimina</string>
     <string name="offline_build_studio_empty_scene">Nessun prim nella scena locale. Tocca Crea prim per iniziare.</string>
@@ -476,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
+    <string name="offline_build_studio_texture_label">Trama: %1$s</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
     <string name="offline_build_studio_viewport_cd">Vista 3D dello Studio di costruzione offline</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'anteprima 3D è in pausa o non disponibile su questo dispositivo. I controlli numerici di Oggetto, Texture e Allinea restano pienamente attivi.</string>

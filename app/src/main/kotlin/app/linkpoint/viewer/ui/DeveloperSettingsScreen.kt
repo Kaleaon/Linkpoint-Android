@@ -141,6 +141,7 @@ internal fun DeveloperSettingsScreen(
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(
@@ -154,23 +155,43 @@ internal fun DeveloperSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         SettingsAccentBadge(
-                            text = if (diagnosticHudEnabled) "3D HUD: ON" else "3D HUD: OFF",
+                            text = stringResource(
+                                if (diagnosticHudEnabled) {
+                                    R.string.settings_developer_badge_3d_hud_on
+                                } else {
+                                    R.string.settings_developer_badge_3d_hud_off
+                                },
+                            ),
                             accent = if (diagnosticHudEnabled) lp.ok else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = if (fileLogExportEnabled) "File Log Export: ON" else "File Log Export: OFF",
+                            text = stringResource(
+                                if (fileLogExportEnabled) {
+                                    R.string.settings_developer_badge_file_log_export_on
+                                } else {
+                                    R.string.settings_developer_badge_file_log_export_off
+                                },
+                            ),
                             accent = if (fileLogExportEnabled) lp.info else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = if (perfMonitorEnabled) "Perf Overlay: ON" else "Perf Overlay: OFF",
+                            text = stringResource(
+                                if (perfMonitorEnabled) {
+                                    R.string.settings_developer_badge_perf_overlay_on
+                                } else {
+                                    R.string.settings_developer_badge_perf_overlay_off
+                                },
+                            ),
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = when {
-                                keypadMode.hardwareDetected -> "Keypad Hardware: ON"
-                                keypadModeOverride -> "Keypad Preview: ON"
-                                else -> "Keypad Preview: OFF"
-                            },
+                            text = stringResource(
+                                when {
+                                    keypadMode.hardwareDetected -> R.string.settings_developer_badge_keypad_hardware_on
+                                    keypadModeOverride -> R.string.settings_developer_badge_keypad_preview_on
+                                    else -> R.string.settings_developer_badge_keypad_preview_off
+                                },
+                            ),
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
                         )
                     }

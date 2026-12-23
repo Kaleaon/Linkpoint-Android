@@ -9,7 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,10 +39,8 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
@@ -450,13 +450,21 @@ internal fun ConferenceConversationView(
                             !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
                         }
                         val confCs = MaterialTheme.colorScheme
+                        val look = LocalLinkpointLook.current
+                        val rowVisuals = resolveChatTranscriptRowVisuals(
+                            look = look,
+                            colorScheme = confCs,
+                            resolvedAlertStyle = keywordAlertStyle,
+                            isKeywordMatch = isKeywordMatch,
+                            isHistorical = false,
+                            isOutgoing = line.outgoing,
+                            isActiveSearchMessage = isActiveSearchMessage,
+                        )
+                        val rowSurfaceStyle = rowVisuals.surfaceStyle
                         val cardSurface = when {
-                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
-
-                            line.outgoing -> confCs.primaryContainer
-
-                            else -> LocalLinkpointLook.current.cardSurface.takeIf { it != Color.Transparent }
-                                ?: confCs.surface
+                            rowSurfaceStyle.containerColor == Color.Transparent -> confCs.surface
+                            rowSurfaceStyle.containerColor.alpha < 1f -> rowSurfaceStyle.containerColor.compositeOver(confCs.surface)
+                            else -> rowSurfaceStyle.containerColor
                         }
                         val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
                             rememberContrastSafeContactColor(
@@ -469,25 +477,22 @@ internal fun ConferenceConversationView(
                         ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(look.cardShape)
+                                .chatTranscriptRowDecoration(rowSurfaceStyle)
                                 .semantics {
                                     if (isKeywordMatch) {
                                         stateDescription = keywordAlertStateA11y
                                     }
                                 }
                                 .testTag("conference_message_row_${line.id}"),
-                            containerColor = when {
-                                isKeywordMatch -> keywordAlertStyle.bubbleSurface
-                                line.outgoing -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
-                                else -> null
-                            },
-                            border = when {
-                                isActiveSearchMessage -> LocalLinkpointLook.current.borderStroke(confCs.secondary, width = 2.dp)
-                                isKeywordMatch -> LocalLinkpointLook.current.borderStroke(keywordAlertStyle.bubbleBorder)
-                                else -> null
-                            },
+                            containerColor = rowSurfaceStyle.containerColor,
+                            border = rowSurfaceStyle.border,
+                            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = rowSurfaceStyle.startAccentBarWidth),
                                 verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between sender header and message body
                             ) {
                                 Row(
@@ -536,7 +541,7 @@ internal fun ConferenceConversationView(
                                     rawText = line.text,
                                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isKeywordMatch) keywordAlertStyle.bodyText else MaterialTheme.colorScheme.onSurface,
+                                    color = rowVisuals.effectiveBodyColor,
                                     resolveAgentName = { host.session.knownName(it) },
                                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                                     keywordMatcher = if (!line.outgoing) keywordMatcher else null,
@@ -595,12 +600,33 @@ internal fun ConferenceConversationView(
             onClose = { showRoster = false },
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            footer = {
+                ThemedButton(
+                    onClick = {
+                        showRoster = false
+                        showAddParticipantsSheet = true
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_roster_add_participant_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AddFriend,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.chat_conference_add_participant))
+                }
+            },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (participants.isEmpty()) {
@@ -611,7 +637,10 @@ internal fun ConferenceConversationView(
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(participants, key = { it.first }) { (pid, pname) ->
@@ -636,26 +665,6 @@ internal fun ConferenceConversationView(
                             )
                         }
                     }
-                }
-                ThemedHorizontalDivider()
-                ThemedButton(
-                    onClick = {
-                        showRoster = false
-                        showAddParticipantsSheet = true
-                    },
-                    enabled = isConnected,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("conference_roster_add_participant_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AddFriend,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.chat_conference_add_participant))
                 }
             }
         }
