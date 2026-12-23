@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +47,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -264,7 +260,7 @@ internal fun PostDisconnectChatSheet(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = cs.error,
                         modifier = Modifier
@@ -330,7 +326,7 @@ internal fun PostDisconnectChatSheet(
                             val thread = imThreads[threadIndex]
                             ThemedHudChip(
                                 label = thread.title,
-                                icon = Icons.Filled.Person,
+                                icon = LinkpointIcons.Avatar.Profile,
                                 selected = thread.key == selectedImThreadKey,
                                 role = Role.Tab,
                                 onClick = { selectedImThreadKey = thread.key },
@@ -342,7 +338,7 @@ internal fun PostDisconnectChatSheet(
                                 val thread = imThreads[threadIndex]
                                 OverflowMenuAction(
                                     label = thread.title,
-                                    icon = Icons.Filled.Person,
+                                    icon = LinkpointIcons.Avatar.Profile,
                                     testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
                                     onClick = { selectedImThreadKey = thread.key },
                                 )
@@ -376,7 +372,7 @@ internal fun PostDisconnectChatSheet(
                             val thread = groupThreads[threadIndex]
                             ThemedHudChip(
                                 label = thread.title,
-                                icon = Icons.Filled.Groups,
+                                icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = thread.key == selectedGroupThreadKey,
                                 role = Role.Tab,
                                 onClick = { selectedGroupThreadKey = thread.key },
@@ -388,7 +384,7 @@ internal fun PostDisconnectChatSheet(
                                 val thread = groupThreads[threadIndex]
                                 OverflowMenuAction(
                                     label = thread.title,
-                                    icon = Icons.Filled.Groups,
+                                    icon = LinkpointIcons.Avatar.NearbyGroup,
                                     testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
                                     onClick = { selectedGroupThreadKey = thread.key },
                                 )
@@ -528,7 +524,7 @@ internal fun PostDisconnectChatSheet(
                     .testTag("post_disconnect_chat_reconnect"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Refresh,
+                    imageVector = LinkpointIcons.Action.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
