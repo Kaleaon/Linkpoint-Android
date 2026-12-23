@@ -1,0 +1,534 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.TelehubState
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.LocaleCollation
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.roundToInt
+
+private const val MAX_NEARBY_OBJECT_PROPERTY_REQUESTS = 24
+
+private data class NearbyTelehubObject(
+    val localId: Long,
+    val fullId: UUID,
+    val name: String,
+    val hasResolvedName: Boolean,
+    val distanceMeters: Float?,
+)
+
+@Composable
+internal fun EstateTelehubDialog(
+    host: ViewerHost,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+    disconnectedMsg: String,
+    onDismiss: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val listSpacing = densityTokens.listSpacing
+    val sectionSpacing = (listSpacing * 1.5f).coerceAtLeast(10.dp)
+    val compactSpacing = (listSpacing * 0.5f).coerceAtLeast(2.dp)
+    val context = LocalContext.current
+    val locale = Locale.getDefault()
+    val collator = remember(locale) { LocaleCollation.stringComparator(locale) }
+    val canEdit = isConnected && canManageEstate
+
+    val telehubState by host.session.telehubState.collectAsStateWithLifecycle()
+    val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
+    val agentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedObjectId by remember { mutableStateOf<UUID?>(null) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
+
+    val nearbyObjects = remember(sceneRevision, objectProperties, agentPosition) {
+        val objects = host.session.scene.snapshot()
+        val candidates = ArrayList<NearbyTelehubObject>()
+        for (obj in objects) {
+            if (obj.isAvatar || obj.attachmentPoint != 0 || obj.parentId != 0L) continue
+            val fullId = obj.fullId ?: continue
+            if (fullId == Messages.NULL_UUID) continue
+            val resolvedName = objectProperties[fullId]?.name?.takeIf { it.isNotBlank() }
+            val fallbackName = obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+                ?: fullId.toString().take(8)
+            val worldPos = host.session.scene.worldTransform(obj)?.first ?: obj.position
+            val dist = agentPosition?.let { myPos -> (worldPos - myPos).length() }
+            candidates += NearbyTelehubObject(
+                localId = obj.localId,
+                fullId = fullId,
+                name = resolvedName ?: fallbackName,
+                hasResolvedName = resolvedName != null,
+                distanceMeters = dist,
+            )
+        }
+        candidates.sortWith(
+            compareBy<NearbyTelehubObject> { it.distanceMeters ?: Float.MAX_VALUE }
+                .thenBy(collator) { it.name },
+        )
+        candidates
+    }
+
+    LaunchedEffect(isConnected, nearbyObjects) {
+        if (!isConnected) return@LaunchedEffect
+        var requested = 0
+        for (candidate in nearbyObjects) {
+            if (requested >= MAX_NEARBY_OBJECT_PROPERTY_REQUESTS) break
+            if (!candidate.hasResolvedName && candidate.localId > 0L) {
+                host.session.requestObjectProperties(candidate.localId, candidate.fullId)
+                requested++
+            }
+        }
+    }
+
+    val filteredObjects = remember(nearbyObjects, searchQuery, locale) {
+        val q = searchQuery.trim().lowercase(locale)
+        if (q.isEmpty()) {
+            nearbyObjects
+        } else {
+            nearbyObjects.filter {
+                it.name.lowercase(locale).contains(q) || it.fullId.toString().lowercase(locale).contains(q)
+            }
+        }
+    }
+
+    val selectedCandidate = remember(nearbyObjects, selectedObjectId) {
+        selectedObjectId?.let { id -> nearbyObjects.firstOrNull { it.fullId == id } }
+    }
+
+    val canAddSpawnPoint = canEdit &&
+        telehubState.isConnected &&
+        selectedCandidate != null &&
+        telehubState.spawnPoints.size < TelehubState.MAX_SPAWNPOINTS
+
+    ThemedDialog(
+        title = stringResource(R.string.settings_estate_telehub_title),
+        onDismissRequest = onDismiss,
+        closeTestTag = "estate_telehub_close_btn",
+        modifier = Modifier.testTag("estate_telehub_dialog"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (!canManageEstate) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("estate_telehub_read_only_banner"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_estate_admin_read_only_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+
+            // 1. Connected Telehub status card
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("estate_telehub_status_card"),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    when {
+                        !telehubState.loaded -> {
+                            Text(
+                                text = stringResource(R.string.settings_estate_telehub_loading),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("estate_telehub_loading_text"),
+                            )
+                        }
+
+                        telehubState.isConnected -> {
+                            val hubDisplayName = telehubState.objectName.ifBlank { "—" }
+                            val hubCoordsText = formatTelehubCoords(telehubState.position, locale)
+                            Column(verticalArrangement = Arrangement.spacedBy(compactSpacing)) {
+                                Text(
+                                    text = hubDisplayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("estate_telehub_connected_name"),
+                                )
+                                Text(
+                                    text = hubCoordsText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("estate_telehub_connected_coords"),
+                                )
+                            }
+                            ThemedButton(
+                                onClick = { confirmDisconnect = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                enabled = canEdit,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = cs.error,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_telehub_disconnect_btn"),
+                            ) {
+                                Text(stringResource(R.string.settings_estate_telehub_disconnect))
+                            }
+                        }
+
+                        else -> {
+                            Text(
+                                text = stringResource(R.string.settings_estate_telehub_none_connected),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("estate_telehub_empty_title"),
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_estate_telehub_none_connected_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Select Nearby Object section
+            Column(
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_estate_telehub_select_nearby_object),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.settings_estate_telehub_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("estate_telehub_object_search"),
+                )
+
+                if (filteredObjects.isEmpty()) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (nearbyObjects.isEmpty()) {
+                                    R.string.settings_estate_telehub_no_nearby_objects
+                                } else {
+                                    R.string.settings_estate_telehub_no_matching_objects
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .testTag("estate_telehub_no_objects_text"),
+                        )
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(compactSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("estate_telehub_nearby_objects_list"),
+                    ) {
+                        for (candidate in filteredObjects) {
+                            val isSelected = candidate.fullId == selectedObjectId
+                            val label = if (candidate.distanceMeters != null) {
+                                val distText = stringResource(
+                                    R.string.world_unit_meters_format,
+                                    LocaleFormatters.formatInteger(candidate.distanceMeters.roundToInt(), locale),
+                                )
+                                "${candidate.name} · $distText"
+                            } else {
+                                candidate.name
+                            }
+                            ThemedButton(
+                                onClick = { selectedObjectId = candidate.fullId },
+                                variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                                selected = isSelected,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_telehub_object_item_${candidate.fullId}"),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Side-by-side Connect Telehub and Add Spawnpoint buttons
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        val target = selectedCandidate ?: return@ThemedButton
+                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                host.session.connectTelehub(target.fullId)
+                            }
+                        ) {
+                            onStatus(
+                                context.getString(R.string.settings_estate_telehub_status_connected, target.name),
+                            )
+                        }
+                    },
+                    variant = ThemedButtonVariant.TONAL,
+                    enabled = canEdit && selectedCandidate != null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_telehub_connect_btn"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_estate_telehub_connect),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = {
+                        val target = selectedCandidate ?: return@ThemedButton
+                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                host.session.addTelehubSpawnPoint(target.fullId)
+                            }
+                        ) {
+                            onStatus(
+                                context.getString(
+                                    R.string.settings_estate_telehub_status_spawnpoint_added,
+                                    target.name,
+                                ),
+                            )
+                        }
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    enabled = canAddSpawnPoint,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_telehub_add_spawnpoint_btn"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_estate_telehub_add_spawnpoint),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // 4. Spawnpoints (N / 16) section
+            Column(
+                verticalArrangement = Arrangement.spacedBy(compactSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val countText = LocaleFormatters.formatInteger(telehubState.spawnPoints.size, locale)
+                val maxText = LocaleFormatters.formatInteger(TelehubState.MAX_SPAWNPOINTS, locale)
+                Text(
+                    text = stringResource(R.string.settings_estate_telehub_spawnpoints_header, countText, maxText),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("estate_telehub_spawnpoints_header"),
+                )
+
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("estate_telehub_spawnpoints_card"),
+                ) {
+                    if (telehubState.spawnPoints.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_estate_telehub_no_spawnpoints),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .testTag("estate_telehub_no_spawnpoints_text"),
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            telehubState.spawnPoints.forEachIndexed { index, sp ->
+                                if (index > 0) {
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                }
+                                val displayIndex = LocaleFormatters.formatInteger(index + 1, locale)
+                                val coordsText = formatTelehubCoords(sp, locale)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .padding(start = 14.dp, end = 4.dp)
+                                        .testTag("estate_telehub_spawnpoint_row_$index"),
+                                ) {
+                                    Text(
+                                        text = "$displayIndex · $coordsText",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = {
+                                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                                    host.session.removeTelehubSpawnPoint(index)
+                                                }
+                                            ) {
+                                                onStatus(
+                                                    context.getString(
+                                                        R.string.settings_estate_telehub_status_spawnpoint_removed,
+                                                        displayIndex,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        enabled = canEdit,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("estate_telehub_remove_spawnpoint_$index"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Trash,
+                                            contentDescription = stringResource(
+                                                R.string.settings_estate_telehub_remove_spawnpoint_cd,
+                                                displayIndex,
+                                            ),
+                                            tint = if (canEdit) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDisconnect) {
+        val hubLabel = telehubState.objectName.ifBlank { "—" }
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_estate_telehub_disconnect_confirm_title),
+            message = stringResource(R.string.settings_estate_telehub_disconnect_confirm_message, hubLabel),
+            confirmLabel = stringResource(R.string.settings_estate_telehub_disconnect_confirm_action),
+            confirmTestTag = "estate_telehub_disconnect_confirm_btn",
+            dismissTestTag = "estate_telehub_disconnect_dismiss_btn",
+            onDismiss = { confirmDisconnect = false },
+            onConfirm = {
+                confirmDisconnect = false
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.disconnectTelehub()
+                    }
+                ) {
+                    onStatus(context.getString(R.string.settings_estate_telehub_status_disconnected))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun formatTelehubCoords(pos: Vec3, locale: Locale): String {
+    val x = LocaleFormatters.formatDecimal(pos.x, decimals = 1, locale = locale)
+    val y = LocaleFormatters.formatDecimal(pos.y, decimals = 1, locale = locale)
+    val z = LocaleFormatters.formatDecimal(pos.z, decimals = 1, locale = locale)
+    return stringResource(R.string.world_unit_meters_format, "$x, $y, $z")
+}
