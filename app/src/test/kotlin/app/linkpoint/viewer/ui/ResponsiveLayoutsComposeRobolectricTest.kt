@@ -127,10 +127,11 @@ import java.util.UUID
 
 /**
  * Robolectric Compose layout tests verifying:
- * 1. Under the Press layout pack (`measure = 520.dp`), primary content columns on
- *    `SettingsScreen`, `MoreScreen`, `InventoryScreen`, `GroupsScreen`, `OutfitsAppearanceScreen`,
- *    `BlockedListScreen`, and `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp`
- *    viewport.
+ * 1. Under the Press layout pack (`measure = 520.dp`), single-column primary content columns on
+ *    `SettingsScreen`, `InventoryScreen`, `GroupsScreen`, `BlockedListScreen`, and
+ *    `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp` viewport, while
+ *    multi-column splits and adaptive grids (`LoginScreen`, `AssetUploadScreen`,
+ *    `OutfitsAppearanceScreen`, and `MoreScreen`) opt out of the single-column reading measure.
  * 2. `NotecardReaderSheet` and `AppearancePicker` adapt across `412.dp`, `720.dp`, and `1024.dp`
  *    breakpoints.
  * 3. `NonWorldSplitHost` renders a 56/44 split on `>= 600.dp` flat viewports and foldable `BOOK`
@@ -168,6 +169,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
     }
 
+    private fun assertNodeWidthInRange(tag: String, minWidthDp: Float, maxWidthDp: Float) {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val measuredWidth = bounds.width.value
+        assertTrue(
+            "Expected node '$tag' width ($measuredWidth dp) to be in [$minWidthDp, $maxWidthDp] dp",
+            measuredWidth >= minWidthDp - 1f && measuredWidth <= maxWidthDp + 1f,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressMeasureConstrainsSettingsScreenTo520dpOn1024dpViewport() {
@@ -182,8 +192,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsMoreScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsMoreScreenToExpandTo1120dpAndFourColumnsOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -191,7 +201,38 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("more_menu_list", 520f)
+        assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
+
+        val rowTags = listOf(
+            "more_item_outfits",
+            "more_item_teleport",
+            "more_item_area_search",
+            "more_item_parcel",
+        )
+        val firstRowBounds = rowTags.map { tag ->
+            composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        }
+        val firstRowTop = firstRowBounds.first().top.value
+        firstRowBounds.forEachIndexed { index, bounds ->
+            assertTrue(
+                "Expected 4-column tile ${rowTags[index]} (top=${bounds.top.value}dp) on first row ($firstRowTop dp)",
+                kotlin.math.abs(bounds.top.value - firstRowTop) <= 2f,
+            )
+            if (index > 0) {
+                assertTrue(
+                    "Expected ${rowTags[index]} to sit right of ${rowTags[index - 1]}",
+                    bounds.left.value >= firstRowBounds[index - 1].right.value - 1f,
+                )
+            }
+        }
+        val fifthTileTop = composeRule.onNodeWithTag("more_item_my_land", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .top
+            .value
+        assertTrue(
+            "Expected 5th tile (top=$fifthTileTop dp) to wrap to second row below $firstRowTop dp",
+            fifthTileTop > firstRowTop + 8f,
+        )
     }
 
     @Test
@@ -222,7 +263,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsOutfitsScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureAllowsOutfitsScreenAndAdaptiveGridToExpandTo840dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -230,7 +271,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("outfits_screen_content", 520f)
+        assertNodeWidthInRange("outfits_screen_content", 838f, 840f)
+        assertNodeWidthInRange("outfits_content_grid", 838f, 840f)
     }
 
     @Test
@@ -2061,8 +2103,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAssetUploadScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideAssetUploadScreenToExpandTo1160dpOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                AssetUploadScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("asset_upload_screen", 1158f, 1160f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun pressMeasureConstrainsSingleColumnAssetUploadScreenTo520dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -2550,8 +2605,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsLoginScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideLoginScreenToExpandTo1100dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
@@ -2562,8 +2617,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertNodeWidthAtMost("login_top_bar", 520f)
-        assertNodeWidthAtMost("login_wide_content", 520f)
+        assertNodeWidthInRange("login_top_bar", 1098f, 1100f)
+        assertNodeWidthInRange("login_wide_content", 1098f, 1100f)
     }
 
     @Test
