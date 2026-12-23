@@ -3068,8 +3068,10 @@
     <string name="world_perf_overlay_thermal">열 제어: %1$s · %2$s (여유 %3$s) · GM %4$s · GPU 과부하 %5$s</string>
     <string name="world_phototools_aperture_label">조리개 (f-값)</string>
     <string name="world_phototools_arcore_exit_cd">카메라 패스스루 종료</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">기기 성능 유지를 위해 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_front_camera">전면 카메라에서는 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_install_required">6DoF 추적을 위해 AR용 Google Play 서비스를 설치하세요. 2D 패스스루를 사용합니다.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">프레임 예산 절약 중에는 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore 추적을 사용할 수 없어 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_unsupported">이 기기는 ARCore를 지원하지 않아 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_hint">표면을 탭해 고정하고, 드래그해 회전, 핀치해 크기를 조절하세요.</string>
