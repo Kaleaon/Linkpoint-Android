@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,15 +23,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
@@ -54,7 +60,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,6 +85,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         viewportWidthDp: Dp = 411.dp,
         selected: NavDestination = NavDestination.WORLD,
         snack: SnackbarHostState = remember { SnackbarHostState() },
+        destinationBadges: Map<NavDestination, Int> = emptyMap(),
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Resident · 128,128",
@@ -83,6 +95,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         viewportWidthDp = viewportWidthDp,
         snack = snack,
         host = testHost(),
+        destinationBadges = destinationBadges,
         onOpenBalance = {},
         onOpenMyProfile = {},
         onOpenAppearance = {},
@@ -397,4 +410,230 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         assertEquals(fallbackBorder, glassOffBorder)
         assertEquals(1.dp, glassOffBorder?.width)
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun compactDockAt360dpKeepsBadgesAndNavShapeCornersInsideBounds() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val allBadges = NavDestination.COMPACT_ITEMS.mapIndexed { index, dest ->
+            dest to when (index) {
+                0 -> 1
+                1 -> 12
+                2 -> 99
+                else -> 120
+            }
+        }.toMap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MORE,
+                            destinationBadges = allBadges,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val dockRadiusDp = dockBounds.height.value / 2f
+        val navRadiusDp = polishedPack.navIndicatorRadius.topStart.value
+        assertEquals("POLISHED navIndicatorRadius must remain 12.dp", 12f, navRadiusDp, 0.01f)
+
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            val badgeBounds = composeRule
+                .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                    tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
+            assertTrue(
+                "Badge on ${dest.testTagKey} ($badgeBounds) must sit inside its tab bounds ($tabBounds)",
+                badgeBounds.left.value >= tabBounds.left.value - 0.5f &&
+                    badgeBounds.right.value <= tabBounds.right.value + 0.5f &&
+                    badgeBounds.top.value >= tabBounds.top.value - 0.5f &&
+                    badgeBounds.bottom.value <= tabBounds.bottom.value + 0.5f,
+            )
+            assertTrue(
+                "Badge on ${dest.testTagKey} ($badgeBounds) must sit inside outer dock bounds ($dockBounds)",
+                badgeBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    badgeBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    badgeBounds.top.value >= dockBounds.top.value - 0.5f &&
+                    badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
+
+            // Verify the rounded badge pill (radius = badgeHeight / 2) clears the 12dp navShape top-right corner arc.
+            val badgeRadiusDp = badgeBounds.height.value / 2f
+            val badgeArcCenterX = (badgeBounds.right.value - tabBounds.left.value) - badgeRadiusDp
+            val badgeArcCenterY = (badgeBounds.top.value - tabBounds.top.value) + badgeRadiusDp
+            val cornerCenterX = tabBounds.width.value - navRadiusDp
+            val cornerCenterY = navRadiusDp
+            if (badgeArcCenterX > cornerCenterX - badgeRadiusDp && badgeArcCenterY < cornerCenterY + badgeRadiusDp) {
+                val badgeArcReach = hypot(
+                    (badgeArcCenterX - cornerCenterX).coerceAtLeast(0f),
+                    (cornerCenterY - badgeArcCenterY).coerceAtLeast(0f),
+                ) + badgeRadiusDp
+                assertTrue(
+                    "Badge pill on ${dest.testTagKey} (reach=${"%.2f".format(badgeArcReach)}dp) " +
+                        "must stay within ${navRadiusDp}dp navShape corner arc",
+                    badgeArcReach <= navRadiusDp + 0.5f,
+                )
+            }
+        }
+
+        // Verify first and last 12dp tab indicator corners clear the outer 999dp capsule end caps.
+        val firstTab = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
+            .getUnclippedBoundsInRoot()
+        val lastTab = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
+            .getUnclippedBoundsInRoot()
+        val startInsetDp = firstTab.left.value - dockBounds.left.value
+        val endInsetDp = dockBounds.right.value - lastTab.right.value
+        val topInsetDp = firstTab.top.value - dockBounds.top.value
+        assertTrue(
+            "Start horizontal inset ($startInsetDp dp) must be at least 10.dp",
+            startInsetDp >= 9.5f,
+        )
+        assertTrue(
+            "End horizontal inset ($endInsetDp dp) must be at least 10.dp",
+            endInsetDp >= 9.5f,
+        )
+        val firstCornerReach = hypot(
+            dockRadiusDp - (startInsetDp + navRadiusDp),
+            dockRadiusDp - (topInsetDp + navRadiusDp),
+        ) + navRadiusDp
+        val lastCornerReach = hypot(
+            dockRadiusDp - (endInsetDp + navRadiusDp),
+            dockRadiusDp - (topInsetDp + navRadiusDp),
+        ) + navRadiusDp
+        assertTrue(
+            "First tab 12dp corner reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            firstCornerReach <= dockRadiusDp + 0.5f,
+        )
+        assertTrue(
+            "Last tab 12dp corner reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            lastCornerReach <= dockRadiusDp + 0.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDockAtLargeFontScaleShowsMatchedSurfaceContainerHighOverflowFade() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, polishedPack)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.CHAT,
+                                destinationBadges = mapOf(NavDestination.CHAT to 7),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+        val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Overflow end fade ($overflowEndBounds) must sit inside outer dock bounds ($dockBounds)",
+            overflowEndBounds.left.value >= dockBounds.left.value - 0.5f &&
+                overflowEndBounds.right.value <= dockBounds.right.value + 0.5f &&
+                overflowEndBounds.top.value >= dockBounds.top.value - 0.5f &&
+                overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+        )
+
+        // Verify touch targets are preserved in scrollable mode.
+        val chatTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Scrollable tab width (${chatTab.width}) must meet 48.dp minimum",
+            chatTab.width.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "Scrollable tab height (${chatTab.height}) must meet 48.dp minimum",
+            chatTab.height.value >= 48f - 0.5f,
+        )
+
+        // Sample inside the outer 999dp capsule end cap above the centered 16dp chevron and verify
+        // the 26dp end fade blends with cs.surfaceContainerHigh rather than cs.surface.
+        val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
+        val sampleX = (fadeBitmap.width * 0.72f).roundToInt().coerceIn(0, fadeBitmap.width - 1)
+        val sampleY = (fadeBitmap.height * 0.25f).roundToInt().coerceIn(0, fadeBitmap.height - 1)
+        val sampledArgb = fadeBitmap.getPixel(sampleX, sampleY)
+        val sampledColor = Color(sampledArgb)
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        val distToSurface = colorDistance(sampledColor, scheme.surface)
+        assertTrue(
+            "End overflow fade edge pixel ($sampledColor) should match surfaceContainerHigh " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh) closer than surface " +
+                "(${scheme.surface}, dist=$distToSurface)",
+            distToContainerHigh <= 0.08f && distToContainerHigh <= distToSurface,
+        )
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun colorDistance(a: Color, b: Color): Float = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
 }
