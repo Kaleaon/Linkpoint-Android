@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -260,54 +261,16 @@ internal fun OxpImportWizardDialog(
         outcome = null
         pendingFeeConfirmation = null
         scope.launch {
-            try {
-                val readResult = withContext(Dispatchers.IO) {
-                    SafDocumentReader.readDocument(
-                        context = context,
-                        uri = uri,
-                        maxBytes = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
-                        fallbackDisplayName = "backup.oxp",
-                    )
+            when (val result = loadOxpArchiveFromUri(context = context, uri = uri)) {
+                is OxpUriLoadResult.Success -> {
+                    selectedArchive = result.archive
+                    selectedFileName = result.displayName
                 }
-                when (readResult) {
-                    is SafDocumentReadResult.Success -> {
-                        val parsed = withContext(Dispatchers.IO) {
-                            OxpArchiveCodec.readBytes(readResult.bytes)
-                        }
-                        selectedArchive = parsed
-                        selectedFileName = resolveOxpDisplayName(readResult.displayName, parsed.name)
-                    }
 
-                    is SafDocumentReadResult.TooLarge -> {
-                        selectedArchive = null
-                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
-                        loadError = resources.getString(
-                            R.string.world_oxp_import_load_error,
-                            resources.getString(R.string.settings_backup_restore_too_large, maxMb),
-                        )
-                    }
-
-                    is SafDocumentReadResult.Unreadable -> {
-                        selectedArchive = null
-                        val detail = readResult.message.ifBlank {
-                            resources.getString(R.string.world_oxp_import_error_open_file)
-                        }
-                        loadError = resources.getString(
-                            R.string.world_oxp_import_load_error,
-                            detail,
-                        )
-                    }
+                is OxpUriLoadResult.Error -> {
+                    selectedArchive = null
+                    loadError = result.message
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                selectedArchive = null
-                val detail = if (e is OxpCodecException) {
-                    e.formatLocalized(context)
-                } else {
-                    e.toUserFacingError(context = context, logTag = "OxpImportWizard")
-                }
-                loadError = resources.getString(R.string.world_oxp_import_load_error, detail)
             }
         }
     }
@@ -1150,6 +1113,76 @@ internal fun OxpCodecException.formatLocalized(context: Context): String = when 
     is OxpParseFailure.TotalSizeLimitExceeded,
     is OxpParseFailure.PrimLimitExceeded,
     -> context.getString(R.string.world_oxp_import_error_safety_limit)
+}
+
+internal sealed interface OxpUriLoadResult {
+    data class Success(
+        val archive: OxpArchive,
+        val displayName: String,
+    ) : OxpUriLoadResult
+
+    data class Error(
+        val message: String,
+    ) : OxpUriLoadResult
+}
+
+internal suspend fun loadOxpArchiveFromUri(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
+): OxpUriLoadResult {
+    val resources = context.resources
+    return try {
+        val readResult = withContext(Dispatchers.IO) {
+            SafDocumentReader.readDocument(
+                context = context,
+                uri = uri,
+                maxBytes = maxBytes,
+                fallbackDisplayName = "linkset.oxp",
+            )
+        }
+        when (readResult) {
+            is SafDocumentReadResult.Success -> {
+                val parsed = withContext(Dispatchers.IO) {
+                    OxpArchiveCodec.readBytes(readResult.bytes)
+                }
+                OxpUriLoadResult.Success(
+                    archive = parsed,
+                    displayName = resolveOxpDisplayName(readResult.displayName, parsed.name),
+                )
+            }
+
+            is SafDocumentReadResult.TooLarge -> {
+                val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                OxpUriLoadResult.Error(
+                    resources.getString(
+                        R.string.world_oxp_import_load_error,
+                        resources.getString(R.string.settings_backup_restore_too_large, maxMb),
+                    ),
+                )
+            }
+
+            is SafDocumentReadResult.Unreadable -> {
+                val detail = readResult.message.ifBlank {
+                    resources.getString(R.string.world_oxp_import_error_open_file)
+                }
+                OxpUriLoadResult.Error(
+                    resources.getString(R.string.world_oxp_import_load_error, detail),
+                )
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val detail = if (e is OxpCodecException) {
+            e.formatLocalized(context)
+        } else {
+            e.toUserFacingError(context = context, logTag = "OxpImportWizard")
+        }
+        OxpUriLoadResult.Error(
+            resources.getString(R.string.world_oxp_import_load_error, detail),
+        )
+    }
 }
 
 internal fun resolveOxpDisplayName(displayName: String?, archiveName: String): String {

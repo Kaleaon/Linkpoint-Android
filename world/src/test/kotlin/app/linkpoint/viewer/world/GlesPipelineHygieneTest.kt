@@ -1,37 +1,67 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.EGL14
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
 import android.opengl.GLES20
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.SkyState
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesEglErrorPolicy
 import app.linkpoint.viewer.world.gles.GlesEglStatus
+import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
 import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
+import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
+import app.linkpoint.viewer.world.gles.GlesSkyIblManager
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithFallback
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * Pure-Kotlin JVM unit tests for targeted GLES 3.0 pipeline fixes and state hygiene:
@@ -1204,5 +1234,236 @@ class GlesPipelineHygieneTest {
         assertEquals(0, boundTextures[2])
         assertEquals(0, boundTextures[3])
         assertEquals(0, boundTextures[4])
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class GlesWorldRendererTeardownHygieneTest {
+    @Test
+    fun destroyRunsNoGlTeardownWhenMakeCurrentFails() {
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val manualExecutor = object : AbstractExecutorService() {
+            private val queue = ArrayDeque<Runnable>()
+            private var terminated = false
+
+            override fun execute(command: Runnable) {
+                if (!terminated) queue.addLast(command)
+            }
+
+            override fun shutdown() {
+                terminated = true
+            }
+
+            override fun shutdownNow(): MutableList<Runnable> {
+                terminated = true
+                val remaining = queue.toMutableList()
+                queue.clear()
+                return remaining
+            }
+
+            override fun isShutdown(): Boolean = terminated
+
+            override fun isTerminated(): Boolean = terminated
+
+            override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = terminated
+        }
+        val deletedSkyIblTextures = mutableListOf<Int>()
+        val fakeSkyIblGlOps = object : GlesSkyIblGlOps {
+            private var nextId = 1
+
+            override fun genTexture(): Int = nextId++
+
+            override fun deleteTextures(count: Int, ids: IntArray) {
+                for (i in 0 until count) deletedSkyIblTextures += ids[i]
+            }
+
+            override fun activeTexture(texture: Int) = Unit
+
+            override fun bindTexture(target: Int, texture: Int) = Unit
+
+            override fun texParameteri(target: Int, pname: Int, param: Int) = Unit
+
+            override fun pixelStorei(pname: Int, param: Int) = Unit
+
+            override fun texImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                format: Int,
+                type: Int,
+                pixels: ByteBuffer?,
+            ) = Unit
+
+            override fun getError(): Int = GLES20.GL_NO_ERROR
+
+            override fun uniform1i(location: Int, value: Int) = Unit
+
+            override fun uniform3fv(location: Int, count: Int, value: FloatArray, offset: Int) = Unit
+
+            override fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float) = Unit
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val prevNoDisplay = EGL14.EGL_NO_DISPLAY
+        val prevNoContext = EGL14.EGL_NO_CONTEXT
+        val prevNoSurface = EGL14.EGL_NO_SURFACE
+        try {
+            if (EGL14.EGL_NO_DISPLAY == null) {
+                val ctor = EGLDisplay::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_DISPLAY = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_CONTEXT == null) {
+                val ctor = EGLContext::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_CONTEXT = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_SURFACE == null) {
+                val ctor = EGLSurface::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_SURFACE = ctor.newInstance(0L)
+            }
+            val session = ViewerSession(stubHttp, scope)
+            val meshes = MeshFetcher(stubHttp, scope, { null })
+            val textureFetcher = TextureFetcher(stubHttp, scope, { null })
+            val sculpts = SculptFetcher(stubHttp, scope, { null })
+            val budgetProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * 1024L * 1024L,
+                totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+                isLowRamDevice = false,
+            )
+            val renderer = GlesWorldRenderer(
+                context = ApplicationProvider.getApplicationContext(),
+                session = session,
+                meshes = meshes,
+                textureFetcher = textureFetcher,
+                sculpts = sculpts,
+                sharedPool = sharedPool,
+                memoryBudgetProfile = budgetProfile,
+            )
+
+            fun rendererField(name: String) = GlesWorldRenderer::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+            }
+
+            val skyIblManager = GlesSkyIblManager(
+                workerExecutor = null,
+                cubemapSize = 16,
+                glOps = fakeSkyIblGlOps,
+                executorFactory = { manualExecutor },
+            )
+            skyIblManager.initGlResources()
+            val envSample = EnvSample(
+                sky = Env.DEFAULT_SKY,
+                water = Env.DEFAULT_WATER,
+                state = Env.skyState(Env.DEFAULT_SKY),
+                estimated = false,
+            )
+            skyIblManager.syncEnvironment(
+                sample = envSample,
+                ambient = floatArrayOf(0.25f, 0.25f, 0.25f),
+                dynamicEnabled = true,
+                allowRebuild = true,
+            )
+            assertTrue("Sky IBL ownedExecutor should be active before destroy()", skyIblManager.hasActiveWorkerExecutor)
+            assertFalse(manualExecutor.isShutdown)
+
+            val deletedTextureCacheIds = mutableListOf<Int>()
+            val textureCache = GlesTextureCache(
+                fetcher = textureFetcher,
+                isEs3 = true,
+                sharedPool = sharedPool,
+                uploadOverride = { _, data ->
+                    GlesTexture(
+                        glId = 1,
+                        hasAlpha = data.hasAlpha,
+                        width = data.width,
+                        height = data.height,
+                        isFullyTransparent = data.isFullyTransparent,
+                        isPreviewMip = data.isPreviewMip,
+                        targetMaxDimension = data.targetMaxDimension,
+                    )
+                },
+                deleteOverride = { glId -> deletedTextureCacheIds += glId },
+            )
+            textureCache.collectActiveTextureIds = { setOf(UUID.randomUUID()) }
+            textureCache.onBeforeDestroyTexture = { _, _, _ -> }
+
+            val legacyBumpCache = rendererField("legacyBumpCache").get(renderer) as GlesLegacyBumpCache
+            legacyBumpCache.onBeforeDestroyTexture = { _ -> }
+
+            @Suppress("UNCHECKED_CAST")
+            val pendingRiggedAttachmentOwners =
+                rendererField("pendingRiggedAttachmentOwners").get(renderer) as MutableSet<Long>
+            val _ = pendingRiggedAttachmentOwners.add(42L)
+
+            rendererField("skyIblManager").set(renderer, skyIblManager)
+            rendererField("textures").set(renderer, textureCache)
+            rendererField("postBloomPass").set(renderer, GlesPostBloomPass(isEs3 = true))
+            rendererField("glInitialized").set(renderer, true)
+
+            assertNotNull(textureCache.collectActiveTextureIds)
+            assertNotNull(textureCache.onBeforeDestroyTexture)
+            assertNotNull(legacyBumpCache.onBeforeDestroyTexture)
+
+            // glContext is uninitialized, so makeCurrentOffscreen() and makeCurrentWindow() both return false.
+            renderer.destroy()
+
+            assertTrue(
+                "destroy() on context loss must shut down GlesSkyIblManager's ownedExecutor",
+                manualExecutor.isShutdown,
+            )
+            assertFalse(skyIblManager.hasActiveWorkerExecutor)
+            assertTrue(
+                "destroy() on context loss must not call glDeleteTextures on skyIblManager",
+                deletedSkyIblTextures.isEmpty(),
+            )
+            assertTrue(
+                "destroy() on context loss must not call glDeleteTextures on textureCache",
+                deletedTextureCacheIds.isEmpty(),
+            )
+            assertNull("skyIblManager reference must be cleared", rendererField("skyIblManager").get(renderer))
+            assertNull("textures reference must be cleared", rendererField("textures").get(renderer))
+            assertNull("postBloomPass reference must be cleared", rendererField("postBloomPass").get(renderer))
+            assertNull("collectActiveTextureIds callback must be cleared", textureCache.collectActiveTextureIds)
+            assertNull("onBeforeDestroyTexture callback must be cleared", textureCache.onBeforeDestroyTexture)
+            assertNull("legacyBumpCache callback must be cleared", legacyBumpCache.onBeforeDestroyTexture)
+            assertFalse("glInitialized must be reset to false", rendererField("glInitialized").getBoolean(renderer))
+            assertTrue("pendingRiggedAttachmentOwners must be cleared", pendingRiggedAttachmentOwners.isEmpty())
+
+            // Repeated destroy() must be an idempotent no-op.
+            renderer.destroy()
+            assertTrue(deletedSkyIblTextures.isEmpty())
+            assertTrue(deletedTextureCacheIds.isEmpty())
+        } finally {
+            EGL14.EGL_NO_DISPLAY = prevNoDisplay
+            EGL14.EGL_NO_CONTEXT = prevNoContext
+            EGL14.EGL_NO_SURFACE = prevNoSurface
+            sharedPool.shutdown()
+            scope.cancel()
+        }
     }
 }
