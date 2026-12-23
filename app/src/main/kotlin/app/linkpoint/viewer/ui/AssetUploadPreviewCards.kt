@@ -56,13 +56,14 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -352,15 +354,15 @@ internal fun ColladaToGltfPipelineCard(
 
                 // Pre-flight 3D asset diagnostics summary (reversed normals / inverted UVs)
                 val diag = mesh.diagnostics
-                ThemedSurface(
+                ThemedStatusCard(
+                    tone = if (diag.isHealthy) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR,
                     role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
-                    containerColor = if (diag.isHealthy) lp.ok.copy(alpha = 0.14f) else cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = if (diag.isHealthy) lp.ok.copy(alpha = 0.5f) else cs.error.copy(alpha = 0.6f),
+                    blendFraction = 0.14f,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("upload_mesh_diagnostics_banner"),
-                ) {
+                ) { colors ->
                     Row(
                         modifier = Modifier.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -369,7 +371,7 @@ internal fun ColladaToGltfPipelineCard(
                         Icon(
                             imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
                             contentDescription = null,
-                            tint = if (diag.isHealthy) lp.ok else cs.error,
+                            tint = colors.iconTint,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
@@ -382,7 +384,7 @@ internal fun ColladaToGltfPipelineCard(
                                 )
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (diag.isHealthy) cs.onSurface else cs.onErrorContainer,
+                            color = colors.primaryTextColor,
                         )
                     }
                 }
@@ -471,16 +473,41 @@ private fun PipelineStepPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val border = when {
-        done -> lp.ok.copy(alpha = 0.7f)
-        active -> cs.primary
-        else -> cs.outlineVariant
+    val statusColors = when {
+        done -> AccessibleControlsDefaults.resolveStatusCardColors(
+            tone = StatusBadgeTone.POSITIVE,
+            parentSurface = cs.surfaceContainerHigh,
+            surfaceVariant = cs.surfaceVariant,
+            onSurface = cs.onSurface,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            primary = cs.primary,
+            error = cs.error,
+            ok = lp.ok,
+            warn = lp.warn,
+            outlineVariant = cs.outlineVariant,
+            blendFraction = 0.14f,
+        )
+
+        active -> AccessibleControlsDefaults.resolveStatusCardColors(
+            tone = StatusBadgeTone.PRIMARY,
+            parentSurface = cs.surfaceContainerHigh,
+            surfaceVariant = cs.surfaceVariant,
+            onSurface = cs.onSurface,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            primary = cs.primary,
+            error = cs.error,
+            ok = lp.ok,
+            warn = lp.warn,
+            outlineVariant = cs.outlineVariant,
+            blendFraction = 0.14f,
+        )
+
+        else -> null
     }
-    val bg = when {
-        done -> lp.ok.copy(alpha = 0.14f)
-        active -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-        else -> cs.surfaceContainerLowest
-    }
+    val border = statusColors?.borderColor ?: cs.outlineVariant
+    val bg = statusColors?.containerColor ?: cs.surfaceContainerLowest
+    val glyphColor = statusColors?.titleAccentColor ?: cs.onSurfaceVariant
+    val labelColor = statusColors?.primaryTextColor ?: cs.onSurface
     val milestoneState = stringResource(
         when {
             done -> R.string.upload_pipeline_state_completed
@@ -521,20 +548,14 @@ private fun PipelineStepPill(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = if (done) {
-                    lp.ok
-                } else if (active) {
-                    cs.primary
-                } else {
-                    cs.onSurfaceVariant
-                },
+                color = glyphColor,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 ),
-                color = cs.onSurface,
+                color = labelColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -786,23 +807,31 @@ internal fun UploadReceiptsCard(
 ) {
     if (receipts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    ThemedSurface(
+    val pack = LocalLinkpointLayout.current
+    val rawHeaderAccent = when (pack.navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
+        else -> cs.primary
+    }
+    ThemedStatusCard(
+        tone = StatusBadgeTone.POSITIVE,
         role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        blendFraction = 0.12f,
+        rawTitleAccent = rawHeaderAccent,
         modifier = modifier
             .fillMaxWidth()
             .testTag("upload_receipts_card"),
-        shape = MaterialTheme.shapes.medium,
-        containerColor = lp.ok.copy(alpha = 0.12f),
-        borderColor = lp.ok.copy(alpha = 0.55f),
-    ) {
+    ) { colors ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ThemedSectionTitle(stringResource(R.string.world_upload_section_uploaded_inventory, receipts.size))
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_upload_section_uploaded_inventory, receipts.size),
+                colorOverride = colors.titleAccentColor,
+            )
             for (r in receipts) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -825,7 +854,7 @@ internal fun UploadReceiptsCard(
                                 )
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
+                            color = colors.primaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -835,7 +864,7 @@ internal fun UploadReceiptsCard(
                                 fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontFeatureSettings = "tnum",
                             ),
-                            color = cs.onSurfaceVariant,
+                            color = colors.secondaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -884,15 +913,13 @@ private fun TelemetryStatRow(label: String, value: String) {
 
 @Composable
 private fun InlineWarningBanner(message: String) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    ThemedSurface(
+    ThemedStatusCard(
+        tone = StatusBadgeTone.WARNING,
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = lp.warn.copy(alpha = 0.14f),
-        borderColor = lp.warn.copy(alpha = 0.55f),
+        blendFraction = 0.14f,
         modifier = Modifier.fillMaxWidth(),
-    ) {
+    ) { colors ->
         Row(
             modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -901,13 +928,13 @@ private fun InlineWarningBanner(message: String) {
             Icon(
                 imageVector = Icons.Filled.WarningAmber,
                 contentDescription = null,
-                tint = lp.warn,
+                tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
+                color = colors.primaryTextColor,
             )
         }
     }

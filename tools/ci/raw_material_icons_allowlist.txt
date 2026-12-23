@@ -129,8 +129,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 8
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 67
@@ -153,7 +153,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ReportAbuseDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 16
-app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsList.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsList.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt 1
@@ -167,7 +167,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 16
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 40
 app/src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 47
@@ -178,7 +178,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldLagMeterOverlay.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLandmarksPanel.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLandmarksPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapPhotoMemorySheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSimInfoCard.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 32
@@ -206,7 +206,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmatio
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/TranscriptSearch.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensSheet.kt 23
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/LiveFaceHudChip.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt 5
