@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +44,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -583,7 +582,7 @@ internal fun AvatarComplexityTriageSection(
                 }
                 ThemedHudChip(
                     label = stringResource(R.string.world_action_derender_temp),
-                    icon = Icons.Filled.VisibilityOff,
+                    icon = LinkpointIcons.Action.VisibilityOff,
                     onClick = onTempDerender,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -768,7 +767,7 @@ internal fun RadarAvatarSortDropdown(
                     selected = effectiveAvatarSort == sort,
                     enabled = enabled,
                     trailingIcon = if (effectiveAvatarSort == sort) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                        { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
                     } else {
                         null
                     },

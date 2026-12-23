@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +43,7 @@ import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -468,7 +468,7 @@ fun ReportAbuseDialog(
                         .testTag("report_abuse_submit_btn"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Flag,
+                        imageVector = LinkpointIcons.Status.ReportAbuse,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

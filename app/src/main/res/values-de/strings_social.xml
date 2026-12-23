@@ -427,6 +427,10 @@
         <item quantity="one">%1$d ungelesene Benachrichtigung</item>
         <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Das Umgehen von Bitte nicht stören ist in den Android-Kanaleinstellungen aktiviert.</string>
+    <string name="notif_vip_dnd_override_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="notif_vip_dnd_override_required_body">VIP-Freundes-IMs umgehen den In-World-Beschäftigt-Modus, aber Android erfordert die Aktivierung von Bitte nicht stören umgehen in den System-Kanaleinstellungen.</string>
+    <string name="notif_vip_dnd_override_required_title">Android Bitte nicht stören-Ausnahme ist aus</string>
     <string name="notif_world_alert_fallback">Weltwarnung</string>
     <string name="outfits_attachment_actions_cd">Anhang-Optionen</string>
     <string name="outfits_worn_attachment_attach_to">Anhängen an…</string>

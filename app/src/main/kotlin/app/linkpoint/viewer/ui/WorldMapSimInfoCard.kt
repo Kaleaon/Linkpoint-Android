@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +33,8 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -226,6 +225,7 @@ internal fun WorldMapSimInfoCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val statusText = when {
         snapshot.isOnline -> stringResource(R.string.world_map_sim_status_online)
         snapshot.access == 254 -> stringResource(R.string.world_map_sim_status_offline)
@@ -238,6 +238,7 @@ internal fun WorldMapSimInfoCard(
             .fillMaxWidth()
             .testTag("world_map_sim_info_card"),
         role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
         containerColor = cs.surfaceContainer,
     ) {
         Column(
@@ -272,7 +273,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_refresh_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_map_sim_refresh_info),
                         modifier = Modifier.size(18.dp),
                     )
@@ -383,7 +384,7 @@ internal fun WorldMapSimInfoCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sim_info_teleport_button"),
                 ) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_landmarks_teleport))
                 }
@@ -409,7 +410,7 @@ internal fun WorldMapSimInfoCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sim_info_copy_slurl_button"),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_sim_copy_slurl))
                 }
@@ -424,8 +425,10 @@ private fun SimInfoBadge(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
 ) {
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
+        shape = look.chipShape,
         containerColor = containerColor,
         contentColor = contentColor,
         useDefaultBorder = false,

@@ -19,7 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -325,7 +325,7 @@ fun EstateCovenantViewer(
                             modifier = retryButtonModifier,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = LinkpointIcons.Action.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

@@ -13,14 +13,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +62,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -317,11 +314,11 @@ fun ParcelAudioBarContent(
     val primaryIcon: ImageVector = when (primaryAction) {
         ParcelAudioPrimaryAction.PAUSE -> Icons.Filled.Pause
 
-        ParcelAudioPrimaryAction.RETRY -> Icons.Filled.Refresh
+        ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
 
         ParcelAudioPrimaryAction.PLAY,
         ParcelAudioPrimaryAction.ALLOW_METERED,
-        -> Icons.Filled.PlayArrow
+        -> LinkpointIcons.Media.Play
     }
     val primaryContentDescription = stringResource(
         when (primaryAction) {
@@ -754,7 +751,7 @@ private fun ParcelAudioMuteToggleButton(
     )
     ParcelAudioToggleButton(
         checked = muted,
-        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         containerColor = colors.containerColor,
         borderColor = colors.borderColor,
         iconTint = colors.iconTint,

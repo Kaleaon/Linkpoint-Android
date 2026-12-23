@@ -9,6 +9,52 @@ import kotlin.math.roundToInt
 import kotlin.math.tan
 
 /**
+ * Active local reflection probe capture volume used during scene culling so off-screen walls,
+ * furniture, and avatars surrounding the probe center are retained for cubemap capture even when
+ * outside the main camera frustum.
+ */
+data class LocalProbeCullingVolume(
+    val probeLocalId: Long,
+    val center: Vec3,
+    val radiusMeters: Float,
+) {
+    /** Allocation-free sphere intersection test against this probe's capture volume. */
+    fun intersectsSphere(cx: Float, cy: Float, cz: Float, radius: Float): Boolean {
+        val reach = radiusMeters + radius.coerceAtLeast(0f)
+        val dx = cx - center.x
+        val dy = cy - center.y
+        val dz = cz - center.z
+        return dx * dx + dy * dy + dz * dz <= reach * reach
+    }
+
+    fun intersectsSphere(pos: Vec3, radius: Float): Boolean = intersectsSphere(pos.x, pos.y, pos.z, radius)
+
+    companion object {
+        /** Minimum capture retention radius (meters) around a local probe center. */
+        const val MIN_CAPTURE_RADIUS_METERS: Float = 32f
+
+        /** Extra margin (meters) beyond the probe box half-diagonal so enclosing walls stay retained. */
+        const val ENCLOSURE_MARGIN_METERS: Float = 8f
+
+        fun fromProbe(
+            probeLocalId: Long,
+            center: Vec3,
+            scale: Vec3,
+            drawDistanceMeters: Float,
+        ): LocalProbeCullingVolume {
+            val probeHalfDiag = 0.5f * scale.length()
+            val desired = maxOf(probeHalfDiag + ENCLOSURE_MARGIN_METERS, MIN_CAPTURE_RADIUS_METERS)
+            val clamped = desired.coerceAtMost(drawDistanceMeters.coerceAtLeast(1f))
+            return LocalProbeCullingVolume(
+                probeLocalId = probeLocalId,
+                center = center,
+                radiusMeters = clamped,
+            )
+        }
+    }
+}
+
+/**
  * Prioritized visible draw candidate produced by [SharedSceneCuller] for both Filament and
  * OpenGL ES backends.
  */
@@ -174,6 +220,8 @@ object SharedSceneCuller {
         cullWorldAnimeshByScreenSize: Boolean = false,
         reflectionCuller: FrustumCuller? = null,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        localProbeVolume: LocalProbeCullingVolume? = null,
+        planarMirrorCuller: FrustumCuller? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
@@ -209,9 +257,11 @@ object SharedSceneCuller {
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
             val inReflectionOnly =
-                !inMainFrustum &&
-                    reflectionCuller != null &&
-                    reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+                !inMainFrustum && (
+                    (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
+                        (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
+                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS))
+                    )
             if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += o.localId
                 culled++
@@ -378,9 +428,11 @@ object SharedSceneCuller {
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(cullWt.first, radius)
             val inReflectionOnly =
-                !inMainFrustum &&
-                    reflectionCuller != null &&
-                    reflectionCuller.intersectsSphere(cullWt.first, radius)
+                !inMainFrustum && (
+                    (reflectionCuller != null && reflectionCuller.intersectsSphere(cullWt.first, radius)) ||
+                        (localProbeVolume != null && localProbeVolume.intersectsSphere(cullWt.first, radius)) ||
+                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(cullWt.first, radius))
+                    )
             if (!inMainFrustum && !inReflectionOnly) {
                 culled++
                 continue
@@ -462,6 +514,8 @@ object SharedSceneCuller {
         cullWorldAnimeshByScreenSize: Boolean = false,
         reflectionCuller: FrustumCuller? = null,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        localProbeVolume: LocalProbeCullingVolume? = null,
+        planarMirrorCuller: FrustumCuller? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -524,9 +578,11 @@ object SharedSceneCuller {
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
             val inReflectionOnly =
-                !inMainFrustum &&
-                    reflectionCuller != null &&
-                    reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+                !inMainFrustum && (
+                    (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
+                        (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
+                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS))
+                    )
             if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += av.localId
                 culled++
@@ -658,7 +714,9 @@ object SharedSceneCuller {
             outObjects = visibleWorld,
             onCulled = { count -> culled += count },
         )
-        val mainWorldIds = if (reflectionCuller != null && culler != null) HashSet<Long>(visibleWorld.size * 2) else null
+        val hasExtraReflectionQuery =
+            culler != null && (reflectionCuller != null || localProbeVolume != null || planarMirrorCuller != null)
+        val mainWorldIds = if (hasExtraReflectionQuery) HashSet<Long>(visibleWorld.size * 2) else null
         fun appendWorldObjectCandidate(
             o: SimObject,
             reflectionOnly: Boolean,
@@ -732,20 +790,58 @@ object SharedSceneCuller {
             }
             appendWorldObjectCandidate(o, reflectionOnly = false)
         }
-        if (reflectionCuller != null && culler != null) {
+        if (hasExtraReflectionQuery) {
+            val seenReflectionIds = mainWorldIds ?: HashSet<Long>()
             val visibleReflectionWorld = ArrayList<SimObject>(128)
-            scene.queryVisibleWorldObjects(
-                camX = camX,
-                camY = camY,
-                camZ = camZ,
-                maxDistanceMeters = drawDistanceMeters,
-                culler = reflectionCuller,
-                outObjects = visibleReflectionWorld,
-                excludeCuller = culler,
-            )
-            for (o in visibleReflectionWorld) {
-                if (mainWorldIds != null && o.localId in mainWorldIds) continue
-                appendWorldObjectCandidate(o, reflectionOnly = true)
+            if (reflectionCuller != null) {
+                scene.queryVisibleWorldObjects(
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    maxDistanceMeters = drawDistanceMeters,
+                    culler = reflectionCuller,
+                    outObjects = visibleReflectionWorld,
+                    excludeCuller = culler,
+                )
+                for (o in visibleReflectionWorld) {
+                    if (seenReflectionIds.add(o.localId)) {
+                        appendWorldObjectCandidate(o, reflectionOnly = true)
+                    }
+                }
+            }
+            if (localProbeVolume != null) {
+                visibleReflectionWorld.clear()
+                scene.queryVisibleWorldObjects(
+                    camX = localProbeVolume.center.x,
+                    camY = localProbeVolume.center.y,
+                    camZ = localProbeVolume.center.z,
+                    maxDistanceMeters = localProbeVolume.radiusMeters,
+                    culler = null,
+                    outObjects = visibleReflectionWorld,
+                    excludeCuller = culler,
+                )
+                for (o in visibleReflectionWorld) {
+                    if (seenReflectionIds.add(o.localId)) {
+                        appendWorldObjectCandidate(o, reflectionOnly = true)
+                    }
+                }
+            }
+            if (planarMirrorCuller != null) {
+                visibleReflectionWorld.clear()
+                scene.queryVisibleWorldObjects(
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    maxDistanceMeters = drawDistanceMeters,
+                    culler = planarMirrorCuller,
+                    outObjects = visibleReflectionWorld,
+                    excludeCuller = culler,
+                )
+                for (o in visibleReflectionWorld) {
+                    if (seenReflectionIds.add(o.localId)) {
+                        appendWorldObjectCandidate(o, reflectionOnly = true)
+                    }
+                }
             }
         }
 

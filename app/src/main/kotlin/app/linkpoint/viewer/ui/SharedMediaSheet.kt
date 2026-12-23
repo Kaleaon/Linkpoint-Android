@@ -1217,7 +1217,7 @@ fun SharedMediaSheet(
         closeTestTag = "shared_media_close",
         scrollableBody = true,
         modifier = modifier.testTag("shared_media_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
@@ -1905,9 +1905,11 @@ private fun SharedMediaAddressBar(
             )
         }
     } else {
+        val look = LocalLinkpointLook.current
         val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
+            shape = look.cardShape,
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
@@ -2010,6 +2012,7 @@ internal fun SharedMediaStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val isError = status.isError
     val containerColor = if (isError) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
@@ -2019,10 +2022,10 @@ internal fun SharedMediaStatusBanner(
         Modifier.linkpointPoliteStatus()
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
         containerColor = containerColor,
         contentColor = contentColor,
-        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier)

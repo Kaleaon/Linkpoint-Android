@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -214,6 +215,7 @@ fun SettingsAccentBadge(
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = bg,
+        contentColor = fg,
         borderColor = if (layout.navChrome == NavChrome.TOP_PIVOT) null else accent.copy(alpha = 0.55f),
         useDefaultBorder = false,
     ) {
@@ -401,6 +403,17 @@ fun PresetGroupHeaderStrip(
                         .clip(badgeShape)
                         .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
                         .testTag("preset_group_indicator_mac_aqua"),
+                )
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                val badgeShape = LocalLinkpointLook.current.badgeShape
+                Box(
+                    Modifier
+                        .size(width = 18.dp, height = 10.dp)
+                        .clip(badgeShape)
+                        .frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                        .testTag("preset_group_indicator_frutiger_aero"),
                 )
             }
 
