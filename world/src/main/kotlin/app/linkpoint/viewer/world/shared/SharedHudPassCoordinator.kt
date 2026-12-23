@@ -877,8 +877,11 @@ class SharedHudPassCoordinator(
             }
             val lod = selectMeshLodName(o)
             val decoded = peekMesh(s.assetId, lod)
-            requestMeshForLod(s.assetId, lod)
-            return decoded?.faces
+            if (decoded == null) {
+                requestMeshForLod(s.assetId, lod)
+                return null
+            }
+            return decoded.faces
         }
         return PrimVolume.build(o.params).faces
     }

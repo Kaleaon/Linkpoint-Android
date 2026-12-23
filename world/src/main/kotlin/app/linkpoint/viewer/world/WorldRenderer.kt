@@ -1769,6 +1769,7 @@ class WorldRenderer(
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
+        var skinningBuffer: SkinningBuffer? = null,
         val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
@@ -1922,6 +1923,7 @@ class WorldRenderer(
     private var frameSwapPhaseNs: Long = 0L
     private var cachedDrawnDrawCalls: Int = 0
     private var cachedDrawnTriangleCount: Int = 0
+    private val frameDrawLoad = FilamentDrawLoadAccumulator()
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val bgPrepWorker = BackgroundFramePrepWorker(
@@ -2089,6 +2091,7 @@ class WorldRenderer(
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var appliedTransparentPassthrough: Boolean = false
+    private var appliedArCoreBackdrop: Boolean = false
     private var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
     private var studioLightEntity: Int? = null
     private val _studioLightThermalCapActive = MutableStateFlow(false)
@@ -2165,6 +2168,12 @@ class WorldRenderer(
         textureDestroyer = textureDestroyer,
         gpuMipmapsSupported = gpuMipmapGenerationSupported,
     )
+    private val waterPlanarReflectionPass = WaterPlanarReflectionPass(
+        engine = engine,
+        scene = scene,
+        textureDestroyer = textureDestroyer,
+        gpuMipmapsSupported = gpuMipmapGenerationSupported,
+    )
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
     private var activeLocalProbeSh: FloatArray? = null
@@ -2175,6 +2184,13 @@ class WorldRenderer(
     private var planarMirrorFramesSinceRedraw: Int = 0
     private var planarMirrorLastStructuralVersion: Long = -1L
     private var planarMirrorLastMatrix: FloatArray? = null
+    private var waterPlanarReflectionTargetValid: Boolean = false
+    private var waterPlanarReflectionWasActive: Boolean = false
+    private var waterPlanarReflectionLastWaterHeight: Float = Float.NaN
+    private var waterPlanarReflectionLastPose: CameraPose? = null
+    private var waterPlanarReflectionFramesSinceRedraw: Int = 0
+    private var waterPlanarReflectionLastStructuralVersion: Long = -1L
+    private var waterPlanarReflectionLastMatrix: FloatArray? = null
     private var activeBoundProjectors: List<SpotProjector> = emptyList()
     private var activeProjectorFrustums: List<FrustumCuller> = emptyList()
     private var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
@@ -2295,7 +2311,10 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowShadows = shadowsSupported,
             allowSkinning = gpuSkinningSupported,
@@ -2316,7 +2335,10 @@ class WorldRenderer(
         if (destroyed || !shaderVariantWarmupSupported) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowTwoPassBlend = isTwoPassBlendAllowed(),
             allowShadows = shadowsSupported,
@@ -2687,6 +2709,24 @@ class WorldRenderer(
             projectedLabels.chatBubbleFadeDurationMs = value
         }
 
+    override var showVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.showVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.showVoiceCaptionBubbles = value
+        }
+
+    override var allowVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.allowVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.allowVoiceCaptionBubbles = value
+        }
+
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = projectedLabels.voiceCaptionInputs
+        set(value) {
+            projectedLabels.voiceCaptionInputs = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false
@@ -2755,6 +2795,8 @@ class WorldRenderer(
 
     @Volatile private var griefPanicShieldActive: Boolean = false
 
+    @Volatile private var safeArrivalOverrideActive: Boolean = false
+
     override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
         griefGuard = coordinator
         avatarRenderer.griefGuard = coordinator
@@ -2763,7 +2805,14 @@ class WorldRenderer(
     override fun setGriefPanicShieldActive(active: Boolean) {
         if (griefPanicShieldActive == active) return
         griefPanicShieldActive = active
-        avatarRenderer.forceJellyDollNonSelf = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
+        forceSync = true
+    }
+
+    override fun setSafeArrivalOverrideActive(active: Boolean) {
+        if (safeArrivalOverrideActive == active) return
+        safeArrivalOverrideActive = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
         forceSync = true
     }
 
@@ -3604,6 +3653,7 @@ class WorldRenderer(
                 renderTarget = builtTarget
                 viewport = Viewport(0, 0, capW, capH)
                 isPostProcessingEnabled = false
+                blendMode = if (arCoreSessionActive) View.BlendMode.TRANSLUCENT else View.BlendMode.OPAQUE
                 isShadowingEnabled = view.isShadowingEnabled
                 shadowType = view.shadowType
                 fogOptions = view.fogOptions
@@ -3622,6 +3672,9 @@ class WorldRenderer(
             val gpuResources = HdrCaptureGpuResources(builtColor, builtDepth, builtTarget, builtView)
             resources = gpuResources
 
+            if (arCoreSessionActive) {
+                arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+            }
             renderer.render(builtView)
 
             val byteCount = capW * capH * 8
@@ -4482,6 +4535,11 @@ class WorldRenderer(
                             }
                         }
                     },
+                    onRenderBackgroundPass = activeArLayer?.let { layer ->
+                        { passRenderer, passWidth, passHeight ->
+                            layer.renderCameraBackground(passRenderer, passWidth, passHeight)
+                        }
+                    },
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -4745,11 +4803,12 @@ class WorldRenderer(
             targetHeight = height,
             targetsHaveViewportSize = refractionPass.hasViewportSize &&
                 planarMirrorPass.hasViewportSize &&
+                waterPlanarReflectionPass.hasViewportSize &&
                 sceneDepthPass.hasViewportSize,
         ) { targetW, targetH ->
             // Unbind before resizing so no water, particle, or mirror MaterialInstance retains a
             // reference to a texture destroyed inside RefractionPass.resize(), SceneDepthPass.resize(),
-            // or PlanarMirrorPass.resize().
+            // PlanarMirrorPass.resize(), or WaterPlanarReflectionPass.resize().
             bindWaterRefractionMap(null)
             bindParticleSceneDepthMap(null)
             refractionPassActiveNow = false
@@ -4767,6 +4826,14 @@ class WorldRenderer(
             planarMirrorFramesSinceRedraw = 0
             planarMirrorLastMatrix = null
             planarMirrorPass.resize(targetW, targetH)
+            environmentRenderer.bindPlanarReflectionMap(null, null)
+            waterPlanarReflectionTargetValid = false
+            waterPlanarReflectionWasActive = false
+            waterPlanarReflectionLastWaterHeight = Float.NaN
+            waterPlanarReflectionLastPose = null
+            waterPlanarReflectionFramesSinceRedraw = 0
+            waterPlanarReflectionLastMatrix = null
+            waterPlanarReflectionPass.resize(targetW, targetH)
         }
     }
 
@@ -4908,7 +4975,47 @@ class WorldRenderer(
             structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
             moderateLoad = moderateLoad,
         )
-        val anyOffscreenSceneRedraw = redrawMonoRefraction || redrawLocalProbe || redrawMirror
+        val regionWaterHeight = environmentRenderer.currentRegionWaterHeight
+        val allowWaterPlanarReflection = postProcessingSupported &&
+            waterPlanarReflectionPass.hasViewportSize &&
+            FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
+                showWater = renderDebugFilter.showWater,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                pictureInPictureMode = pictureInPictureMode,
+                cameraZ = lastCameraPose.eye.z,
+                waterHeight = regionWaterHeight,
+                shadowDetail = effectiveShadowDetail,
+                batterySaver = effectiveBatterySaver,
+                gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+            )
+        val runWaterPlanarReflection = allowWaterPlanarReflection &&
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = lastCameraPose,
+                aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                waterHeight = regionWaterHeight,
+                near = CAMERA_NEAR,
+            )
+        val redrawWaterPlanarReflection = runWaterPlanarReflection &&
+            FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+                hasValidTarget = waterPlanarReflectionTargetValid &&
+                    waterPlanarReflectionPass.isReady &&
+                    waterPlanarReflectionLastMatrix != null,
+                wasActivePreviousFrame = waterPlanarReflectionWasActive,
+                framesSinceLastRedraw = waterPlanarReflectionFramesSinceRedraw,
+                previousWaterHeight = waterPlanarReflectionLastWaterHeight,
+                currentWaterHeight = regionWaterHeight,
+                previousPose = waterPlanarReflectionLastPose,
+                currentPose = lastCameraPose,
+                structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
+                moderateLoad = moderateLoad,
+            )
+        val anyOffscreenSceneRedraw =
+            redrawMonoRefraction || redrawLocalProbe || redrawMirror || redrawWaterPlanarReflection
         if (anyOffscreenSceneRedraw) {
             // Keep main-view depth unbound while any offscreen scene pass redraws so RefractionPass
             // never triggers a depth read-write feedback loop and probes/mirrors do not sample main depth.
@@ -4919,7 +5026,9 @@ class WorldRenderer(
             redrawRefraction = redrawMonoRefraction,
             redrawLocalProbe = redrawLocalProbe,
             redrawPlanarMirror = redrawMirror,
+            redrawWaterPlanarReflection = redrawWaterPlanarReflection,
             unbindRefraction = { bindWaterRefractionMap(null) },
+            unbindWaterPlanarReflection = { environmentRenderer.bindPlanarReflectionMap(null, null) },
             renderRefractionPass = {
                 if (runRefraction) {
                     if (redrawMonoRefraction) {
@@ -5087,6 +5196,70 @@ class WorldRenderer(
                     }
                 }
             },
+            renderWaterPlanarReflectionPass = {
+                // Dedicated half-res planar water reflection pass (WATER_LAYER, MIRROR_LAYER, and
+                // SCREEN_OVERLAY_LAYER excluded on pass view).
+                if (runWaterPlanarReflection) {
+                    if (redrawWaterPlanarReflection) {
+                        // Unbind before writing to prevent a read/write feedback loop.
+                        environmentRenderer.bindPlanarReflectionMap(null, null)
+                        val matrix = waterPlanarReflectionPass.render(
+                            renderer = renderer,
+                            mainCameraPose = lastCameraPose,
+                            fovYDegrees = fovDegrees.toDouble(),
+                            aspect = activeAspect,
+                            waterHeight = regionWaterHeight,
+                            cameraNear = CAMERA_NEAR,
+                            cameraFar = CAMERA_FAR,
+                        )
+                        if (matrix != null && waterPlanarReflectionPass.isReady) {
+                            val copied = matrix.copyOf()
+                            environmentRenderer.bindPlanarReflectionMap(
+                                texture = waterPlanarReflectionPass.texture,
+                                reflectionMatrix = copied,
+                                maxLod = waterPlanarReflectionPass.maxLod,
+                            )
+                            waterPlanarReflectionLastMatrix = copied
+                            waterPlanarReflectionTargetValid = true
+                            waterPlanarReflectionLastWaterHeight = regionWaterHeight
+                            waterPlanarReflectionLastPose = lastCameraPose
+                            waterPlanarReflectionFramesSinceRedraw = 0
+                            waterPlanarReflectionLastStructuralVersion = structuralVer
+                        } else {
+                            waterPlanarReflectionTargetValid = false
+                            waterPlanarReflectionLastMatrix = null
+                        }
+                    } else {
+                        waterPlanarReflectionFramesSinceRedraw++
+                        val cachedMatrix = waterPlanarReflectionLastMatrix
+                        if (cachedMatrix != null) {
+                            environmentRenderer.bindPlanarReflectionMap(
+                                texture = waterPlanarReflectionPass.texture,
+                                reflectionMatrix = cachedMatrix,
+                                maxLod = waterPlanarReflectionPass.maxLod,
+                            )
+                        }
+                    }
+                    waterPlanarReflectionWasActive = true
+                } else {
+                    environmentRenderer.bindPlanarReflectionMap(null, null)
+                    waterPlanarReflectionWasActive = false
+                    waterPlanarReflectionFramesSinceRedraw = 0
+                    if (FilamentRenderPolicy.shouldReleaseWaterPlanarReflectionTarget(
+                            shadowDetail = effectiveShadowDetail,
+                            deviceTier = deviceTier,
+                            powerPolicy = powerPolicy,
+                            allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+                            pictureInPictureMode = pictureInPictureMode,
+                        ) &&
+                        waterPlanarReflectionPass.isReady
+                    ) {
+                        waterPlanarReflectionPass.releaseTarget()
+                        waterPlanarReflectionTargetValid = false
+                        waterPlanarReflectionLastMatrix = null
+                    }
+                }
+            },
             bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
             renderMainView = {
                 val particleDepthDecision = resolveParticleSceneDepthPlan(
@@ -5116,6 +5289,9 @@ class WorldRenderer(
                     sceneDepthTexture = sceneDepthPass.depthTexture,
                 )
                 bindParticleSceneDepthMap(nextParticleDepth)
+                if (arCoreSessionActive) {
+                    arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
+                }
                 lookCompareDelegate.renderMainMonoViewWithOptionalSplitWipe(
                     renderer = renderer,
                     view = view,
@@ -5203,6 +5379,28 @@ class WorldRenderer(
         cachedDrawnTriangleCount = tris
     }
 
+    private fun computeTotalFrameDrawLoad(out: FilamentDrawLoadAccumulator = frameDrawLoad): FilamentDrawLoadAccumulator {
+        var particleCalls = weatherRenderer.activeDrawCalls
+        var particleTris = weatherRenderer.activeTriangleCount
+        for (i in 0 until particleBatches.size) {
+            val batch = particleBatches[i].batch
+            particleCalls += batch.activeDrawCalls
+            particleTris += batch.activeTriangleCount
+        }
+        return out.populate(
+            primAndAvatarDrawCalls = cachedDrawnDrawCalls,
+            primAndAvatarTriangles = cachedDrawnTriangleCount,
+            terrainDrawCalls = terrain.activeDrawCalls,
+            terrainTriangles = terrain.activeTriangleCount,
+            skyAndWaterDrawCalls = environmentRenderer.activeDrawCalls + waterPrimRenderer.activeDrawCalls,
+            skyAndWaterTriangles = environmentRenderer.activeTriangleCount + waterPrimRenderer.activeTriangleCount,
+            particleDrawCalls = particleCalls,
+            particleTriangles = particleTris,
+            hudDrawCalls = hudRenderer.activeDrawCalls,
+            hudTriangles = hudRenderer.activeTriangleCount,
+        )
+    }
+
     private fun estimateShadowAndPassBufferBytes(): Long {
         var bytes = 0L
         if (stats.sunShadowsActive) {
@@ -5236,6 +5434,10 @@ class WorldRenderer(
             val mw = (viewportWidth / 2L).coerceAtLeast(1L)
             val mh = (viewportHeight / 2L).coerceAtLeast(1L)
             bytes += mw * mh * 4L
+        }
+        if (waterPlanarReflectionPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
+            val (ww, wh) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
+            bytes += ww.toLong() * wh.toLong() * 8L
         }
         return bytes
     }
@@ -5542,6 +5744,14 @@ class WorldRenderer(
         planarMirrorFramesSinceRedraw = 0
         planarMirrorLastMatrix = null
         planarMirrorPass.resize(width, height)
+        environmentRenderer.bindPlanarReflectionMap(null, null)
+        waterPlanarReflectionTargetValid = false
+        waterPlanarReflectionWasActive = false
+        waterPlanarReflectionLastWaterHeight = Float.NaN
+        waterPlanarReflectionLastPose = null
+        waterPlanarReflectionFramesSinceRedraw = 0
+        waterPlanarReflectionLastMatrix = null
+        waterPlanarReflectionPass.resize(width, height)
         monoOffscreenTargetSize.recordSize(width, height)
         // Defer stereo left/right refraction targets until stereo VR preview is actually active.
         stereoRefractionWidth = 0
@@ -5685,12 +5895,17 @@ class WorldRenderer(
                         PlanarMirrorPassScope.renderPanoramaPass(
                             unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
                             renderPanoramaView = {
-                                WaterRefractionPassScope.renderPanoramaPass(
-                                    unbindRefraction = {
-                                        bindWaterRefractionMap(null)
-                                        bindParticleSceneDepthMap(null)
+                                WaterPlanarReflectionPassScope.renderPanoramaPass(
+                                    unbindWaterPlanarReflection = { unbindWaterPlanarReflectionForNonMonoPass() },
+                                    renderPanoramaView = {
+                                        WaterRefractionPassScope.renderPanoramaPass(
+                                            unbindRefraction = {
+                                                bindWaterRefractionMap(null)
+                                                bindParticleSceneDepthMap(null)
+                                            },
+                                            renderPanoramaView = { renderer.render(view) },
+                                        )
                                     },
-                                    renderPanoramaView = { renderer.render(view) },
                                 )
                             },
                         )
@@ -5781,7 +5996,10 @@ class WorldRenderer(
                             )
                         var runRightRefraction = false
                         PlanarMirrorPassScope.renderStereoPass(
-                            unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
+                            unbindPlanarMirror = {
+                                unbindPlanarMirrorForNonMonoPass()
+                                unbindWaterPlanarReflectionForNonMonoPass()
+                            },
                             renderStereoEyes = {
                                 view.viewport = Viewport(0, 0, halfW, viewportHeight)
                                 camera.lookAt(
@@ -6065,6 +6283,7 @@ class WorldRenderer(
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
+        val drawLoad = computeTotalFrameDrawLoad()
         PostFrameGovernorReconciliation.recordRenderedTelemetry(
             frameTelemetry = frameTelemetry,
             frameResult = frameResult,
@@ -6072,8 +6291,8 @@ class WorldRenderer(
             avatarSkinNanos = frameAvatarSkinPhaseNs,
             uiNanos = frameUiPhaseNs,
             swapNanos = frameSwapPhaseNs,
-            drawCalls = cachedDrawnDrawCalls,
-            triangleCount = cachedDrawnTriangleCount,
+            drawCalls = drawLoad.drawCalls,
+            triangleCount = drawLoad.triangleCount,
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
@@ -7010,6 +7229,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         val keep = HashSet<Long>()
@@ -7677,6 +7897,7 @@ class WorldRenderer(
                 sceneRemoveBatch.flushRemoveAndDestroy(
                     removeBatch = { entities -> scene.removeEntities(entities) },
                     destroyEntity = { ent ->
+                        if (rm.hasComponent(ent)) rm.destroy(ent)
                         engine.destroyEntity(ent)
                         EntityManager.get().destroy(ent)
                     },
@@ -8189,6 +8410,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         ownerTransformCache.beginFrame()
@@ -9889,7 +10111,12 @@ class WorldRenderer(
         }
         val b = RenderableManager.Builder(faceIndices.size)
         if (d.isGpuSkinned && d.boneCount > 0) {
-            b.skinning(d.boneCount)
+            val sb = d.skinningBuffer
+            if (sb != null) {
+                b.skinning(sb, d.boneCount, 0)
+            } else {
+                b.skinning(d.boneCount)
+            }
         }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
@@ -9953,6 +10180,7 @@ class WorldRenderer(
             destroyCompanionEntity = { ent ->
                 if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
                 d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
                 engine.destroyEntity(ent)
                 EntityManager.get().destroy(ent)
             },
@@ -9986,7 +10214,7 @@ class WorldRenderer(
                 tm.setTransform(tm.getInstance(ent), d.tx)
             },
             syncSkinningBones = { ent ->
-                if (d.isGpuSkinned && d.boneCount > 0) {
+                if (d.isGpuSkinned && d.boneCount > 0 && (d.skinningBuffer == null || ent == d.entity)) {
                     val fallbackScaleZ = if (o.isAvatar) {
                         o.scale.z
                     } else {
@@ -11584,9 +11812,17 @@ class WorldRenderer(
             isMirror = isMirror,
             hud = hud,
         )
+        val skinningBuffer = if (isGpuSkinned && boneCount > 0) {
+            SkinningBuffer.Builder()
+                .boneCount(boneCount)
+                .initialize(true)
+                .build(engine)
+        } else {
+            null
+        }
         val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
-        if (isGpuSkinned && boneCount > 0) {
-            b.skinning(boneCount)
+        if (skinningBuffer != null) {
+            b.skinning(skinningBuffer, boneCount, 0)
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
@@ -11617,8 +11853,8 @@ class WorldRenderer(
             blendEntity = EntityManager.get().create()
             tm.create(blendEntity)
             val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
-            if (isGpuSkinned && boneCount > 0) {
-                bb.skinning(boneCount)
+            if (skinningBuffer != null) {
+                bb.skinning(skinningBuffer, boneCount, 0)
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
@@ -11657,6 +11893,7 @@ class WorldRenderer(
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
+            skinningBuffer = skinningBuffer,
             activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
             isSelfAvatar = isSelfAvatar,
@@ -13179,16 +13416,32 @@ class WorldRenderer(
 
     internal fun destroyDrawn(d: Drawn) {
         touchDrawnTextures(d)
-        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntities(d.entity, d.blendEntity) { ent ->
-            if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
-            d.owner.remove(ent)
-            engine.destroyEntity(ent)
-            EntityManager.get().destroy(ent)
-        }
+        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
+            primaryEntity = d.entity,
+            blendEntity = d.blendEntity,
+            destroyEntity = { ent ->
+                if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
+                d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            },
+            destroySkinningBuffer = {
+                destroyDrawnSkinningBuffer(d)
+            },
+        )
         finishDestroyDrawn(d)
     }
 
+    private fun destroyDrawnSkinningBuffer(d: Drawn) {
+        d.skinningBuffer?.let { sb ->
+            d.skinningBuffer = null
+            engine.destroySkinningBuffer(sb)
+        }
+    }
+
     private fun finishDestroyDrawn(d: Drawn) {
+        destroyDrawnSkinningBuffer(d)
         d.blendEntity = 0
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
@@ -13288,6 +13541,17 @@ class WorldRenderer(
         planarMirrorWasActive = false
         planarMirrorLastLocalId = null
         planarMirrorFramesSinceRedraw = 0
+    }
+
+    /**
+     * Unbind the mono planar water reflection map and reset frame-tracking state before non-mono
+     * renders (360° panorama cubemap captures and stereoscopic dual-eye previews) so region water
+     * falls back smoothly to sky cubemap reflections instead of projecting a frozen mono frame.
+     */
+    private fun unbindWaterPlanarReflectionForNonMonoPass() {
+        environmentRenderer.bindPlanarReflectionMap(null, null)
+        waterPlanarReflectionWasActive = false
+        waterPlanarReflectionFramesSinceRedraw = 0
     }
 
     private fun applyReadyReflections() {
@@ -13688,13 +13952,16 @@ class WorldRenderer(
         val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
         val backdropVisualsChanged =
-            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+            appliedStudioBackdrop != mode ||
+                appliedTransparentPassthrough != transparentActive ||
+                appliedArCoreBackdrop != arCoreBackdropActive
         if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
         if (backdropVisualsChanged) {
             appliedStudioBackdrop = mode
             appliedTransparentPassthrough = transparentActive
+            appliedArCoreBackdrop = arCoreBackdropActive
 
             if (transparentActive) {
                 val prev = studioSkybox
@@ -13712,10 +13979,14 @@ class WorldRenderer(
                 studioSkybox = null
                 scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
-                view.blendMode = View.BlendMode.OPAQUE
+                // Dual-view ARCore HDR passthrough: Pass 1 renders the opaque un-post-processed
+                // camera background View; Pass 2 composites this HDR post-processed View with
+                // TRANSLUCENT blendMode and clear = false so 3D geometry and shadow catchers
+                // alpha-composite over un-shifted camera pixels.
+                view.blendMode = View.BlendMode.TRANSLUCENT
                 renderer.clearOptions = Renderer.ClearOptions().apply {
-                    clear = true
-                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
                     discard = true
                 }
             } else {
@@ -13784,6 +14055,7 @@ class WorldRenderer(
             val startResult = bridge.ensureStartedBounded(
                 initialWidth = viewportWidth,
                 initialHeight = viewportHeight,
+                lightEstimationEnabled = arCoreLiveLightMatchRequested,
             )
             if (startResult is ArCoreBridgeStepResult.Failed) {
                 teardownArCorePassthroughResources()
@@ -13958,15 +14230,18 @@ class WorldRenderer(
             appliedSunShadowCaster = nextShadowCaster
             appliedSunIntensity = estimate.intensityLux
         }
-        val _ = ibl.updateReflections(
-            engine = engine,
-            scene = scene,
-            reflections = activeLocalProbeTexture ?: reflections.reflections,
-            shOverride = estimate.shCoefficients,
-            transitionSeconds = 0f,
-            dtSeconds = dtSeconds,
-            minRebuildIntervalSeconds = IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS,
-        )
+        if (effectiveDynamicSkyIbl && currentPowerLoadPolicy().allowDynamicIblRebuilds) {
+            if (ibl.updateThrottledShOverride(
+                    engine = engine,
+                    scene = scene,
+                    reflections = activeLocalProbeTexture ?: reflections.reflections,
+                    shOverride = estimate.shCoefficients,
+                    dtSeconds = dtSeconds,
+                )
+            ) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
+        }
         arCoreLightingOverrideActive = true
     }
 
@@ -14558,8 +14833,12 @@ class WorldRenderer(
         applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
-        ssr.enabled = profile.ssrEnabled
-        if (profile.ssrEnabled) {
+        val effectiveSsrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+            profileSsrEnabled = profile.ssrEnabled,
+            usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+        )
+        ssr.enabled = effectiveSsrEnabled
+        if (effectiveSsrEnabled) {
             ssr.thickness = profile.ssrThickness
             ssr.bias = profile.ssrBias
             ssr.maxDistance = profile.ssrMaxDistance
@@ -14659,7 +14938,7 @@ class WorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
-        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
+        val effectiveMaxParticles = if (griefPanicShieldActive || safeArrivalOverrideActive) 0 else effectsBudget.maxParticles
         val activeCubemap = activeFrameCubemapToken.pose
         val eyeX = activeCubemap?.eye?.x ?: camPos[0]
         val eyeY = activeCubemap?.eye?.y ?: camPos[1]
@@ -15081,6 +15360,16 @@ class WorldRenderer(
         destroyCategoryBeaconResources()
         destroyParticleBatches()
         weatherRenderer.destroy()
+        val _ = trimArCorePassthroughResources(
+            tier = tier,
+            arCoreSessionActive = arCoreSessionActive,
+            hasSceneLayer = arCoreSceneLayer != null,
+            deactivateActiveSession = ::teardownArCorePassthroughResources,
+            destroySceneLayer = {
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+            },
+        )
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
@@ -15147,6 +15436,15 @@ class WorldRenderer(
                     planarMirrorFramesSinceRedraw = 0
                 },
                 releasePlanarMirrorTarget = { planarMirrorPass.releaseTarget() },
+                unbindWaterPlanarReflection = {
+                    environmentRenderer.bindPlanarReflectionMap(null, null)
+                    waterPlanarReflectionTargetValid = false
+                    waterPlanarReflectionWasActive = false
+                    waterPlanarReflectionLastWaterHeight = Float.NaN
+                    waterPlanarReflectionLastMatrix = null
+                    waterPlanarReflectionFramesSinceRedraw = 0
+                },
+                releaseWaterPlanarReflectionTarget = { waterPlanarReflectionPass.releaseTarget() },
                 hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!dynamicSkyIbl && ibl.installed),
                 restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                 hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
@@ -15300,6 +15598,22 @@ class WorldRenderer(
                 planarMirrorPass.releaseTarget()
                 planarMirrorTargetValid = false
                 planarMirrorLastMatrix = null
+            }
+        }
+        if (FilamentRenderPolicy.shouldReleaseWaterPlanarReflectionTarget(
+                shadowDetail = effectiveShadowDetail,
+                deviceTier = nextTier,
+                powerPolicy = powerPolicy,
+                pictureInPictureMode = pictureInPictureMode,
+            )
+        ) {
+            environmentRenderer.bindPlanarReflectionMap(null, null)
+            waterPlanarReflectionWasActive = false
+            waterPlanarReflectionFramesSinceRedraw = 0
+            if (waterPlanarReflectionPass.isReady) {
+                waterPlanarReflectionPass.releaseTarget()
+                waterPlanarReflectionTargetValid = false
+                waterPlanarReflectionLastMatrix = null
             }
         }
         val recorder = videoRecorder
@@ -15999,6 +16313,7 @@ class WorldRenderer(
                     splitSpecularGpuCache.destroy()
                 }
                 planarMirrorPass.destroy()
+                waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
                 gpuTextures.destroy()
                 pendingHdrCapture.getAndSet(null)?.let { req ->
@@ -17009,6 +17324,29 @@ inline fun disarmArmedReplayOnDeviceTierChange(
         recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
         disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
+}
+
+/**
+ * Pure-Kotlin memory-trim teardown helper for ARCore passthrough GPU resources executed by
+ * [WorldRenderer.drainPendingTrim]. Always destroys the scene layer when passthrough is inactive
+ * (`!arCoreSessionActive`), and under [MemoryTrimTier.AGGRESSIVE] deactivates an active session
+ * before releasing the layer so OES textures, materials, and geometry buffers are reclaimed.
+ */
+internal inline fun trimArCorePassthroughResources(
+    tier: MemoryTrimTier,
+    arCoreSessionActive: Boolean,
+    hasSceneLayer: Boolean,
+    deactivateActiveSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+): Boolean {
+    if (tier.isAggressive && arCoreSessionActive) {
+        deactivateActiveSession()
+    }
+    val shouldDestroyLayer = hasSceneLayer && (!arCoreSessionActive || tier.isAggressive)
+    if (shouldDestroyLayer) {
+        destroySceneLayer()
+    }
+    return shouldDestroyLayer
 }
 
 /**

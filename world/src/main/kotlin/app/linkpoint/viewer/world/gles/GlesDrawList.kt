@@ -385,6 +385,39 @@ data class GlesInstanceBatch<T>(
 }
 
 /**
+ * Reusable scratch workspace for [GlesDrawListPlanner.planOpaqueInstanceBatchesInto] so offscreen
+ * opaque passes (such as the planar mirror pass) can plan static instancing batches without
+ * per-frame collection allocations.
+ */
+internal class GlesOpaqueBatchScratch<T> {
+    val batches: ArrayList<GlesInstanceBatch<T>> = ArrayList(256)
+    internal val groupMap: LinkedHashMap<Any, ArrayList<GlesDrawItem<T>>> = LinkedHashMap(128)
+    internal val bucketPool: ArrayList<ArrayList<GlesDrawItem<T>>> = ArrayList(128)
+    internal var poolCursor: Int = 0
+
+    fun reset() {
+        batches.clear()
+        for (i in 0 until poolCursor) {
+            bucketPool[i].clear()
+        }
+        poolCursor = 0
+        groupMap.clear()
+    }
+
+    internal fun acquireGroupList(): ArrayList<GlesDrawItem<T>> {
+        if (poolCursor < bucketPool.size) {
+            val list = bucketPool[poolCursor++]
+            list.clear()
+            return list
+        }
+        val list = ArrayList<GlesDrawItem<T>>(8)
+        bucketPool += list
+        poolCursor++
+        return list
+    }
+}
+
+/**
  * Reusable scratch workspace for [GlesDrawListPlanner.planShadowInstanceBatchesInto] so sun shadow
  * batch planning avoids per-frame array/buffer allocations.
  */
@@ -449,22 +482,31 @@ internal fun <T> filterDrawItemsForMainPass(
  * Populates reusable [out] with opaque draw items eligible for the mirrored planar water
  * reflection pass:
  * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
- * - Keeps rigged items and items without finite [GlesDrawItem.worldBoundingRadius] conservatively.
- * - Tests remaining static opaque items against [reflectionCuller] when provided.
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items), even if rigged or unbounded.
+ * - Keeps remaining main-pass rigged items and items without finite [GlesDrawItem.worldBoundingRadius]
+ *   conservatively, and tests static main-pass opaque items against [reflectionCuller] when provided.
  */
 internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     opaqueItems: List<GlesDrawItem<T>>,
     reflectionCuller: FrustumCuller?,
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
     out.clear()
     for (i in opaqueItems.indices) {
         val item = opaqueItems[i]
+        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+            if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
+                out += item
+            }
+            continue
+        }
         val radius = item.worldBoundingRadius
         val keep =
-            (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) ||
+            reflectionCuller == null ||
                 item.isRigged ||
                 !radius.isFinite() ||
                 item.modelMatrix.size < 15 ||
@@ -882,6 +924,64 @@ object GlesDrawListPlanner {
         }
         flushBand()
         return result
+    }
+
+    /**
+     * Allocation-reusing variant of [planOpaqueInstanceBatches] backed by [scratch] for offscreen
+     * opaque passes (such as the planar mirror reflection pass).
+     */
+    internal fun <T> planOpaqueInstanceBatchesInto(
+        opaqueItems: List<GlesDrawItem<T>>,
+        scratch: GlesOpaqueBatchScratch<T>,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        scratch.reset()
+        if (opaqueItems.isEmpty()) return scratch.batches
+        val cap = maxInstancesPerBatch.coerceIn(MIN_INSTANCES_PER_BATCH, MAX_INSTANCES_PER_BATCH)
+        val outBatches = scratch.batches
+        val bandGroups = scratch.groupMap
+        var bandProgramId: GlesShaderProgramId? = null
+        var bandMasked = false
+        var bandDepthBucket = -1
+
+        fun flushBand() {
+            val progId = bandProgramId ?: return
+            if (bandGroups.isEmpty()) return
+            for (group in bandGroups.values) {
+                emitChunkedBatches(progId, group, cap, outBatches)
+            }
+            bandGroups.clear()
+        }
+
+        for (i in opaqueItems.indices) {
+            val item = opaqueItems[i]
+            val progId = resolveProgramId(item)
+            if (!isEligibleForStaticInstancing(item)) {
+                flushBand()
+                bandProgramId = null
+                val single = scratch.acquireGroupList()
+                single += item
+                outBatches += GlesInstanceBatch(programId = progId, items = single)
+                continue
+            }
+            val masked = item.alphaCutoff > 0f
+            val depthBucket = quantizeOpaqueDepthBucket(item.distSq)
+            if (bandProgramId != progId || bandMasked != masked || bandDepthBucket != depthBucket) {
+                flushBand()
+                bandProgramId = progId
+                bandMasked = masked
+                bandDepthBucket = depthBucket
+            }
+            val key = colorBatchKey(progId, item)
+            var list = bandGroups[key]
+            if (list == null) {
+                list = scratch.acquireGroupList()
+                bandGroups[key] = list
+            }
+            list += item
+        }
+        flushBand()
+        return outBatches
     }
 
     /**

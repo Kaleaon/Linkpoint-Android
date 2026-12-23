@@ -1153,4 +1153,84 @@ class TextureFetcherConcurrencyTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun concurrentRawDownloadsForSameTextureIdIncrementCoalescedJoins(): Unit = runBlocking {
+        val httpStarted = CompletableDeferred<Unit>()
+        val releaseHttp = CompletableDeferred<Unit>()
+        val httpCallCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCallCount.incrementAndGet()
+                val _ = httpStarted.complete(Unit)
+                releaseHttp.await()
+                return HttpResponse(200, rev5Bytes)
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+            )
+            val id = UUID.randomUUID()
+            val winnerDone = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = id,
+                    targetMaxDimension = 128,
+                    onReady = { val _ = winnerDone.complete(Unit) },
+                    onFailed = { err -> val _ = winnerDone.completeExceptionally(err) },
+                ),
+            )
+            withTimeout(5_000L) { httpStarted.await() }
+
+            // Launch a second decode with a different TextureUsage for the same texture UUID so it
+            // enters fetchRawBytes and coalesces onto the in-flight raw HTTP download.
+            val joinerDone = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = id,
+                    targetMaxDimension = 128,
+                    usage = app.linkpoint.core.image.TextureUsage.LINEAR_DATA,
+                    onReady = { val _ = joinerDone.complete(Unit) },
+                    onFailed = { err -> val _ = joinerDone.completeExceptionally(err) },
+                ),
+            )
+            withTimeout(5_000L) {
+                while (fetcher.telemetrySnapshot().coalescedJoins < 1L) {
+                    kotlinx.coroutines.yield()
+                }
+            }
+            val _ = releaseHttp.complete(Unit)
+
+            withTimeout(5_000L) {
+                winnerDone.await()
+                joinerDone.await()
+            }
+            assertEquals("Only one HTTP GET should run for coalesced raw texture callers", 1, httpCallCount.get())
+            assertTrue(
+                "Coalesced raw download must increment coalescedJoins (got ${fetcher.telemetrySnapshot().coalescedJoins})",
+                fetcher.telemetrySnapshot().coalescedJoins >= 1L,
+            )
+        } finally {
+            val _ = releaseHttp.complete(Unit)
+            scope.cancel()
+        }
+    }
 }

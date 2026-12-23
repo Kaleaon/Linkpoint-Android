@@ -272,6 +272,7 @@ class HudOverlayLayoutSettingsTest {
         assertFalse(defaults.performanceMonitorEnabled)
         assertFalse(defaults.showRenderStats)
         assertFalse(defaults.showLagMeter)
+        assertFalse(defaults.showInlineCamGfxOverlay)
         assertFalse(defaults.showPerformanceOverlays)
         assertTrue(defaults.allPrimaryClustersVisible)
         assertFalse(defaults.hasHiddenPrimaryClusters)
@@ -295,12 +296,14 @@ class HudOverlayLayoutSettingsTest {
         prefs.performanceMonitorEnabled = true
         prefs.showRenderStats = true
         prefs.showLagMeter = true
+        prefs.hudShowInlineCamGfxOverlay = true
 
         // Verify legacy key names remain intact for backward compatibility
         assertEquals(true, sp.data["minimap_visible"])
         assertEquals(true, sp.data["performance_monitor_enabled"])
         assertEquals(true, sp.data["show_render_stats"])
         assertEquals(true, sp.data["show_lag_meter"])
+        assertEquals(true, sp.data[Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY])
 
         // Cold restart with fresh Prefs instance over same backing store
         val restarted = Prefs(sp).hudClusterVisibilitySettings
@@ -312,15 +315,17 @@ class HudOverlayLayoutSettingsTest {
         assertTrue(restarted.performanceMonitorEnabled)
         assertTrue(restarted.showRenderStats)
         assertTrue(restarted.showLagMeter)
+        assertTrue(restarted.showInlineCamGfxOverlay)
         assertTrue(restarted.showPerformanceOverlays)
         assertTrue(restarted.hasHiddenPrimaryClusters)
 
-        // One-tap Show All restores primary clusters while preserving opt-in Minimap and Performance flags
+        // One-tap Show All restores primary clusters while preserving opt-in Minimap, Performance, and Inline CAM/GFX flags
         val restoredPrimary = restarted.withAllPrimaryClustersShown()
         assertTrue(restoredPrimary.allPrimaryClustersVisible)
         assertFalse(restoredPrimary.hasHiddenPrimaryClusters)
         assertTrue(restoredPrimary.showMiniMap)
         assertTrue(restoredPrimary.showPerformanceOverlays)
+        assertTrue(restoredPrimary.showInlineCamGfxOverlay)
     }
 
     @Test
@@ -330,6 +335,7 @@ class HudOverlayLayoutSettingsTest {
             Prefs.KEY_HUD_SHOW_MOVEMENT_PAD,
             Prefs.KEY_HUD_SHOW_ACTION_CLUSTER,
             Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR,
+            Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY,
         )
         for (key in keys) {
             assertFalse("Key '$key' must not be excluded", PrefsKeyRegistry.isExcludedKey(key))
@@ -349,6 +355,7 @@ class HudOverlayLayoutSettingsTest {
             performanceMonitorEnabled = true,
             showRenderStats = false,
             showLagMeter = true,
+            showInlineCamGfxOverlay = true,
         )
 
         val backup = sourcePrefs.exportSettingsBackup(appVersion = "test")
@@ -372,6 +379,7 @@ class HudOverlayLayoutSettingsTest {
         assertTrue(afterReset.showMovementPad)
         assertTrue(afterReset.showActionCluster)
         assertTrue(afterReset.showBottomChatBar)
+        assertFalse(afterReset.showInlineCamGfxOverlay)
     }
 
     @Test

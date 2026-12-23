@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +58,8 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -145,6 +146,7 @@ fun VisualLensCropOverlay(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            sound = if (playCancelInteractionSound) UiInteractionSound.DRAWER_CLOSE else null,
             onInvoke = { currentOnCancel() },
         ),
     )
@@ -374,9 +376,9 @@ fun VisualLensCropOverlay(
 
         // Top instructional header.
         val density = look.densityTokens
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .viewportOverlayTopSafeAreaPadding()
@@ -404,9 +406,9 @@ fun VisualLensCropOverlay(
         }
 
         // Bottom single-pointer adjustment and action bar.
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .viewportOverlayBottomSafeAreaPadding()

@@ -121,10 +121,16 @@ data class OxpArchive(
     val creationDateIso: String = Instant.now().toString(),
     val linkset: List<OxpPrim>,
     val assets: Map<UUID, OxpBundledAsset> = emptyMap(),
+    val legacyMaterials: Map<UUID, LegacyMaterial> = emptyMap(),
+    val coordinateSpace: String? = null,
 ) {
     /** Index of the root prim within [linkset], defaulting to 0. */
     val rootIndex: Int
         get() = linkset.indexOfFirst { it.isRoot }.takeIf { it >= 0 } ?: 0
+
+    /** True when the archive explicitly declares region-space prim coordinates in `manifest.xml`. */
+    val hasRegionCoordinateSpace: Boolean
+        get() = coordinateSpace.equals(OxpArchiveCodec.COORDINATE_SPACE_REGION, ignoreCase = true)
 
     /** Compute asset-type counts across the archive's prims, contents, and bundled payloads. */
     fun summarize(): OxpAssetSummary {
@@ -243,6 +249,8 @@ object OxpArchiveCodec {
     const val DEFAULT_CLIENT_NAME: String = "Linkpoint-Android"
     const val MANIFEST_ENTRY: String = "manifest.xml"
     const val ASSETS_PREFIX: String = "assets/"
+    const val COORDINATE_SPACE_KEY: String = "coordinate_space"
+    const val COORDINATE_SPACE_REGION: String = "region"
 
     // Decompression safety limits matching PrimforgeProjectCodec.kt:L118-L150
     const val MAX_ZIP_ENTRIES: Int = 10_000
@@ -301,8 +309,21 @@ object OxpArchiveCodec {
         else -> -1
     }
 
-    /** Encode [archive] into a compressed Firestorm `.oxp` v2 LLSD ZIP archive. */
-    fun write(archive: OxpArchive, output: OutputStream): OxpWriteResult {
+    /** Encode [archive] into a compressed Firestorm `.oxp` v2 LLSD ZIP archive, enforcing [limits]. */
+    fun write(
+        archive: OxpArchive,
+        output: OutputStream,
+        limits: OxpReadLimits = OxpReadLimits(),
+    ): OxpWriteResult {
+        if (archive.linkset.size > limits.maxPrims) {
+            throw OxpCodecException(
+                OxpParseFailure.PrimLimitExceeded(
+                    primCount = archive.linkset.size,
+                    maxPrims = limits.maxPrims,
+                ),
+            )
+        }
+
         val assetMetaMap = LinkedHashMap<String, Any?>()
         val sortedAssetIds = archive.assets.keys.sortedBy { it.toString() }
         val resolvedAssets = ArrayList<Pair<String, OxpBundledAsset>>(sortedAssetIds.size)
@@ -322,6 +343,11 @@ object OxpArchiveCodec {
             )
         }
 
+        val totalEntries = 1 + resolvedAssets.size
+        if (totalEntries > limits.maxEntries) {
+            throw OxpCodecException(OxpParseFailure.ZipEntryLimitExceeded(limits.maxEntries))
+        }
+
         val manifestMap = linkedMapOf<String, Any?>(
             "format_version" to OXP_FORMAT_VERSION,
             "client" to archive.client.ifBlank { DEFAULT_CLIENT_NAME },
@@ -333,8 +359,52 @@ object OxpArchiveCodec {
             "linkset" to archive.linkset.map(::encodePrim),
             "assets" to assetMetaMap,
         )
+        if (archive.legacyMaterials.isNotEmpty()) {
+            val legacyMaterialsMap = LinkedHashMap<String, Any?>(archive.legacyMaterials.size)
+            for (matId in archive.legacyMaterials.keys.sortedBy { it.toString() }) {
+                legacyMaterialsMap[matId.toString()] = LegacyMaterialCodec.encodeMaterialMap(
+                    archive.legacyMaterials.getValue(matId),
+                )
+            }
+            manifestMap["legacy_materials"] = legacyMaterialsMap
+        }
+        archive.coordinateSpace?.trim()?.takeIf { it.isNotBlank() }?.let { space ->
+            manifestMap[COORDINATE_SPACE_KEY] = space
+        }
 
         val manifestBytes = Llsd.toXml(manifestMap).toByteArray(Charsets.UTF_8)
+        if (manifestBytes.size.toLong() > limits.maxEntryBytes) {
+            throw OxpCodecException(
+                OxpParseFailure.EntrySizeLimitExceeded(
+                    entryName = MANIFEST_ENTRY,
+                    maxEntryBytes = limits.maxEntryBytes,
+                ),
+            )
+        }
+        var totalUncompressedBytes = manifestBytes.size.toLong()
+        if (totalUncompressedBytes > limits.maxTotalUncompressedBytes) {
+            throw OxpCodecException(
+                OxpParseFailure.TotalSizeLimitExceeded(limits.maxTotalUncompressedBytes),
+            )
+        }
+        for ((path, asset) in resolvedAssets) {
+            val entryBytes = asset.bytes.size.toLong()
+            if (entryBytes > limits.maxEntryBytes) {
+                throw OxpCodecException(
+                    OxpParseFailure.EntrySizeLimitExceeded(
+                        entryName = path,
+                        maxEntryBytes = limits.maxEntryBytes,
+                    ),
+                )
+            }
+            totalUncompressedBytes += entryBytes
+            if (totalUncompressedBytes > limits.maxTotalUncompressedBytes) {
+                throw OxpCodecException(
+                    OxpParseFailure.TotalSizeLimitExceeded(limits.maxTotalUncompressedBytes),
+                )
+            }
+        }
+
         val countingOut = CountingOutputStream(output)
         ZipOutputStream(countingOut).use { zos ->
             writeZipEntry(zos, MANIFEST_ENTRY, manifestBytes)
@@ -352,9 +422,12 @@ object OxpArchiveCodec {
     }
 
     /** Convenience overload writing to an in-memory [ByteArray]. */
-    fun writeToBytes(archive: OxpArchive): ByteArray {
+    fun writeToBytes(
+        archive: OxpArchive,
+        limits: OxpReadLimits = OxpReadLimits(),
+    ): ByteArray {
         val out = ByteArrayOutputStream()
-        val _ = write(archive, out)
+        val _ = write(archive, out, limits)
         return out.toByteArray()
     }
 
@@ -445,7 +518,8 @@ object OxpArchiveCodec {
         val description = (root["description"] as? String).orEmpty()
         val author = (root["author"] as? String).orEmpty()
         val gridName = (root["grid"] as? String).orEmpty()
-        val client = (root["client"] as? String).orEmpty().ifBlank { DEFAULT_CLIENT_NAME }
+        val client = (root["client"] as? String)?.trim().orEmpty()
+        val coordinateSpace = (root[COORDINATE_SPACE_KEY] as? String)?.trim()?.takeIf { it.isNotBlank() }
         val creationDateIso = when (val rawDate = root["creation_date"]) {
             is LlsdDate -> rawDate.iso
             is String -> rawDate
@@ -502,6 +576,14 @@ object OxpArchiveCodec {
             )
         }
 
+        val legacyMaterials = LinkedHashMap<UUID, LegacyMaterial>()
+        val rawLegacyMaterials = root["legacy_materials"].asLlsdMap().orEmpty()
+        for ((key, rawMat) in rawLegacyMaterials) {
+            val matId = parseUuidOrNull(key) ?: continue
+            val matMap = rawMat.asLlsdMap() ?: continue
+            legacyMaterials[matId] = LegacyMaterialCodec.decodeMaterialMap(matMap)
+        }
+
         return OxpArchive(
             formatVersion = formatVersion,
             name = archiveName,
@@ -512,6 +594,8 @@ object OxpArchiveCodec {
             creationDateIso = creationDateIso,
             linkset = prims,
             assets = assets,
+            legacyMaterials = legacyMaterials,
+            coordinateSpace = coordinateSpace,
         )
     }
 

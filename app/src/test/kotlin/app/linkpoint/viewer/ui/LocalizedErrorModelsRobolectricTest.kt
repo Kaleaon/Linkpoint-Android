@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.result.ActivityResultRegistry
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
@@ -199,20 +195,8 @@ class LocalizedErrorModelsRobolectricTest {
 
         app.host.chatDrafts.clear(ChatDraftKey.Local)
 
-        val registryOwner = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(
-                    requestCode: Int,
-                    contract: ActivityResultContract<I, O>,
-                    input: I,
-                    options: ActivityOptionsCompat?,
-                ) {
-                    // No-op in unit test.
-                }
-            }
-        }
-
         composeRule.setContent {
+            val registryOwner = requireNotNull(LocalActivityResultRegistryOwner.current)
             CompositionLocalProvider(
                 LocalContext provides deContext,
                 LocalActivityResultRegistryOwner provides registryOwner,

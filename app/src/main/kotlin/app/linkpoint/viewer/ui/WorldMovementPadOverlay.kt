@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,17 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -62,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -71,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
 internal fun shouldShowWorldMovementPadOverlay(
@@ -177,11 +172,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     modifier = Modifier
                         .size(movementButtonSize)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .border(
-                            width = layout.borderWidth.coerceAtLeast(1.dp),
-                            color = cs.outlineVariant.copy(alpha = 0.7f),
-                            shape = look.buttonShape,
-                        )
+                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.7f), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                         .testTag("world_movement_reveal_button"),
                 ) {
                     Icon(
@@ -212,11 +203,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .border(
-                                width = layout.borderWidth.coerceAtLeast(1.dp),
-                                color = cs.outlineVariant.copy(alpha = 0.7f),
-                                shape = look.buttonShape,
-                            )
+                            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.7f), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
@@ -290,13 +277,13 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         modifier = Modifier
                             .size(movementButtonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .border(
-                                width = layout.borderWidth.coerceAtLeast(1.dp),
+                            .themedBorder(
                                 color = if (isStrafe) {
                                     cs.primary.copy(alpha = 0.7f)
                                 } else {
                                     cs.outlineVariant.copy(alpha = 0.7f)
                                 },
+                                width = layout.borderWidth.coerceAtLeast(1.dp),
                                 shape = look.buttonShape,
                             )
                             .semantics {
@@ -335,7 +322,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_movement_hide_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.world_movement_hide_cd),
                             modifier = Modifier.size(20.dp),
                         )
@@ -407,10 +394,10 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     Column(
                         modifier = Modifier.testTag("world_dpad"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         DirectionalPadButton(
-                            icon = Icons.Filled.KeyboardArrowUp,
+                            icon = LinkpointIcons.Nav.ChevronUp,
                             label = stringResource(R.string.world_touch_joystick_action_forward),
                             interactionSource = fwdInteraction,
                             onStepClick = { onPulseForwardStep(1) },
@@ -420,14 +407,14 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 DirectionalPadButton(
                                     icon = if (isDpadStrafeMode) {
                                         Icons.Filled.KeyboardDoubleArrowLeft
                                     } else {
-                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                                        LinkpointIcons.Nav.ChevronLeft
                                     },
                                     label = stringResource(
                                         if (isDpadStrafeMode) {
@@ -465,7 +452,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                                     icon = if (isDpadStrafeMode) {
                                         Icons.Filled.KeyboardDoubleArrowRight
                                     } else {
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                        LinkpointIcons.Nav.ChevronRight
                                     },
                                     label = stringResource(
                                         if (isDpadStrafeMode) {
@@ -489,7 +476,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             }
                         }
                         DirectionalPadButton(
-                            icon = Icons.Filled.KeyboardArrowDown,
+                            icon = LinkpointIcons.Nav.ChevronDown,
                             label = stringResource(R.string.world_touch_joystick_action_backward),
                             interactionSource = backInteraction,
                             onStepClick = { onPulseForwardStep(-1) },
@@ -547,13 +534,13 @@ internal fun AlwaysRunToggleButton(
             modifier = Modifier
                 .size(effectiveSize)
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                .border(
-                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                .themedBorder(
                     color = when {
                         !enabled -> cs.outlineVariant.copy(alpha = 0.35f)
                         alwaysRun -> cs.primary.copy(alpha = 0.7f)
                         else -> cs.outlineVariant.copy(alpha = 0.7f)
                     },
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
                     shape = look.buttonShape,
                 )
                 .semantics {
@@ -585,7 +572,7 @@ internal fun AlwaysRunToggleButton(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Lock,
+                        imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
                         tint = cs.tertiary,
                         modifier = Modifier.size(10.dp),

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,22 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -55,6 +43,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -67,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1126,7 +1117,7 @@ internal fun InventoryPickerBrowserContent(
                     Modifier
                 },
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showHeader) {
             Row(
@@ -1151,7 +1142,7 @@ internal fun InventoryPickerBrowserContent(
                         .testTag("${testTagPrefix}_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = closeContentDescription,
                         tint = cs.onSurfaceVariant,
                     )
@@ -1192,7 +1183,7 @@ internal fun InventoryPickerBrowserContent(
                 }
             },
             label = { Text(resolvedSearchLabel) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     ThemedIconButton(
@@ -1219,7 +1210,7 @@ internal fun InventoryPickerBrowserContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (activeFolderId != inv.rootId) {
                     ThemedIconButton(
@@ -1229,7 +1220,7 @@ internal fun InventoryPickerBrowserContent(
                             .testTag("${testTagPrefix}_up"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = LinkpointIcons.Nav.Back,
                             contentDescription = resolvedUpCd,
                             tint = cs.primary,
                         )
@@ -1256,7 +1247,7 @@ internal fun InventoryPickerBrowserContent(
                         .testTag("${testTagPrefix}_refresh"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_build_studio_picker_refresh),
                         tint = cs.primary,
                     )
@@ -1294,10 +1285,10 @@ internal fun InventoryPickerBrowserContent(
             activeFolderId != null &&
             (searching || asyncSearchVisible == null || trimmedQuery != lastSearchQuery)
         if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
-            Surface(
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1315,16 +1306,16 @@ internal fun InventoryPickerBrowserContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("${testTagPrefix}_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                     val folderAction = remember(inv, folder, folderActionFor) {
                         folderActionFor?.invoke(folder)
                     }
-                    Surface(
-                        color = cs.surfaceContainerLow,
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1340,7 +1331,7 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = 4.dp,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1351,10 +1342,10 @@ internal fun InventoryPickerBrowserContent(
                                         searchQuery = ""
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Folder,
+                                    imageVector = LinkpointIcons.Inventory.Folder,
                                     contentDescription = null,
                                     tint = cs.primary,
                                 )
@@ -1386,7 +1377,7 @@ internal fun InventoryPickerBrowserContent(
                                         .testTag("${testTagPrefix}_share_folder_${folder.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Share,
+                                        imageVector = LinkpointIcons.Action.Share,
                                         contentDescription = folderAction.contentDescription,
                                         tint = if (folderAction.canTrigger) {
                                             cs.primary
@@ -1408,13 +1399,10 @@ internal fun InventoryPickerBrowserContent(
                         itemActionFor?.invoke(item)
                     }
                     val actionable = itemEval.isEligible && itemActionEnabled
-                    Surface(
-                        color = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                    ThemedSurface(
+                        containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(
-                            1.dp,
-                            cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f),
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1482,7 +1470,7 @@ internal fun InventoryPickerBrowserContent(
                                         .testTag("${testTagPrefix}_share_item_${item.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Share,
+                                        imageVector = LinkpointIcons.Action.Share,
                                         contentDescription = itemAction.contentDescription,
                                         tint = if (itemAction.canTrigger) {
                                             cs.primary
@@ -1501,9 +1489,9 @@ internal fun InventoryPickerBrowserContent(
 }
 
 internal fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
-    InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
-    InventoryActionLogic.ASSET_MATERIAL -> Icons.Filled.Layers
+    InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
+    InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
-    InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
-    else -> Icons.Filled.Inventory2
+    InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
+    else -> LinkpointIcons.Inventory.Object
 }

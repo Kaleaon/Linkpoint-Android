@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -76,11 +77,13 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptControlState
@@ -120,6 +123,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
 
@@ -462,7 +466,7 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
@@ -564,6 +568,29 @@ private fun TouchCockpitContextualActionsBanner(
     }
 }
 
+internal data class TouchCockpitHeaderFrameStyle(
+    val shape: Shape,
+    val border: BorderStroke?,
+    val chamferSize: Dp,
+)
+
+internal fun resolveTouchCockpitHeaderFrameStyle(
+    isStargate: Boolean,
+    fallbackBorder: BorderStroke?,
+): TouchCockpitHeaderFrameStyle = if (isStargate) {
+    TouchCockpitHeaderFrameStyle(
+        shape = CutCornerShape(6.dp),
+        border = null,
+        chamferSize = 6.dp,
+    )
+} else {
+    TouchCockpitHeaderFrameStyle(
+        shape = RectangleShape,
+        border = fallbackBorder,
+        chamferSize = 0.dp,
+    )
+}
+
 @Composable
 private fun TouchCockpitHeader(
     presentationState: ExternalPresentationState,
@@ -612,11 +639,15 @@ private fun TouchCockpitHeader(
     val performHaptic = rememberHapticPerformer()
 
     val density = look.densityTokens
+    val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
+        isStargate = stargateColors != null,
+        fallbackBorder = look.viewportOverlayBorder,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
+        shape = headerFrameStyle.shape,
         containerColor = look.viewportOverlaySurface,
-        border = look.viewportOverlayBorder,
+        border = headerFrameStyle.border,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -627,7 +658,7 @@ private fun TouchCockpitHeader(
                     stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
-                        chamferSize = 6.dp,
+                        chamferSize = headerFrameStyle.chamferSize,
                     )
 
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
@@ -765,7 +796,7 @@ private fun TouchCockpitHeader(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -833,7 +864,7 @@ private fun TouchCockpitTabStrip(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Icon(
                         imageVector = tab.icon,
@@ -913,13 +944,13 @@ private fun CameraTrackpadPane(
 
     Column(
         modifier = modifier.padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TouchCockpitDrivePadColumn(
@@ -943,9 +974,10 @@ private fun CameraTrackpadPane(
                     )
                     .linkpointDpadCapture(
                         shape = look.panelShape,
-                        captureEnabled = !worldKeyboardFocusActive,
+                        enabled = driveState.inputEnabled,
+                        captureEnabled = driveState.inputEnabled && !worldKeyboardFocusActive,
                         onCapturedKeyEvent = { event ->
-                            if (worldKeyboardFocusActive) return@linkpointDpadCapture false
+                            if (!driveState.inputEnabled || worldKeyboardFocusActive) return@linkpointDpadCapture false
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                             when (event.key) {
                                 Key.DirectionLeft -> {
@@ -982,7 +1014,8 @@ private fun CameraTrackpadPane(
                             }
                         },
                     )
-                    .pointerInput(cameraRig) {
+                    .pointerInput(cameraRig, driveState.inputEnabled) {
+                        if (!driveState.inputEnabled) return@pointerInput
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {
                                 cameraRig.handleTouchDrag(
@@ -998,36 +1031,40 @@ private fun CameraTrackpadPane(
                     }
                     .semantics {
                         contentDescription = trackpadCd
-                        customActions = listOf(
-                            CustomAccessibilityAction(orbitLeftLabel) {
-                                orbitLeft()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitRightLabel) {
-                                orbitRight()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitUpLabel) {
-                                orbitUp()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitDownLabel) {
-                                orbitDown()
-                                true
-                            },
-                            CustomAccessibilityAction(zoomInLabel) {
-                                zoomIn()
-                                true
-                            },
-                            CustomAccessibilityAction(zoomOutLabel) {
-                                zoomOut()
-                                true
-                            },
-                            CustomAccessibilityAction(resetCameraLabel) {
-                                resetCamera()
-                                true
-                            },
-                        )
+                        if (driveState.inputEnabled) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(orbitLeftLabel) {
+                                    orbitLeft()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitRightLabel) {
+                                    orbitRight()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitUpLabel) {
+                                    orbitUp()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitDownLabel) {
+                                    orbitDown()
+                                    true
+                                },
+                                CustomAccessibilityAction(zoomInLabel) {
+                                    zoomIn()
+                                    true
+                                },
+                                CustomAccessibilityAction(zoomOutLabel) {
+                                    zoomOut()
+                                    true
+                                },
+                                CustomAccessibilityAction(resetCameraLabel) {
+                                    resetCamera()
+                                    true
+                                },
+                            )
+                        } else {
+                            disabled()
+                        }
                     }
                     .testTag("world_touch_cockpit_trackpad_surface"),
             ) {
@@ -1039,7 +1076,7 @@ private fun CameraTrackpadPane(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.TouchApp,
@@ -1095,6 +1132,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitLeft()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1110,6 +1148,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitRight()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1125,6 +1164,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitUp()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1140,6 +1180,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitDown()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1155,6 +1196,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     zoomIn()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1170,6 +1212,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     zoomOut()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1185,6 +1228,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1198,6 +1242,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1211,6 +1256,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1224,6 +1270,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     resetCamera()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1264,10 +1311,10 @@ private fun TouchCockpitDrivePadColumn(
             .width(156.dp)
             .testTag("world_touch_cockpit_drive_deck"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedFilledTonalIconButton(
@@ -1284,11 +1331,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .border(
-                        width = layout.borderWidth.coerceAtLeast(1.dp),
-                        color = cs.outlineVariant,
-                        shape = look.buttonShape,
-                    )
+                    .themedBorder(color = cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                     .testTag("world_touch_cockpit_movement_style_toggle"),
             ) {
                 Icon(
@@ -1320,11 +1363,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .border(
-                        width = layout.borderWidth.coerceAtLeast(1.dp),
-                        color = if (isStrafe) cs.primary else cs.outlineVariant,
-                        shape = look.buttonShape,
-                    )
+                    .themedBorder(color = if (isStrafe) cs.primary else cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                     .semantics { stateDescription = modeStateText }
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
@@ -1375,7 +1414,7 @@ private fun TouchCockpitDrivePadColumn(
             Column(
                 modifier = Modifier.testTag("world_touch_cockpit_dpad"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 DirectionalPadButton(
                     icon = Icons.Filled.KeyboardArrowUp,
@@ -1388,7 +1427,7 @@ private fun TouchCockpitDrivePadColumn(
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DirectionalPadButton(
@@ -1571,13 +1610,13 @@ private fun TouchCockpitPostureRow(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .border(
-                        width = borderWidth,
+                    .themedBorder(
                         color = when {
                             !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
                             driveState.alwaysRun -> cs.primary
                             else -> cs.outlineVariant
                         },
+                        width = borderWidth,
                         shape = look.buttonShape,
                     )
                     .semantics { stateDescription = runStateText }

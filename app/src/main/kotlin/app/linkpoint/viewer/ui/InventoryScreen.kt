@@ -175,6 +175,7 @@ fun InventoryScreen(
                 permissionFilters = emptySet(),
                 includeTrash = false,
                 demosOnly = false,
+                dateFilter = InventoryDateFilter(),
             )
         }
 
@@ -372,7 +373,11 @@ fun InventoryScreen(
 
         fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
-        val nowEpochSec = remember(inv, filterState.tab, recentWindow, forceRefreshNonce) {
+        val activeAccountKey = remember(host, isConnected) { host.activeAccountKey() }
+        val persistedLastLogoffEpochSec = remember(activeAccountKey, host.session.loginTimestampSec, isConnected) {
+            host.prefs.getLastLogoffEpochSec(activeAccountKey)
+        }
+        val nowEpochSec = remember(inv, filterState.tab, filterState.dateFilter, recentWindow, forceRefreshNonce) {
             System.currentTimeMillis() / 1000L
         }
         val minCreationDateSec = remember(filterState.tab, recentWindow, nowEpochSec, host.session.loginTimestampSec) {
@@ -485,6 +490,15 @@ fun InventoryScreen(
             }
         }
 
+        fun retryInventoryLoad() {
+            val failedFolderId = lastFailedRefreshFolderId
+            if (failedFolderId != null && failedFolderId != current) {
+                triggerManualRefresh(failedFolderId)
+            } else {
+                inventoryLoadAttempt++
+            }
+        }
+
         fun triggerUnloadedFoldersRefresh(folderIds: List<UUID>) {
             if (folderIds.isEmpty()) return
             val hasPersonalFetchCap = !host.session.capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()
@@ -575,6 +589,9 @@ fun InventoryScreen(
             knownNames = knownNames,
             crawlProgress = crawlProgress,
             minCreationDateSec = minCreationDateSec,
+            nowEpochSec = nowEpochSec,
+            lastLogoffEpochSec = persistedLastLogoffEpochSec,
+            loginEpochSec = host.session.loginTimestampSec,
             clearActiveSelection = ::clearActiveSelection,
             folders = folders,
             items = items,
@@ -651,6 +668,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        onRetryInventoryLoad = ::retryInventoryLoad,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = { verb, pastTense, block ->
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
@@ -709,6 +727,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        onRetryInventoryLoad = ::retryInventoryLoad,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = { verb, pastTense, block ->
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
@@ -736,6 +755,7 @@ fun InventoryScreen(
             uiScope = uiScope,
             snack = snack,
             filterState = filterState,
+            hasPersistedLastLogoff = persistedLastLogoffEpochSec != null,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             selectedTargets = selectedTargets,
@@ -803,6 +823,7 @@ private fun ClassicInventoryBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
@@ -868,7 +889,6 @@ private fun ClassicInventoryBody(
                             filterState = filterState,
                             clearActiveSelection = clearActiveSelection,
                             clearSearchAndFilters = clearSearchAndFilters,
-                            current = current,
                             visible = visible,
                             tabContext = tabContext,
                             items = items,
@@ -876,7 +896,7 @@ private fun ClassicInventoryBody(
                             onPasteClipboard = onPasteClipboard,
                             onPasteClipboardAsLink = onPasteClipboardAsLink,
                             onClearClipboard = onClearClipboard,
-                            triggerManualRefresh = triggerManualRefresh,
+                            onRetryInventoryLoad = onRetryInventoryLoad,
                             triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                             wornWearables = wornWearables,
                             wornAttachmentIds = wornAttachmentIds,
@@ -919,6 +939,7 @@ private fun ClassicInventoryBody(
                         libraryRoot = libraryRoot,
                         clearActiveSelection = clearActiveSelection,
                         clearSearchAndFilters = clearSearchAndFilters,
+                        onRetryInventoryLoad = onRetryInventoryLoad,
                         selectedTargets = selectedTargets,
                         bulkCaps = bulkCaps,
                         runBulkOperation = runBulkOperation,
@@ -1094,6 +1115,9 @@ private fun InventoryLoadingEffects(
     knownNames: Map<UUID, String>,
     crawlProgress: InventoryCrawlProgress,
     minCreationDateSec: Int,
+    nowEpochSec: Long,
+    lastLogoffEpochSec: Long?,
+    loginEpochSec: Long?,
     clearActiveSelection: () -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
@@ -1149,6 +1173,9 @@ private fun InventoryLoadingEffects(
             wornAttachmentIds,
             selectedAssetTypes,
             minCreationDateSec,
+            nowEpochSec,
+            lastLogoffEpochSec,
+            loginEpochSec,
             sortOrder,
             knownNames,
             activeLocaleTags,
@@ -1182,6 +1209,9 @@ private fun InventoryLoadingEffects(
                 knownNames = knownNames,
                 dispatcher = Dispatchers.Default,
                 locale = defaultLocale,
+                nowEpochSec = nowEpochSec,
+                lastLogoffEpochSec = lastLogoffEpochSec,
+                loginEpochSec = loginEpochSec,
             )
         }
 

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -75,6 +66,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -97,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -663,7 +656,7 @@ internal fun InventoryLinkManagerSheetContent(
                     .testTag("link_manager_close"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.link_manager_close_cd),
                     tint = cs.onSurfaceVariant,
                 )
@@ -968,7 +961,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
             .weight(1f, fill = false)
             .padding(horizontal = 16.dp)
             .testTag("link_manager_replace_list"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         // Source item card
         item(key = "replace_source_card") {
@@ -1024,7 +1017,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerHigh,
-                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) {}
@@ -1034,11 +1027,11 @@ private fun ColumnScope.LinkManagerReplaceTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Info,
+                            imageVector = LinkpointIcons.Status.Info,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -1069,7 +1062,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                         )
                         .padding(vertical = 10.dp)
                         .testTag("link_manager_delete_only_row"),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -1140,11 +1133,11 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
@@ -1167,17 +1160,23 @@ private fun ColumnScope.LinkManagerReplaceTab(
     // Sticky Primary Action Footer
     StickySheetFooter {
         val count = selectedReplaceLinks.size
-        val buttonColors = if (deleteLinksOnly) {
-            ButtonDefaults.buttonColors(
-                containerColor = cs.error,
-                contentColor = cs.onError,
-            )
-        } else {
-            ButtonDefaults.buttonColors(
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-            )
-        }
+        val look = LocalLinkpointLook.current
+        val buttonColors = calibrateThemedButtonColors(
+            colors = if (deleteLinksOnly) {
+                ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                )
+            } else {
+                ButtonDefaults.buttonColors(
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                )
+            },
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+        )
         val label = if (deleteLinksOnly) {
             pluralStringResource(R.plurals.link_manager_delete_cta, count, count)
         } else {
@@ -1236,7 +1235,7 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 10.dp)
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
                 selected = brokenScope == BrokenLinkScope.MY_OUTFITS,
@@ -1257,7 +1256,7 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (brokenLinks.isEmpty()) {
                 item(key = "broken_empty") {
@@ -1435,14 +1434,14 @@ private fun UnloadedFoldersBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Warning,
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
                     tint = cs.tertiary,
                     modifier = Modifier.size(18.dp),
@@ -1497,7 +1496,7 @@ private fun LinkManagerProgressBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primary.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .linkpointPoliteStatus()
             .testTag("link_manager_progress_banner"),
@@ -1506,7 +1505,7 @@ private fun LinkManagerProgressBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1573,17 +1572,14 @@ private fun LinkManagerResultBanner(
         } else {
             cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
-        border = BorderStroke(
-            LocalLinkpointLook.current.controlBorderWidth,
-            if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f),
-        ),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
         modifier = modifier.testTag("link_manager_result_banner"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Text(
                 text = if (result.cancelled) {
@@ -1619,7 +1615,7 @@ private fun LinkManagerResultBanner(
             if (result.errors.isNotEmpty() || onRetryFailed != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (result.errors.isNotEmpty()) {
@@ -1677,7 +1673,7 @@ private fun LinkManagerResultBanner(
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) {}
                         .testTag("link_manager_result_errors_list"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     result.errors.forEachIndexed { index, error ->
                         val localized = error.formatLocalized()
@@ -1715,7 +1711,7 @@ private fun LinkManagerItemCard(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1749,7 +1745,7 @@ private fun LinkManagerItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1767,9 +1763,9 @@ private fun LinkManagerItemCard(
                 ) {
                     Icon(
                         imageVector = when {
-                            isBroken -> Icons.Filled.LinkOff
-                            isFolder -> Icons.Filled.Folder
-                            else -> Icons.Filled.Checkroom
+                            isBroken -> LinkpointIcons.Action.Unlink
+                            isFolder -> LinkpointIcons.Inventory.Folder
+                            else -> LinkpointIcons.Avatar.Outfit
                         },
                         contentDescription = null,
                         tint = when {
@@ -1821,7 +1817,7 @@ private fun FindLinkRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
@@ -1897,7 +1893,7 @@ internal fun ReplaceAffectedRow(
             )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("link_manager_replace_row_${match.linkItem.id}"),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedCheckbox(
@@ -1955,7 +1951,7 @@ private fun BrokenLinkRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
@@ -2115,7 +2111,7 @@ private fun LinkManagerItemPickerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2137,7 +2133,7 @@ private fun LinkManagerItemPickerSheet(
                         .testTag("link_manager_picker_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.link_manager_close_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -2148,7 +2144,7 @@ private fun LinkManagerItemPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.link_manager_picker_search_hint)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2159,7 +2155,7 @@ private fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
@@ -2181,11 +2177,11 @@ private fun LinkManagerItemPickerSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Info,
+                                        imageVector = LinkpointIcons.Status.Info,
                                         contentDescription = null,
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
@@ -2218,11 +2214,11 @@ private fun LinkManagerItemPickerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Inventory2,
+                                    imageVector = LinkpointIcons.Inventory.Object,
                                     contentDescription = null,
                                     tint = cs.primary,
                                 )

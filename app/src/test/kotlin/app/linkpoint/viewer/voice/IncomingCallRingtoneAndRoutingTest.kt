@@ -706,7 +706,9 @@ class IncomingCallRingtoneAndRoutingTest {
                         ringtoneController.stop()
                     }
 
-                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION,
+                    IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION,
+                    -> {
                         ringtoneController.stop()
                         if (snap.incoming != null) {
                             notificationVisible = true
@@ -818,7 +820,9 @@ class IncomingCallRingtoneAndRoutingTest {
                         ringtoneController.stop()
                     }
 
-                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION,
+                    IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION,
+                    -> {
                         ringtoneController.stop()
                         if (snap.incoming != null) {
                             notificationVisible = true
@@ -1354,5 +1358,80 @@ class IncomingCallRingtoneAndRoutingTest {
         controller.start("call-vip-in-call", bypassDnd = true)
         assertFalse(controller.isRinging.value)
         assertEquals(1, ringtoneBridge.playCalls)
+    }
+
+    @Test
+    fun `foreground VIP call under active Android DND routes via VIP notification channel only when user enabled channel override`() {
+        val vipCall = IncomingVoiceCall(
+            callId = "vip-fg-dnd-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "VIP Alice",
+            isGroupCall = false,
+        )
+
+        // Foreground VIP call + active Android DND + user-approved VIP channel -> FOREGROUND_VIP_DND_NOTIFICATION.
+        assertEquals(
+            IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = true,
+                isVipCaller = true,
+                systemDndActive = true,
+                vipChannelCanBypassDnd = true,
+            ),
+        )
+
+        // Foreground VIP call + active Android DND + channel override NOT enabled (or blocked) -> NONE.
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = true,
+                isVipCaller = true,
+                systemDndActive = true,
+                vipChannelCanBypassDnd = false,
+            ),
+        )
+
+        // Foreground VIP call + Android DND inactive -> normal FOREGROUND_RINGTONE flow.
+        assertEquals(
+            IncomingCallAlertMode.FOREGROUND_RINGTONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = true,
+                isVipCaller = true,
+                systemDndActive = false,
+                vipChannelCanBypassDnd = false,
+            ),
+        )
+
+        // Foreground non-VIP call + active Android DND -> FOREGROUND_RINGTONE (policy gate silences it normally).
+        assertEquals(
+            IncomingCallAlertMode.FOREGROUND_RINGTONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = true,
+                isVipCaller = false,
+                systemDndActive = true,
+                vipChannelCanBypassDnd = true,
+            ),
+        )
     }
 }

@@ -1329,6 +1329,68 @@ class MonotonicCircuitAndPauseTest {
     }
 
     @Test
+    fun retriedAndExpiredPacketIsCountedOnceInLossRatioWithoutDoubleCounting(): Unit = runBlocking {
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        peer.soTimeout = 500
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 500L,
+            ackIntervalMs = 20L,
+            maxResends = 2,
+            pingIntervalMs = 60_000L,
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            // Send 2 reliable packets that will never be ACKed, plus 2 more later that are ACKed/unexpired.
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 2))
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            // Retry #1
+            fakeMono.set(1_600L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            // Retry #2
+            fakeMono.set(2_200L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            // Terminal expiry (tries == maxResends)
+            fakeMono.set(2_800L)
+            circuit.wakeMaintenance()
+
+            // Send 2 fresh reliable packets so total sent = 4 (2 lost after 2 retries each, 2 healthy).
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 3))
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 4))
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val snap = circuit.telemetrySnapshot()
+            assertEquals("Expected 4 total packets sent", 4L, snap.packetsSent)
+            assertEquals("Expected 4 total resends (2 packets x 2 retries)", 4L, snap.packetsResent)
+            assertEquals("Expected 2 terminally lost packets", 2L, snap.packetsLost)
+            // Each lost packet must be counted once (2/4 = 0.5), NOT (4 resends + 2 lost) / 4 = 1.0.
+            assertEquals(0.5f, snap.packetLossRatio, 0.01f)
+            assertEquals(0.5f, snap.windowPacketLossRatio, 0.01f)
+            // Retransmission rate remains separate (4 resends / 4 sent = 1.0).
+            assertEquals(1.0f, snap.windowResendRate, 0.01f)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    @Test
     fun completePendingBackgroundPauseSendsAgentPauseOnceAndIgnoresForegroundPausedOrDisconnected(): Unit = runBlocking {
         FakeSim("AlarmPauseSim").use { sim ->
             val fakeMono = FakeMonotonicClock(1_000L)
@@ -1380,15 +1442,16 @@ class MonotonicCircuitAndPauseTest {
                 // Advancing past the original 10s delay and calling completePendingBackgroundPause again must not duplicate.
                 fakeMono.advanceBy(15_000L)
                 session.completePendingBackgroundPause()
+                fakeMono.awaitNoWaiters()
                 assertEquals(listOf(1), sim.agentPauses.distinct())
 
-                // After logout (DISCONNECTED), completePendingBackgroundPause remains a safe no-op,
-                // and the logout round-trip also acts as a deterministic UDP barrier confirming no duplicate AgentPause arrived.
+                // After logout (DISCONNECTED), completePendingBackgroundPause remains a safe no-op.
+                // Logout also flushes the FIFO circuit through FakeSim before returning, confirming no duplicate AgentPause arrived.
                 session.logout()
                 assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+                assertEquals(listOf(1), sim.agentPauses.distinct())
                 session.completePendingBackgroundPause()
                 assertFalse(session.agentPaused.value)
-                assertEquals(listOf(1), sim.agentPauses.distinct())
             } finally {
                 session.logout()
                 sc.cancel()

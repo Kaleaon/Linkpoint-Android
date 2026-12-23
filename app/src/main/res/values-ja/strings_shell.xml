@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">切断されました</string>
     <string name="mcp_bridge_relay_status_off">オフ</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">再接続中 (%1$s)… · %2$d秒後に再試行</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">オフライン · ネットワーク待機中</string>
     <string name="mcp_bridge_relay_token_matches_bearer">リレー登録トークンはローカル MCP Bearer トークンとは別にしてください。</string>
     <string name="mcp_bridge_relay_token_too_short">リレー登録トークンは16文字以上必要です。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">リンクローカルまたはクラウドメタデータのホストをブロックしました。</string>
@@ -437,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
     <string name="offline_build_studio_alpha">アルファ</string>
+    <string name="offline_build_studio_blank_texture">無地</string>
+    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
@@ -446,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
+    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>
@@ -741,6 +745,7 @@
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="parcel_shared_media_title">共有メディア</string>
+    <string name="persistent_map_mini_footer">北上表示 · 描画距離 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
     <string name="privacy_shield_redacted_spoken_group_chat">新しいグループメッセージ</string>
@@ -1265,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">移動</string>
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
     <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">サイドペインの切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
@@ -1865,6 +1871,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">空きストレージ容量が不足しています (必要: %1$s、利用可能: %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
@@ -1924,6 +1931,7 @@
     <string name="split_detail_label_distance">距離</string>
     <string name="split_detail_label_flags">フラグ</string>
     <string name="split_detail_label_folders">フォルダ</string>
+    <string name="split_detail_label_heading">方位</string>
     <string name="split_detail_label_items">アイテム</string>
     <string name="split_detail_label_nearby_objects">近くのオブジェクト</string>
     <string name="split_detail_label_position">位置</string>

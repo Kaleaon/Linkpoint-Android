@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -112,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -251,6 +251,7 @@ fun SoundScreen(host: ViewerHost) {
             listModifier = Modifier.testTag("sound_mixer_list"),
             maxWidth = 760.dp,
             state = soundListState,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "voice_sheet") {
                 VoiceControlsSheet(host = host)
@@ -1942,8 +1943,8 @@ internal fun SoundExplorerSection(
                     }
                 }
 
-                Surface(
-                    color = if (isExpanded) {
+                ThemedSurface(
+                    containerColor = if (isExpanded) {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     } else {
                         MaterialTheme.colorScheme.surface

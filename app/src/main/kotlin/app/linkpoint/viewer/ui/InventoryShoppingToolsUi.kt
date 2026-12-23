@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -14,20 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -79,6 +69,7 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -92,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -687,7 +679,7 @@ fun InventoryTexturePreviewDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("texture_preview_retry"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.commerce_inventory_shopping_too_retry))
                     }
@@ -748,7 +740,7 @@ fun InventoryTexturePreviewDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val applyZoom: (Float) -> Unit = { next ->
                 val clamped = TexturePreviewAccessibility.clampZoom(next)
@@ -765,10 +757,10 @@ fun InventoryTexturePreviewDialog(
 
             val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
 
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+                containerColor = cs.surfaceContainerHigh,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -867,7 +859,7 @@ fun InventoryTexturePreviewDialog(
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
@@ -934,10 +926,12 @@ fun InventoryTexturePreviewDialog(
                     )
                 }
                 if (zoom > 1.01f) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedIconButton(
                             onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
@@ -945,7 +939,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_left"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.commerce_inv_pan_left_cd))
+                            Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = stringResource(R.string.commerce_inv_pan_left_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
@@ -953,7 +947,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_up"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.commerce_inv_pan_up_cd))
+                            Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = stringResource(R.string.commerce_inv_pan_up_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
@@ -961,7 +955,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_down"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.commerce_inv_pan_down_cd))
+                            Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = stringResource(R.string.commerce_inv_pan_down_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
@@ -969,7 +963,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_right"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.commerce_inv_pan_right_cd))
+                            Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = stringResource(R.string.commerce_inv_pan_right_cd))
                         }
                         ThemedIconButton(
                             onClick = resetView,
@@ -977,7 +971,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_reset"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_inv_reset_zoom_pan_cd))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_inv_reset_zoom_pan_cd))
                         }
                     }
                 }
@@ -1001,7 +995,7 @@ fun InventoryTexturePreviewDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = assetId.toString(),
@@ -1026,7 +1020,7 @@ fun InventoryTexturePreviewDialog(
                         modifier = Modifier.testTag("texture_preview_copy_uuid"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             if (copiedNotice) {
@@ -1402,7 +1396,7 @@ fun NotecardEditorDialog(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
-                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         stringResource(
@@ -1425,7 +1419,7 @@ fun NotecardEditorDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
@@ -1449,7 +1443,7 @@ fun NotecardEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("notecard_editor_attachments_section"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1472,7 +1466,7 @@ fun NotecardEditorDialog(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("notecard_editor_attach_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.notecard_editor_attach_item))
                     }
@@ -1483,7 +1477,7 @@ fun NotecardEditorDialog(
                             .fillMaxWidth()
                             .heightIn(max = 160.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
@@ -1494,7 +1488,7 @@ fun NotecardEditorDialog(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
@@ -1505,7 +1499,7 @@ fun NotecardEditorDialog(
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Text(
                                             text = embedded.name,
@@ -1696,10 +1690,10 @@ fun InventoryUnpackStatusBanner(
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
 
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = container,
-        border = BorderStroke(layout.borderWidth, border.copy(alpha = 0.65f)),
+        containerColor = container,
+        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1711,7 +1705,7 @@ fun InventoryUnpackStatusBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (state) {
                 is UnpackProgressState.Working -> LinkpointLoadingState(
@@ -1772,8 +1766,8 @@ fun InventoryUnpackStatusBanner(
                 if (unconfirmed != null) {
                     FlowRow(
                         modifier = Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = { host.takeUnpackedBox(unconfirmed.boxLocalId) },
@@ -1803,7 +1797,7 @@ fun InventoryUnpackStatusBanner(
                         .minimumInteractiveComponentSize()
                         .testTag("inventory_unpack_banner_dismiss"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.commerce_inv_dismiss_unpack_cd), tint = content)
+                    Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.commerce_inv_dismiss_unpack_cd), tint = content)
                 }
             }
         }

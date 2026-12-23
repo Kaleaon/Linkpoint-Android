@@ -3,10 +3,8 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,21 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,8 +62,10 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -89,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -619,7 +612,7 @@ internal fun BulkUploadActionBar(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("bulk_add_files_btn"),
         ) {
-            Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.upload_bulk_add_files),
@@ -690,10 +683,10 @@ internal fun BulkUploadQueueSection(
             }
         }
 
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -830,7 +823,7 @@ private fun BulkUploadQueueRow(
                             .testTag("bulk_item_edit_${item.id}"),
                     ) {
                         Icon(
-                            imageVector = if (isEditing) Icons.Filled.Check else Icons.Filled.Edit,
+                            imageVector = if (isEditing) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.upload_bulk_edit_cd, item.assetName),
                             tint = if (isEditing) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -845,7 +838,7 @@ private fun BulkUploadQueueRow(
                         .testTag("bulk_item_remove_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.upload_bulk_remove_cd, item.assetName),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -855,45 +848,46 @@ private fun BulkUploadQueueRow(
         }
 
         if (isEditing && canEdit) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = item.assetName,
-                    onValueChange = { onRename(it.take(63)) },
-                    label = { Text(stringResource(R.string.upload_bulk_edit_name_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("bulk_item_name_input_${item.id}"),
-                )
-                ThemedButton(
-                    onClick = onToggleSkip,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("bulk_item_skip_toggle_${item.id}"),
-                ) {
-                    Text(
-                        if (item.userSkipped) {
-                            stringResource(R.string.upload_bulk_include_item)
-                        } else {
-                            stringResource(R.string.upload_bulk_skip_item)
-                        },
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                content = {
+                    ThemedTextField(
+                        value = item.assetName,
+                        onValueChange = { onRename(it.take(63)) },
+                        label = { Text(stringResource(R.string.upload_bulk_edit_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bulk_item_name_input_${item.id}"),
                     )
-                }
-                ThemedButton(
-                    onClick = onFinishEdit,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("bulk_item_edit_done_${item.id}"),
-                ) {
-                    Text(stringResource(R.string.upload_bulk_edit_done))
-                }
-            }
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = onToggleSkip,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bulk_item_skip_toggle_${item.id}"),
+                    ) {
+                        Text(
+                            if (item.userSkipped) {
+                                stringResource(R.string.upload_bulk_include_item)
+                            } else {
+                                stringResource(R.string.upload_bulk_skip_item)
+                            },
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onFinishEdit,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bulk_item_edit_done_${item.id}"),
+                    ) {
+                        Text(stringResource(R.string.upload_bulk_edit_done))
+                    }
+                },
+            )
         }
     }
 }
@@ -925,19 +919,19 @@ private fun BulkQueueItemThumbnail(
             .size(44.dp)
             .clip(shape)
             .background(boxBg)
-            .border(1.dp, borderColor, shape),
+            .themedBorder(color = borderColor, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         when {
             isSkipped -> Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(22.dp),
             )
 
             isFailed -> Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.error,
                 modifier = Modifier.size(22.dp),
@@ -976,11 +970,11 @@ private fun BulkQueueItemThumbnail(
 }
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
-    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
     UploadAssetKind.ANIMATION -> Icons.AutoMirrored.Filled.DirectionsWalk
     UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
-    UploadAssetKind.TEXT -> Icons.Filled.Description
+    UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
     UploadAssetKind.MESH, null -> Icons.Filled.Warning
 }
 
@@ -1049,10 +1043,10 @@ internal fun BulkUploadSharedSettingsCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),
@@ -1267,7 +1261,7 @@ internal fun BulkUploadBottomTray(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("bulk_refresh_balance_btn"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.commerce_upload_refresh_balance))
                         }
@@ -1285,7 +1279,7 @@ internal fun BulkUploadBottomTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("bulk_retry_failed_btn"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         pluralStringResource(
@@ -1504,6 +1498,10 @@ internal class BulkUploadController(
     private val maxSpoolBytes: Long = host.prefs.deviceTierDefaults.bulkUploadMaxSpoolBytes,
     private val minFreeSpaceBytes: Long = BulkUploadSpooler.DEFAULT_MIN_FREE_SPACE_BYTES,
     private val usableSpaceProvider: (File) -> Long = { dir -> InboundShareStager.allocatableSpaceBytes(ctx, dir) },
+    private val confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult = { quote, payload ->
+        host.session.confirmAssetUpload(quote = quote, payload = payload)
+    },
+    private val refreshBalance: () -> Unit = { host.session.refreshBalance() },
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
@@ -1782,7 +1780,7 @@ internal class BulkUploadController(
                             requestQuoteForBulkItem(host, ctx, item, assetDesc, targetFolderId, permMask)
                         },
                         confirmUpload = { quote, payload ->
-                            host.session.confirmAssetUpload(quote = quote, payload = payload)
+                            confirmUpload(quote, payload)
                         },
                         loadPayload = { item ->
                             withContext(Dispatchers.IO) {
@@ -1860,15 +1858,20 @@ internal class BulkUploadController(
                             summaryAfter.skippedCount,
                         ),
                     )
-                    if (summaryAfter.compatibleCount == 0 && summaryAfter.failedCount == 0) {
+                    val noPendingUploadWork = summaryAfter.compatibleCount == 0 &&
+                        summaryAfter.failedCount == 0 &&
+                        summaryAfter.preparingCount == 0
+                    if (noPendingUploadWork && queue.none { !it.stagedFilePath.isNullOrBlank() }) {
                         val dirToClean = batchDirPath
                         batchDirPath = null
                         if (!dirToClean.isNullOrBlank()) {
                             val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
                         }
+                    }
+                    if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    host.session.refreshBalance()
+                    refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
