@@ -32,6 +32,7 @@ class LiveRegionsAndPanelFocusTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldStatusBanners.kt"),
                 File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
                 File(file.parentFile, "WorldViewportFocus.kt"),
             )
@@ -42,6 +43,11 @@ class LiveRegionsAndPanelFocusTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            "SettingsScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "SettingsLocalRegionPanel.kt"),
             )
 
             else -> listOf(file)
@@ -199,7 +205,12 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("WaypointAutopilotStrip must use AutoPilotAnnouncementTracker", minimap.contains("AutoPilotAnnouncementTracker()"))
 
         assertTrue("WorldScreen must provide LocalPanelHeaderFocusRequester to ActiveWorldTool drawers", worldScreen.contains("LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester"))
-        assertTrue("world_cam_bottom_sheet must set paneTitle and heading() for consolidated camera/hover controls", worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") && worldScreen.contains("paneTitle = camSheetTitle") && worldScreen.contains("heading()"))
+        assertTrue(
+            "world_cam_bottom_sheet must set paneTitle and use ThemedToolPanel heading chrome for consolidated camera/hover controls",
+            worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") &&
+                worldScreen.contains("paneTitle = camSheetTitle") &&
+                worldScreen.contains("ThemedToolPanel("),
+        )
         assertTrue("world_quick_touch_banner must use linkpointPoliteStatus", worldScreen.contains("testTag(\"world_quick_touch_banner\")") && worldScreen.contains("linkpointPoliteStatus"))
     }
 
