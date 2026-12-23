@@ -7,12 +7,42 @@ import java.util.Locale
  * Pure-JVM, locale-aware string collation helpers backed by [Collator] at [Collator.SECONDARY]
  * strength (case-insensitive, accent-aware ordering).
  *
- * [Collator] instances are mutable and not thread-safe, so every method creates a fresh [Collator]
- * per call or per sort-pass [Comparator] rather than caching instances across threads. Every
+ * [Collator] instances are mutable and not thread-safe, so [LocaleCollation] caches instances per
+ * thread keyed by [Locale] via [ThreadLocal] instead of sharing them across threads, while
+ * [newCollator] continues to return a fresh uncached instance for callers that need one. Every
  * function resolves [Locale.getDefault] at call time so runtime locale switches take effect
  * immediately.
  */
 object LocaleCollation {
+    private const val MAX_CACHED_LOCALES_PER_THREAD = 16
+
+    private class ThreadCollatorCache {
+        var lastLocale: Locale? = null
+        var lastCollator: Collator? = null
+        var byLocale: HashMap<Locale, Collator>? = null
+
+        fun get(locale: Locale): Collator {
+            if (locale == lastLocale) {
+                lastCollator?.let { return it }
+            }
+            val map = byLocale ?: HashMap<Locale, Collator>(4).also { byLocale = it }
+            var collator = map[locale]
+            if (collator == null) {
+                if (map.size >= MAX_CACHED_LOCALES_PER_THREAD) {
+                    map.clear()
+                }
+                collator = newCollator(locale)
+                map[locale] = collator
+            }
+            lastLocale = locale
+            lastCollator = collator
+            return collator
+        }
+    }
+
+    private val threadCache: ThreadLocal<ThreadCollatorCache> = ThreadLocal.withInitial { ThreadCollatorCache() }
+
+    private fun threadLocalCollator(locale: Locale): Collator = threadCache.get()!!.get(locale)
 
     /**
      * Creates a fresh [Collator] configured with [Collator.SECONDARY] strength for [locale].
@@ -32,7 +62,7 @@ object LocaleCollation {
         b: String,
         locale: Locale = Locale.getDefault(),
         descending: Boolean = false,
-    ): Int = compareWith(newCollator(locale), a, b, descending)
+    ): Int = compareWith(threadLocalCollator(locale), a, b, descending)
 
     /**
      * Compares two nullable strings using [locale] collation rules at [Collator.SECONDARY] strength,
@@ -46,30 +76,30 @@ object LocaleCollation {
         b: String?,
         locale: Locale = Locale.getDefault(),
         descending: Boolean = false,
-    ): Int = compareNullableBlankLastWith(newCollator(locale), a, b, descending)
+    ): Int = compareNullableBlankLastWith(threadLocalCollator(locale), a, b, descending)
 
     /**
-     * Returns a single-sort-pass [Comparator] for non-null strings using a fresh [Collator] for
-     * [locale]. Do not share the returned [Comparator] concurrently across threads.
+     * Returns a single-sort-pass [Comparator] for non-null strings backed by a thread-local
+     * [Collator] for [locale]. Do not share the returned [Comparator] concurrently across threads.
      */
     fun stringComparator(
         locale: Locale = Locale.getDefault(),
         descending: Boolean = false,
     ): Comparator<String> {
-        val collator = newCollator(locale)
+        val collator = threadLocalCollator(locale)
         return Comparator { a, b -> compareWith(collator, a, b, descending) }
     }
 
     /**
-     * Returns a single-sort-pass [Comparator] for nullable strings using a fresh [Collator] for
-     * [locale], trimming whitespace and always placing `null` or blank values last (regardless of
-     * [descending]). Do not share the returned [Comparator] concurrently across threads.
+     * Returns a single-sort-pass [Comparator] for nullable strings backed by a thread-local
+     * [Collator] for [locale], trimming whitespace and always placing `null` or blank values last
+     * (regardless of [descending]). Do not share the returned [Comparator] concurrently across threads.
      */
     fun nullableBlankLastComparator(
         locale: Locale = Locale.getDefault(),
         descending: Boolean = false,
     ): Comparator<String?> {
-        val collator = newCollator(locale)
+        val collator = threadLocalCollator(locale)
         return Comparator { a, b -> compareNullableBlankLastWith(collator, a, b, descending) }
     }
 
