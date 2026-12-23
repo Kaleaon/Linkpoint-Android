@@ -83,7 +83,7 @@ class AmblitMaterialTest {
             val src = mat(name)
             val postAddInit = src.indexOf("vec3 postAdd = vec3(0.0);")
             assertTrue("$name: postAdd must be initialized to zero", postAddInit >= 0)
-            val projector = src.indexOf("postAdd += projDiffuse + projSpec + projAmb;")
+            val projector = src.indexOf("postAdd += evalProjectorSlot(")
             assertTrue("$name: the projector term must accumulate into postAdd", projector > postAddInit)
             val amblit = src.indexOf("postAdd += amblitTerm;")
             assertTrue("$name: the amblit term must accumulate into postAdd", amblit > projector)

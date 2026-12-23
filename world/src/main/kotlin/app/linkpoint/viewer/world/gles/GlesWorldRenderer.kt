@@ -4299,6 +4299,9 @@ class GlesWorldRenderer(
                     shadowDetail = activeShadowDetail,
                     batterySaverEnabled = effectiveBatterySaver,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    allowSpotShadows = currentBudget.allowSpotShadows,
+                    sunCascadeReduction = currentBudget.sunCascadeReduction,
+                    deviceTier = deviceTier,
                 )
             }
         env.renderProjectorShadowMap(
@@ -4320,6 +4323,7 @@ class GlesWorldRenderer(
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = shadowRenderTerrain,
+            allowSpotShadows = currentBudget.allowSpotShadows,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
@@ -4490,12 +4494,16 @@ class GlesWorldRenderer(
                     nowNanos = frameTimeNanos,
                     forceImmediate = forceScaleUpdate,
                 )
+            val thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL
+            val postProcessingSupported =
+                isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
             val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
                 isGlesOptionalPostAllowed(
                     batterySaverEnabled = effectiveBatterySaver,
                     deviceTier = deviceTier,
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    thermalThrottling = thermalThrottling,
                 ) && !pictureInPictureMode
             val isScaled = softwareRendererCaps.allowOffscreenPostProcessing &&
                 shouldUseGlesOffscreenScaledScene(
@@ -4506,8 +4514,19 @@ class GlesWorldRenderer(
                     fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
                     allowOptionalPost = allowOptionalPost,
                 )
-            val activeSsaoQuality = ssaoQuality
-            val activeSsrEnabled = ssrEnabled
+            val resolvedQualityPost = resolveGlesQualityPostOptions(
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+                dynamicSkyIbl = dynamicSkyIbl,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = thermalThrottling,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                deviceTier = deviceTier,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                postProcessingSupported = postProcessingSupported,
+            )
+            val activeSsaoQuality = resolvedQualityPost.ssaoQuality
+            val activeSsrEnabled = resolvedQualityPost.ssrEnabled
             val activeAdaptiveExposure = adaptiveExposureEnabled
             val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
             val depthTexUnsupported = post?.isDepthTexUnsupported == true
