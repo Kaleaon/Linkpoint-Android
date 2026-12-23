@@ -385,71 +385,52 @@ internal object BenchmarkConfig {
         device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
 
     /**
-     * Returns true when the login grid selector dropdown popup is currently open.
-     * Checks top preset tags as well as `login_add_custom_grid` and text fallbacks.
+     * Returns true when a dismissible login grid selector dropdown popup is open.
+     * Login grid presets (`login_preset_grid_agni`, `login_preset_grid_local`) and
+     * `login_add_custom_grid` render permanently inline inside `ThemedFlowActionRow`,
+     * so they never indicate an open dropdown popup.
      */
-    fun isLoginGridMenuOpen(device: UiDevice): Boolean = device.hasObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI)) ||
-        device.hasObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL)) ||
-        device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)) ||
-        device.hasObject(By.textContains(ADD_CUSTOM_GRID_LABEL))
+    fun isLoginGridMenuOpen(device: UiDevice): Boolean = false
 
     /**
-     * Waits up to [timeoutMs] for the login grid selector dropdown popup to appear.
+     * Waits up to [timeoutMs] for a dismissible login grid selector dropdown popup to appear.
+     * Always returns false for the inline preset chip layout.
      */
-    fun waitForLoginGridMenuOpen(device: UiDevice, timeoutMs: Long = 2_000L): Boolean {
-        if (isLoginGridMenuOpen(device)) return true
-        val deadlineMs = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadlineMs) {
-            val remainingMs = deadlineMs - System.currentTimeMillis()
-            if (remainingMs <= 0L) break
-            val stepMs = minOf(500L, remainingMs)
-            if (device.wait(Until.hasObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI)), stepMs) ||
-                isLoginGridMenuOpen(device)
-            ) {
-                return true
-            }
-        }
-        return isLoginGridMenuOpen(device)
-    }
+    fun waitForLoginGridMenuOpen(device: UiDevice, timeoutMs: Long = 2_000L): Boolean = isLoginGridMenuOpen(device)
 
     /**
-     * Deterministically closes the login grid selector dropdown if it is open.
-     * Prefers clicking an option inside the popup over `pressBack()` so a stray Back
-     * press can never exit `MainActivity` to the launcher.
+     * No-op guard for the inline login grid chip layout where preset and custom grid chips
+     * remain permanently visible rather than rendering inside a dismissible dropdown.
+     * Never sends `device.pressBack()` on the root login screen so `MainActivity` cannot
+     * be exited to the launcher.
      */
     fun closeLoginGridMenuIfOpen(device: UiDevice) {
         if (!isLoginGridMenuOpen(device)) return
-        val presetOption =
-            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI))
-                ?: device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
-                ?: device.findObjects(By.textContains(AGNI_GRID_LABEL)).lastOrNull()
-                ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
-        if (presetOption != null) {
-            presetOption.click()
-            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
-            device.waitForIdle()
-        }
-        if (isLoginGridMenuOpen(device) && device.currentPackageName == TARGET_PACKAGE) {
-            val _ = device.pressBack()
-            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
-            device.waitForIdle()
-        }
     }
 
     /**
-     * Scrolls the login form back to the top so `login_grid_selector` is visibly clickable
-     * before a subsequent `startupMode = null` iteration starts.
+     * Scrolls the login form back to the top so `login_grid_selector` and the inline
+     * preset grid chips are visibly clickable before a subsequent `startupMode = null`
+     * iteration starts.
      */
     fun ensureLoginTopVisible(device: UiDevice) {
         var gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        var presetChip =
+            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI))
+                ?: device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
         repeat(4) {
-            if (gridSelector != null && isObjectVisiblyClickable(device, gridSelector)) {
+            val selectorVisible = gridSelector != null && isObjectVisiblyClickable(device, gridSelector)
+            val chipVisible = presetChip != null && isObjectVisiblyClickable(device, presetChip)
+            if (selectorVisible && chipVisible) {
                 return
             }
             val scrollContainer = findLoginScrollContainer(device) ?: return
             val _ = scrollContainer.scroll(Direction.UP, 0.8f)
             device.waitForIdle()
             gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+            presetChip =
+                device.findObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI))
+                    ?: device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
         }
     }
 
@@ -528,35 +509,31 @@ internal object BenchmarkConfig {
     private fun ensureLocalGridSelected(device: UiDevice) {
         dismissUpdateDialogIfPresent(device)
         dismissCrashDialogIfPresent(device)
-        var gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        ensureLoginTopVisible(device)
+        val selector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        val alreadyLocal =
+            selector?.text?.contains(LOCAL_GRID_LABEL, ignoreCase = true) == true ||
+                selector?.hasObject(By.textContains(LOCAL_GRID_LABEL)) == true
+        if (alreadyLocal) return
+
+        var localChip =
+            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
+                ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
+                ?: device.wait(Until.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL)), 2_000L)
         repeat(3) {
-            if (gridSelector != null && isObjectVisiblyClickable(device, gridSelector)) {
+            if (localChip != null && isObjectVisiblyClickable(device, localChip)) {
                 return@repeat
             }
             val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
             val _ = scrollContainer.scroll(Direction.UP, 0.8f)
             device.waitForIdle()
-            gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+            localChip =
+                device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
+                    ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
         }
-        val selector = gridSelector ?: return
-        val alreadyLocal =
-            selector.text?.contains(LOCAL_GRID_LABEL, ignoreCase = true) == true ||
-                selector.hasObject(By.textContains(LOCAL_GRID_LABEL))
-        if (alreadyLocal) return
-
-        selector.click()
-        device.waitForIdle()
-        val menuOpened = waitForLoginGridMenuOpen(device, timeoutMs = 3_000L)
-        val localOption =
-            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
-                ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
-                ?: device.wait(Until.findObject(By.textContains(LOCAL_GRID_LABEL)), 2_000L)
-        if (menuOpened && localOption != null) {
-            localOption.click()
-            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+        if (localChip != null) {
+            localChip.click()
             device.waitForIdle()
-        } else {
-            closeLoginGridMenuIfOpen(device)
         }
     }
 
