@@ -355,6 +355,7 @@ object LocalSimPhysics {
         var vy = worldDirY * speed
 
         var halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
+        val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
         // 6. Horizontal integration with axis-sliding AABB prim collision resolution.
         var x = state.x + vx * dt
@@ -364,13 +365,15 @@ object LocalSimPhysics {
         val travelVx = vx
         var hitX = false
         for (c in colliders) {
-            if (!verticalOverlaps(state.z, halfH, c)) continue
+            if (!verticalOverlaps(collisionZ, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
                 x = resolveAxis(state.x, x, travelVx, c.minX, c.maxX)
                 hitX = true
             }
         }
-        if (hitX) vx = 0f
+        if (hitX) {
+            vx = 0f
+        }
         val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedX != x) {
             x = clampedX
@@ -382,13 +385,15 @@ object LocalSimPhysics {
         val travelVy = vy
         var hitY = false
         for (c in colliders) {
-            if (!verticalOverlaps(state.z, halfH, c)) continue
+            if (!verticalOverlaps(collisionZ, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
                 y = resolveAxis(state.y, y, travelVy, c.minY, c.maxY)
                 hitY = true
             }
         }
-        if (hitY) vy = 0f
+        if (hitY) {
+            vy = 0f
+        }
         val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
         if (clampedY != y) {
             y = clampedY

@@ -214,11 +214,11 @@ data class Grid(
                     destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(g.destinationsUrl),
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
-                    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl),
+                    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl, allowCleartext = g.allowCleartextCaps),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
-                    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl),
-                    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl),
+                    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl, allowCleartext = g.allowCleartextCaps),
+                    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl, allowCleartext = g.allowCleartextCaps),
                     helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl, allowCleartext = g.allowCleartextCaps),
                     allowCleartextCaps = g.allowCleartextCaps,
                     allowInsecureTls = g.allowInsecureTls,
@@ -706,9 +706,10 @@ object LoginClient {
         ).toASCIIString()
         kotlinx.coroutines.withTimeout(overallTimeoutMs) {
             var url = initialUrl
+            var method = DEFAULT_LOGIN_METHOD
             var params = buildParams(req)
-            repeat(4) {
-                val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
+            repeat(MAX_LOGIN_REDIRECT_ATTEMPTS) { attempt ->
+                val body = XmlRpc.methodCall(method, params).toByteArray(Charsets.UTF_8)
                 val response = try {
                     http.post(
                         url,
@@ -752,7 +753,8 @@ object LoginClient {
                     "true" -> return@withTimeout parseResult(map)
 
                     "indeterminate" -> {
-                        // The grid redirects the login to another service, with extra options to request.
+                        // The grid redirects the login to another service, with optional next_method,
+                        // next_duration delay, and extra options to request (per SL Viewer lllogin.cpp).
                         val next = map["next_url"]?.toString() ?: throw describeFailure(map)
                         url = validateLoginRedirectTarget(
                             initialUrl,
@@ -760,8 +762,13 @@ object LoginClient {
                             endpointPolicy,
                             allowCleartext = req.grid.allowCleartextCaps,
                         )
+                        method = map["next_method"]?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_LOGIN_METHOD
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
                         params = params + ("options" to extra.ifEmpty { OPTIONS })
+                        if (attempt + 1 < MAX_LOGIN_REDIRECT_ATTEMPTS) {
+                            val delayMs = parseNextDurationMs(map["next_duration"])
+                            if (delayMs > 0L) kotlinx.coroutines.delay(delayMs)
+                        }
                     }
 
                     else -> throw describeFailure(map)
@@ -791,12 +798,30 @@ object LoginClient {
         else -> "$bytes bytes"
     }
 
+    private const val DEFAULT_LOGIN_METHOD = "login_to_simulator"
+    private const val MAX_LOGIN_REDIRECT_ATTEMPTS = 4
+    internal const val MAX_INDETERMINATE_DELAY_MS = 15_000L
     private const val DEFAULT_STEP_TIMEOUT_MS = 20_000
     private const val DEFAULT_OVERALL_TIMEOUT_MS = 45_000L
 
+    internal fun parseNextDurationMs(raw: Any?): Long {
+        val seconds = when (raw) {
+            is Number -> raw.toDouble()
+            is String -> raw.trim().toDoubleOrNull()
+            else -> null
+        } ?: return 0L
+        if (!seconds.isFinite() || seconds <= 0.0) return 0L
+        val millis = seconds * 1000.0
+        return if (millis >= MAX_INDETERMINATE_DELAY_MS.toDouble()) {
+            MAX_INDETERMINATE_DELAY_MS
+        } else {
+            millis.toLong()
+        }
+    }
+
     fun parseResult(m: Map<String, Any?>): LoginResult {
         fun str(k: String) = m[k]?.toString() ?: ""
-        fun int(k: String) = (m[k] as? Number)?.toInt() ?: str(k).toIntOrNull() ?: 0
+        fun int(k: String) = (m[k] as? Number)?.toLong()?.toInt() ?: str(k).trim().toLongOrNull()?.toInt() ?: 0
         fun floatOpt(k: String): Float? = when (val v = m[k]) {
             is Number -> v.toFloat()
             is String -> v.trim().toFloatOrNull()
@@ -1108,6 +1133,7 @@ object LoginClient {
         customLabel: String = "",
         allowCleartextCaps: Boolean = false,
         allowInsecureTls: Boolean = false,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     ): Grid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
@@ -1125,7 +1151,12 @@ object LoginClient {
             if (error is CancellationException) throw error
         }.getOrNull()
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
-            validateLoginRedirectTarget(fallbackLoginUrl, candidate, allowCleartext = allowCleartextCaps)
+            validateLoginRedirectTarget(
+                fallbackLoginUrl,
+                candidate,
+                endpointPolicy = endpointPolicy,
+                allowCleartext = allowCleartextCaps,
+            )
         } ?: fallbackLoginUrl
         val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl, allowCleartext = allowCleartextCaps)
         val label = customLabel.trim()
