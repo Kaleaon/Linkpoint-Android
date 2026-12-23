@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -198,6 +199,9 @@ internal fun WorldMapPhotoMemorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
     var selectedIndex by remember(pin) { mutableIntStateOf(0) }
     var pendingRemoveEntry by remember(pin) { mutableStateOf<SnapshotJournalEntry?>(null) }
@@ -231,9 +235,9 @@ internal fun WorldMapPhotoMemorySheet(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(activeEntry.capturedAtEpochMs) {
+    val formattedDate = remember(activeEntry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())
+            .withLocale(activeLocale)
             .withZone(ZoneId.systemDefault())
             .format(Instant.ofEpochMilli(activeEntry.capturedAtEpochMs))
     }
@@ -351,10 +355,11 @@ internal fun WorldMapPhotoMemorySheet(
                     horizontalSpacing = 8.dp,
                 ) {
                     pin.entries.forEachIndexed { idx, entry ->
-                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt) {
+                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt, activeLocaleTags, activeLocale) {
                             WorldMapPhotoMemoryLogic.formatChipTimestamp(
                                 capturedAtEpochMs = entry.capturedAtEpochMs,
                                 allCapturedAtEpochMs = allCapturedAt,
+                                locale = activeLocale,
                             )
                         }
                         ThemedHudChip(

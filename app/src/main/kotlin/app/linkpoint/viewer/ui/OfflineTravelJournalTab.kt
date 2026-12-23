@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -319,6 +320,9 @@ private fun OfflineJournalEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
 
     val thumbnailBitmap by produceState<Bitmap?>(
@@ -354,9 +358,9 @@ private fun OfflineJournalEntryCard(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(entry.capturedAtEpochMs) {
+    val formattedDate = remember(entry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())
+            .withLocale(activeLocale)
             .withZone(ZoneId.systemDefault())
             .format(Instant.ofEpochMilli(entry.capturedAtEpochMs))
     }
