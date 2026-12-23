@@ -1546,6 +1546,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
