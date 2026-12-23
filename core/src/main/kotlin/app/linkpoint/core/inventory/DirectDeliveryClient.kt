@@ -157,7 +157,7 @@ class HttpDirectDeliveryTransport(
         body: String?,
         headers: Map<String, String>,
     ): DirectDeliveryHttpResponse {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(url)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(url)
         val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
         val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
         val extraHeaders = headers.filterKeys { !it.equals("Content-Type", ignoreCase = true) }

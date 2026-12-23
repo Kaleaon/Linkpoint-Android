@@ -42,6 +42,8 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
+import app.linkpoint.core.scene.StudioPlanCompatibilityWarning
+import app.linkpoint.core.scene.StudioPlanCompatibilityWarningKind
 import app.linkpoint.core.scene.StudioPlanParseException
 import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.core.scene.StudioPlanRezFailureReason
@@ -1712,6 +1714,9 @@ private fun StudioPlanParseFailure.toSpec(): LocalizedMessageSpec = when (this) 
     StudioPlanParseFailure.InvalidJson ->
         LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_json)
 
+    StudioPlanParseFailure.InvalidArchive ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_archive)
+
     is StudioPlanParseFailure.UnsupportedSchemaVersion ->
         LocalizedStringSpec(
             R.string.world_build_rez_studio_plan_parse_unsupported_version,
@@ -1744,6 +1749,12 @@ private fun StudioPlanRezInterruptionReason.toSpec(): LocalizedMessageSpec = whe
         LocalizedStringSpec(
             R.string.world_build_rez_studio_plan_interrupted_before_texture_upload,
             listOf(textureIndex, totalTextures),
+        )
+
+    is StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_interrupted_before_material_upload,
+            listOf(materialIndex, totalMaterials),
         )
 
     is StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims ->
@@ -1785,6 +1796,41 @@ internal fun StudioPlanRezOutcome.Interrupted.formatLocalized(context: Context):
 
 @Composable
 internal fun StudioPlanRezOutcome.Interrupted.formatLocalized(): String = interruptionReason.formatLocalized()
+
+private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when (kind) {
+    StudioPlanCompatibilityWarningKind.HOVER_TEXT ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_hover_text,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.PARTICLES ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_particles,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.TEXTURE_ANIMATION ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_texture_anim,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.SCULPT_ASSET ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_sculpt,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+}
+
+internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun StudioPlanCompatibilityWarning.formatLocalized(): String = toSpec().resolveComposable()
 
 private fun StudioPlanRezFailureReason.toSpec(): LocalizedMessageSpec = when (this) {
     is StudioPlanRezFailureReason.RezBlockedBySession ->

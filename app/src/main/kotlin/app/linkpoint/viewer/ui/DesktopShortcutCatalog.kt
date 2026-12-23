@@ -13,7 +13,7 @@ import app.linkpoint.viewer.input.WorldAction
 /**
  * Categorized groups for Android's system Keyboard Shortcuts sheet (`Meta + /`).
  */
-internal enum class DesktopShortcutSheetGroup(@StringRes val labelRes: Int) {
+internal enum class DesktopShortcutSheetGroup(@param:StringRes val labelRes: Int) {
     DESKTOP_MENU(R.string.shell_desktop_shortcut_group_desktop_menu),
     BUILD_MODE(R.string.shell_desktop_shortcut_group_build_mode),
     FLOATERS_AND_WINDOWS(R.string.shell_desktop_shortcut_group_floaters_windows),
@@ -30,13 +30,12 @@ internal enum class DesktopShortcutSheetGroup(@StringRes val labelRes: Int) {
  */
 internal data class DesktopShortcutEntry(
     val action: DesktopMenuAction?,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val chord: KeyChord? = null,
     val explicitDisplayLabel: String? = null,
     val floaterId: String? = null,
     val sheetGroup: DesktopShortcutSheetGroup? = null,
-    val sheetLabel: String = label,
-    @StringRes val sheetLabelRes: Int? = null,
+    @param:StringRes val sheetLabelRes: Int = labelRes,
     val dispatchInCompose: Boolean = chord != null && action != null,
     val reservesChord: Boolean = chord != null,
     val pairedWorldAction: WorldAction? = null,
@@ -56,14 +55,14 @@ internal object DesktopShortcutCatalog {
         // Desktop Menu shortcuts
         DesktopShortcutEntry(
             action = DesktopMenuAction.TakeSnapshot,
-            label = "Take Snapshot",
+            labelRes = R.string.shell_desktop_menu_item_file_snapshot,
             chord = KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_take_snapshot,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenPreferences,
-            label = "Preferences",
+            labelRes = R.string.shell_desktop_shortcut_preferences,
             chord = KeyChord(KeyEvent.KEYCODE_P, ctrl = true),
             floaterId = "settings",
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
@@ -71,28 +70,28 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenAppearance,
-            label = "Theme Studio",
+            labelRes = R.string.shell_desktop_theme_studio,
             chord = KeyChord(KeyEvent.KEYCODE_T, shift = true, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_theme_studio,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.UploadAsset,
-            label = "Upload Asset",
+            labelRes = R.string.shell_desktop_shortcut_upload_asset,
             chord = KeyChord(KeyEvent.KEYCODE_U, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_upload_asset,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.TeleportHome,
-            label = "Teleport Home",
+            labelRes = R.string.shell_desktop_menu_item_world_teleport_home,
             chord = KeyChord(KeyEvent.KEYCODE_H, shift = true, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_teleport_home,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleWorldMap,
-            label = "World Map",
+            labelRes = R.string.shell_desktop_menu_item_world_map,
             chord = KeyChord(KeyEvent.KEYCODE_M, ctrl = true),
             floaterId = "map",
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
@@ -100,21 +99,21 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleMiniMap,
-            label = "Mini-Map",
+            labelRes = R.string.shell_desktop_menu_item_world_minimap,
             chord = KeyChord(KeyEvent.KEYCODE_M, shift = true, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_mini_map,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenPlaces,
-            label = "Places & Landmarks",
+            labelRes = R.string.shell_desktop_menu_item_world_places,
             chord = KeyChord(KeyEvent.KEYCODE_L, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_places_landmarks,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleSit,
-            label = "Sit / Stand",
+            labelRes = R.string.shell_desktop_menu_item_world_sit,
             chord = SIT_OR_STAND_CHORD,
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = R.string.shell_desktop_shortcut_sit_stand,
@@ -122,42 +121,42 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFly,
-            label = "Fly / Stop Flying",
+            labelRes = R.string.shell_desktop_menu_item_world_fly,
             chord = KeyChord(KeyEvent.KEYCODE_MOVE_HOME),
             dispatchInCompose = false,
             pairedWorldAction = WorldAction.TOGGLE_FLY,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenParcel,
-            label = "About Land / Parcel",
+            labelRes = R.string.shell_desktop_menu_item_world_parcel,
             chord = KeyChord(KeyEvent.KEYCODE_P, ctrl = true, alt = true),
             floaterId = "parcel",
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Logout,
-            label = "Log Out",
+            labelRes = R.string.shell_root_log_out,
             chord = KeyChord(KeyEvent.KEYCODE_Q, ctrl = true),
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Undo,
-            label = "Undo",
+            labelRes = R.string.shell_undo_action,
             chord = KeyChord(KeyEvent.KEYCODE_Z, ctrl = true),
             dispatchInCompose = false,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Redo,
-            label = "Redo",
+            labelRes = R.string.shell_redo_action,
             chord = KeyChord(KeyEvent.KEYCODE_Y, ctrl = true),
             dispatchInCompose = false,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenGestures,
-            label = "Gestures",
+            labelRes = R.string.more_gestures_label,
             chord = KeyChord(KeyEvent.KEYCODE_G, ctrl = true),
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ShowKeyboardShortcuts,
-            label = "Keyboard Shortcuts",
+            labelRes = R.string.shell_desktop_menu_item_help_shortcuts,
             explicitDisplayLabel = "Meta+/",
             dispatchInCompose = false,
             reservesChord = false,
@@ -166,36 +165,35 @@ internal object DesktopShortcutCatalog {
         // Build Mode shortcuts
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleBuildTools,
-            label = "Build Tools",
+            labelRes = R.string.shell_desktop_menu_item_build_tools,
             chord = KeyChord(KeyEvent.KEYCODE_B, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.BUILD_MODE,
             sheetLabelRes = R.string.shell_desktop_shortcut_toggle_build_tools,
-            sheetLabel = "Toggle Build Tools",
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.BuildModeFocus,
-            label = "Focus / Select",
+            labelRes = R.string.shell_desktop_menu_item_build_focus,
             chord = KeyChord(KeyEvent.KEYCODE_1, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.BUILD_MODE,
             sheetLabelRes = R.string.shell_desktop_shortcut_build_focus,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.BuildModeMove,
-            label = "Move",
+            labelRes = R.string.shell_desktop_menu_item_build_move,
             chord = KeyChord(KeyEvent.KEYCODE_2, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.BUILD_MODE,
             sheetLabelRes = R.string.shell_desktop_shortcut_build_move,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.BuildModeRotate,
-            label = "Rotate",
+            labelRes = R.string.shell_desktop_menu_item_build_rotate,
             chord = KeyChord(KeyEvent.KEYCODE_3, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.BUILD_MODE,
             sheetLabelRes = R.string.shell_desktop_shortcut_build_rotate,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.BuildModeStretch,
-            label = "Stretch",
+            labelRes = R.string.shell_desktop_menu_item_build_stretch,
             chord = KeyChord(KeyEvent.KEYCODE_4, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.BUILD_MODE,
             sheetLabelRes = R.string.shell_desktop_shortcut_build_stretch,
@@ -204,7 +202,7 @@ internal object DesktopShortcutCatalog {
         // Floaters & Windows shortcuts
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("chat"),
-            label = "Nearby Chat",
+            labelRes = R.string.shell_desktop_shortcut_nearby_chat,
             chord = KeyChord(KeyEvent.KEYCODE_H, ctrl = true),
             floaterId = "chat",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -212,7 +210,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("inventory"),
-            label = "Inventory",
+            labelRes = R.string.tab_inventory,
             chord = KeyChord(KeyEvent.KEYCODE_I, ctrl = true),
             floaterId = "inventory",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -220,7 +218,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("search"),
-            label = "Search",
+            labelRes = R.string.shell_split_cockpit_pane_search,
             chord = KeyChord(KeyEvent.KEYCODE_F, ctrl = true),
             floaterId = "search",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -228,7 +226,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenOutfits,
-            label = "Outfits & Appearance",
+            labelRes = R.string.shell_desktop_menu_item_edit_outfits,
             chord = KeyChord(KeyEvent.KEYCODE_O, ctrl = true),
             floaterId = "outfits",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -236,7 +234,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("friends"),
-            label = "Friends",
+            labelRes = R.string.tab_friends,
             chord = KeyChord(KeyEvent.KEYCODE_F, shift = true, ctrl = true),
             floaterId = "friends",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -244,7 +242,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("groups"),
-            label = "Groups",
+            labelRes = R.string.more_groups_label,
             chord = KeyChord(KeyEvent.KEYCODE_G, shift = true, ctrl = true),
             floaterId = "groups",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -252,7 +250,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("radar"),
-            label = "Radar",
+            labelRes = R.string.tab_radar,
             chord = KeyChord(KeyEvent.KEYCODE_R, shift = true, ctrl = true),
             floaterId = "radar",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -260,7 +258,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("objects"),
-            label = "Objects",
+            labelRes = R.string.tab_objects,
             chord = KeyChord(KeyEvent.KEYCODE_O, shift = true, ctrl = true),
             floaterId = "objects",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -268,7 +266,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleFloater("teleport"),
-            label = "Teleport",
+            labelRes = R.string.more_teleport_label,
             chord = KeyChord(KeyEvent.KEYCODE_T, ctrl = true),
             floaterId = "teleport",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -276,7 +274,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenMyProfile,
-            label = "My Profile",
+            labelRes = R.string.shell_desktop_menu_item_edit_profile,
             chord = KeyChord(KeyEvent.KEYCODE_P, shift = true, ctrl = true),
             floaterId = "profile",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -284,7 +282,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenDiagnostics,
-            label = "Diagnostics & Stats",
+            labelRes = R.string.shell_desktop_menu_item_help_diagnostics,
             chord = KeyChord(KeyEvent.KEYCODE_1, shift = true, ctrl = true),
             floaterId = "diagnostics",
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
@@ -292,7 +290,7 @@ internal object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = null,
-            label = "Cycle Side Pane",
+            labelRes = R.string.shell_desktop_shortcut_cycle_side_pane,
             chord = KeyChord(KeyEvent.KEYCODE_TAB, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
             sheetLabelRes = R.string.shell_desktop_shortcut_cycle_side_pane,
@@ -357,17 +355,14 @@ internal object DesktopShortcutCatalog {
     }
 
     /**
-     * Builds categorized Android keyboard shortcut groups (`Meta + /`) directly from [ALL].
+     * Builds categorized Android keyboard shortcut groups (`Meta + /`) directly from [ALL]
+     * using [context] so group headers and shortcut labels follow the active in-app locale.
      */
     fun buildKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = DesktopShortcutSheetGroup.entries.mapNotNull { group ->
         val items = ALL.mapNotNull { entry ->
             val chord = entry.chord
             if (entry.sheetGroup == group && chord != null) {
-                KeyboardShortcutInfo(
-                    entry.sheetLabelRes?.let(context::getString) ?: entry.sheetLabel,
-                    chord.keyCode,
-                    chord.toAndroidMetaState(),
-                )
+                KeyboardShortcutInfo(context.getString(entry.sheetLabelRes), chord.keyCode, chord.toAndroidMetaState())
             } else {
                 null
             }

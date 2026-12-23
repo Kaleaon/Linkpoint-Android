@@ -397,6 +397,11 @@
     <string name="quick_routine_club_arrival_step_1">Gráficos de sala</string>
     <string name="quick_routine_club_arrival_step_2">Aspecto neón ciber</string>
     <string name="quick_routine_club_arrival_summary">Estado en línea, gráficos equilibrados para salas y estilo neón</string>
+    <string name="quick_routine_commute_mode_name">Modo trayecto</string>
+    <string name="quick_routine_commute_mode_step_0">Presencia ausente</string>
+    <string name="quick_routine_commute_mode_step_1">Gráficos bajos</string>
+    <string name="quick_routine_commute_mode_step_2">Activar lectura por voz</string>
+    <string name="quick_routine_commute_mode_summary">Presencia ausente, gráficos bajos y lectura por voz al conducir</string>
     <string name="quick_routine_photo_studio_name">Estudio fotográfico</string>
     <string name="quick_routine_photo_studio_step_0">Cámara frontal</string>
     <string name="quick_routine_photo_studio_step_1">Estilo retrato</string>

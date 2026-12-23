@@ -387,6 +387,11 @@
     <string name="quick_routine_club_arrival_step_1">场馆画质</string>
     <string name="quick_routine_club_arrival_step_2">赛博霓虹风格</string>
     <string name="quick_routine_club_arrival_summary">在线状态、均衡场馆画质与霓虹风格</string>
+    <string name="quick_routine_commute_mode_name">通勤模式</string>
+    <string name="quick_routine_commute_mode_step_0">离开状态</string>
+    <string name="quick_routine_commute_mode_step_1">低画质预设</string>
+    <string name="quick_routine_commute_mode_step_2">启用语音朗读</string>
+    <string name="quick_routine_commute_mode_summary">驾驶时切换为离开状态、低画质预设并开启语音朗读</string>
     <string name="quick_routine_photo_studio_name">摄影棚</string>
     <string name="quick_routine_photo_studio_step_0">前置相机</string>
     <string name="quick_routine_photo_studio_step_1">人像风格</string>

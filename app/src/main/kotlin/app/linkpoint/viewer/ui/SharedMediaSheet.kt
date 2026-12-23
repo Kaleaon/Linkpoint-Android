@@ -61,7 +61,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -838,14 +837,14 @@ fun SharedMediaSheet(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val groups by session.groups.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -2382,8 +2381,8 @@ internal fun SharedMediaExoPlayerCanvas(
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
-    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
     val exo = remember(url, reloadNonce, activeGridCacheKey, streamingCacheGeneration) {
         val dsFactory = host.streamingCache.buildMediaDataSourceFactory(SharedMediaProber.USER_AGENT)
         host.mediaPlayerFactory.createPlayer(

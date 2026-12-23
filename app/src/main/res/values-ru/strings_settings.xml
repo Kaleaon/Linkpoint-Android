@@ -402,6 +402,11 @@
     <string name="quick_routine_club_arrival_step_1">Графика площадки</string>
     <string name="quick_routine_club_arrival_step_2">Стиль «Кибернеон»</string>
     <string name="quick_routine_club_arrival_summary">Статус «В сети», сбалансированная графика и неоновый стиль</string>
+    <string name="quick_routine_commute_mode_name">Режим в пути</string>
+    <string name="quick_routine_commute_mode_step_0">Статус «Нет на месте»</string>
+    <string name="quick_routine_commute_mode_step_1">Низкая графика</string>
+    <string name="quick_routine_commute_mode_step_2">Включить голосовое чтение</string>
+    <string name="quick_routine_commute_mode_summary">Статус «Нет на месте», низкая графика и голосовое чтение в дороге</string>
     <string name="quick_routine_photo_studio_name">Фотостудия</string>
     <string name="quick_routine_photo_studio_step_0">Фронтальная камера</string>
     <string name="quick_routine_photo_studio_step_1">Портретный стиль</string>

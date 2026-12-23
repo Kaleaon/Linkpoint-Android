@@ -412,6 +412,11 @@
     <string name="quick_routine_club_arrival_step_1">رسوميات المكان</string>
     <string name="quick_routine_club_arrival_step_2">مظهر نيون سيبراني</string>
     <string name="quick_routine_club_arrival_summary">حالة متصل، رسوميات متوازنة للمكان، ومظهر نيون</string>
+    <string name="quick_routine_commute_mode_name">وضع التنقل</string>
+    <string name="quick_routine_commute_mode_step_0">حالة غير متواجد</string>
+    <string name="quick_routine_commute_mode_step_1">رسومات منخفضة</string>
+    <string name="quick_routine_commute_mode_step_2">تفعيل القراءة الصوتية</string>
+    <string name="quick_routine_commute_mode_summary">حالة غير متواجد وإعداد رسومات منخفض وقراءة صوتية أثناء القيادة</string>
     <string name="quick_routine_photo_studio_name">استوديو التصوير</string>
     <string name="quick_routine_photo_studio_step_0">الكاميرا الأمامية</string>
     <string name="quick_routine_photo_studio_step_1">مظهر بورتريه</string>
