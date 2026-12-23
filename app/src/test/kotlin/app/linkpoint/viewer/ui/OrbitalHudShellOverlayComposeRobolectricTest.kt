@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -39,6 +41,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.world.ExternalPresentationDisplay
+import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -655,5 +659,498 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 "to budget ShellCompactRailHeaderSection (48dp) plus the 10dp beacon dot",
             mergedHeight >= 58.dp && mergedHeight > standardHeight,
         )
+    }
+
+    private fun samplePresentationState() = ExternalPresentationState(
+        availableDisplays = listOf(
+            ExternalPresentationDisplay(
+                displayId = 1,
+                name = "External Display",
+                widthPx = 1920,
+                heightPx = 1080,
+                refreshRateHz = 60f,
+            ),
+        ),
+        theaterModeEnabled = true,
+        activeDisplayId = 1,
+        activeDisplayName = "External Display",
+        activeDisplayWidthPx = 1920,
+        activeDisplayHeightPx = 1080,
+        externalSurfaceReady = true,
+    )
+
+    @Test
+    fun worldTouchCockpitAndLoupeClearOrbitalHudChromeInPortrait() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    measuredOverlayInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize()) {
+                        WorldTouchCockpit(
+                            presentationState = samplePresentationState(),
+                            cameraRig = remember { CameraRig() },
+                            bodyYawRadiansProvider = { 0f },
+                            onToggleShowWornHuds = {},
+                            onExitTheaterMode = {},
+                            chatContent = { Text("Chat") },
+                            radarContent = { Text("Radar") },
+                            inventoryContent = { Text("Inventory") },
+                            phototoolsContent = { Text("Phototools") },
+                            driveState = TouchCockpitDriveState(isConnected = true, isSeated = true),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current),
+                        )
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        val navBottomDp = 24f
+        val cutoutLeftDp = 12f
+        val cutoutRightDp = 12f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val cockpitBounds = composeRule.onNodeWithTag("world_touch_cockpit").getUnclippedBoundsInRoot()
+        val loupeOverlayBounds = composeRule.onNodeWithTag("world_hud_loupe_overlay").getUnclippedBoundsInRoot()
+        val loupeGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val loupeCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Portrait Orbital cockpit ($cockpitBounds) must not intersect canopy ($canopyBounds)",
+            !intersects(cockpitBounds, canopyBounds) && cockpitBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Portrait Orbital cockpit ($cockpitBounds) must not intersect dock ($dockBounds)",
+            !intersects(cockpitBounds, dockBounds) && cockpitBounds.bottom.value <= dockBounds.top.value + 1f,
+        )
+        assertEquals(
+            "Portrait Orbital cockpit top must match single overlay top inset",
+            measuredOverlayInsets.calculateTopPadding().value,
+            cockpitBounds.top.value,
+            2f,
+        )
+        assertEquals(
+            "Portrait Orbital cockpit bottom must match single overlay bottom inset",
+            844f - measuredOverlayInsets.calculateBottomPadding().value,
+            cockpitBounds.bottom.value,
+            2f,
+        )
+        assertEquals(cutoutLeftDp, cockpitBounds.left.value, 2f)
+        assertEquals(390f - cutoutRightDp, cockpitBounds.right.value, 2f)
+
+        assertEquals(0f, loupeOverlayBounds.left.value, 1f)
+        assertEquals(0f, loupeOverlayBounds.top.value, 1f)
+        assertEquals(390f, loupeOverlayBounds.right.value, 1f)
+        assertEquals(844f, loupeOverlayBounds.bottom.value, 1f)
+        assertTrue(
+            "Portrait Orbital loupe circle ($loupeCircleBounds) must not intersect canopy ($canopyBounds)",
+            !intersects(loupeCircleBounds, canopyBounds),
+        )
+        assertEquals(
+            "Portrait Orbital loupe top must match single overlay top inset + 12dp margin",
+            measuredOverlayInsets.calculateTopPadding().value + 12f,
+            loupeCircleBounds.top.value,
+            2f,
+        )
+        assertEquals(
+            "Portrait Orbital loupe left must clear left cutout + 12dp margin",
+            cutoutLeftDp + 12f,
+            loupeGroupBounds.left.value,
+            2f,
+        )
+
+        // When IME opens, bottom dock hides and cockpit restores safeDrawing bottom clearance for IME.
+        val imeBottomDp = 240f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+                imeBottomDp = imeBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+        assertEquals(0.dp, measuredOverlayInsets.calculateBottomPadding())
+        val imeCockpitBounds = composeRule.onNodeWithTag("world_touch_cockpit").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Cockpit bottom must clear 240dp IME when Orbital dock hides",
+            844f - imeBottomDp,
+            imeCockpitBounds.bottom.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun worldTouchCockpitAndLoupeClearOrbitalHudChromeInLandscape() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    measuredOverlayInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize()) {
+                        WorldTouchCockpit(
+                            presentationState = samplePresentationState(),
+                            cameraRig = remember { CameraRig() },
+                            bodyYawRadiansProvider = { 0f },
+                            onToggleShowWornHuds = {},
+                            onExitTheaterMode = {},
+                            chatContent = { Text("Chat") },
+                            radarContent = { Text("Radar") },
+                            inventoryContent = { Text("Inventory") },
+                            phototoolsContent = { Text("Phototools") },
+                            driveState = TouchCockpitDriveState(isConnected = true, isSeated = true),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current),
+                        )
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 20f
+        val cutoutLeftDp = 32f
+        val cutoutRightDp = 16f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail").getUnclippedBoundsInRoot()
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val cockpitBounds = composeRule.onNodeWithTag("world_touch_cockpit").getUnclippedBoundsInRoot()
+        val loupeGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val loupeCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Landscape Orbital cockpit ($cockpitBounds) must not intersect rail ($railBounds)",
+            !intersects(cockpitBounds, railBounds) && cockpitBounds.left.value >= railBounds.right.value - 1f,
+        )
+        assertTrue(
+            "Landscape Orbital cockpit ($cockpitBounds) must not intersect canopy ($canopyBounds)",
+            !intersects(cockpitBounds, canopyBounds) && cockpitBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertEquals(
+            "Landscape Orbital cockpit left must match single start overlay inset without double cutout padding",
+            measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            cockpitBounds.left.value,
+            2f,
+        )
+        assertEquals(
+            "Landscape Orbital cockpit top must match single top overlay inset without double status-bar padding",
+            measuredOverlayInsets.calculateTopPadding().value,
+            cockpitBounds.top.value,
+            2f,
+        )
+        assertEquals(1024f - cutoutRightDp, cockpitBounds.right.value, 2f)
+        assertEquals(768f - navBottomDp, cockpitBounds.bottom.value, 2f)
+
+        assertTrue(
+            "Landscape Orbital loupe circle ($loupeCircleBounds) must not intersect rail ($railBounds) or canopy ($canopyBounds)",
+            !intersects(loupeCircleBounds, railBounds) && !intersects(loupeCircleBounds, canopyBounds),
+        )
+        assertEquals(
+            "Landscape Orbital loupe left must match single start overlay inset + 12dp margin",
+            measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr).value + 12f,
+            loupeGroupBounds.left.value,
+            2f,
+        )
+        assertEquals(
+            "Landscape Orbital loupe top must match single top overlay inset + 12dp margin",
+            measuredOverlayInsets.calculateTopPadding().value + 12f,
+            loupeCircleBounds.top.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun worldTouchCockpitAndLoupeClearLiquidGlassChromeInPortrait() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    measuredOverlayInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize()) {
+                        WorldTouchCockpit(
+                            presentationState = samplePresentationState(),
+                            cameraRig = remember { CameraRig() },
+                            bodyYawRadiansProvider = { 0f },
+                            onToggleShowWornHuds = {},
+                            onExitTheaterMode = {},
+                            chatContent = { Text("Chat") },
+                            radarContent = { Text("Radar") },
+                            inventoryContent = { Text("Inventory") },
+                            phototoolsContent = { Text("Phototools") },
+                            driveState = TouchCockpitDriveState(isConnected = true, isSeated = true),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current),
+                        )
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        val navBottomDp = 24f
+        val cutoutLeftDp = 16f
+        val cutoutRightDp = 16f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+        val cockpitBounds = composeRule.onNodeWithTag("world_touch_cockpit").getUnclippedBoundsInRoot()
+        val loupeGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val loupeCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Portrait LiquidGlass cockpit ($cockpitBounds) must not intersect topbar ($topBarBounds)",
+            !intersects(cockpitBounds, topBarBounds) && cockpitBounds.top.value >= topBarBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Portrait LiquidGlass cockpit ($cockpitBounds) must not intersect dock ($dockBounds)",
+            !intersects(cockpitBounds, dockBounds) && cockpitBounds.bottom.value <= dockBounds.top.value + 1f,
+        )
+        assertEquals(measuredOverlayInsets.calculateTopPadding().value, cockpitBounds.top.value, 2f)
+        assertEquals(844f - measuredOverlayInsets.calculateBottomPadding().value, cockpitBounds.bottom.value, 2f)
+        assertEquals(cutoutLeftDp, cockpitBounds.left.value, 2f)
+        assertEquals(390f - cutoutRightDp, cockpitBounds.right.value, 2f)
+
+        assertTrue(
+            "Portrait LiquidGlass loupe ($loupeCircleBounds) must not intersect topbar ($topBarBounds)",
+            !intersects(loupeCircleBounds, topBarBounds),
+        )
+        assertEquals(measuredOverlayInsets.calculateTopPadding().value + 12f, loupeCircleBounds.top.value, 2f)
+        assertEquals(cutoutLeftDp + 12f, loupeGroupBounds.left.value, 2f)
+    }
+
+    @Test
+    fun worldTouchCockpitAndLoupeClearLiquidGlassChromeInLandscape() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    measuredOverlayInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize()) {
+                        WorldTouchCockpit(
+                            presentationState = samplePresentationState(),
+                            cameraRig = remember { CameraRig() },
+                            bodyYawRadiansProvider = { 0f },
+                            onToggleShowWornHuds = {},
+                            onExitTheaterMode = {},
+                            chatContent = { Text("Chat") },
+                            radarContent = { Text("Radar") },
+                            inventoryContent = { Text("Inventory") },
+                            phototoolsContent = { Text("Phototools") },
+                            driveState = TouchCockpitDriveState(isConnected = true, isSeated = true),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current),
+                        )
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 20f
+        val cutoutLeftDp = 32f
+        val cutoutRightDp = 16f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val cockpitBounds = composeRule.onNodeWithTag("world_touch_cockpit").getUnclippedBoundsInRoot()
+        val loupeGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
+        val loupeCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Landscape LiquidGlass cockpit ($cockpitBounds) must not intersect rail ($railBounds)",
+            !intersects(cockpitBounds, railBounds) && cockpitBounds.left.value >= railBounds.right.value - 1f,
+        )
+        assertTrue(
+            "Landscape LiquidGlass cockpit ($cockpitBounds) must not intersect topbar ($topBarBounds)",
+            !intersects(cockpitBounds, topBarBounds) && cockpitBounds.top.value >= topBarBounds.bottom.value - 1f,
+        )
+        assertEquals(
+            measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            cockpitBounds.left.value,
+            2f,
+        )
+        assertEquals(measuredOverlayInsets.calculateTopPadding().value, cockpitBounds.top.value, 2f)
+        assertEquals(1024f - cutoutRightDp, cockpitBounds.right.value, 2f)
+        assertEquals(768f - navBottomDp, cockpitBounds.bottom.value, 2f)
+
+        assertTrue(
+            "Landscape LiquidGlass loupe ($loupeCircleBounds) must not intersect rail ($railBounds) or topbar ($topBarBounds)",
+            !intersects(loupeCircleBounds, railBounds) && !intersects(loupeCircleBounds, topBarBounds),
+        )
+        assertEquals(
+            measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr).value + 12f,
+            loupeGroupBounds.left.value,
+            2f,
+        )
+        assertEquals(measuredOverlayInsets.calculateTopPadding().value + 12f, loupeCircleBounds.top.value, 2f)
     }
 }
