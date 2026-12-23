@@ -55,9 +55,9 @@ internal fun FoldableTwoPaneScaffold(
     primaryWeight: Float = 0.5f,
     secondaryWeight: Float = 0.5f,
     tabletopFallbackPrimaryWeight: Float = primaryWeight,
-    tabletopFallbackSecondaryWeight: Float = 1f,
+    tabletopFallbackSecondaryWeight: Float = secondaryWeight,
     bookFallbackPrimaryWeight: Float = primaryWeight,
-    bookFallbackSecondaryWeight: Float = 1f,
+    bookFallbackSecondaryWeight: Float = secondaryWeight,
     swapPanesInTabletop: Boolean = false,
     fallbackToSinglePaneInTabletopWithoutHinge: Boolean = false,
     horizontalHingeDividerColor: Color = Color.Unspecified,
@@ -130,25 +130,25 @@ internal fun FoldableTwoPaneScaffold(
             val hingeGapDp = with(density) {
                 geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
             }
-            val topSlot = if (swapPanesInTabletop) movableSecondary else movablePrimary
+            val topSlot = if (showSecondary && swapPanesInTabletop) movableSecondary else movablePrimary
             val bottomSlot = if (swapPanesInTabletop) movablePrimary else movableSecondary
 
             Column(modifier = modifier.fillMaxSize()) {
                 val topModifier = when {
+                    !showSecondary ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+
                     leadingSizeDp != null ->
                         Modifier
                             .fillMaxWidth()
                             .height(leadingSizeDp)
 
-                    showSecondary ->
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(tabletopFallbackPrimaryWeight)
-
                     else ->
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .weight(tabletopFallbackPrimaryWeight)
                 }
                 val bottomModifier = if (leadingSizeDp != null) {
                     Modifier
@@ -159,32 +159,33 @@ internal fun FoldableTwoPaneScaffold(
                         .weight(tabletopFallbackSecondaryWeight)
                         .fillMaxWidth()
                 }
-                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides leadingSizeDp) {
+                val providedLeadingSpanDp = if (showSecondary) leadingSizeDp else null
+                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp) {
                     topSlot(topModifier)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(hingeGapDp)
-                        .background(MaterialTheme.colorScheme.background)
-                        .then(hingeSpacerModifier)
-                        .testTag("posture_hinge_spacer"),
-                ) {
-                    ThemedHorizontalDivider(
-                        color = horizontalHingeDividerColor,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                    tabletopHingeCenterContent?.invoke(this)
-                    ThemedHorizontalDivider(
-                        color = horizontalHingeDividerColor,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
                 if (showSecondary) {
-                    bottomSlot(bottomModifier)
-                    if (trailingTabletopBar != null) {
-                        ThemedHorizontalDivider()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(hingeGapDp)
+                            .background(MaterialTheme.colorScheme.background)
+                            .then(hingeSpacerModifier)
+                            .testTag("posture_hinge_spacer"),
+                    ) {
+                        ThemedHorizontalDivider(
+                            color = horizontalHingeDividerColor,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                        tabletopHingeCenterContent?.invoke(this)
+                        ThemedHorizontalDivider(
+                            color = horizontalHingeDividerColor,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
+                    bottomSlot(bottomModifier)
+                }
+                if (trailingTabletopBar != null) {
+                    ThemedHorizontalDivider()
                 }
                 trailingTabletopBar?.invoke()
             }

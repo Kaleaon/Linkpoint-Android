@@ -302,4 +302,105 @@ class MetroShellCompactChromeRobolectricTest {
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
         composeRule.onNodeWithTag("shell_metro_appbar").assertDoesNotExist()
     }
+
+    @Test
+    fun resolveMetroCompactHeaderMinHeight_compactsPhonesAndPreservesWideContract() {
+        assertEquals(
+            METRO_COMPACT_HEADER_MIN_HEIGHT,
+            resolveMetroCompactHeaderMinHeight(isWide = false, toolbarHeight = 64.dp),
+        )
+        assertEquals(
+            64.dp,
+            resolveMetroCompactHeaderMinHeight(isWide = true, toolbarHeight = 64.dp),
+        )
+    }
+
+    @Test
+    fun compactPhoneNonWorldDestinations_keepMetroChromeCompactWith48DpTouchTargets() {
+        testHost().networkMonitor.setOnlineStatus(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Non-world content for ${selected.testTagKey}")
+                    }
+                }
+            }
+        }
+
+        val destinations = listOf(
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+        val headerActionTags = listOf(
+            "topbar_master_mute_button",
+            "topbar_more_actions_button",
+            "topbar_account_hub_button",
+            "topbar_voice_status_button",
+        )
+
+        for (destination in destinations) {
+            composeRule.runOnUiThread { selected = destination }
+            composeRule.waitForIdle()
+
+            val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+            val bottomAppBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected ${destination.testTagKey} shell_metro_pivot height <= 96.5.dp, got ${topPivotBounds.height}",
+                topPivotBounds.height <= 96.5.dp,
+            )
+            assertTrue(
+                "Expected ${destination.testTagKey} shell_metro_appbar height <= 48.5.dp, got ${bottomAppBarBounds.height}",
+                bottomAppBarBounds.height <= 48.5.dp,
+            )
+
+            // Every pivot tab retains >= 48.dp touch target
+            for (tabDest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${tabDest.testTagKey}").assertCountEquals(1)
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${tabDest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "${destination.testTagKey}: tab ${tabDest.testTagKey} width ${tabBounds.width} >= 48.dp",
+                    tabBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "${destination.testTagKey}: tab ${tabDest.testTagKey} height ${tabBounds.height} >= 48.dp",
+                    tabBounds.height >= 47.5.dp,
+                )
+            }
+
+            // Header balance pill and visible header action buttons remain present with >= 48.dp touch targets
+            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            var checkedHeaderActions = 0
+            for (tag in headerActionTags) {
+                val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+                if (nodes.isNotEmpty()) {
+                    checkedHeaderActions++
+                    val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "${destination.testTagKey}: header action $tag width ${bounds.width} >= 48.dp",
+                        bounds.width >= 47.5.dp,
+                    )
+                    assertTrue(
+                        "${destination.testTagKey}: header action $tag height ${bounds.height} >= 48.dp",
+                        bounds.height >= 47.5.dp,
+                    )
+                }
+            }
+            assertTrue(
+                "${destination.testTagKey}: expected at least 2 rendered header action buttons, got $checkedHeaderActions",
+                checkedHeaderActions >= 2,
+            )
+        }
+    }
 }
