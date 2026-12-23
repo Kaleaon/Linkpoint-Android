@@ -1312,7 +1312,10 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
         assertTrue(viewerHostSrc.contains("onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() }"))
 
-        val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
+        val soundScreenSrc = listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
+        ).joinToString("\n") { File(rootDir, it).readText() }
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
         assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))

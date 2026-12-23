@@ -576,11 +576,6 @@ fun MoreScreen(
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.TELEPORT -> {
-                        backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                    }
-
                     MoreScreen.DESTINATIONS -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -646,8 +641,6 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
-
-                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
 
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
@@ -1170,12 +1163,10 @@ private fun MoreSubscreenContent(
 
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-        MoreScreen.TELEPORT -> {
-            LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                navigateBack()
-            }
-        }
+        MoreScreen.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
+        )
 
         MoreScreen.DESTINATIONS -> {
             LaunchedEffect(Unit) {

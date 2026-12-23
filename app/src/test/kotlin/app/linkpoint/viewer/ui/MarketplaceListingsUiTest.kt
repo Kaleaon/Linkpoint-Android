@@ -199,6 +199,8 @@ class MarketplaceListingsUiTest {
                 listings = sampleListings(),
             ),
         )
+        val noopFolderFetcher: suspend (UUID, Boolean) -> Unit = { _, _ -> }
+        setSessionField(host.session, "directDeliveryFolderFetcherOverride", noopFolderFetcher)
         setSessionField(
             host.session,
             "directDeliveryTransportOverride",
@@ -536,15 +538,304 @@ class MarketplaceListingsUiTest {
         composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_missing_capability))
             .assertIsDisplayed()
 
-        // Trigger failing Sync Stock action -> localized error shown, raw exception message never shown
+        // Trigger failing Sync Stock action on SLM-only listing without Stock folder -> localized MissingStockFolder error shown
         composeRule.onNodeWithTag("marketplace_sync_stock_listing_4242").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
-                composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_load_failed))
+                composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_missing_stock_folder))
                     .assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
         composeRule.onNodeWithText("SECRET_RAW_ENGLISH_ERROR", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `MarketplaceListingsView hides Sync stock button on inactive unlimited listings`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventoryState()
+        val inactiveUnlimitedId = 2849501
+        val inactiveLimitedId = 2849218
+
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = listOf(
+                    MarketplaceListing(
+                        listingId = inactiveUnlimitedId,
+                        listingUuid = jacketFolderId,
+                        versionFolderUuid = jacketVersionId,
+                        isListed = false,
+                        countOnHand = null,
+                        title = "Cyber Jacket v2.1 (FATPACK)",
+                    ),
+                    MarketplaceListing(
+                        listingId = inactiveLimitedId,
+                        listingUuid = katanaFolderId,
+                        versionFolderUuid = katanaVersionId,
+                        isListed = false,
+                        countOnHand = 3,
+                        title = "Neon Katana (No-Copy)",
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                MarketplaceListingsView(
+                    host = host,
+                    inv = inv,
+                    isConnected = false,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    uiScope = scope,
+                    snack = snack,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("marketplace_activate_listing_$inactiveUnlimitedId").assertIsDisplayed()
+        composeRule.onNodeWithTag("marketplace_sync_stock_listing_$inactiveUnlimitedId").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("marketplace_activate_listing_$inactiveLimitedId").assertIsDisplayed()
+        composeRule.onNodeWithTag("marketplace_sync_stock_listing_$inactiveLimitedId").assertIsDisplayed()
+    }
+
+    @Test
+    fun `MarketplaceListingsView hydrates unfetched Stock folder on demand and shows verified count in snackbar`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        // Only root and Marketplace Listings root are loaded initially; listing/version/stock folders are unfetched.
+        val initialInv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                katanaFolderId to InventoryFolder(katanaFolderId, mktRootId, "Neon Katana (No-Copy)", -1, 1, descendents = -1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, mktRootId),
+        )
+        val fetched = mutableListOf<UUID>()
+        val putBodies = mutableListOf<String>()
+        val hydratedItems = (1..4).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("40000000-0000-4000-8000-00000000000$idx"),
+                parentId = katanaStockId,
+                name = "Katana Stock #$idx",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            )
+        }
+
+        setSessionField(host.session, "_inventory", initialInv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = listOf(
+                    MarketplaceListing(
+                        listingId = 2849218,
+                        listingUuid = katanaFolderId,
+                        versionFolderUuid = katanaVersionId,
+                        isListed = true,
+                        countOnHand = 9, // Stale SLM count must not be sent back
+                        title = "Neon Katana (No-Copy)",
+                    ),
+                ),
+            ),
+        )
+        val hydratingFolderFetcher: suspend (UUID, Boolean) -> Unit = { folderId, _ ->
+            fetched += folderId
+            val cur = host.session.inventory.value
+            val next = when (folderId) {
+                katanaFolderId -> cur.copy(
+                    folders = cur.folders + (
+                        katanaVersionId to InventoryFolder(
+                            katanaVersionId,
+                            katanaFolderId,
+                            "v1.0",
+                            ViewerSession.FT_MARKETPLACE_VERSION,
+                            1,
+                        )
+                        ),
+                    loaded = cur.loaded + katanaFolderId,
+                )
+
+                katanaVersionId -> cur.copy(
+                    folders = cur.folders + (
+                        katanaStockId to InventoryFolder(
+                            katanaStockId,
+                            katanaVersionId,
+                            "Stock",
+                            ViewerSession.FT_MARKETPLACE_STOCK,
+                            1,
+                        )
+                        ),
+                    loaded = cur.loaded + katanaVersionId,
+                )
+
+                katanaStockId -> cur.copy(
+                    items = cur.items + (katanaStockId to hydratedItems),
+                    loaded = cur.loaded + katanaStockId,
+                )
+
+                else -> cur
+            }
+            setSessionField(host.session, "_inventory", next)
+        }
+        setSessionField(host.session, "directDeliveryFolderFetcherOverride", hydratingFolderFetcher)
+        setSessionField(
+            host.session,
+            "directDeliveryTransportOverride",
+            object : DirectDeliveryTransport {
+                override suspend fun execute(
+                    method: String,
+                    url: String,
+                    body: String?,
+                    headers: Map<String, String>,
+                ): DirectDeliveryHttpResponse {
+                    if (method == "PUT" && url.endsWith("/listing/2849218")) {
+                        putBodies += body.orEmpty()
+                        return DirectDeliveryHttpResponse(
+                            200,
+                            """{"listing":{"id":2849218,"is_listed":true,"inventory_info":{"count_on_hand":4}}}""",
+                        )
+                    }
+                    return DirectDeliveryHttpResponse(200, "{}")
+                }
+            },
+        )
+
+        val expectedNotice = app.getString(R.string.inventory_marketplace_stock_synced_notice, "Neon Katana (No-Copy)", 4)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                Box {
+                    MarketplaceListingsView(
+                        host = host,
+                        inv = initialInv,
+                        isConnected = false,
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        uiScope = scope,
+                        snack = snack,
+                    )
+                    SnackbarHost(hostState = snack)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("marketplace_sync_stock_listing_2849218").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            putBodies.isNotEmpty()
+        }
+        assertEquals(listOf(katanaFolderId, katanaVersionId, katanaStockId), fetched)
+        assertTrue(putBodies.single().contains("\"count_on_hand\":4"))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithText(expectedNotice).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun `MarketplaceListingsView aborts stock sync without calling updateListing when folder fetch fails`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventoryState()
+        var httpCalls = 0
+
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = sampleListings(),
+            ),
+        )
+        val failingFolderFetcher: suspend (UUID, Boolean) -> Unit = { _, _ ->
+            throw java.io.IOException("RAW_SIM_TIMEOUT_SECRET")
+        }
+        setSessionField(host.session, "directDeliveryFolderFetcherOverride", failingFolderFetcher)
+        setSessionField(
+            host.session,
+            "directDeliveryTransportOverride",
+            object : DirectDeliveryTransport {
+                override suspend fun execute(
+                    method: String,
+                    url: String,
+                    body: String?,
+                    headers: Map<String, String>,
+                ): DirectDeliveryHttpResponse {
+                    httpCalls++
+                    return DirectDeliveryHttpResponse(200, "{}")
+                }
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                MarketplaceListingsView(
+                    host = host,
+                    inv = inv,
+                    isConnected = false,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    uiScope = scope,
+                    snack = snack,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("marketplace_sync_stock_listing_2849218").performClick()
+        val expectedError = app.getString(R.string.inventory_marketplace_error_stock_folder_fetch_failed)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithText(expectedError).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(0, httpCalls)
+        composeRule.onNodeWithText("RAW_SIM_TIMEOUT_SECRET", substring = true).assertDoesNotExist()
     }
 }

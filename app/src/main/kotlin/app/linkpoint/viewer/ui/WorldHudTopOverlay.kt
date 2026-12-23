@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -132,7 +132,7 @@ internal fun WorldHudRestoreControls(
             .testTag("world_hud_quick_prefs_restore_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.Tune,
+            imageVector = LinkpointIcons.System.Sliders,
             contentDescription = null,
         )
     }
@@ -197,7 +197,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
             ThemedHudChip(
                 label = stringResource(R.string.world_hud_quick_chip),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                 accent = cs.primary,
                 playInteractionSound = false,

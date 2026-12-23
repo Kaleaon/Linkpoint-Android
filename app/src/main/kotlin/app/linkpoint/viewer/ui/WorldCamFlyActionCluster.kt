@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewInAr
@@ -61,6 +60,7 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -371,7 +371,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         },
                         shape = MaterialTheme.shapes.small,
                         leadingIcon = {
-                            Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier
@@ -393,7 +393,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         },
                         shape = MaterialTheme.shapes.small,
                         leadingIcon = {
-                            Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier

@@ -2388,8 +2388,27 @@ class MobileNetworkRecoveryTest {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
 
+                val _ = s.chat.awaitState(timeoutMs = 2_000, what = "welcome chat") { it.any { c -> c.text == "welcome" } }
+
                 monitor.setOnlineStatus(false)
                 val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+                // Silence FakeSim and drain any datagram already sitting in the OS loopback
+                // receive buffer before advancing fakeMono; otherwise receiving that datagram
+                // afterwards refreshes Circuit.lastReceivedAt to the advanced clock and keeps
+                // silenceExceeded false indefinitely.
+                sim.silent = true
+                val sentinelBody =
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .uuid(UUID(0, 0))
+                        .bool(true)
+                        .s32(777)
+                        .s32(0)
+                        .s32(0)
+                        .str1("drain")
+                        .toByteArray()
+                sim.inject(Outgoing(Msg.MoneyBalanceReply, sentinelBody, reliable = false))
+                val _ = s.balance.awaitState(timeoutMs = 2_000, what = "drained loopback buffer sentinel") { it == 777 }
 
                 // Advance monotonic clock past silenceTimeoutMs so WATCHDOG enters RECONNECTING offline wait.
                 fakeMono.addAndGet(6_000L)
@@ -2406,6 +2425,7 @@ class MobileNetworkRecoveryTest {
                 assertEquals("Must not rebind while offline", clientsBefore, sim.distinctClients)
 
                 // Connectivity returns within silenceTimeoutMs: session recovers in place.
+                sim.silent = false
                 monitor.setOnlineStatus(true)
                 withTimeout(2_000) { handoverJob.join() }
                 val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.CONNECTED }
