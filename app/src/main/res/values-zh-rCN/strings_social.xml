@@ -261,11 +261,19 @@
         <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
+    <string name="inventory_filter_date_days">天</string>
+    <string name="inventory_filter_date_hours">小时</string>
+    <string name="inventory_filter_date_newer_than">晚于</string>
+    <string name="inventory_filter_date_older_than">早于</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
+    <string name="inventory_filter_section_date">日期</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
     <string name="inventory_filter_section_permissions">权限（多选）</string>
     <string name="inventory_filter_section_scope">范围</string>
+    <string name="inventory_filter_since_logoff">自上次注销以来</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">尚无上次注销记录；使用当前登录时间。</string>
+    <string name="inventory_filter_since_logoff_summary">自上次会话结束以来</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">筛选，已启用 %1$d 项</item>
     </plurals>
@@ -757,6 +765,8 @@
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
+    <string name="social_group_notice_meta_from">来自 %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · 来自 %2$s</string>
     <string name="social_group_tab_bans">封禁</string>
     <string name="social_group_tab_land_and_money">土地与资金</string>
     <string name="social_group_tab_members">成员</string>
