@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Checkroom
@@ -82,6 +85,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -107,10 +111,27 @@ internal fun ColumnScope.InventoryContentListSection(
 
                 else -> stringResource(R.string.inventory_folder_empty)
             }
-            LinkpointStateBlock(
-                message = emptyMessage,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (headerContent != null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(PaddingValues().withShellOverlayBottom()),
+                ) {
+                    headerContent()
+                    LinkpointStateBlock(
+                        message = emptyMessage,
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                    )
+                }
+            } else {
+                LinkpointStateBlock(
+                    message = emptyMessage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
@@ -123,6 +144,16 @@ internal fun ColumnScope.InventoryContentListSection(
                     .fillMaxWidth()
                     .testTag("inventory_content_grid"),
             ) {
+                if (headerContent != null) {
+                    item(
+                        key = "inventory_header_section",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            headerContent()
+                        }
+                    }
+                }
                 gridItems(folders, key = { "folder_${it.id}" }) { f ->
                     FolderGridCard(
                         host = host,
@@ -197,6 +228,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 contentPadding = PaddingValues().withShellOverlayBottom(),
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
+                if (headerContent != null) {
+                    item(key = "inventory_header_section") {
+                        Column(Modifier.fillMaxWidth()) {
+                            headerContent()
+                        }
+                    }
+                }
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(
                         folder = f,
