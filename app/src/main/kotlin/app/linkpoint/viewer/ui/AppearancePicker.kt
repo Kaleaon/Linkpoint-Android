@@ -2732,15 +2732,20 @@ private fun MaterialYouPaletteTile(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
             leadingPreview = {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                val swatchLook = LocalLinkpointLook.current
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: swatch micro-gap
+                ) {
                     for (swatch in swatches) {
-                        Box(
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(swatch)
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
-                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            containerColor = swatch,
+                            border = swatchLook.borderStroke(cs.outlineVariant, 0.75.dp),
+                            useDefaultBorder = false,
+                            applySurfaceTreatment = false,
+                            modifier = Modifier.size(15.dp),
+                        ) {}
                     }
                 }
             },
