@@ -4033,7 +4033,9 @@ class Materials(
 
     /**
      * Bind or unbind the active oriented box reflection probe cubemap and volume parameters across
-     * all cached and retired lit prim [MaterialInstance]s. Passing `probeTexture = null`,
+     * lit prim [MaterialInstance]s. Weight/uniform-only updates (`boundTex != null` and
+     * `!delta.writeMap`) visit only active pools to avoid broadcasting to retired instances; unbinds
+     * and cubemap swaps visit both active and retired pools. Passing `probeTexture = null`,
      * `uniforms = null`, or `weight <= 0` resets `uLocalProbeWeight` to `0f` and rebinds
      * `uLocalProbeMap` back to [whiteCubemap].
      */
@@ -4046,9 +4048,17 @@ class Materials(
         if (!delta.hasChanges) return
         val boundTex = localBoxProbeState.currentTexture
         val boundUniforms = localBoxProbeState.currentUniforms
-        forEachLitPrimInstance { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) {
-                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
+        if (LocalBoxProbeBindingLogic.shouldTargetActiveInstancesOnly(boundTex, delta)) {
+            forEachActiveLitPrimInstance { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
+                }
+            }
+        } else {
+            forEachLitPrimInstance { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
+                }
             }
         }
     }

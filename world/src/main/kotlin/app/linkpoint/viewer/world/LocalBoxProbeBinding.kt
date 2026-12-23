@@ -184,6 +184,17 @@ internal object LocalBoxProbeBindingLogic {
     }
 
     /**
+     * Returns true when a box probe broadcast only needs to visit active lit prim
+     * `MaterialInstance`s (skipping retired pools). Unbinds (`boundTexture == null`) and cubemap
+     * texture swaps (`delta.writeMap`) still visit retired pools to uphold Filament 1.81 cubemap
+     * lifetime safety.
+     */
+    fun shouldTargetActiveInstancesOnly(
+        boundTexture: Any?,
+        delta: BoxProbeUpdateDelta,
+    ): Boolean = boundTexture != null && !delta.writeMap
+
+    /**
      * Unbind every live and retired lit prim [MaterialInstance] back to [fallbackCubemap] and
      * `uLocalProbeWeight = 0f` before retiring/destroying any local probe cubemap.
      */
@@ -246,9 +257,13 @@ internal class LocalBoxProbeBindingState<T : Any> {
             return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL
         }
         val nextUniforms = effectiveUniforms!!
+        val settlingToFullWeight = nextUniforms.weight >= 1f - UNIFORM_EPSILON &&
+            prevUniforms.weight < 1f - UNIFORM_EPSILON
+        val weightChanged = settlingToFullWeight ||
+            kotlin.math.abs(nextUniforms.weight - prevUniforms.weight) >= WEIGHT_UPDATE_QUANTUM
         val delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(
             writeMap = effectiveTex !== prevTex,
-            writeWeight = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight) > UNIFORM_EPSILON,
+            writeWeight = weightChanged,
             writeGeometry = !geometryClose(nextUniforms, prevUniforms),
             writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
                 kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON,
@@ -296,6 +311,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
         kotlin.math.abs(a.z - b.z) <= UNIFORM_EPSILON
 
     companion object {
+        const val WEIGHT_UPDATE_QUANTUM = 0.125f
         private const val UNIFORM_EPSILON = 1e-3f
     }
 }

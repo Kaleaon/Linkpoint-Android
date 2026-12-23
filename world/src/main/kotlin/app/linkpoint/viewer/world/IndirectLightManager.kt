@@ -42,6 +42,7 @@ internal class IndirectLightState<T : Any> {
     private var transitionActive = false
     private var transitionElapsedSeconds = 0f
     private var transitionDurationSeconds = 0f
+    private var transitionSinceLastShRebuildSeconds = 0f
     private var transitionCrossFadeWeight = 1f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
@@ -138,6 +139,7 @@ internal class IndirectLightState<T : Any> {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastShRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = reflections
             targetReflections = reflections
@@ -154,14 +156,17 @@ internal class IndirectLightState<T : Any> {
         transitionActive = true
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = transitionSeconds
-        transitionCrossFadeWeight = if (fromReflections === targetReflections) 1f else 1f
+        transitionSinceLastShRebuildSeconds = 0f
+        transitionCrossFadeWeight = 1f
         return decide(blendedSh, intensity, resolveTransitionReflections())
     }
 
     /**
      * Advance an active temporal SH + specular cross-fade transition by [dtSeconds].
-     * Returns [UpdateDecision.NoOp] when idle or when the quantized SH fingerprint and active
-     * reflections cubemap did not move on this step.
+     * Intermediate SH rebuilds are cadence-gated to [MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS],
+     * bypassing the gate on the midpoint cubemap handoff and on transition completion.
+     * Returns [UpdateDecision.NoOp] when idle, cadence-gated, or when the quantized SH fingerprint
+     * and active reflections cubemap did not move on this step.
      */
     fun stepTransition(dtSeconds: Float): UpdateDecision<T> {
         if (!transitionActive || !hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
@@ -169,6 +174,7 @@ internal class IndirectLightState<T : Any> {
         if (dt <= 0f) return UpdateDecision.NoOp
 
         transitionElapsedSeconds += dt
+        transitionSinceLastShRebuildSeconds += dt
         val rawProgress = if (transitionDurationSeconds > 0f) {
             (transitionElapsedSeconds / transitionDurationSeconds).coerceIn(0f, 1f)
         } else {
@@ -181,25 +187,36 @@ internal class IndirectLightState<T : Any> {
         }
         hasBlendedSh = true
 
+        val isComplete = rawProgress >= 1f
         val reflectionsChanged = fromReflections !== targetReflections
-        transitionCrossFadeWeight = if (reflectionsChanged) {
-            // Smooth V-curve: 1.0 -> 0.0 at midpoint (0.5) -> 1.0 at completion (1.0).
-            val distFromMid = abs(2f * smoothT - 1f)
-            distFromMid * distFromMid * (3f - 2f * distFromMid)
-        } else {
-            1f
+        val activeReflections = if (isComplete) targetReflections else resolveTransitionReflections()
+        val reflectionsSwapped = activeReflections !== lastReflections
+        val cadenceReached = transitionSinceLastShRebuildSeconds >= MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
+
+        if (!isComplete && !reflectionsSwapped && !cadenceReached) {
+            return UpdateDecision.NoOp
         }
 
-        val activeReflections = if (rawProgress >= 1f) {
+        transitionCrossFadeWeight = when {
+            isComplete || !reflectionsChanged -> 1f
+
+            reflectionsSwapped -> 0f
+
+            else -> {
+                // Smooth V-curve: 1.0 -> 0.0 at midpoint (0.5) -> 1.0 at completion (1.0).
+                val distFromMid = abs(2f * smoothT - 1f)
+                distFromMid * distFromMid * (3f - 2f * distFromMid)
+            }
+        }
+
+        if (isComplete) {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastShRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = targetReflections
             targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
-            targetReflections
-        } else {
-            resolveTransitionReflections()
         }
 
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
@@ -271,6 +288,7 @@ internal class IndirectLightState<T : Any> {
         lastShFingerprint = shFingerprint
         lastReflections = reflections
         lastAppliedIntensity = intensity
+        transitionSinceLastShRebuildSeconds = 0f
     }
 
     fun onIntensityUpdated(intensity: Float) {
@@ -289,6 +307,7 @@ internal class IndirectLightState<T : Any> {
         transitionActive = false
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = 0f
+        transitionSinceLastShRebuildSeconds = 0f
         transitionCrossFadeWeight = 1f
         hasAmbient = false
         lastAppliedIntensity = -1f
@@ -325,6 +344,7 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS = 0.075f
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }
