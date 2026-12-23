@@ -4,6 +4,8 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
@@ -138,4 +140,24 @@ object WearCompanionDataMapCodec {
     }
 
     fun cameraStatusFromDataMap(dataMap: DataMap): WearCameraStatusSnapshot = WearCameraStatusSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun toDataMap(snapshot: WearOffersSnapshot, updatedAtMs: Long = snapshot.updatedAtMs): DataMap {
+        val norm = snapshot.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L)).normalized()
+        return DataMap().apply {
+            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
+            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
+        }
+    }
+
+    fun offersFromDataMap(dataMap: DataMap): WearOffersSnapshot = WearOffersSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun toDataMap(snapshot: WearOutfitsSnapshot, updatedAtMs: Long = snapshot.updatedAtMs): DataMap {
+        val norm = snapshot.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L)).normalized()
+        return DataMap().apply {
+            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
+            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
+        }
+    }
+
+    fun outfitsFromDataMap(dataMap: DataMap): WearOutfitsSnapshot = WearOutfitsSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 }
