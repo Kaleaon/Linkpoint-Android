@@ -198,7 +198,6 @@ internal fun FloaterWindowFrame(
         }
     }
 
-    val performUiAudio = rememberUiAudioPerformer()
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
