@@ -2968,6 +2968,7 @@ private data class XmbSilkWaveRibbonSpec(
 fun XmbSilkWaveBackdrop(
     modifier: Modifier = Modifier,
     animate: Boolean = LocalGlassEffectsEnabled.current,
+    testTag: String = "psp_xmb_wave_backdrop",
 ) {
     val cs = MaterialTheme.colorScheme
     val reducedMotion = rememberReducedMotionEnabled()
@@ -3028,7 +3029,7 @@ fun XmbSilkWaveBackdrop(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .testTag("psp_xmb_wave_backdrop"),
+            .testTag(testTag),
     ) {
         val w = size.width
         val h = size.height
@@ -3598,10 +3599,13 @@ internal fun Modifier.themedSurfaceTreatment(
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedRimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
                 rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+                cornerRadii = cornerRadii,
             )
         }
 

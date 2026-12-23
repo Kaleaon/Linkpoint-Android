@@ -64,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -615,7 +614,8 @@ private fun SystemDialogSheetContainer(
                 safePane.postureKind == DevicePostureKind.TABLETOP &&
                 safePane.paneHeightDp > 0.dp
             ) {
-                val tabletopBodyCap = (safePane.paneHeightDp - bottomSafeInsetDp - dragHandleHeightDp)
+                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) 0.dp else bottomSafeInsetDp
+                val tabletopBodyCap = (safePane.paneHeightDp - effectiveBottomInsetDp - dragHandleHeightDp)
                     .coerceAtLeast(0.dp)
                 maxSheetHeight.coerceAtMost(tabletopBodyCap)
             } else {
@@ -705,7 +705,6 @@ private fun SystemDialogSheetContainer(
                                 text = categoryLabel.uppercase(Locale.getDefault()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
