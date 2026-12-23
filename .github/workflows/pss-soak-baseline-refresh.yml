@@ -156,7 +156,8 @@ jobs:
             --no-fail-on-regression
           python3 tools/ci/report_pss_soak.py \
             --validate-baseline build/reports/pss_soak_baseline_candidate.json \
-            --require-run-provenance
+            --require-run-provenance \
+            --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
 
       - name: Upload candidate baseline and raw PSS soak reports
         if: ${{ !cancelled() }}

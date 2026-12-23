@@ -1247,7 +1247,20 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertIn("FrameTimingBenchmark::viewportGlesTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
 
     def test_macrobenchmark_reports_frame_timing_gpu_backed_mode_and_preserves_metadata(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        with open(baseline_path, encoding="utf-8") as fh:
+            full_baseline = json.load(fh)
         with tempfile.TemporaryDirectory() as tmp:
+            scoped_baseline = {
+                **full_baseline,
+                "benchmarks": {
+                    k: v
+                    for k, v in full_baseline["benchmarks"].items()
+                    if k.startswith("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.")
+                },
+            }
+            scoped_baseline_path = os.path.join(tmp, "scoped_macro_baseline.json")
+            _write_json(scoped_baseline_path, scoped_baseline)
             for gpu_val, expected_label in (
                 (1.0, "SurfaceFlinger FrameTimeline (GPU-backed)"),
                 (0.0, "CPU-only emulator fallback (Choreographer+RenderThread)"),
@@ -1257,6 +1270,39 @@ class ReportBenchmarksTest(unittest.TestCase):
                     report_path = os.path.join(case_dir, "benchmarkData.json")
                     summary_path = os.path.join(case_dir, "summary.md")
                     out_baseline = os.path.join(case_dir, "candidate.json")
+                    sampled_metrics: dict[str, object] = {
+                        "frameDurationCpuMs": {
+                            "P50": 40.0,
+                            "P95": 80.0,
+                            "P99": 120.0,
+                            "runs": [[35.0, 40.0, 80.0, 120.0]] * 5,
+                        },
+                        "frameOverrunMs": {
+                            "P50": 23.3,
+                            "P95": 63.3,
+                            "P99": 103.3,
+                            "runs": [[18.3, 23.3, 63.3, 103.3]] * 5,
+                        },
+                    }
+                    if gpu_val == 0.0:
+                        sampled_metrics["rendererFrameDurationMs"] = {
+                            "P50": 35.0,
+                            "P95": 70.0,
+                            "P99": 100.0,
+                            "runs": [[30.0, 35.0, 70.0, 100.0]] * 5,
+                        }
+                        sampled_metrics["rendererRenderDurationMs"] = {
+                            "P50": 25.0,
+                            "P95": 50.0,
+                            "P99": 75.0,
+                            "runs": [[20.0, 25.0, 50.0, 75.0]] * 5,
+                        }
+                        sampled_metrics["rendererGpuSubmitSwapDurationMs"] = {
+                            "P50": 8.0,
+                            "P95": 15.0,
+                            "P99": 22.0,
+                            "runs": [[6.0, 8.0, 15.0, 22.0]] * 5,
+                        }
                     _write_json(
                         report_path,
                         {
@@ -1273,14 +1319,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                                             "runs": [gpu_val] * 5,
                                         }
                                     },
-                                    "sampledMetrics": {
-                                        "frameDurationCpuMs": {
-                                            "P50": 40.0,
-                                            "P95": 80.0,
-                                            "P99": 120.0,
-                                            "runs": [[35.0, 40.0, 80.0, 120.0]] * 5,
-                                        }
-                                    },
+                                    "sampledMetrics": sampled_metrics,
                                 }
                             ]
                         },
@@ -1289,7 +1328,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                         rc = report_benchmarks.main([
                             "--title", "Macrobenchmark Timing Mode",
                             "--results-dir", case_dir,
-                            "--baseline", os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json"),
+                            "--baseline", scoped_baseline_path,
                             "--write-baseline", out_baseline,
                             "--no-fail-on-regression",
                             "--summary-file", summary_path,
@@ -1305,7 +1344,19 @@ class ReportBenchmarksTest(unittest.TestCase):
 
     def test_macrobenchmark_cpu_fallback_diagnostic_and_write_baseline(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        with open(baseline_path, encoding="utf-8") as fh:
+            full_baseline = json.load(fh)
         with tempfile.TemporaryDirectory() as tmp:
+            scoped_baseline = {
+                **full_baseline,
+                "benchmarks": {
+                    k: v
+                    for k, v in full_baseline["benchmarks"].items()
+                    if k.startswith("FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.")
+                },
+            }
+            scoped_baseline_path = os.path.join(tmp, "scoped_macro_baseline.json")
+            _write_json(scoped_baseline_path, scoped_baseline)
             report_dir = os.path.join(tmp, "macro")
             summary_path = os.path.join(tmp, "summary.md")
             candidate_path = os.path.join(tmp, "candidate.json")
@@ -1338,6 +1389,24 @@ class ReportBenchmarksTest(unittest.TestCase):
                                     "P99": 178.3,
                                     "runs": [[43.3, 45.3, 47.3, 113.3, 178.3]],
                                 },
+                                "rendererFrameDurationMs": {
+                                    "P50": 55.0,
+                                    "P95": 110.0,
+                                    "P99": 160.0,
+                                    "runs": [[50.0, 55.0, 110.0, 160.0]] * 5,
+                                },
+                                "rendererRenderDurationMs": {
+                                    "P50": 40.0,
+                                    "P95": 80.0,
+                                    "P99": 120.0,
+                                    "runs": [[35.0, 40.0, 80.0, 120.0]] * 5,
+                                },
+                                "rendererGpuSubmitSwapDurationMs": {
+                                    "P50": 12.0,
+                                    "P95": 24.0,
+                                    "P99": 35.0,
+                                    "runs": [[10.0, 12.0, 24.0, 35.0]] * 5,
+                                },
                             },
                         }
                     ]
@@ -1347,7 +1416,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 rc = report_benchmarks.main([
                     "--title", "Macrobenchmark Fallback Check",
                     "--results-dir", report_dir,
-                    "--baseline", baseline_path,
+                    "--baseline", scoped_baseline_path,
                     "--write-baseline", candidate_path,
                     "--no-fail-on-regression",
                     "--summary-file", summary_path,
@@ -3153,7 +3222,7 @@ jobs:
             ])
         self.assertEqual(rc, 0)
 
-        # Drift in defaults is rejected.
+        # Drift in defaults (including minSamples) is rejected.
         with tempfile.TemporaryDirectory() as tmp:
             with open(macro_baseline, encoding="utf-8") as fh:
                 drifted = json.load(fh)
@@ -3170,6 +3239,155 @@ jobs:
                 ])
             self.assertEqual(rc_drift, 1)
             self.assertIn("defaults.hardThresholdPct", stderr_buf.getvalue())
+
+            with open(macro_baseline, encoding="utf-8") as fh:
+                drifted_samples = json.load(fh)
+            drifted_samples["defaults"]["minSamples"] = 3
+            drifted_samples_path = os.path.join(tmp, "drifted_macro_samples.json")
+            _write_json(drifted_samples_path, drifted_samples)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_samples_drift = report_benchmarks.main([
+                    "--validate-baseline", drifted_samples_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--check-refresh-workflow", macro_workflow,
+                ])
+            self.assertEqual(rc_samples_drift, 1)
+            self.assertIn("defaults.minSamples", stderr_buf.getvalue())
+
+    def test_no_fail_on_regression_ignores_regressions_but_fails_on_missing_and_missing_renderer_traces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = {
+                "schemaVersion": 1,
+                "commit": {
+                    "sha": "0123456789abcdef0123456789abcdef01234567",
+                },
+                "defaults": {
+                    "softThresholdPct": 20.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 30.0,
+                    "p95HardThresholdPct": 60.0,
+                    "minDeltaAbs": 1.0,
+                    "minSamples": 5,
+                },
+                "benchmarks": {
+                    "StartupBenchmark::startupCold.timeToInitialDisplayMs": {
+                        "suite": "StartupBenchmark",
+                        "metric": "startupCold.timeToInitialDisplayMs",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 100.0,
+                        "p95": 120.0,
+                    },
+                },
+            }
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline)
+
+            # 1) Pure median + p95 regression exits 0 with --no-fail-on-regression.
+            reg_dir = os.path.join(tmp, "pure_regression")
+            _write_json(
+                os.path.join(reg_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "startupCold",
+                            "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                            "repeatIterations": 5,
+                            "metrics": {
+                                "timeToInitialDisplayMs": {
+                                    "minimum": 220.0,
+                                    "median": 250.0,
+                                    "maximum": 300.0,
+                                    "runs": [220.0, 240.0, 250.0, 280.0, 300.0],
+                                }
+                            },
+                        }
+                    ]
+                },
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_reg = report_benchmarks.main([
+                    "--results-dir", reg_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_reg, 0)
+
+            # 2) Missing baseline benchmark exits 1 even with --no-fail-on-regression.
+            missing_bench_dir = os.path.join(tmp, "missing_benchmark")
+            _write_json(
+                os.path.join(missing_bench_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "startupWarm",
+                            "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                            "repeatIterations": 5,
+                            "metrics": {
+                                "timeToInitialDisplayMs": {
+                                    "minimum": 50.0,
+                                    "median": 55.0,
+                                    "maximum": 60.0,
+                                    "runs": [50.0, 52.0, 55.0, 58.0, 60.0],
+                                }
+                            },
+                        }
+                    ]
+                },
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_missing = report_benchmarks.main([
+                    "--results-dir", missing_bench_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_missing, 1)
+
+            # 3) Missing renderer trace metrics under CPU-only fallback exits 1 even with --no-fail-on-regression.
+            missing_traces_dir = os.path.join(tmp, "missing_renderer_traces")
+            _write_json(
+                os.path.join(missing_traces_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "viewportGlesDensePbrFrameTiming",
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "repeatIterations": 5,
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 1.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0] * 5,
+                                },
+                                "frameTimingGpuBacked": {
+                                    "minimum": 0.0,
+                                    "median": 0.0,
+                                    "maximum": 0.0,
+                                    "runs": [0.0] * 5,
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 50.0,
+                                    "P95": 90.0,
+                                    "P99": 120.0,
+                                    "runs": [[45.0, 50.0, 90.0, 120.0]] * 5,
+                                },
+                            },
+                        }
+                    ]
+                },
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_traces = report_benchmarks.main([
+                    "--results-dir", missing_traces_dir,
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_traces, 1)
 
     def test_validate_baseline_rejects_copied_avatar_prefetch_placeholder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

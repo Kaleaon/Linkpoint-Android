@@ -156,7 +156,8 @@ jobs:
             --no-fail-on-regression
           python3 tools/ci/verify_thermal_stability_report.py \
             --validate-baseline build/reports/thermal_stability_baseline_candidate.json \
-            --require-run-provenance
+            --require-run-provenance \
+            --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
 
       - name: Upload candidate baseline and raw thermal stability reports
         if: ${{ !cancelled() }}
