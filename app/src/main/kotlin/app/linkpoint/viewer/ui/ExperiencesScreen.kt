@@ -205,7 +205,7 @@ internal fun ExperiencesScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -497,12 +497,9 @@ private fun ExperienceRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("experience_row_$idStr"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(

@@ -134,4 +134,11 @@
         { type : float3, name : uLocalProbeAxisZ },
         { type : float3, name : uLocalProbeHalfExtents },
         { type : float4, name : uLocalProbeParams },
-        { type : samplerCubemap, name : uLocalProbeMap }
+        { type : samplerCubemap, name : uLocalProbeMap },
+        // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11) pre-multiplied
+        // by active IndirectLight intensity * PI for restoring dielectric diffuse IBL when
+        // material.ambientOcclusion suppresses Filament's infinite-distance IBL.
+        { type : float3, name : uIblDiffuseSh0 },
+        { type : float3, name : uIblDiffuseSh1 },
+        { type : float3, name : uIblDiffuseSh2 },
+        { type : float3, name : uIblDiffuseSh3 }
