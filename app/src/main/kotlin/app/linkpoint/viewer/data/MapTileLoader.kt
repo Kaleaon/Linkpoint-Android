@@ -64,13 +64,16 @@ class MapTileLoader(
     /** Current estimated heap bytes held in the in-memory LRU cache. */
     fun memoryBytesUsed(): Long = synchronized(cacheLock) { memoryBytesUsed }
 
+    /** Current memory cache generation, incremented atomically on every [clearMemoryCache]. */
+    internal fun currentCacheGeneration(): Long = cacheGeneration.get()
+
     /**
      * Clear all decoded map tiles from memory and advance the generation counter so any in-flight
      * fetches started before a grid switch or cache clear cannot repopulate the cache.
      */
     fun clearMemoryCache() {
-        val _ = cacheGeneration.incrementAndGet()
         synchronized(cacheLock) {
+            val _ = cacheGeneration.incrementAndGet()
             memoryCache.clear()
             memoryBytesUsed = 0L
         }
@@ -149,15 +152,16 @@ class MapTileLoader(
         } ?: return null
 
         if (cacheGeneration.get() == startGen) {
-            putMemory(url, decoded)
+            putMemory(url, decoded, expectedGeneration = startGen)
         }
         return decoded.bitmap
     }
 
-    private fun putMemory(url: String, tile: DecodedMapTile) {
+    internal fun putMemory(url: String, tile: DecodedMapTile, expectedGeneration: Long) {
         val safeSize = tile.byteSize.coerceAtLeast(1L)
         if (safeSize > maxMemoryBytes) return
         synchronized(cacheLock) {
+            if (cacheGeneration.get() != expectedGeneration) return
             val previous = memoryCache.put(url, tile)
             if (previous != null) {
                 memoryBytesUsed = (memoryBytesUsed - previous.byteSize.coerceAtLeast(1L)).coerceAtLeast(0L)

@@ -292,6 +292,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -14187,6 +14188,14 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHudOneHandedMode(mode: OneHandedHudMode) {
+        updateHudOverlayLayoutSettings { it.withOneHandedMode(mode) }
+    }
+
+    fun swapHudOneHandedSide() {
+        updateHudOverlayLayoutSettings { it.withSwappedOneHandedHand() }
     }
 
     fun setHud2dClusterPosition(

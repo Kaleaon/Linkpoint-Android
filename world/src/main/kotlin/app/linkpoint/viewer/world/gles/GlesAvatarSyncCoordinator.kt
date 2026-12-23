@@ -40,6 +40,7 @@ internal object GlesAvatarSyncCoordinator {
         materialVersion: Long,
         baseColorResolver: (SimObject, Int) -> UUID?,
         faceCountLookup: (SimObject) -> Int?,
+        materialVersionChanged: Boolean = false,
     ): Boolean {
         val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
@@ -63,7 +64,7 @@ internal object GlesAvatarSyncCoordinator {
             SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins),
             SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins),
         )
-        if (!drawSetMutated) return false
+        if (!drawSetMutated && !materialVersionChanged) return false
         return avatarTracker.refreshHiddenClassicSlots(
             scene,
             drawn.keys,
