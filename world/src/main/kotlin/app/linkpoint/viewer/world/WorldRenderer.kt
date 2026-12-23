@@ -1569,12 +1569,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -1644,12 +1640,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,

@@ -1487,8 +1487,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · 熱制限</string>
     <string name="phototools_camera_rail_clear">クリア</string>
     <string name="phototools_camera_rail_delete">カメラレールを削除</string>
+    <string name="phototools_camera_rail_direction_ccw">反時計回り</string>
+    <string name="phototools_camera_rail_direction_cw">時計回り</string>
     <string name="phototools_camera_rail_duration">レール再生時間</string>
     <string name="phototools_camera_rail_hint">保存済みプリセットを2〜8個選んで滑らかなカメラ移動を作成</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° アーク</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">ドリーイン</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° オービット</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">ペデスタル上昇</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">クイックモーションプリセット</string>
     <string name="phototools_camera_rail_preview">プレビュー</string>
     <string name="phototools_camera_rail_record">レール録画</string>
     <string name="phototools_camera_rail_save">レール保存</string>

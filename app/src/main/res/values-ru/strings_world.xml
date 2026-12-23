@@ -307,7 +307,10 @@
     <string name="enum_tone_mapper_curve_pbr_neutral">PBR Нейтральный</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 Портрет</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">Квадрат 1:1</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 Рилс</string>
     <string name="enum_weather_preset_blizzard">Метель</string>
     <string name="enum_weather_preset_clear">Сбросить</string>
     <string name="enum_weather_preset_gentle_snow">Лёгкий снег</string>

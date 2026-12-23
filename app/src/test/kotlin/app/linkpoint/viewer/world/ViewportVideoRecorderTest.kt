@@ -1166,9 +1166,21 @@ class ViewportVideoRecorderTest {
 
     @Test
     fun videoResolutionTierHelpersClampConstrainedAndPreserveStandardAndHighEnd() {
-        assertEquals(listOf(VideoResolution.SD_480P), VideoResolution.allowedForTier(DeviceTier.CONSTRAINED))
+        assertEquals(
+            listOf(
+                VideoResolution.SD_480P,
+                VideoResolution.SQUARE_624,
+                VideoResolution.PORTRAIT_4_5_512,
+                VideoResolution.VERTICAL_9_16_480,
+            ),
+            VideoResolution.allowedForTier(DeviceTier.CONSTRAINED),
+        )
         assertEquals(VideoResolution.SD_480P, VideoResolution.clampForTier(VideoResolution.FHD_1080P, DeviceTier.CONSTRAINED))
         assertEquals(VideoResolution.SD_480P, VideoResolution.clampForTier(VideoResolution.HD_720P, DeviceTier.CONSTRAINED))
+        assertEquals(
+            VideoResolution.VERTICAL_9_16_480,
+            VideoResolution.clampForTier(VideoResolution.VERTICAL_9_16_1008, DeviceTier.CONSTRAINED),
+        )
         assertEquals(VideoResolution.SD_480P, VideoResolution.defaultForTier(DeviceTier.CONSTRAINED))
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {

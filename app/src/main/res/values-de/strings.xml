@@ -1542,8 +1542,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Thermisches Limit</string>
     <string name="phototools_camera_rail_clear">Leeren</string>
     <string name="phototools_camera_rail_delete">Kamerafahrt löschen</string>
+    <string name="phototools_camera_rail_direction_ccw">Gegen UZ</string>
+    <string name="phototools_camera_rail_direction_cw">Im UZ</string>
     <string name="phototools_camera_rail_duration">Fahrtdauer</string>
     <string name="phototools_camera_rail_hint">Wähle 2–8 gespeicherte Presets für eine flüssige Kamerafahrt</string>
+    <string name="phototools_camera_rail_preset_arc_180">180°-Bogen</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Dolly-Fahrt</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360°-Orbit</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Vertikalfahrt</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Schnell-Bewegungsvorlagen</string>
     <string name="phototools_camera_rail_preview">Vorschau</string>
     <string name="phototools_camera_rail_record">Fahrt aufnehmen</string>
     <string name="phototools_camera_rail_save">Fahrt speichern</string>
