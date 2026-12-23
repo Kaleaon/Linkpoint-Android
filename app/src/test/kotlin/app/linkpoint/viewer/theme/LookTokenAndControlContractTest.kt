@@ -5332,4 +5332,88 @@ class LookTokenAndControlContractTest {
         // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
     }
+
+    @Test
+    fun resolveFloaterChromeLiquidGlassEnforcesGlassAdaptationShapesAndContrastAcrossAllPalettes() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val da = pack.desktopAdaptation
+        assertEquals(DesktopHeaderStyle.GLASS, da.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.ROUNDED, da.windowChrome.cornerStyle)
+        assertEquals(22.dp, da.windowChrome.panelRadius)
+        assertEquals(999.dp, da.windowChrome.controlRadius)
+        assertEquals(999.dp, da.taskbar.buttonRadius)
+        assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(pack, LayoutPacks.byKey(pack.key))
+        assertTrue(LayoutPacks.ALL.contains(pack))
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolvedLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(da, resolvedLook.desktopAdaptation)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/liquid_glass active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must resolve isGlassChrome", chrome.isGlassChrome)
+                    assertEquals(DesktopHeaderStyle.GLASS, chrome.headerStyle)
+                    assertEquals(DesktopCornerStyle.ROUNDED, chrome.cornerStyle)
+                    assertEquals(
+                        "$tag shape",
+                        RoundedCornerShape(if (isShaded) 14.dp else 22.dp),
+                        chrome.shape,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on opaque fallback",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground.copy(alpha = 1f),
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val compositedBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                    assertMinContrast(
+                        "$tag titleBarForeground on composited titlebar",
+                        chrome.titleBarForeground,
+                        compositedBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                    assertNotNull("$tag border must be present", borderColor)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderColor!!,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        // Direct resolveFloaterChrome call with DEFAULT_DESKTOP_ADAPTATION still enables glass chrome for LIQUID_GLASS
+        val defaultScheme = buildLinkpointColorScheme(Palettes.byKey("liquid_glass"), pack)
+        val directExpanded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        val directShaded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        assertTrue(directExpanded.isGlassChrome)
+        assertTrue(directShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(22.dp), directExpanded.shape)
+        assertEquals(RoundedCornerShape(14.dp), directShaded.shape)
+    }
 }
