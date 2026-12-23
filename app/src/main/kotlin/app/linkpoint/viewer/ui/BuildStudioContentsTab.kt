@@ -335,7 +335,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            LinkpointIcons.Inventory.LslScript,
+                            LinkpointIcons.Action.CodeScript,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
