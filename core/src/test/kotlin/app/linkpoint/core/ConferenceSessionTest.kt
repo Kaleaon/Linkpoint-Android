@@ -166,9 +166,12 @@ class ConferenceSessionTest {
         }
     }
 
-    private class FakeCapHttp : Http {
+    private class FakeCapHttp(
+        private val chatSessionStatus: Int = 200,
+    ) : Http {
         val eqEvents = ScriptedEventQueue()
         val chatSessionPosts = CopyOnWriteArrayList<Map<String, Any?>>()
+        val chatSessionRawBodies = CopyOnWriteArrayList<String>()
         val postsSignal = TestSignal()
 
         override suspend fun get(
@@ -199,12 +202,17 @@ class ConferenceSessionTest {
             url.endsWith("/eq") -> eqEvents.pollResponse()
 
             url.endsWith("/chat-session") -> {
+                chatSessionRawBodies += body.decodeToString()
                 val parsed = Llsd.parseXml(body).asLlsdMap()
                 if (parsed != null) {
                     chatSessionPosts += parsed
                     postsSignal.signal()
                 }
-                HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                if (chatSessionStatus in 200..299) {
+                    HttpResponse(chatSessionStatus, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                } else {
+                    HttpResponse(chatSessionStatus, ByteArray(0))
+                }
             }
 
             else -> HttpResponse(404, ByteArray(0))
@@ -513,6 +521,147 @@ class ConferenceSessionTest {
                 }
                 val messages = session.conferenceChat.value[activeConfId].orEmpty()
                 assertTrue(messages.none { it.text == "Should be muted" })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun inviteToConferenceSessionPostsLlsdInviteFiltersExistingAndMergesRosterUpdates(): Unit = runBlocking {
+        ConferenceTestSim().use { sim ->
+            val http = FakeCapHttp()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(login(sim, seedCap = "https://caps.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
+
+                val alice = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000101")
+                val bob = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000102")
+                val carol = UUID.fromString("cccccccc-0000-4000-8000-000000000103")
+                val dave = UUID.fromString("dddddddd-0000-4000-8000-000000000104")
+
+                val confId = session.startConferenceSession(listOf(alice, bob), title = "Lighting Rig")!!
+                val initialRoster = session.conferenceSessions.value[confId]?.participantIds
+                assertEquals(setOf(sim.agent, alice, bob), initialRoster)
+
+                // Invite with NULL_UUID, self, existing participant (alice), and duplicate (carol).
+                val inviteResult = session.inviteToConferenceSession(
+                    conferenceSessionId = confId,
+                    participantIds = listOf(Messages.NULL_UUID, sim.agent, alice, carol, dave, carol),
+                )
+                assertTrue(inviteResult.ok)
+                assertEquals(200, inviteResult.httpCode)
+
+                assertEquals(1, http.chatSessionPosts.size)
+                val post = http.chatSessionPosts.single()
+                assertEquals("invite", post["method"])
+                assertEquals(confId, post["session-id"])
+                assertEquals(listOf(carol, dave), post["params"])
+                val rawXml = http.chatSessionRawBodies.single()
+                assertTrue(rawXml.contains("<key>method</key><string>invite</string>"))
+                assertTrue(rawXml.contains("<uuid>$carol</uuid>"))
+                assertTrue(rawXml.contains("<uuid>$dave</uuid>"))
+
+                // Roster must not be optimistically mutated before ChatterBoxSessionAgentListUpdates arrives.
+                assertEquals(setOf(sim.agent, alice, bob), session.conferenceSessions.value[confId]?.participantIds)
+
+                // ChatterBoxSessionAgentListUpdates merges accepted invitees into the conference roster.
+                http.eqEvents.add(
+                    mapOf(
+                        "message" to "ChatterBoxSessionAgentListUpdates",
+                        "body" to mapOf(
+                            "session_id" to confId,
+                            "agent_updates" to mapOf(
+                                carol.toString() to mapOf("transition" to "ENTER", "name" to "Carol Builder"),
+                            ),
+                        ),
+                    ),
+                )
+                val _ = session.conferenceSessions.awaitState(what = "carol entered conference") {
+                    it[confId]?.participantIds?.contains(carol) == true
+                }
+                assertEquals("Carol Builder", session.conferenceSessions.value[confId]?.participantNames?.get(carol))
+
+                // If every candidate is invalid, self, or already in the conference, reject without posting.
+                val noOpResult = session.inviteToConferenceSession(
+                    conferenceSessionId = confId,
+                    participantIds = listOf(Messages.NULL_UUID, sim.agent, alice, carol),
+                )
+                assertFalse(noOpResult.ok)
+                assertNotNull(noOpResult.errorDetail)
+                assertEquals(1, http.chatSessionPosts.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun inviteToConferenceSessionFailsCleanlyOnMissingCapabilityHttpErrorOrInactiveSession(): Unit = runBlocking {
+        // 1. Disconnected session returns failure without throwing.
+        val disconnectedScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val disconnectedSession = createTestViewerSession(FakeCapHttp(), disconnectedScope)
+        try {
+            val res = disconnectedSession.inviteToConferenceSession(UUID.randomUUID(), listOf(UUID.randomUUID()))
+            assertFalse(res.ok)
+            assertNotNull(res.errorDetail)
+        } finally {
+            disconnectedScope.cancel()
+        }
+
+        // 2. Missing ChatSessionRequest capability returns failure without mutating roster.
+        ConferenceTestSim().use { sim ->
+            val http = FakeCapHttp()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(login(sim, seedCap = ""))
+                val _ = session.region.awaitStateValue(what = "region") { it }
+
+                val alice = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000201")
+                val bob = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000202")
+                val carol = UUID.fromString("cccccccc-0000-4000-8000-000000000203")
+                val confId = session.startConferenceSession(listOf(alice, bob))!!
+
+                val missingCapResult = session.inviteToConferenceSession(confId, listOf(carol))
+                assertFalse(missingCapResult.ok)
+                assertNotNull(missingCapResult.errorDetail)
+                assertTrue(http.chatSessionPosts.isEmpty())
+                assertEquals(setOf(sim.agent, alice, bob), session.conferenceSessions.value[confId]?.participantIds)
+
+                // Unknown conference session ID returns failure.
+                val unknownConfResult = session.inviteToConferenceSession(UUID.randomUUID(), listOf(carol))
+                assertFalse(unknownConfResult.ok)
+                assertNotNull(unknownConfResult.errorDetail)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 3. Non-2xx HTTP status returns failure with httpCode and leaves roster unchanged.
+        ConferenceTestSim().use { sim ->
+            val failingHttp = FakeCapHttp(chatSessionStatus = 503)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(failingHttp, scope)
+            try {
+                session.connect(login(sim, seedCap = "https://caps.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
+
+                val alice = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000301")
+                val bob = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000302")
+                val carol = UUID.fromString("cccccccc-0000-4000-8000-000000000303")
+                val confId = session.startConferenceSession(listOf(alice, bob))!!
+
+                val httpErrorResult = session.inviteToConferenceSession(confId, listOf(carol))
+                assertFalse(httpErrorResult.ok)
+                assertEquals(503, httpErrorResult.httpCode)
+                assertNotNull(httpErrorResult.errorDetail)
+                assertEquals(setOf(sim.agent, alice, bob), session.conferenceSessions.value[confId]?.participantIds)
             } finally {
                 session.logout()
                 scope.cancel()

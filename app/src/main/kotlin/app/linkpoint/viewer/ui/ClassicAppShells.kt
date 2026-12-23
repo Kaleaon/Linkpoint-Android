@@ -788,6 +788,7 @@ internal fun Win95ClassicShell(
                                             fontWeight = FontWeight.Bold,
                                             color = cs.onSurface,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },
@@ -831,7 +832,7 @@ internal fun Win95ClassicShell(
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             softWrap = false,
-                                            overflow = TextOverflow.Clip,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                         )
                                     }
                                 } else {
@@ -1072,6 +1073,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.CHAT)
@@ -1081,6 +1083,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_inventory)) },
                                 selected = state.isDestinationActive(NavDestination.INVENTORY),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.INVENTORY)
@@ -1093,6 +1096,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_world_rail)) },
                                 selected = state.isDestinationActive(NavDestination.WORLD),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.WORLD)
@@ -1102,6 +1106,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_map)) },
                                 selected = state.isDestinationActive(NavDestination.MAP),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MAP)
@@ -1111,6 +1116,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_radar)) },
                                 selected = state.isDestinationActive(NavDestination.RADAR),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.RADAR)
@@ -1120,6 +1126,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.FRIENDS)
@@ -1132,6 +1139,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.shell_classic_menu_more_hub)) },
                                 selected = state.isDestinationActive(NavDestination.MORE),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MORE)

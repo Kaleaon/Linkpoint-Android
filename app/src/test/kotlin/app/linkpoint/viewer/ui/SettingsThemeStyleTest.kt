@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -97,5 +99,24 @@ class SettingsThemeStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `settings accent badge resolves Brutalist monospace zero tracking and clamps wide uppercase packs`() {
+        val brutalist = LayoutPacks.BRUTALIST
+        assertEquals(FontFamily.Monospace, SettingsThemeStyle.badgeFontFamily(brutalist, FontFamily.SansSerif))
+        assertEquals(0.sp, SettingsThemeStyle.badgeLetterSpacing(brutalist))
+
+        for (widePack in listOf(LayoutPacks.LCARS, LayoutPacks.RULE_RAIL, LayoutPacks.PIP_BOY)) {
+            assertEquals(widePack.displayFontFamily, SettingsThemeStyle.badgeFontFamily(widePack, FontFamily.SansSerif))
+            assertEquals(
+                LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING.sp,
+                SettingsThemeStyle.badgeLetterSpacing(widePack),
+            )
+        }
+
+        val nonUppercase = LayoutPacks.DEFAULT
+        assertEquals(FontFamily.SansSerif, SettingsThemeStyle.badgeFontFamily(nonUppercase, FontFamily.SansSerif))
+        assertEquals(0.2.sp, SettingsThemeStyle.badgeLetterSpacing(nonUppercase))
     }
 }

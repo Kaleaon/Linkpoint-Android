@@ -248,6 +248,8 @@ class SettingsGradleInclusionTest {
     private fun createProjectLayout(
         includeMockgridDir: Boolean,
         includeWorldDir: Boolean = false,
+        includeViewerDataDir: Boolean = includeWorldDir,
+        includeMediaAudioDir: Boolean = includeWorldDir,
         includeAppDir: Boolean = false,
         includeWearDir: Boolean = false,
         includeMacrobenchmarkDir: Boolean = false,
@@ -263,6 +265,12 @@ class SettingsGradleInclusionTest {
         }
         if (includeWorldDir) {
             createStubModule(projectDir, "world")
+        }
+        if (includeViewerDataDir) {
+            createStubModule(projectDir, "viewer-data")
+        }
+        if (includeMediaAudioDir) {
+            createStubModule(projectDir, "media-audio")
         }
         if (includeAppDir) {
             createStubModule(projectDir, "app")

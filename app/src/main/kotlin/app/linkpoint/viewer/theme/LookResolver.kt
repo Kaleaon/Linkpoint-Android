@@ -444,7 +444,14 @@ data class ResolvedFloaterChrome(
     val actionButtonBorderWidth: Dp,
     val actionButtonUseBevel: Boolean,
     val actionButtonAlpha: Float,
-)
+) {
+    val isGeometricStepped: Boolean
+        get() = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+            !isBevelFrame &&
+            !isTitlebarChrome &&
+            !isSweepDesk &&
+            !isStargateTacticalFrame
+}
 
 /**
  * Pure, JVM-testable resolved desktop menu bar tokens consuming all 6 fields of
@@ -1871,6 +1878,11 @@ object LookResolver {
             cornerStyle == DesktopCornerStyle.SHARP
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+            !isBevelFrame &&
+            !isTitlebarChrome &&
+            !isSweepDesk &&
+            !isStargateTacticalFrame
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
@@ -1903,6 +1915,8 @@ object LookResolver {
                 val quietRadius = if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius
                 if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius.coerceAtMost(6.dp))
             }
+
+            isGeometricStepped -> RectangleShape
 
             else -> {
                 val radius = if (isShaded) (wc.panelRadius * 0.8f) else wc.panelRadius
@@ -2074,7 +2088,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped -> RectangleShape
             isChamferFrame -> if (layout.cornerSmall == 0.dp) RectangleShape else CutCornerShape(layout.cornerSmall)
             wc.controlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(wc.controlRadius)
