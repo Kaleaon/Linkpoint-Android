@@ -102,6 +102,7 @@ class BoxUnpackCoordinatorTest {
         val copyCalls = mutableListOf<Triple<Long, UUID, UUID>>()
         val takeCalls = mutableListOf<Long>()
         val wearCalls = mutableListOf<UUID>()
+        val tryOnCalls = mutableListOf<Pair<UUID, String>>()
         val fetchHistory = mutableListOf<Pair<UUID, Boolean>>()
         var fetchCalls: Int = 0
 
@@ -115,6 +116,7 @@ class BoxUnpackCoordinatorTest {
         var onRemoveFolder: suspend (UUID) -> Unit = {}
         var onFetchFolder: suspend (UUID, Int) -> Unit = { _, _ -> }
         var onWearFolder: suspend (UUID) -> OutfitActionResult = { OutfitActionResult.Success(itemCount = 2) }
+        var onTryOnFolder: suspend (UUID, String) -> OutfitActionResult = { _, _ -> OutfitActionResult.Success(itemCount = 2) }
 
         override fun isConnected(): Boolean = connected
         override fun canRez(): Boolean = canRezAllowed
@@ -169,6 +171,11 @@ class BoxUnpackCoordinatorTest {
         override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult {
             wearCalls += folderId
             return onWearFolder(folderId)
+        }
+
+        override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult {
+            tryOnCalls += folderId to demoName
+            return onTryOnFolder(folderId, demoName)
         }
 
         fun addFolderItem(folderId: UUID, itemId: UUID = UUID.randomUUID()): UUID {
@@ -1889,5 +1896,27 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_partial_timeout, 2, 1, 2, "Partial Box"),
             (state as UnpackProgressState.Error).reason,
         )
+    }
+
+    @Test
+    fun unpackRezzedObjectWithTryOnRoutesToTryOnGateway() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 807L, fullId = objFullId, ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackRezzedObject(obj, displayName = "Cyber Jacket Demo", alsoWear = true, tryOn = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(destFolderId to "Cyber Jacket Demo"), gateway.tryOnCalls)
+        assertTrue("Standard wearFolder should not be called when tryOn=true", gateway.wearCalls.isEmpty())
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Done)
     }
 }

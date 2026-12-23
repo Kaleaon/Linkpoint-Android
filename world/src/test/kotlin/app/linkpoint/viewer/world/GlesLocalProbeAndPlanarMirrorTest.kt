@@ -3,11 +3,17 @@ package app.linkpoint.viewer.world
 import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarMirrorMath
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -18,15 +24,23 @@ import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
 import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
 import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesReflectionCaptureColorPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
+import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Pure-JVM behavioral unit tests covering:
@@ -1244,9 +1258,355 @@ class GlesLocalProbeAndPlanarMirrorTest {
         assertTrue(GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("").contains("uLocalProbeHalfExtents"))
         assertTrue(GlesSkyIblShaderSnippets.planarMirrorUniformsDeclsSnippet("").contains("uMirrorMap"))
         assertTrue(GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("").contains("uMirrorViewProj"))
+        assertTrue(GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("").contains("uMirrorMap"))
+        assertTrue(GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("").contains("shaded = mix("))
         assertNotEquals(
             GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT,
             GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT,
         )
+    }
+
+    // -------------------------------------------------------------------------
+    // Regression tests: Off-screen reflection culling, linear capture & legacy mirrors
+    // -------------------------------------------------------------------------
+
+    private fun testSimObject(
+        localId: Long,
+        pos: Vec3,
+        scale: Vec3 = Vec3(2f, 2f, 2f),
+        isAvatar: Boolean = false,
+        reflectionProbe: ReflectionProbeParams? = null,
+    ): SimObject = SimObject(
+        localId = localId,
+        fullId = UUID(0L, localId),
+        pcode = if (isAvatar) PCode.AVATAR else PCode.PRIM,
+        position = pos,
+        rotation = Quat.IDENTITY,
+        scale = scale,
+        reflectionProbe = reflectionProbe,
+    )
+
+    private fun drawItemAt(
+        localId: Long,
+        meshKey: String,
+        pos: Vec3,
+        radius: Float = 2f,
+        isMirror: Boolean = false,
+    ): GlesDrawItem<String> = GlesDrawItem(
+        localId = localId,
+        mesh = meshKey,
+        modelMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            pos.x, pos.y, pos.z, 1f,
+        ),
+        textureGlId = 7,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = 1f,
+        worldBoundingRadius = radius,
+        isMirror = isMirror,
+    )
+
+    @Test
+    fun localProbeCullingRetainsBehindCameraObjectsAndExcludesThemFromMainPass() {
+        // Main camera at (128, 128, 25) looking north (+Y).
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mainCuller = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val scene = SceneStore()
+        // Front wall (in main frustum), rear wall (18m behind camera, outside main frustum & 8m guard),
+        // rear avatar (16m behind camera), and distant out-of-probe wall (80m behind camera).
+        val frontWall = testSimObject(101L, Vec3(128f, 145f, 25f), Vec3(4f, 1f, 4f))
+        val rearWall = testSimObject(102L, Vec3(128f, 110f, 25f), Vec3(4f, 1f, 4f))
+        val rearAvatar = testSimObject(103L, Vec3(128f, 112f, 25f), Vec3(1f, 1f, 2f), isAvatar = true)
+        val distantRearWall = testSimObject(104L, Vec3(128f, 48f, 25f), Vec3(4f, 1f, 4f))
+        scene.putForTest(frontWall)
+        scene.putForTest(rearWall)
+        scene.putForTest(rearAvatar)
+        scene.putForTest(distantRearWall)
+
+        val probeVolume = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = 900L,
+            center = Vec3(128f, 128f, 25f),
+            scale = Vec3(20f, 20f, 10f),
+            drawDistanceMeters = 128f,
+        )
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+        )
+        val scanned = SharedSceneCuller.collectCandidates(
+            all = listOf(frontWall, rearWall, rearAvatar, distantRearWall),
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+        )
+
+        for (result in listOf(indexed, scanned)) {
+            val byId = result.candidates.associateBy { it.obj.localId }
+            assertNotNull("Front wall must be retained", byId[101L])
+            assertFalse("Front wall must be visible to main pass", byId.getValue(101L).reflectionOnly)
+            assertNotNull("Behind-camera wall inside probe volume must be retained", byId[102L])
+            assertTrue("Behind-camera wall must be marked reflectionOnly", byId.getValue(102L).reflectionOnly)
+            assertNotNull("Behind-camera avatar inside probe volume must be retained", byId[103L])
+            assertTrue("Behind-camera avatar must be marked reflectionOnly", byId.getValue(103L).reflectionOnly)
+            assertNull("Distant object outside probe volume must stay culled", byId[104L])
+        }
+
+        // Verify main-pass filtering excludes reflectionOnly items while probe pass keeps them and skips mirrors.
+        val reflOnlyIds = indexed.candidates.filter { it.reflectionOnly }.map { it.obj.localId }.toSet()
+        val allOpaque = listOf(
+            drawItemAt(101L, "front_wall", frontWall.position, radius = 3f),
+            drawItemAt(102L, "rear_wall", rearWall.position, radius = 3f),
+            drawItemAt(105L, "mirror_prim", Vec3(128f, 134f, 25f), radius = 2f, isMirror = true),
+            drawItemAt(104L, "far_wall", distantRearWall.position, radius = 3f),
+        )
+        val mainOut = ArrayList<GlesDrawItem<String>>()
+        val mainItems = filterDrawItemsForMainPass(allOpaque, reflOnlyIds, mainOut)
+        assertFalse("Main pass must not draw behind-camera reflectionOnly wall", mainItems.any { it.localId == 102L })
+        assertTrue("Main pass must draw front wall", mainItems.any { it.localId == 101L })
+
+        val probeOut = ArrayList<GlesDrawItem<String>>()
+        val probeItems = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+            allOpaque,
+            probeOut,
+            probeVolume = probeVolume,
+        )
+        assertTrue("Probe pass must include behind-camera wall", probeItems.any { it.localId == 102L })
+        assertTrue("Probe pass must include front wall", probeItems.any { it.localId == 101L })
+        assertFalse("Probe pass must exclude mirror prims", probeItems.any { it.localId == 105L })
+        assertFalse("Probe pass must exclude objects outside probe volume", probeItems.any { it.localId == 104L })
+    }
+
+    @Test
+    fun planarMirrorCullingRetainsBehindCameraObjectsInReflectedFrustumAndExcludesThemFromMainPass() {
+        // Camera at (128, 128, 25) facing a mirror at y = 136 with normal (0, -1, 0).
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 136f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mirror = testMirror(
+            localId = 500L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val mainCuller = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(camPose, mirror.planePoint, mirror.planeNormal)
+        val mirrorCuller = FrustumCuller.fromCamera(reflectedPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+
+        val scene = SceneStore()
+        // Mirror prim (in main frustum), rear wall 20m behind viewer (seen in mirror!), rear avatar 15m behind viewer,
+        // and side object far to the east outside both frustums.
+        val mirrorObj = testSimObject(500L, mirror.planePoint, Vec3(3f, 0.1f, 3f), reflectionProbe = testProbe(isMirror = true))
+        val rearWall = testSimObject(501L, Vec3(128f, 108f, 25f), Vec3(4f, 1f, 4f))
+        val rearAvatar = testSimObject(502L, Vec3(128f, 113f, 25f), Vec3(1f, 1f, 2f), isAvatar = true)
+        val sideProp = testSimObject(503L, Vec3(190f, 128f, 25f), Vec3(2f, 2f, 2f))
+        scene.putForTest(mirrorObj)
+        scene.putForTest(rearWall)
+        scene.putForTest(rearAvatar)
+        scene.putForTest(sideProp)
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            planarMirrorCuller = mirrorCuller,
+        )
+        val scanned = SharedSceneCuller.collectCandidates(
+            all = listOf(mirrorObj, rearWall, rearAvatar, sideProp),
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            planarMirrorCuller = mirrorCuller,
+        )
+
+        for (result in listOf(indexed, scanned)) {
+            val byId = result.candidates.associateBy { it.obj.localId }
+            assertNotNull("Behind-camera wall visible in mirror must be retained", byId[501L])
+            assertTrue("Behind-camera wall must be marked reflectionOnly", byId.getValue(501L).reflectionOnly)
+            assertNotNull("Behind-camera avatar visible in mirror must be retained", byId[502L])
+            assertTrue("Behind-camera avatar must be marked reflectionOnly", byId.getValue(502L).reflectionOnly)
+            assertNull("Side prop outside both main and mirror frustums must stay culled", byId[503L])
+        }
+
+        val reflOnlyIds = indexed.candidates.filter { it.reflectionOnly }.map { it.obj.localId }.toSet()
+        val allOpaque = listOf(
+            drawItemAt(500L, "mirror", mirrorObj.position, radius = 2f, isMirror = true),
+            drawItemAt(501L, "rear_wall", rearWall.position, radius = 3f),
+            drawItemAt(503L, "side_prop", sideProp.position, radius = 2f),
+        )
+        val mainOut = ArrayList<GlesDrawItem<String>>()
+        val mainItems = filterDrawItemsForMainPass(allOpaque, reflOnlyIds, mainOut)
+        assertTrue("Main pass must draw mirror prim", mainItems.any { it.localId == 500L })
+        assertFalse("Main pass must not draw mirror-only behind-camera wall", mainItems.any { it.localId == 501L })
+
+        val mirrorOut = ArrayList<GlesDrawItem<String>>()
+        val mirrorItems = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+            allOpaque,
+            mirrorOut,
+            frustumCuller = mirrorCuller,
+        )
+        assertTrue("Mirror pass must include behind-camera wall", mirrorItems.any { it.localId == 501L })
+        assertFalse("Mirror pass must exclude mirror prims to avoid feedback loops", mirrorItems.any { it.localId == 500L })
+        assertFalse("Mirror pass must cull items outside reflected frustum", mirrorItems.any { it.localId == 503L })
+    }
+
+    @Test
+    fun backgroundPrepWorkerInvalidatesCacheWhenLocalProbeOrPlanarMirrorChanges() {
+        val worker = BackgroundFramePrepWorker(threadName = "test-refl-prep")
+        try {
+            val camPose = CameraPose(
+                eye = Vec3(128f, 128f, 25f),
+                center = Vec3(128f, 138f, 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+            val mainCuller = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+            val scene = SceneStore()
+            scene.putForTest(testSimObject(701L, Vec3(128f, 110f, 25f), Vec3(4f, 1f, 4f)))
+            val probeVol = LocalProbeCullingVolume.fromProbe(
+                probeLocalId = 801L,
+                center = Vec3(128f, 128f, 25f),
+                scale = Vec3(20f, 20f, 10f),
+                drawDistanceMeters = 128f,
+            )
+
+            worker.schedule(
+                scene = scene,
+                camPos = camPose.eye,
+                drawDistanceMeters = 128f,
+                culler = mainCuller,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                localProbeVolume = probeVol,
+                planarMirrorLocalId = 802L,
+            )
+            assertTrue(worker.awaitIdleForTest(5_000L))
+
+            // Different localProbeLocalId must miss the cache.
+            assertNull(
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPose.eye,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = RenderDebugFilter(),
+                    selfLocalId = null,
+                    localProbeLocalId = 999L,
+                    planarMirrorLocalId = 802L,
+                ),
+            )
+            // Matching probe ID (and mirror null because planarMirrorCuller was null) must hit and return the behind-camera object.
+            val fresh = worker.consumeIfFresh(
+                sceneVersion = scene.structuralVersion,
+                camPos = camPose.eye,
+                drawDistanceMeters = 128f,
+                isMouselook = false,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                localProbeLocalId = 801L,
+                planarMirrorLocalId = null,
+            )
+            assertNotNull("Expected fresh background culling snapshot for matching probe", fresh)
+            assertTrue(
+                "Background snapshot must retain behind-camera probe object",
+                fresh!!.candidates.any { it.obj.localId == 701L && it.reflectionOnly },
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun reflectionCaptureAlwaysUsesLinearOutputEvenUnderRgba8DirectToneMapFallback() {
+        val rgba8FallbackMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        assertEquals(0f, rgba8FallbackMode.toneMapEnabled, 0f)
+        assertFalse(rgba8FallbackMode.directToneMap)
+        assertTrue(rgba8FallbackMode.linearOutput)
+
+        val hdrMainMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        assertEquals(0f, hdrMainMode.toneMapEnabled, 0f)
+        assertFalse(hdrMainMode.directToneMap)
+        assertTrue(hdrMainMode.linearOutput)
+    }
+
+    @Test
+    fun es3LitShadersCompositePlanarMirrorInLegacyNonPbrBranchBeforeFullbrightAndGlow() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val frag = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            val pbrBranchIdx = frag.indexOf("if (uPbrParams.z > 0.5)")
+            assertTrue("ES 3.0 $id must contain PBR branch", pbrBranchIdx >= 0)
+            val legacyBranchMarker = "vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);"
+            val legacyShadedIdx = frag.indexOf(legacyBranchMarker, startIndex = pbrBranchIdx)
+            assertTrue("ES 3.0 $id must contain legacy non-PBR shaded line", legacyShadedIdx > pbrBranchIdx)
+            val legacyLitIdx = frag.indexOf("lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0))", startIndex = legacyShadedIdx)
+            assertTrue("ES 3.0 $id must contain legacy lit line", legacyLitIdx > legacyShadedIdx)
+
+            val legacySection = frag.substring(legacyShadedIdx, legacyLitIdx)
+            assertTrue(
+                "ES 3.0 $id legacy branch must gate planar mirror sampling on uMirrorParams.x > 0.5",
+                legacySection.contains("if (uMirrorParams.x > 0.5)"),
+            )
+            assertTrue(
+                "ES 3.0 $id legacy branch must sample uMirrorMap",
+                legacySection.contains("textureLod(uMirrorMap, mirrorUv, 0.0).rgb"),
+            )
+            assertTrue(
+                "ES 3.0 $id legacy branch must blend mirror radiance into shaded before fullbright/emissive/glow",
+                legacySection.contains("shaded = mix(shaded, mirrorRefl * base.rgb * mirrorStrength, mirrorBlend);"),
+            )
+            assertTrue(
+                "ES 3.0 $id must clamp linear output non-negatively before tone mapping",
+                frag.contains("outCol = max(outCol, vec3(0.0));"),
+            )
+        }
     }
 }

@@ -552,6 +552,97 @@ class StudioLocalAssetStore(
         return entry to allEvicted
     }
 
+    /**
+     * Re-register a bundled local texture PNG (for example extracted from a `.pfs` archive) under
+     * its existing synthetic [id], persisting the PNG file and updating `manifest.json` without
+     * minting a new UUID or eagerly inflating the full mip chain into RAM.
+     *
+     * Returns the existing entry if [id] is already registered, or `null` if [id] is not a valid
+     * synthetic local texture UUID, exceeds tier byte limits, or fails PNG decoding/power-of-two
+     * validation.
+     */
+    fun importBundledPng(
+        id: UUID,
+        displayName: String,
+        pngBytes: ByteArray,
+    ): LocalTextureEntry? {
+        if (!LocalTextureRegistry.isLocalTextureId(id)) return null
+        if (pngBytes.isEmpty()) return null
+        ensureLoaded()
+        get(id)?.let { return it }
+
+        val activeMaxDim = _maxDimension
+        val maxInputBytes = maxInputBytesForDimension(activeMaxDim)
+        if (pngBytes.size.toLong() > maxInputBytes) return null
+
+        val decoded = pngCodec.decodePng(pngBytes, activeMaxDim) ?: return null
+        if (decoded.width !in 1..LocalTextureRegistry.MAX_DIMENSION || !LocalTextureRegistry.isPowerOfTwo(decoded.width)) {
+            return null
+        }
+        if (decoded.height !in 1..LocalTextureRegistry.MAX_DIMENSION || !LocalTextureRegistry.isPowerOfTwo(decoded.height)) {
+            return null
+        }
+
+        val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
+        val createdAtMs = clockMs()
+        val pngFileName = "$id.png"
+        val meta = StoredMeta(
+            id = id,
+            displayName = cleanName,
+            width = decoded.width,
+            height = decoded.height,
+            hasAlpha = decoded.hasAlpha,
+            createdAtMs = createdAtMs,
+            pngFileName = pngFileName,
+            fileSizeBytes = pngBytes.size.toLong(),
+            lastAccessedAtMs = createdAtMs,
+            lastAccessSeq = accessSequence.getAndIncrement(),
+        )
+
+        val dir = assetsDir
+        val targetPng = File(dir, pngFileName)
+        val manifest = File(dir, MANIFEST_FILE_NAME)
+
+        val snapshotForDisk: List<StoredMeta>
+        val evictedFromDisk: List<StoredMeta>
+        val inserted: Boolean
+        synchronized(lock) {
+            if (records.containsKey(id)) {
+                inserted = false
+                evictedFromDisk = emptyList()
+                snapshotForDisk = emptyList()
+            } else {
+                records[id] = meta
+                evictedFromDisk = evictDiskQuotaLocked(
+                    targetMaxDiskEntries = _maxDiskEntries,
+                    targetMaxDiskBytes = _maxDiskBytes,
+                    protectedId = id,
+                )
+                snapshotForDisk = records.values.toList()
+                publishLocked()
+                inserted = true
+            }
+        }
+
+        if (inserted) {
+            val extraDroppedForManifest = synchronized(diskLock) {
+                writeBytesAtomically(targetPng, pngBytes)
+                deleteStoredPngsLocked(dir, evictedFromDisk)
+                writeManifestBoundedLocked(dir, manifest, snapshotForDisk, protectedId = id)
+            }
+            if (extraDroppedForManifest.isNotEmpty()) {
+                synchronized(lock) {
+                    for (dropped in extraDroppedForManifest) {
+                        val _ = records.remove(dropped.id)
+                        val _ = hydratedCache.remove(dropped.id)
+                    }
+                    publishLocked()
+                }
+            }
+        }
+        return get(id)
+    }
+
     /** Look up metadata (and resident [TextureData] if hydrated) for [id]. */
     override fun get(id: UUID): LocalTextureEntry? = synchronized(lock) {
         val meta = records[id] ?: return null
