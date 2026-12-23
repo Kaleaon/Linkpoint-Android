@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,12 +35,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -732,5 +735,106 @@ class WorldHudEscapeFocusReturnTest {
         composeRule.runOnUiThread { backOwner.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals("System Back must fall through after HUD already has focus", 1, systemBackFallbackCount)
+    }
+
+    @Test
+    fun `shouldShowViewportFocusModeHintPill hides in touch, zen, overlay, and active top banner states`() {
+        assertTrue(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = false,
+                anyOverlayOpen = false,
+                activeTopBanner = null,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = true,
+                zenMode = false,
+                anyOverlayOpen = false,
+                activeTopBanner = null,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = true,
+                anyOverlayOpen = false,
+                activeTopBanner = null,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = false,
+                anyOverlayOpen = true,
+                activeTopBanner = null,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = false,
+                anyOverlayOpen = false,
+                activeTopBanner = TopCenterBannerKind.HOP_ITINERARY,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = false,
+                anyOverlayOpen = false,
+                activeTopBanner = TopCenterBannerKind.AUTOPILOT,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportFocusModeHintPill(
+                isTouchMode = false,
+                zenMode = false,
+                anyOverlayOpen = false,
+                activeTopBanner = TopCenterBannerKind.CAMERA_RESET,
+            ),
+        )
+    }
+
+    @Test
+    fun `focus mode hint pill hides when top banner is active, reappears on clear, and uses single top clearance`() {
+        val hudTopClearance = 76.dp
+        var activeTopBanner by mutableStateOf<TopCenterBannerKind?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                Box(modifier = Modifier.size(800.dp, 360.dp)) {
+                    WorldViewportFocusModeHintSlot(
+                        isTouchMode = false,
+                        zenMode = false,
+                        anyOverlayOpen = false,
+                        activeTopBanner = activeTopBanner,
+                        hudFocused = false,
+                        hudTopClearance = hudTopClearance,
+                    )
+                }
+            }
+        }
+
+        val initialBounds = composeRule.onNodeWithTag("world_viewport_focus_mode_hint")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals((hudTopClearance + 6.dp).value, initialBounds.top.value, 0.5f)
+
+        composeRule.runOnIdle { activeTopBanner = TopCenterBannerKind.HOP_ITINERARY }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_viewport_focus_mode_hint").assertDoesNotExist()
+
+        composeRule.runOnIdle { activeTopBanner = TopCenterBannerKind.AUTOPILOT }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_viewport_focus_mode_hint").assertDoesNotExist()
+
+        composeRule.runOnIdle { activeTopBanner = null }
+        composeRule.waitForIdle()
+        val restoredBounds = composeRule.onNodeWithTag("world_viewport_focus_mode_hint")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals((hudTopClearance + 6.dp).value, restoredBounds.top.value, 0.5f)
     }
 }
