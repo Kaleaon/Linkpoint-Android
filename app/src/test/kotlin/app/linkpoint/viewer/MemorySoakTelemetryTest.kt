@@ -918,4 +918,67 @@ class MemorySoakTelemetryTest {
         assertTrue(json.contains("\"usedSoftwareGlFallback\": true"))
         assertTrue(json.contains("\"graphicsPssEvaluationMode\": \"software_gl_fallback\""))
     }
+
+    @Test
+    fun strictPhysicalHardwareModeFailsWhenSoftwareGlFallbackTriggersAndPassesWithRealGraphicsPss() {
+        val swPre = PssMemorySample(
+            label = "pre-sw-strict",
+            cycleIndex = 10,
+            dalvikPssKb = 50_000,
+            nativePssKb = 90_000,
+            graphicsPssKb = 0,
+            totalPssKb = 140_000,
+            gpuTextureBytes = 24L * 1024L * 1024L,
+            sharedPoolBytes = 8L * 1024L * 1024L,
+        )
+        val swPost = swPre.copy(
+            label = "post-sw-strict",
+            dalvikPssKb = 48_000,
+            nativePssKb = 90_128,
+            graphicsPssKb = 0,
+            totalPssKb = 138_128,
+            gpuTextureBytes = 0L,
+            sharedPoolBytes = 0L,
+        )
+        val strictSwEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = swPre,
+            postTrimSample = swPost,
+            allowSoftwareGlFallback = false,
+        )
+        assertFalse(
+            "Strict hardware mode must fail when graphicsPssKb == 0 triggers software GL fallback",
+            strictSwEval.passed,
+        )
+        assertTrue(strictSwEval.usedSoftwareGlFallback)
+        assertTrue(
+            strictSwEval.violations.any { it.contains("software GL fallback disallowed", ignoreCase = true) },
+        )
+
+        val realPre = swPre.copy(
+            label = "pre-hw-strict",
+            graphicsPssKb = 60_000,
+            totalPssKb = 200_000,
+        )
+        val realPost = realPre.copy(
+            label = "post-hw-strict",
+            nativePssKb = 82_000,
+            graphicsPssKb = 42_000,
+            totalPssKb = 174_000,
+            gpuTextureBytes = 2L * 1024L * 1024L,
+            sharedPoolBytes = 0L,
+        )
+        val strictRealEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = realPre,
+            postTrimSample = realPost,
+            allowSoftwareGlFallback = false,
+        )
+        assertTrue(
+            "Strict hardware mode must pass when real graphicsPssKb > 0 drops: ${strictRealEval.violations}",
+            strictRealEval.passed,
+        )
+        assertFalse(strictRealEval.usedSoftwareGlFallback)
+        assertEquals("real_graphics_pss", strictRealEval.graphicsPssEvaluationMode)
+    }
 }
