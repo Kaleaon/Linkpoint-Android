@@ -635,6 +635,205 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import preserves varregion coordinates beyond 256m and clamps standard regions`() = runTest {
+        val archive = OxpArchive(
+            name = "Varregion Tower",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Base", position = Vec3(10f, 20f, 30f)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Top", position = Vec3(22f, 45f, 35f)),
+            ),
+        )
+
+        val varSession = FakeOxpImportSession(
+            selfId = creatorId,
+            regionSizeX = 512f,
+            regionSizeY = 512f,
+        )
+        varSession.agentPosition.value = Vec3(400f, 350f, 30f)
+        val varOutcome = OxpImportCoordinator(varSession, rezObjectTimeoutMs = 500L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+            anchorOverride = Vec3(400f, 350f, 30f),
+        )
+        assertTrue(varOutcome is OxpImportOutcome.Completed)
+        assertEquals(
+            listOf(
+                500L to Vec3(400f, 350f, 30f),
+                501L to Vec3(412f, 375f, 35f),
+            ),
+            varSession.sentTransforms,
+        )
+
+        val stdSession = FakeOxpImportSession(selfId = creatorId)
+        val stdOutcome = OxpImportCoordinator(stdSession, rezObjectTimeoutMs = 500L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+            anchorOverride = Vec3(400f, 350f, 30f),
+        )
+        assertTrue(stdOutcome is OxpImportOutcome.Completed)
+        assertEquals(
+            listOf(
+                500L to Vec3(256f, 256f, 30f),
+                501L to Vec3(256f, 256f, 35f),
+            ),
+            stdSession.sentTransforms,
+        )
+    }
+
+    @Test
+    fun `multi-prim physical and temporary import defers dynamic flags until after linkObjects`() = runTest {
+        val scriptAssetId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Physical Rover",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Body",
+                    flags = StudioPlanFlags(
+                        usePhysics = true,
+                        isTemporary = false,
+                        isPhantom = true,
+                        castShadows = true,
+                    ),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptAssetId,
+                            name = "Drive.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Wheel",
+                    flags = StudioPlanFlags(
+                        usePhysics = false,
+                        isTemporary = true,
+                        isPhantom = false,
+                        castShadows = false,
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                scriptAssetId to OxpBundledAsset(scriptAssetId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Drive.lsl", "lsl", "default{}".toByteArray()),
+            ),
+        )
+
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true, restoreScriptsAndNotecards = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        assertTrue((outcome as OxpImportOutcome.Completed).linked)
+
+        val linkIdx = fakeImportSession.eventLog.indexOf("link:500,501")
+        assertTrue("Expected linkObjects call in ${fakeImportSession.eventLog}", linkIdx >= 0)
+
+        val preLinkEvents = fakeImportSession.eventLog.subList(0, linkIdx)
+        val postLinkEvents = fakeImportSession.eventLog.subList(linkIdx + 1, fakeImportSession.eventLog.size)
+
+        assertTrue(preLinkEvents.contains("flags:500:phys=false:temp=false:phantom=true:shadows=true"))
+        assertTrue(preLinkEvents.contains("copyContent:500:Drive.lsl"))
+        assertTrue(preLinkEvents.contains("flags:501:phys=false:temp=false:phantom=false:shadows=false"))
+        assertFalse(
+            "Dynamic physics/temporary flags must not be applied before linking: $preLinkEvents",
+            preLinkEvents.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+        assertEquals(
+            listOf(
+                "flags:500:phys=true:temp=false:phantom=true:shadows=true",
+                "flags:501:phys=false:temp=true:phantom=false:shadows=false",
+            ),
+            postLinkEvents,
+        )
+    }
+
+    @Test
+    fun `single-prim physical import applies dynamic flags after content restore`() = runTest {
+        val notecardAssetId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Temp Crate",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Crate",
+                    flags = StudioPlanFlags(
+                        usePhysics = true,
+                        isTemporary = true,
+                        isPhantom = false,
+                        castShadows = true,
+                    ),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = notecardAssetId,
+                            name = "Readme",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                            invType = 7,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                notecardAssetId to OxpBundledAsset(notecardAssetId, OxpArchiveCodec.ASSET_TYPE_NOTECARD, "Readme", "notecard", "Hello".toByteArray()),
+            ),
+        )
+
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true, restoreScriptsAndNotecards = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        assertFalse((outcome as OxpImportOutcome.Completed).linked)
+        assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+        assertEquals(
+            listOf(
+                "flags:500:phys=false:temp=false:phantom=false:shadows=true",
+                "copyContent:500:Readme",
+                "flags:500:phys=true:temp=true:phantom=false:shadows=true",
+            ),
+            fakeImportSession.eventLog,
+        )
+    }
+
+    @Test
+    fun `disconnect before linking skips deferred physics flag finalization`() = runTest {
+        val archive = OxpArchive(
+            name = "Disconnected Physical Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId, disconnectAfterRezzes = 1)
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+        assertTrue(outcome is OxpImportOutcome.Interrupted)
+        assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+        assertFalse(
+            "Deferred physics/temporary flags must not run after disconnect",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
     fun `import fails fast when required asset upload quote is missing from prequotedUploads`() = runTest {
         val archive = OxpArchive(
             name = "Unquoted Build",
@@ -708,6 +907,8 @@ class OxpExportImportCoordinatorTest {
     private class FakeOxpImportSession(
         override val selfId: UUID?,
         private val disconnectAfterRezzes: Int = Int.MAX_VALUE,
+        override val regionSizeX: Float = 256f,
+        override val regionSizeY: Float = 256f,
     ) : OxpImportSession {
         private var nextLocalId = 500L
         private var rezCount = 0
@@ -736,6 +937,8 @@ class OxpExportImportCoordinatorTest {
         override val scene = SceneStore()
 
         val copiedTaskItems = mutableListOf<Pair<Long, InventoryItem>>()
+        val sentTransforms = mutableListOf<Pair<Long, Vec3?>>()
+        val eventLog = mutableListOf<String>()
         var linkedLocalIds: List<Long> = emptyList()
         val recordedTransforms = LinkedHashMap<Long, Pair<Vec3?, Vec3?>>()
         var uploadCount = 0
@@ -790,9 +993,12 @@ class OxpExportImportCoordinatorTest {
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             recordedTransforms[localId] = position to rotationXyz
+            sentTransforms += localId to position
         }
         override fun renameObject(localId: Long, name: String, description: String) {}
-        override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) {}
+        override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) {
+            eventLog += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
+        }
         override fun updateObjectLight(localId: Long, params: LightParams?) {}
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
@@ -801,9 +1007,11 @@ class OxpExportImportCoordinatorTest {
         override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) {
             copiedTaskItems += localId to item
+            eventLog += "copyContent:$localId:${item.name}"
         }
         override fun linkObjects(localIds: List<Long>) {
             linkedLocalIds = localIds
+            eventLog += "link:${localIds.joinToString(",")}"
         }
     }
 }

@@ -3431,8 +3431,10 @@
     <string name="world_perf_overlay_thermal">Нагрев: %1$s · %2$s (запас %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Диафрагма (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Выйти из режима камеры</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Используется 2D-режим для сохранения производительности устройства.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Используется 2D-режим для фронтальной камеры.</string>
     <string name="world_phototools_arcore_fallback_install_required">Установите сервисы Google Play для AR для 6DoF; используется 2D-режим.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Используется 2D-режим при экономии бюджета кадров.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Отслеживание ARCore недоступно; используется 2D-режим.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore не поддерживается на этом устройстве; используется 2D-режим.</string>
     <string name="world_phototools_arcore_hint">Нажмите на поверхность для закрепления, проведите для поворота, сведите пальцы для масштаба.</string>
