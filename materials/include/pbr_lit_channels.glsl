@@ -25,6 +25,10 @@
             material.specularFactor = 1.0;
             material.specularColorFactor = vec3(1.0);
             material.ambientOcclusion = 1.0;
+            material.clearCoat = 0.0;
+            material.clearCoatRoughness = 0.0;
+            material.sheenColor = vec3(0.0);
+            material.sheenRoughness = 0.0;
         } else {
             float packedOcc = 1.0;
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
@@ -67,6 +71,10 @@
             }
             material.specularFactor = specFactor;
             material.specularColorFactor = specColorFactor;
+            material.clearCoat = clamp(materialParams.uClearCoat, 0.0, 1.0);
+            material.clearCoatRoughness = clamp(materialParams.uClearCoatRoughness, 0.0, 1.0);
+            material.sheenColor = clamp(materialParams.uSheenColor, vec3(0.0), vec3(1.0));
+            material.sheenRoughness = clamp(materialParams.uSheenRoughness, 0.0, 1.0);
         }
         // Emissive (design §6, step 5): the resolved emissive factor times the
         // sRGB emissive texture sample (hardware-decoded via SRGB8_A8 when

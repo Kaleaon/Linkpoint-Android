@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Deterministic Roborazzi visual snapshot tests for the Stargate Command layout pack across
  * compact phone dock (`w360dp-h800dp`) and tablet wide rail (`w1024dp-h768dp-land`) form factors,
- * covering both the `stargate_atlantis` and `stargate_sg1` palettes.
+ * covering the `stargate_atlantis`, `stargate_sg1`, and `stargate_destiny` palettes.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
@@ -57,6 +57,7 @@ class StargateVisualSnapshotTest {
     private val stargatePack by lazy { LayoutPacks.byKey("stargate") }
     private val atlantisPalette by lazy { Palettes.byKey("stargate_atlantis") }
     private val sg1Palette by lazy { Palettes.byKey("stargate_sg1") }
+    private val destinyPalette by lazy { Palettes.byKey("stargate_destiny") }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -85,6 +86,7 @@ class StargateVisualSnapshotTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = when (paletteKey) {
             "stargate_atlantis" -> atlantisPalette
+            "stargate_destiny" -> destinyPalette
             else -> sg1Palette
         }
         LinkpointTheme(palette = palette, layout = stargatePack) {
@@ -156,6 +158,19 @@ class StargateVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateDestinyDock() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_destiny",
+                isWide = false,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpStargateAtlantisRail() {
         composeRule.mainClock.autoAdvance = false
@@ -175,6 +190,19 @@ class StargateVisualSnapshotTest {
         composeRule.setContent {
             StargateShellFixture(
                 paletteKey = "stargate_sg1",
+                isWide = true,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpStargateDestinyRail() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_destiny",
                 isWide = true,
             )
         }
