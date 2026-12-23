@@ -2953,6 +2953,128 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun terminalLayoutWireframePreview_scalesGeometryByDisplayDensity() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val base = computeTerminalWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+            )
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val geom = computeTerminalWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                )
+
+                assertEquals(density, geom.strokePx, 0.01f)
+                assertEquals(base.headerTopLeft.x * density, geom.headerTopLeft.x, 0.01f)
+                assertEquals(base.headerTopLeft.y * density, geom.headerTopLeft.y, 0.01f)
+                assertEquals(base.headerSize.width * density, geom.headerSize.width, 0.01f)
+                assertEquals(base.headerSize.height * density, geom.headerSize.height, 0.01f)
+                assertEquals(base.bodyTopLeft.y * density, geom.bodyTopLeft.y, 0.01f)
+                assertEquals(base.bodySize.height * density, geom.bodySize.height, 0.01f)
+                assertEquals(base.footerTopLeft.y * density, geom.footerTopLeft.y, 0.01f)
+                assertEquals(base.footerSize.height * density, geom.footerSize.height, 0.01f)
+
+                assertTrue(
+                    "Header interior (${geom.headerSize.height - geom.strokePx}) must stay open above strokePx (${geom.strokePx}) at ${density}x",
+                    geom.headerSize.height - geom.strokePx > geom.strokePx,
+                )
+                assertTrue(
+                    "Body interior (${geom.bodySize.height - geom.strokePx}) must stay open above strokePx (${geom.strokePx}) at ${density}x",
+                    geom.bodySize.height - geom.strokePx > geom.strokePx,
+                )
+                assertTrue(
+                    "Footer interior (${geom.footerSize.height - geom.strokePx}) must stay open above strokePx (${geom.strokePx}) at ${density}x",
+                    geom.footerSize.height - geom.strokePx > geom.strokePx,
+                )
+
+                val headerBottom = geom.headerTopLeft.y + geom.headerSize.height
+                val bodyBottom = geom.bodyTopLeft.y + geom.bodySize.height
+                val footerBottom = geom.footerTopLeft.y + geom.footerSize.height
+                assertTrue(
+                    "Header ($headerBottom) must sit strictly above body (${geom.bodyTopLeft.y}) at ${density}x",
+                    headerBottom < geom.bodyTopLeft.y,
+                )
+                assertTrue(
+                    "Body ($bodyBottom) must sit strictly above footer (${geom.footerTopLeft.y}) at ${density}x",
+                    bodyBottom < geom.footerTopLeft.y,
+                )
+                assertTrue(
+                    "Footer ($footerBottom) must stay inside canvas height ($heightPx) at ${density}x",
+                    footerBottom <= heightPx,
+                )
+
+                assertEquals(widthPx * 0.42f, geom.bodyVerticalDividerStart.x, 0.01f)
+                assertEquals(geom.bodyTopLeft.y, geom.bodyVerticalDividerStart.y, 0.01f)
+                assertEquals(bodyBottom, geom.bodyVerticalDividerEnd.y, 0.01f)
+                assertEquals(geom.bodyTopLeft.y + geom.bodySize.height * 0.5f, geom.bodyHorizontalDividerStart.y, 0.01f)
+                assertEquals(geom.bodyHorizontalDividerStart.y, geom.bodyHorizontalDividerEnd.y, 0.01f)
+
+                assertTrue(
+                    "Footer prompt (${geom.footerPromptStart.x}..${geom.footerPromptEnd.x}) must span positively inside footer at ${density}x",
+                    geom.footerPromptStart.x >= geom.footerTopLeft.x &&
+                        geom.footerPromptEnd.x > geom.footerPromptStart.x &&
+                        geom.footerPromptEnd.x <= geom.footerTopLeft.x + geom.footerSize.width,
+                )
+                assertEquals(widthPx * 0.32f, geom.footerPromptEnd.x, 0.01f)
+            }
+        }
+
+        // Degenerate zero-size and narrow/short containers must never invert or produce negative dimensions.
+        for ((w, h, d) in listOf(Triple(0f, 0f, 3f), Triple(10f, 10f, 3f), Triple(30f, 24f, 3f), Triple(-5f, -5f, 4f))) {
+            val edge = computeTerminalWireframeGeometry(widthPx = w, heightPx = h, density = d)
+            assertTrue("Header width must be >= 0", edge.headerSize.width >= 0f)
+            assertTrue("Header height must be >= 0", edge.headerSize.height >= 0f)
+            assertTrue("Body width must be >= 0", edge.bodySize.width >= 0f)
+            assertTrue("Body height must be >= 0", edge.bodySize.height >= 0f)
+            assertTrue("Footer width must be >= 0", edge.footerSize.width >= 0f)
+            assertTrue("Footer height must be >= 0", edge.footerSize.height >= 0f)
+            assertTrue(
+                "Header bottom must not exceed body top",
+                edge.headerTopLeft.y + edge.headerSize.height <= edge.bodyTopLeft.y,
+            )
+            assertTrue(
+                "Body bottom must not exceed footer top",
+                edge.bodyTopLeft.y + edge.bodySize.height <= edge.footerTopLeft.y,
+            )
+            assertTrue(
+                "Footer prompt end X must be >= start X on narrow containers",
+                edge.footerPromptEnd.x >= edge.footerPromptStart.x,
+            )
+        }
+
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        var selected by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {
+                LayoutWireframePreview(
+                    chrome = NavChrome.BOTTOM_TERMINAL,
+                    selected = selected,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 32.dp)
+                        .testTag("terminal_wireframe_preview"),
+                )
+            }
+        }
+
+        for (isSelected in listOf(true, false)) {
+            composeRule.runOnUiThread { selected = isSelected }
+            composeRule.waitForIdle()
+            val previewBounds = composeRule
+                .onNodeWithTag("terminal_wireframe_preview")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(48f, previewBounds.width.value, 0.5f)
+            assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
+    }
+
+    @Test
     fun brutalistLoginHeaderAndShellNavTabs_useDisplayMonospaceFontWithZeroTracking() {
         val host = testHost()
         host.setLayout(LayoutPacks.BRUTALIST.key)

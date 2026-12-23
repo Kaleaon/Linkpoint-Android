@@ -1,0 +1,199 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+
+internal const val SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY = "settings_build_lsl_preprocessor_panel"
+
+@Composable
+internal fun LslPreprocessorSettingsPanel(
+    host: ViewerHost,
+    accentColor: Color,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val config by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
+    var folderNotice by remember { mutableStateOf<String?>(null) }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            val _ = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = treeUri.toString()) }
+            folderNotice = null
+        }
+    }
+
+    val subtitle = if (config.enabled) {
+        stringResource(R.string.settings_lsl_preproc_subtitle_enabled)
+    } else {
+        stringResource(R.string.settings_lsl_preproc_subtitle_disabled)
+    }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_lsl_preproc_panel_title),
+        subtitle = subtitle,
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag(SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_lsl_preproc_enable_title),
+                summary = stringResource(R.string.settings_lsl_preproc_enable_summary),
+                checked = config.enabled,
+                onCheckedChange = { enabled ->
+                    host.updateLslPreprocessorConfig { it.copy(enabled = enabled) }
+                },
+                modifier = Modifier.testTag("settings_lsl_preproc_enabled_toggle"),
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_lsl_preproc_optimizer_title),
+                summary = stringResource(R.string.settings_lsl_preproc_optimizer_summary),
+                checked = config.optimizerEnabled,
+                enabled = config.enabled,
+                onCheckedChange = { enabled ->
+                    host.updateLslPreprocessorConfig { it.copy(optimizerEnabled = enabled) }
+                },
+                modifier = Modifier.testTag("settings_lsl_preproc_optimizer_toggle"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_lsl_preproc_switch_title),
+                summary = stringResource(R.string.settings_lsl_preproc_switch_summary),
+                checked = config.switchStatementEnabled,
+                enabled = config.enabled,
+                onCheckedChange = { enabled ->
+                    host.updateLslPreprocessorConfig { it.copy(switchStatementEnabled = enabled) }
+                },
+                modifier = Modifier.testTag("settings_lsl_preproc_switch_toggle"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_lsl_preproc_lazy_lists_title),
+                summary = stringResource(R.string.settings_lsl_preproc_lazy_lists_summary),
+                checked = config.lazyListsEnabled,
+                enabled = config.enabled,
+                onCheckedChange = { enabled ->
+                    host.updateLslPreprocessorConfig { it.copy(lazyListsEnabled = enabled) }
+                },
+                modifier = Modifier.testTag("settings_lsl_preproc_lazy_lists_toggle"),
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            ThemedSectionTitle(stringResource(R.string.settings_lsl_preproc_local_folder_title))
+            Text(
+                text = config.localIncludeFolderUri?.takeIf(String::isNotBlank)
+                    ?: stringResource(R.string.settings_lsl_preproc_local_folder_not_set),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("settings_lsl_preproc_local_folder_value"),
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        val _ = folderPickerLauncher.safeLaunch(null) {
+                            folderNotice = context.getString(R.string.picker_file_unavailable)
+                        }
+                    },
+                    enabled = config.enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_lsl_preproc_pick_folder_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_lsl_preproc_pick_folder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (!config.localIncludeFolderUri.isNullOrBlank()) {
+                    ThemedButton(
+                        onClick = {
+                            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+                            folderNotice = null
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_lsl_preproc_clear_folder_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_lsl_preproc_clear_folder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            folderNotice?.let { notice ->
+                ThemedInlineStatusText(
+                    text = notice,
+                )
+            }
+        }
+    }
+}

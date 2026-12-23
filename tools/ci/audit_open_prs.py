@@ -92,6 +92,16 @@ DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
+PROTECTED_HEAD_BRANCHES: frozenset[str] = frozenset(
+    {
+        "main",
+        "master",
+        "HEAD",
+        "stitch/pr-assets",
+        "import-build",
+        "tests-only",
+    }
+)
 DEFAULT_STALE_THRESHOLD = 20
 DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS = 6.0
 DEFAULT_MAX_BRANCH_UPDATES_PER_RUN = 2
@@ -1463,11 +1473,12 @@ def should_update_stale_branch(
     recover_stalled: bool = False,
 ) -> bool:
     """Return True if an open, non-draft, same-repo, MERGEABLE stale PR should be refreshed via update-branch."""
+    if not branch_update_client_configured:
+        return False
     if pr.is_draft or pr.is_cross_repository:
         return False
     is_zero_check_recovery = (
         recover_stalled
-        and branch_update_client_configured
         and len(pr.check_contexts) == 0
         and pr.check_contexts_complete
         and not _has_active_checks(pr.check_contexts)
@@ -2090,6 +2101,60 @@ class GitHubClient:
             },
         )
 
+    def delete_branch(self, branch: str) -> bool:
+        """Delete a non-protected branch via GitHub REST API.
+
+        Returns True when deleted, or False when the branch was already absent
+        (HTTP 404 or HTTP 422 branch-already-deleted).
+        """
+        cleaned = branch.strip()
+        if not cleaned or cleaned in PROTECTED_HEAD_BRANCHES:
+            raise ValueError(f"Refusing to delete empty or protected branch: {branch!r}")
+        encoded = urllib.parse.quote(cleaned, safe="/")
+        try:
+            self._request_json(
+                "DELETE",
+                f"{self.api_base}/repos/{self.repo}/git/refs/heads/{encoded}",
+            )
+            return True
+        except RuntimeError as exc:
+            if _is_branch_already_deleted_error(exc):
+                return False
+            raise
+
+
+def _is_deletable_merged_head_branch(pr: PullRequestSnapshot) -> bool:
+    """Return True if a direct-merged PR's head branch is safe to delete immediately."""
+    if pr.is_cross_repository:
+        return False
+    branch = pr.head_ref_name.strip()
+    if not branch or branch in PROTECTED_HEAD_BRANCHES:
+        return False
+    base = pr.base_ref_name.strip()
+    if base and branch == base:
+        return False
+    return True
+
+
+def _is_branch_already_deleted_error(exc: Exception) -> bool:
+    """Return True if a branch deletion error indicates the ref is already absent."""
+    text = str(exc)
+    lowered = text.lower()
+    if "(404)" in text:
+        return True
+    if "(422)" in text and any(
+        phrase in lowered
+        for phrase in (
+            "reference does not exist",
+            "ref does not exist",
+            "does not exist",
+            "not found",
+            "already deleted",
+        )
+    ):
+        return True
+    return False
+
 
 def _is_expected_direct_merge_rejection(exc: Exception) -> bool:
     """Return True if a direct merge failure is an expected race or branch-protection rejection."""
@@ -2156,8 +2221,11 @@ def _execute_direct_merge(
 ) -> None:
     """Execute a guarded direct merge pinned to pr.head_ref_oid with expected-rejection handling."""
     head_short = pr.head_ref_oid[:12]
+    deletable_branch = _is_deletable_merged_head_branch(pr)
     if dry_run:
         executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+        if deletable_branch:
+            executed.append(f"{prefix}delete branch {pr.head_ref_name!r}")
         return
     try:
         client.merge_pull_request(pr.node_id, merge_method, pr.head_ref_oid)
@@ -2177,6 +2245,21 @@ def _execute_direct_merge(
             raise
     else:
         executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+        if deletable_branch:
+            delete_branch = getattr(client, "delete_branch", None)
+            if callable(delete_branch):
+                try:
+                    deleted = delete_branch(pr.head_ref_name)
+                except RuntimeError as exc:
+                    if not _is_branch_already_deleted_error(exc):
+                        print(
+                            f"[audit_open_prs] warning: failed to delete merged head branch "
+                            f"{pr.head_ref_name!r} for PR #{pr.number}: {exc}",
+                            file=sys.stderr,
+                        )
+                else:
+                    if deleted is not False:
+                        executed.append(f"{prefix}delete branch {pr.head_ref_name!r}")
 
 
 def apply_actions(
@@ -2425,6 +2508,12 @@ def audit_pull_requests(
             policy_error = str(exc) or exc.__class__.__name__
 
     results: list[dict[str, Any]] = []
+    if branch_update_client is None and effective_max_updates > 0:
+        print(
+            "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
+            "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
+            file=sys.stderr,
+        )
     rebases_triggered = 0
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
@@ -2772,11 +2861,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else None
     )
     if branch_update_client is None:
-        print(
-            "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
-            "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
-            file=sys.stderr,
-        )
+        if args.recover_stalled or args.max_branch_updates <= 0:
+            print(
+                "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
+                "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
+                file=sys.stderr,
+            )
         if args.recover_stalled:
             print(
                 "audit_open_prs error: --recover-stalled requires BRANCH_UPDATE_TOKEN to be set.",
