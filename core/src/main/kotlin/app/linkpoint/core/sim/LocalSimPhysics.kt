@@ -727,6 +727,7 @@ object LocalSimPhysics {
         var vy = worldDirY * speed
 
         var halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
+        val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
         // 6. Horizontal integration with iterative OBB horizontal MTV collision resolution.
         var x = state.x + vx * dt
@@ -737,7 +738,7 @@ object LocalSimPhysics {
             var resolvedAny = false
             for (i in colliders.indices) {
                 val c = colliders[i]
-                if (!c.intersectsAabb(x, y, state.z, effectiveHalfH)) continue
+                if (!c.intersectsAabb(x, y, collisionZ, effectiveHalfH)) continue
                 val surface = c.footprintSurfaceBounds(x, y)
                 if (surface != null && surface.hasWalkableTop) {
                     val stepAllowance = if (!flying && surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
@@ -749,7 +750,7 @@ object LocalSimPhysics {
                         continue
                     }
                 }
-                val mtv = c.horizontalMtv(x, y, state.x, state.y, state.z, effectiveHalfH) ?: continue
+                val mtv = c.horizontalMtv(x, y, state.x, state.y, collisionZ, effectiveHalfH) ?: continue
                 x += mtv.x
                 y += mtv.y
                 val mtvLen = hypot(mtv.x, mtv.y)

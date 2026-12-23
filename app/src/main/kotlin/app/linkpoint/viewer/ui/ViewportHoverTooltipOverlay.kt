@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
@@ -214,8 +215,8 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
-        fillColor = colorScheme.hudOverlaySurface(),
-        borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
+        fillColor = colorScheme.hudOverlaySurface(look),
+        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
@@ -223,8 +224,8 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.hudOverlaySurface(),
-        borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
+        fillColor = colorScheme.hudOverlaySurface(look),
+        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
@@ -273,9 +274,9 @@ internal fun resolveMinimapResidentCalloutChrome(
     containerColor = if (layout.look.card == CardStyle.CHAMFER) {
         look.panelSurface
     } else {
-        colorScheme.hudOverlaySurface()
+        colorScheme.hudOverlaySurface(look)
     },
-    border = look.panelBorder ?: look.borderStroke(color = colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    border = look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)),
 )
 
 @Composable
