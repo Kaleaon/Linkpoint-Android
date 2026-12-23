@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,7 +90,9 @@ import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -99,6 +102,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -2178,6 +2182,181 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun frutigerAeroDesktopShell_matches28dpMenuBar40dpTaskbarAnd12dpGlossControlsAt1280And1440() {
+        RuntimeEnvironment.setQualifiers("w1440dp-h900dp-land")
+        try {
+            runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+            var viewportWidth by mutableStateOf(1280.dp)
+            var viewportHeight by mutableStateOf(800.dp)
+            var glassEnabled by mutableStateOf(true)
+            var camHudActive by mutableStateOf(false)
+            val clickedPills = mutableListOf<String>()
+            val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+            val floaters = defaultDesktopFloaters().map { floater ->
+                when (floater.id) {
+                    "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                    "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                    "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                    else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+                }
+            }
+
+            val aeroPalette = Palettes.byKey("aero")
+            val aeroCs = buildLinkpointColorScheme(aeroPalette, LayoutPacks.FRUTIGER_AERO)
+            val aeroExtra = buildLinkpointExtraColors(aeroPalette, LayoutPacks.FRUTIGER_AERO, aeroCs)
+            val aeroLook = LookResolver.resolve(
+                LayoutPacks.FRUTIGER_AERO,
+                aeroCs,
+                aeroExtra,
+                aeroPalette.effects,
+                aeroPalette.desktopAdaptation,
+            )
+            assertEquals(
+                "FRUTIGER_AERO taskbar controls must resolve 12dp rounded corners",
+                RoundedCornerShape(12.dp),
+                resolveDesktopTaskbarControlShape(aeroLook, RoundedCornerShape(4.dp)),
+            )
+            val defaultPalette = Palettes.ALL.first()
+            val defaultCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT)
+            val defaultExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, defaultCs)
+            val defaultLook = LookResolver.resolve(
+                LayoutPacks.DEFAULT,
+                defaultCs,
+                defaultExtra,
+                defaultPalette.effects,
+                defaultPalette.desktopAdaptation,
+            )
+            assertEquals(
+                "Standard desktop theme must preserve default control shape",
+                RoundedCornerShape(4.dp),
+                resolveDesktopTaskbarControlShape(defaultLook, RoundedCornerShape(4.dp)),
+            )
+            val win95Palette = Palettes.byKey("win95_classic")
+            val win95Cs = buildLinkpointColorScheme(win95Palette, LayoutPacks.WIN95)
+            val win95Extra = buildLinkpointExtraColors(win95Palette, LayoutPacks.WIN95, win95Cs)
+            val win95Look = LookResolver.resolve(
+                LayoutPacks.WIN95,
+                win95Cs,
+                win95Extra,
+                win95Palette.effects,
+                win95Palette.desktopAdaptation,
+            )
+            assertEquals(
+                "Win95 BEVEL must preserve default control shape",
+                RectangleShape,
+                resolveDesktopTaskbarControlShape(win95Look, RectangleShape),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    LinkpointTheme(
+                        palette = aeroPalette,
+                        layout = LayoutPacks.FRUTIGER_AERO,
+                    ) {
+                        Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.FRUTIGER_AERO,
+                                state = makeDesktopState(
+                                    isWide = true,
+                                    desktopChrome = DesktopChromeState(
+                                        enabled = true,
+                                        clockText = "14:25",
+                                        floaters = floaters,
+                                        camHudActive = camHudActive,
+                                        onFloaterPillClick = { clickedPills += it },
+                                        onToggleCamHud = { camHudActive = !camHudActive },
+                                        onDockButtonClick = { clickedDockButtons += it },
+                                    ),
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize().testTag("aero_desktop_viewport"))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val viewports = listOf(1280.dp to 800.dp, 1440.dp to 900.dp)
+            for ((width, height) in viewports) {
+                for (glass in listOf(true, false)) {
+                    composeRule.runOnIdle {
+                        viewportWidth = width
+                        viewportHeight = height
+                        glassEnabled = glass
+                    }
+                    composeRule.waitForIdle()
+
+                    val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+                    val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                    val viewportBounds = composeRule.onNodeWithTag("aero_desktop_viewport").getUnclippedBoundsInRoot()
+                    val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+
+                    assertEquals(
+                        "FRUTIGER_AERO menu bar must measure 28dp at ${width}x$height (glass=$glass)",
+                        28f,
+                        menuBounds.height.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO taskbar must measure 40dp at ${width}x$height (glass=$glass)",
+                        40f,
+                        taskbarBounds.height.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop viewport height must equal total - 68dp at ${width}x$height (glass=$glass)",
+                        height.value - 68f,
+                        viewportBounds.height.value,
+                        1f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop Start orb width must measure 32dp at ${width}x$height (glass=$glass)",
+                        32f,
+                        startOrbBounds.width.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop Start orb height must measure 32dp at ${width}x$height (glass=$glass)",
+                        32f,
+                        startOrbBounds.height.value,
+                        0.5f,
+                    )
+
+                    // Interactive desktop controls must stay >= 24dp (WCAG 2.2 SC 2.5.8)
+                    DesktopMenuId.entries.forEach { menu ->
+                        val bounds = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").getUnclippedBoundsInRoot()
+                        assertTrue("${menu.testTagKey} header height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+                    }
+                    listOf(
+                        "desktop_status_balance",
+                        "desktop_status_theme_trigger",
+                        "desktop_floater_pill_inventory_active",
+                        "desktop_floater_pill_friends_unfocused",
+                        "desktop_floater_pill_radar_minimized",
+                        "desktop_taskbar_cam_hud_toggle",
+                        "desktop_dock_btn_fly",
+                    ).forEach { tag ->
+                        val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                        assertTrue("$tag width ${bounds.width} >= 24.dp", bounds.width >= 24.dp)
+                        assertTrue("$tag height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+                    }
+                }
+            }
+
+            // Glossed window pills and toggle buttons remain interactive when glassEnabled = false
+            val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf("inventory"), clickedPills)
+            assertTrue(camHudActive)
+            assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        }
+    }
+
+    @Test
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -2475,6 +2654,52 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
         assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
+    @Test
+    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
+        val palette = Palettes.byKey("stargate_sg1")
+
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            palette.effects,
+        )
+        assertEquals(DesktopCornerStyle.SHARP, stargateLook.desktopAdaptation.windowChrome.cornerStyle)
+        assertTrue(
+            "Stargate taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(stargateLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(stargateLook.badgeShape, stargateLook.hudStatusIndicatorShape)
+
+        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            palette.effects,
+        )
+        assertTrue(
+            "Cyberpunk taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
+
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistCs)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra, palette.effects)
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
+
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra, palette.effects)
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
     }
 
     @Test
