@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1133,6 +1134,24 @@ internal fun PipBoyInventoryInspectorPane(
 
                 ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.45f))
 
+                val mandatoryBodyPartNotice = if (target is InventoryTarget.Item) {
+                    val effType = inv.effectiveAssetType(target.item)
+                    val wornEntry = if (
+                        effType == InventoryActionLogic.ASSET_CLOTHING ||
+                        effType == InventoryActionLogic.ASSET_BODY_PART
+                    ) {
+                        InventoryActionLogic.findWornWearable(inv, target.item, wornWearables)
+                    } else {
+                        null
+                    }
+                    if (wornEntry?.isMandatoryBodyPart == true) {
+                        stringResource(R.string.social_info_required_body_part_cannot_be)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1219,10 +1238,16 @@ internal fun PipBoyInventoryInspectorPane(
                                         }
                                     }
                                     if (wornEntry != null) {
+                                        val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+                                            isConnected = isConnected,
+                                            isOutfitMutationBusy = isOutfitSwapBusy,
+                                            isMandatory = wornEntry.isMandatoryBodyPart,
+                                        ) && !mutationBusy
                                         PipBoyInspectorActionButton(
                                             label = stringResource(R.string.inventory_pipboy_action_remove),
-                                            enabled = canMutateOutfit,
-                                            primary = true,
+                                            enabled = canTakeOff,
+                                            primary = !wornEntry.isMandatoryBodyPart,
+                                            stateDescription = mandatoryBodyPartNotice,
                                             onClick = {
                                                 routeOutcome(
                                                     host.session.takeOffWearableItemResult(wornEntry.itemId),
@@ -1294,13 +1319,15 @@ internal fun PipBoyInventoryInspectorPane(
                                 }
 
                                 InventoryActionLogic.ASSET_LANDMARK -> {
-                                    PipBoyInspectorActionButton(
-                                        label = stringResource(R.string.inventory_pipboy_action_teleport),
-                                        enabled = !mutationBusy,
-                                        primary = true,
-                                        onClick = { onTeleportLandmark(resolved) },
-                                        modifier = Modifier.testTag("inventory_pipboy_action_teleport"),
-                                    )
+                                    if (caps.canUseItemActions) {
+                                        PipBoyInspectorActionButton(
+                                            label = stringResource(R.string.inventory_pipboy_action_teleport),
+                                            enabled = !mutationBusy,
+                                            primary = true,
+                                            onClick = { onTeleportLandmark(resolved) },
+                                            modifier = Modifier.testTag("inventory_pipboy_action_teleport"),
+                                        )
+                                    }
                                 }
 
                                 InventoryActionLogic.ASSET_NOTECARD,
@@ -1310,13 +1337,15 @@ internal fun PipBoyInventoryInspectorPane(
                                 InventoryActionLogic.ASSET_ANIMATION,
                                 InventoryActionLogic.ASSET_LINK_FOLDER,
                                 -> {
-                                    PipBoyInspectorActionButton(
-                                        label = stringResource(R.string.inventory_pipboy_action_open),
-                                        enabled = !mutationBusy,
-                                        primary = true,
-                                        onClick = { onOpenItem(item) },
-                                        modifier = Modifier.testTag("inventory_pipboy_action_open"),
-                                    )
+                                    if (caps.canUseItemActions) {
+                                        PipBoyInspectorActionButton(
+                                            label = stringResource(R.string.inventory_pipboy_action_open),
+                                            enabled = !mutationBusy,
+                                            primary = true,
+                                            onClick = { onOpenItem(item) },
+                                            modifier = Modifier.testTag("inventory_pipboy_action_open"),
+                                        )
+                                    }
                                 }
 
                                 else -> Unit
@@ -1329,6 +1358,17 @@ internal fun PipBoyInventoryInspectorPane(
                         enabled = !mutationBusy,
                         onClick = { onOpenMoreSheet(target) },
                         modifier = Modifier.testTag("inventory_pipboy_action_more"),
+                    )
+                }
+                mandatoryBodyPartNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
+                            .testTag("inventory_pipboy_mandatory_body_part_notice"),
                     )
                 }
             }
@@ -1392,6 +1432,7 @@ private fun PipBoyInspectorActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
+    stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1400,6 +1441,13 @@ private fun PipBoyInspectorActionButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
+            )
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)
             .background(bg)

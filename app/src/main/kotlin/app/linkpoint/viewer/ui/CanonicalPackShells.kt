@@ -831,6 +831,48 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
     ),
 )
 
+private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
+private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
+
+/**
+ * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the 3dp top accent bar, 68dp [CyberpunkRailTelemetryStrip],
+ * extra `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
+ */
+@Immutable
+internal data class CyberpunkRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveCyberpunkRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): CyberpunkRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
+        CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT +
+        safeGap * 2
+    return if (mergeHeaderIntoRail) {
+        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
+        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
+        CyberpunkRailChromeBudget(
+            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            extraFixedHeight = baseExtraFixed + safeDivider + safeGap,
+        )
+    } else {
+        CyberpunkRailChromeBudget(
+            baseHeaderHeight = 0.dp,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = baseExtraFixed,
+        )
+    }
+}
+
 /**
  * Cyberpunk HUD shell: chamfered cuts, wireframe borders, monospace telemetry headers,
  * and persistent left HUD rail.
@@ -852,6 +894,12 @@ internal fun CyberpunkShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
+    val railBudget = resolveCyberpunkRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Row(
         modifier = Modifier
@@ -871,9 +919,11 @@ internal fun CyberpunkShell(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
-                baseGap = panelGap.coerceIn(4.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                extraFixedHeight = 52.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLowest,
             ) {
@@ -881,7 +931,7 @@ internal fun CyberpunkShell(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT)
                         .background(cs.primary),
                 )
                 if (compactPolicy.mergeHeaderIntoRail) {
