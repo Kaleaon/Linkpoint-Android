@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,13 +65,16 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -524,6 +528,45 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
     CircleShape
 }
 
+internal data class MacAquaControlGelColors(
+    val base: Color,
+    val highlight: Color,
+    val contentColor: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
+ * Grounds light containers with a 16% primary blend (matching `MacAquaShell`) and guarantees
+ * WCAG 2.2 AA (`>= 4.5:1`) contrast for label and indicator content.
+ */
+internal fun resolveMacAquaControlGelColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): MacAquaControlGelColors {
+    val isLightContainer = ColorContrast.relativeLuminance(colorScheme.primaryContainer) >= 0.45
+    val groundedBase = if (isLightContainer) {
+        ColorContrast.blend(colorScheme.primaryContainer, colorScheme.primary, 0.16f)
+    } else {
+        colorScheme.primaryContainer
+    }
+    val adjustedHighlight = if (isLightContainer) {
+        specularHighlight.copy(alpha = 0.50f)
+    } else {
+        specularHighlight
+    }
+    val contentColor = ColorContrast.bestOnColor(
+        container = groundedBase,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onPrimary,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return MacAquaControlGelColors(
+        base = groundedBase,
+        highlight = adjustedHighlight,
+        contentColor = contentColor,
+    )
+}
+
 /**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
@@ -546,15 +589,20 @@ internal fun DesktopTaskbarWindowPill(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
+    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
     val pillContainerColor = when {
+        useAquaGel -> Color.Transparent
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
     val pillContentColor = when {
+        aquaGel != null -> aquaGel.contentColor
         isFocused -> cs.onPrimaryContainer
         isMinimized -> cs.onSurfaceVariant
         else -> cs.onSurface
@@ -577,7 +625,19 @@ internal fun DesktopTaskbarWindowPill(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
             .clip(shape)
-            .then(frameModifier ?: Modifier)
+            .then(
+                when {
+                    frameModifier != null -> frameModifier
+
+                    aquaGel != null -> Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = 999.dp,
+                    )
+
+                    else -> Modifier
+                },
+            )
             .semantics {
                 selected = isFocused
                 stateDescription = windowStateLabel
@@ -663,11 +723,22 @@ internal fun DesktopTaskbarToggleButton(
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
-    val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
+    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val containerColor = when {
+        useAquaGel -> Color.Transparent
+        active -> cs.primaryContainer
+        else -> cs.surfaceContainerHigh
+    }
+    val contentColor = when {
+        aquaGel != null -> aquaGel.contentColor
+        active -> cs.onPrimaryContainer
+        else -> cs.onSurface
+    }
     val borderColor = if (active) cs.primary else cs.outlineVariant
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
@@ -676,7 +747,19 @@ internal fun DesktopTaskbarToggleButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
             .clip(shape)
-            .then(frameModifier ?: Modifier)
+            .then(
+                when {
+                    frameModifier != null -> frameModifier
+
+                    aquaGel != null -> Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = 999.dp,
+                    )
+
+                    else -> Modifier
+                },
+            )
             .semantics {
                 contentDescription = accessibleLabel
             }

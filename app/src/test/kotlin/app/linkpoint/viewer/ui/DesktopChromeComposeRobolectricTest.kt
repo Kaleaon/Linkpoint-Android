@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
@@ -2264,6 +2265,140 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
         assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
+    private fun collectModifierNames(root: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                result += info.modifier.javaClass.simpleName
+            }
+            stack.addAll(node.children)
+        }
+        return result
+    }
+
+    @Test
+    fun macAquaDesktopShell_rendersPinstripeMenuBarFloatingPorcelainDockAndAquaGelControls() {
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(true)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.INV) btn.copy(active = true) else btn
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aqua_pinstripe"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.MAC_AQUA,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                camHudActive = camHudActive,
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Mac Aqua Desktop 3D World")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Menu bar applies macAquaPinstripe
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar")
+        val _ = menuBarNode.assertIsDisplayed()
+        val menuBarModifiers = collectModifierNames(menuBarNode.fetchSemanticsNode())
+        assertTrue(
+            "Expected MAC_AQUA desktop_menu_bar to apply macAquaPinstripe, got $menuBarModifiers",
+            "ThemedMacAquaPinstripeElement" in menuBarModifiers,
+        )
+
+        // Taskbar renders as a floating inset porcelain dock
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
+        val _ = taskbarNode.assertIsDisplayed()
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected floating MAC_AQUA dock left (${taskbarBounds.left}) to be inset from 0.dp",
+            taskbarBounds.left >= 8.dp,
+        )
+        assertTrue(
+            "Expected floating MAC_AQUA dock right (${taskbarBounds.right}) to be inset from 1024.dp",
+            taskbarBounds.right <= 1024.dp - 8.dp,
+        )
+        assertTrue(
+            "Expected floating MAC_AQUA dock bottom (${taskbarBounds.bottom}) to be inset from 768.dp",
+            taskbarBounds.bottom <= 768.dp - 4.dp,
+        )
+        val taskbarModifiers = collectModifierNames(taskbarNode.fetchSemanticsNode())
+        assertTrue(
+            "Expected MAC_AQUA desktop_taskbar to apply macAquaPorcelainSurface, got $taskbarModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in taskbarModifiers,
+        )
+
+        // Active window pill, active CAM HUD toggle, active dock button, and SAY button apply macAquaGel
+        val activePillNode = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val _ = activePillNode.performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Expected focused MAC_AQUA window pill to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(activePillNode.fetchSemanticsNode()),
+        )
+        val inactivePillNode = composeRule.onNodeWithTag("desktop_floater_pill_radar_unfocused")
+        val _ = inactivePillNode.performScrollTo().assertIsDisplayed()
+        assertFalse(
+            "Expected unfocused MAC_AQUA window pill not to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(inactivePillNode.fetchSemanticsNode()),
+        )
+
+        val camHudNode = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+        val _ = camHudNode.assertIsDisplayed()
+        assertTrue(
+            "Expected active MAC_AQUA CAM HUD toggle to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(camHudNode.fetchSemanticsNode()),
+        )
+
+        val activeDockNode = composeRule.onNodeWithTag("desktop_dock_btn_inv")
+        val _ = activeDockNode.performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Expected active MAC_AQUA dock button to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(activeDockNode.fetchSemanticsNode()),
+        )
+
+        val sayNode = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+        val _ = sayNode.assertIsDisplayed()
+        assertTrue(
+            "Expected MAC_AQUA SAY submit button to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(sayNode.fetchSemanticsNode()),
+        )
+
+        // Interactions remain wired
+        val _ = activePillNode.performClick()
+        val _ = camHudNode.performClick()
+        val _ = activeDockNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("chat"), clickedPills)
+        assertFalse(camHudActive)
+        assertEquals(listOf(DesktopDockButtonId.INV), clickedDockButtons)
     }
 
     private fun readTextStyle(
