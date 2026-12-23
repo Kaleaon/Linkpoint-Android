@@ -10,12 +10,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -171,7 +173,7 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
-    val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
+    val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val shadeCd = stringResource(
         if (shaded) R.string.desktop_floater_unshade_cd else R.string.desktop_floater_shade_cd,
@@ -189,7 +191,13 @@ internal fun FloaterWindowFrame(
             .offset { IntOffset(offsetXPx, offsetYPx) }
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp)
-            .height(effectiveHeightDp)
+            .then(
+                if (shaded) {
+                    Modifier.heightIn(min = headerHeightDp)
+                } else {
+                    Modifier.height(clampedRect.heightDp.dp)
+                },
+            )
             .onFocusChanged { focusState ->
                 if (focusState.hasFocus) currentOnFocus()
             }
@@ -232,15 +240,16 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier.fillMaxSize(),
+            modifier = containerSizeModifier,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(headerHeightDp)
+                        .heightIn(min = headerHeightDp)
+                        .height(IntrinsicSize.Min)
                         .background(chrome.titleBarBackground)
                         .then(
                             if (isBevelChrome) {
@@ -518,10 +527,22 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
+    val density = LocalDensity.current
+    val enforceFullTouchHeight = density.fontScale > 1.0f
+
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-            .minimumInteractiveComponentSize()
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = if (enforceFullTouchHeight) minTouchTarget else chrome.actionButtonSize,
+            )
+            .then(
+                if (enforceFullTouchHeight) {
+                    Modifier.minimumInteractiveComponentSize()
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }

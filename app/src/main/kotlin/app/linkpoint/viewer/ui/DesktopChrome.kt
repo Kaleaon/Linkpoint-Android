@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
@@ -82,6 +85,45 @@ internal val DESKTOP_DROPDOWN_ITEM_MIN_HEIGHT = 32.dp
 internal val DESKTOP_CHAT_INPUT_MIN_WIDTH = 260.dp
 internal val DESKTOP_CHAT_INPUT_MAX_WIDTH = 340.dp
 internal val DESKTOP_CHAT_INPUT_HEIGHT = 26.dp
+internal val DESKTOP_FLOATER_PILLS_MIN_WIDTH = 120.dp
+private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
+private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 40.dp
+private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
+
+internal data class DesktopTaskbarWidthCaps(
+    val chatMinWidth: Dp,
+    val chatMaxWidth: Dp,
+    val dockMaxWidth: Dp,
+)
+
+/**
+ * Computes responsive width caps for the unweighted Nearby Chat form and dock buttons strip in
+ * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width.
+ */
+internal fun resolveDesktopTaskbarWidthCaps(taskbarWidth: Dp): DesktopTaskbarWidthCaps {
+    val chatMinWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
+        DESKTOP_CHAT_INPUT_MIN_WIDTH
+    } else {
+        (taskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
+    }
+    val chatMaxWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
+        DESKTOP_CHAT_INPUT_MAX_WIDTH
+    } else {
+        (taskbarWidth * 0.28f).coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
+    }
+    val dockMaxWidth = (
+        taskbarWidth -
+            chatMaxWidth -
+            DESKTOP_FLOATER_PILLS_MIN_WIDTH -
+            DESKTOP_TASKBAR_CAM_HUD_RESERVE -
+            DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
+        ).coerceAtLeast(160.dp)
+    return DesktopTaskbarWidthCaps(
+        chatMinWidth = chatMinWidth,
+        chatMaxWidth = chatMaxWidth,
+        dockMaxWidth = dockMaxWidth,
+    )
+}
 
 /**
  * Dedicated desktop workspace shell pairing the 32dp [DesktopMenuBar] and 40dp [DesktopTaskbar]
@@ -121,7 +163,8 @@ internal fun DesktopMenuBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(DESKTOP_MENU_BAR_HEIGHT)
+            .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+            .height(IntrinsicSize.Min)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -261,7 +304,7 @@ internal fun DesktopMenuButtonsRow(
                                 }
                             },
                         )
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -493,289 +536,298 @@ internal fun DesktopTaskbar(
     val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
     val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
 
-    Surface(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .imePadding()
-            .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
-            .then(
-                if (isBevel) {
-                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-                } else {
-                    Modifier
-                },
-            )
-            .testTag("desktop_taskbar"),
-        color = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
+            .imePadding(),
     ) {
-        val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
-        Row(
+        val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth)
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
+                .height(IntrinsicSize.Min)
+                .then(
+                    if (isBevel) {
+                        Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                    } else {
+                        Modifier
+                    },
+                )
+                .testTag("desktop_taskbar"),
+            color = cs.surfaceContainer,
+            contentColor = cs.onSurface,
+            border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
         ) {
-            // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
+            val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
             Row(
                 modifier = Modifier
-                    .widthIn(min = DESKTOP_CHAT_INPUT_MIN_WIDTH, max = DESKTOP_CHAT_INPUT_MAX_WIDTH)
-                    .height(DESKTOP_CHAT_INPUT_HEIGHT)
-                    .clip(controlShape)
-                    .background(cs.surface)
-                    .then(
-                        if (isBevel) {
-                            Modifier.bevel3DFrame(
-                                sunken = true,
-                                doubleBevel = false,
-                                cornerRadius = bevelCornerRadius,
-                            )
-                        } else {
-                            Modifier.border(1.dp, cs.outlineVariant, controlShape)
-                        },
-                    )
-                    .testTag("desktop_taskbar_chat_form"),
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
+                // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (chatDraft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = chatDraft,
-                        onValueChange = { chatDraft = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
-                        cursorBrush = SolidColor(cs.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitNearbyChat() }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { focusState ->
-                                state.host.worldInput.textInputFocused = focusState.isFocused
-                            }
-                            .onPreviewKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown &&
-                                    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                                ) {
-                                    submitNearbyChat()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                            .testTag("desktop_taskbar_chat_input"),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .background(cs.primary)
+                        .widthIn(min = widthCaps.chatMinWidth, max = widthCaps.chatMaxWidth)
+                        .heightIn(min = DESKTOP_CHAT_INPUT_HEIGHT)
+                        .height(IntrinsicSize.Min)
+                        .clip(controlShape)
+                        .background(cs.surface)
                         .then(
                             if (isBevel) {
                                 Modifier.bevel3DFrame(
-                                    sunken = false,
+                                    sunken = true,
                                     doubleBevel = false,
                                     cornerRadius = bevelCornerRadius,
                                 )
                             } else {
-                                Modifier
+                                Modifier.border(1.dp, cs.outlineVariant, controlShape)
                             },
                         )
-                        .clickable(role = Role.Button, onClick = submitNearbyChat)
-                        .padding(horizontal = 10.dp)
-                        .testTag("desktop_taskbar_chat_say"),
-                    contentAlignment = Alignment.Center,
+                        .testTag("desktop_taskbar_chat_form"),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (chatDraft.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = chatDraft,
+                            onValueChange = { chatDraft = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
+                            cursorBrush = SolidColor(cs.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitNearbyChat() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    state.host.worldInput.textInputFocused = focusState.isFocused
+                                }
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown &&
+                                        (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                                    ) {
+                                        submitNearbyChat()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                .testTag("desktop_taskbar_chat_input"),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .background(cs.primary)
+                            .then(
+                                if (isBevel) {
+                                    Modifier.bevel3DFrame(
+                                        sunken = false,
+                                        doubleBevel = false,
+                                        cornerRadius = bevelCornerRadius,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable(role = Role.Button, onClick = submitNearbyChat)
+                            .padding(horizontal = 10.dp)
+                            .testTag("desktop_taskbar_chat_say"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_desktop_say_button),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                // 2. Open & minimized floater window pills
+                val openFloaters = remember(desktop.floaters) {
+                    desktop.floaters.filter { it.isOpen }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("desktop_taskbar_floater_pills"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    openFloaters.forEach { floater ->
+                        val pillContainerColor = when {
+                            floater.isFocused -> cs.primaryContainer
+                            floater.isMinimized -> cs.surfaceContainerLow
+                            else -> cs.surfaceContainerHigh
+                        }
+                        val pillContentColor = when {
+                            floater.isFocused -> cs.onPrimaryContainer
+                            floater.isMinimized -> cs.onSurfaceVariant
+                            else -> cs.onSurface
+                        }
+                        val pillBorderColor = when {
+                            floater.isFocused -> cs.primary
+                            floater.isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
+                            else -> cs.outlineVariant
+                        }
+                        val stateKey = when {
+                            floater.isFocused -> "active"
+                            floater.isMinimized -> "minimized"
+                            else -> "unfocused"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = DESKTOP_CHAT_INPUT_HEIGHT)
+                                .clip(controlShape)
+                                .background(pillContainerColor)
+                                .then(
+                                    if (isBevel) {
+                                        Modifier.bevel3DFrame(
+                                            sunken = floater.isFocused,
+                                            doubleBevel = false,
+                                            cornerRadius = bevelCornerRadius,
+                                        )
+                                    } else {
+                                        Modifier.border(1.dp, pillBorderColor, controlShape)
+                                    },
+                                )
+                                .clickable(role = Role.Button) {
+                                    desktop.onFloaterPillClick(floater.id)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = if (floater.isMinimized) "▪ ${floater.title}" else floater.title,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontStyle = if (floater.isMinimized) FontStyle.Italic else FontStyle.Normal,
+                                ),
+                                fontWeight = if (floater.isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                                color = pillContentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // 3. CAM HUD toggle
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = DESKTOP_CHAT_INPUT_HEIGHT)
+                        .clip(controlShape)
+                        .background(if (desktop.camHudActive) cs.primaryContainer else cs.surfaceContainerHigh)
+                        .then(
+                            if (isBevel) {
+                                Modifier.bevel3DFrame(
+                                    sunken = desktop.camHudActive,
+                                    doubleBevel = false,
+                                    cornerRadius = bevelCornerRadius,
+                                )
+                            } else {
+                                Modifier.border(
+                                    1.dp,
+                                    if (desktop.camHudActive) cs.primary else cs.outlineVariant,
+                                    controlShape,
+                                )
+                            },
+                        )
+                        .clickable(role = Role.Button, onClick = desktop.onToggleCamHud)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("desktop_taskbar_cam_hud_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Videocam,
+                        contentDescription = null,
+                        tint = if (desktop.camHudActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
                     Text(
-                        text = stringResource(R.string.shell_desktop_say_button),
+                        text = stringResource(R.string.shell_desktop_cam_hud),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (desktop.camHudActive) cs.onPrimaryContainer else cs.onSurface,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
-            }
 
-            // 2. Open & minimized floater window pills
-            val openFloaters = remember(desktop.floaters) {
-                desktop.floaters.filter { it.isOpen }
-            }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("desktop_taskbar_floater_pills"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                openFloaters.forEach { floater ->
-                    val pillContainerColor = when {
-                        floater.isFocused -> cs.primaryContainer
-                        floater.isMinimized -> cs.surfaceContainerLow
-                        else -> cs.surfaceContainerHigh
-                    }
-                    val pillContentColor = when {
-                        floater.isFocused -> cs.onPrimaryContainer
-                        floater.isMinimized -> cs.onSurfaceVariant
-                        else -> cs.onSurface
-                    }
-                    val pillBorderColor = when {
-                        floater.isFocused -> cs.primary
-                        floater.isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
-                        else -> cs.outlineVariant
-                    }
-                    val stateKey = when {
-                        floater.isFocused -> "active"
-                        floater.isMinimized -> "minimized"
-                        else -> "unfocused"
-                    }
-                    Row(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(controlShape)
-                            .background(pillContainerColor)
-                            .then(
-                                if (isBevel) {
-                                    Modifier.bevel3DFrame(
-                                        sunken = floater.isFocused,
-                                        doubleBevel = false,
-                                        cornerRadius = bevelCornerRadius,
-                                    )
-                                } else {
-                                    Modifier.border(1.dp, pillBorderColor, controlShape)
-                                },
+                // 4. 8 default dock buttons from the 12-item CBTN palette
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = widthCaps.dockMaxWidth)
+                        .fillMaxHeight()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("desktop_taskbar_dock_buttons"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    desktop.dockButtons.forEach { btn ->
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = DESKTOP_CHAT_INPUT_HEIGHT)
+                                .clip(controlShape)
+                                .background(if (btn.active) cs.primaryContainer else cs.surfaceContainerHigh)
+                                .then(
+                                    if (isBevel) {
+                                        Modifier.bevel3DFrame(
+                                            sunken = btn.active,
+                                            doubleBevel = false,
+                                            cornerRadius = bevelCornerRadius,
+                                        )
+                                    } else {
+                                        Modifier.border(
+                                            1.dp,
+                                            if (btn.active) cs.primary else cs.outlineVariant,
+                                            controlShape,
+                                        )
+                                    },
+                                )
+                                .clickable(enabled = btn.enabled, role = Role.Button) {
+                                    desktop.onDockButtonClick(btn.id)
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .testTag("desktop_dock_btn_${btn.id.id}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = btn.id.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                ),
+                                fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (btn.active) cs.onPrimaryContainer else cs.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
                             )
-                            .clickable(role = Role.Button) {
-                                desktop.onFloaterPillClick(floater.id)
-                            }
-                            .padding(horizontal = 8.dp)
-                            .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = if (floater.isMinimized) "▪ ${floater.title}" else floater.title,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontStyle = if (floater.isMinimized) FontStyle.Italic else FontStyle.Normal,
-                            ),
-                            fontWeight = if (floater.isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                            color = pillContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-
-            // 3. CAM HUD toggle
-            Row(
-                modifier = Modifier
-                    .height(26.dp)
-                    .clip(controlShape)
-                    .background(if (desktop.camHudActive) cs.primaryContainer else cs.surfaceContainerHigh)
-                    .then(
-                        if (isBevel) {
-                            Modifier.bevel3DFrame(
-                                sunken = desktop.camHudActive,
-                                doubleBevel = false,
-                                cornerRadius = bevelCornerRadius,
-                            )
-                        } else {
-                            Modifier.border(
-                                1.dp,
-                                if (desktop.camHudActive) cs.primary else cs.outlineVariant,
-                                controlShape,
-                            )
-                        },
-                    )
-                    .clickable(role = Role.Button, onClick = desktop.onToggleCamHud)
-                    .padding(horizontal = 8.dp)
-                    .testTag("desktop_taskbar_cam_hud_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Videocam,
-                    contentDescription = null,
-                    tint = if (desktop.camHudActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.shell_desktop_cam_hud),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (desktop.camHudActive) cs.onPrimaryContainer else cs.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
-            // 4. 8 default dock buttons from the 12-item CBTN palette
-            Row(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("desktop_taskbar_dock_buttons"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                desktop.dockButtons.forEach { btn ->
-                    Box(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(controlShape)
-                            .background(if (btn.active) cs.primaryContainer else cs.surfaceContainerHigh)
-                            .then(
-                                if (isBevel) {
-                                    Modifier.bevel3DFrame(
-                                        sunken = btn.active,
-                                        doubleBevel = false,
-                                        cornerRadius = bevelCornerRadius,
-                                    )
-                                } else {
-                                    Modifier.border(
-                                        1.dp,
-                                        if (btn.active) cs.primary else cs.outlineVariant,
-                                        controlShape,
-                                    )
-                                },
-                            )
-                            .clickable(enabled = btn.enabled, role = Role.Button) {
-                                desktop.onDockButtonClick(btn.id)
-                            }
-                            .padding(horizontal = 7.dp)
-                            .testTag("desktop_dock_btn_${btn.id.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = btn.id.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                            ),
-                            fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (btn.active) cs.onPrimaryContainer else cs.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        }
                     }
                 }
             }

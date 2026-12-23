@@ -1288,11 +1288,17 @@ internal fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = classifyLinkpointWindowClass(
+                    val shellWindowClass = classifyLinkpointWindowClass(
                         widthDp = maxWidth.value,
                         heightDp = maxHeight.value,
                         posture = windowClass.posture,
-                    ).useWideRail
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
+                    val isWide = shellWindowClass.useWideRail
+                    val shellSplitMode = resolveSplitCockpitMode(
+                        windowClass = shellWindowClass,
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
@@ -1327,7 +1333,7 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = isWide && desktopFloatersEnabled
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1422,6 +1428,7 @@ internal fun Main(
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
                             desktopChrome = desktopChrome,
+                            splitMode = shellSplitMode,
                             viewportWidthDp = maxWidth,
                             desktopCameraHudVisible = desktopCameraHudVisible,
                             onToggleDesktopCameraHud = if (

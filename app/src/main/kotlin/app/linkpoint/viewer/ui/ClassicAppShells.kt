@@ -301,7 +301,8 @@ internal fun WinampClassicShell(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                                .height(IntrinsicSize.Min)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp)
@@ -696,7 +697,8 @@ internal fun Win95ClassicShell(
                                         desktopChrome = state.desktopChrome,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(28.dp),
+                                            .heightIn(min = 28.dp)
+                                            .height(IntrinsicSize.Min),
                                     )
                                 } else {
                                     Win95MenuBarStrip(

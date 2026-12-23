@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -173,8 +176,16 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
+    val density = LocalDensity.current
+    val panelWidthModifier = if (density.fontScale > 1.0f) {
+        Modifier
+            .widthIn(min = DESKTOP_CAMERA_HUD_WIDTH)
+            .width(IntrinsicSize.Max)
+    } else {
+        Modifier.width(DESKTOP_CAMERA_HUD_WIDTH)
+    }
     val panelModifier = modifier
-        .width(DESKTOP_CAMERA_HUD_WIDTH)
+        .then(panelWidthModifier)
         .then(
             if (shadowElevation > 0.dp) {
                 Modifier.shadow(elevation = shadowElevation, shape = panelShape, clip = false)
