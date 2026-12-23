@@ -1954,8 +1954,7 @@ internal fun RootSplitCockpitContent(
     val overlayTop = overlayInsets.calculateTopPadding()
     val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
     val overlayBottom = overlayInsets.calculateBottomPadding()
-    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
-        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val primaryOverlayInsets = if (isVerticalSplit) {
         PaddingValues(
             start = overlayStart,
@@ -2353,6 +2352,7 @@ private fun RootZenExitChromePreview(
     destination: NavDestination,
     alpha: Float,
 ) {
+    val look = LocalLinkpointLook.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2363,7 +2363,7 @@ private fun RootZenExitChromePreview(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(),
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -2386,7 +2386,7 @@ private fun RootZenExitChromePreview(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(),
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -6410,8 +6410,8 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
         SplitCockpitMode.WIDE_HORIZONTAL -> SPLIT_COCKPIT_WORLD_WEIGHT
 
         SplitCockpitMode.NONE,
-        SplitCockpitMode.PORTRAIT_STACKED,
         SplitCockpitMode.TABLETOP,
+        SplitCockpitMode.PORTRAIT_STACKED,
         SplitCockpitMode.DESKTOP_FLOATERS,
         -> return ORBITAL_WIDE_CANOPY_MAX_WIDTH
     }
