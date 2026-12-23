@@ -4968,7 +4968,9 @@ class ViewerSession(
     /**
      * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
      * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
-     * [MediaImplState] yet, creates and focuses the impl.
+     * [MediaImplState] yet, creates and focuses the impl. When the focused impl is `IDLE` or
+     * `STOPPED` and has a non-blank effective URL, starts loading it locally without posting to
+     * `ObjectMediaNavigate`.
      */
     fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
         val targetKey = objectId to faceIndex
@@ -4980,16 +4982,17 @@ class ViewerSession(
             }
         }
         val _ = mediaImpls.compute(targetKey) { _, previous ->
+            val obj = scene.findByFullId(objectId)
+            val entry = obj?.mediaEntries?.getOrNull(faceIndex)
             if (previous != null) {
-                ObjectMediaPlayback.focus(previous)
+                ObjectMediaPlayback.focusAndLoad(previous, entry)
             } else {
-                val obj = scene.findByFullId(objectId) ?: return@compute null
-                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                if (obj == null || entry == null) return@compute null
                 val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
                     ?.takeIf { it != FaceAppearance.NULL_ID }
                     ?: UUID.randomUUID()
                 val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
-                ObjectMediaPlayback.focus(
+                ObjectMediaPlayback.focusAndLoad(
                     ObjectMediaPlayback.newImpl(
                         objectId = objectId,
                         faceIndex = faceIndex,
@@ -4997,9 +5000,34 @@ class ViewerSession(
                         entry = entry,
                         maxTextureDimension = maxMediaDim,
                     ),
+                    entry,
                 )
             }
         }
+    }
+
+    /**
+     * Resolve `(isOwner, isGroupMember)` for [obj] relative to the local resident.
+     *
+     * When [assumeWornHudOwner] is true (worn HUD attachments), treats the local wearer as owner
+     * unless cached [ObjectPropertiesInfo] or [SimObject.ownerId] explicitly reports another owner.
+     */
+    fun mediaActorRelationFor(
+        obj: SimObject,
+        fullId: UUID? = obj.fullId,
+        assumeWornHudOwner: Boolean = false,
+    ): Pair<Boolean, Boolean> {
+        val props = objectPropertiesFor(obj.localId, fullId)
+        val selfId = this.selfId
+        val ownerId = (props?.ownerId ?: obj.ownerId)?.takeIf { it != ObjectMedia.NULL_ID }
+        val isOwner = when {
+            ownerId != null -> selfId != null && selfId == ownerId
+            assumeWornHudOwner -> true
+            else -> false
+        }
+        val groupId = props?.groupId?.takeIf { it != ObjectMedia.NULL_ID }
+        val isGroupMember = groupId != null && _groups.value.any { it.id == groupId }
+        return isOwner to isGroupMember
     }
 
     /** Clear first-click focus on all active object media impls. */
