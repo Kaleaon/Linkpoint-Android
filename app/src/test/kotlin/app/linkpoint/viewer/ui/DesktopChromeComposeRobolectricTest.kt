@@ -56,7 +56,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -1471,6 +1474,16 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_taskbar").assertDoesNotExist()
 
+        // In the 480-559dp compact-height desktop band (1440x520dp), DesktopWorkspaceShell mounts
+        // and keeps both DesktopMenuBar and DesktopTaskbar visible.
+        composeRule.runOnIdle {
+            viewportWidth = 1440.dp
+            viewportHeight = 520.dp
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
             viewportWidth = 1440.dp
@@ -1478,6 +1491,68 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
+        var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
+
+        composeRule.setContent {
+            val (palette, layout) = when (activeShell) {
+                NavChrome.WINAMP_CLASSIC -> Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP
+                NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
+                else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
+            }
+            val windowClass = classifyLinkpointWindowClass(
+                widthDp = 1440f,
+                heightDp = 520f,
+                posture = WindowPostureState.FLAT,
+                desktopFloatersEnabled = true,
+            )
+            val splitMode = resolveSplitCockpitMode(
+                windowClass = windowClass,
+                desktopFloatersEnabled = true,
+            )
+            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeShell,
+                        state = makeDesktopState(
+                            isWide = windowClass.useWideRail,
+                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                clockText = "14:25",
+                            ),
+                            splitMode = splitMode,
+                        ),
+                    ) {
+                        Text("Compact Desktop 1440x520")
+                    }
+                }
+            }
+        }
+
+        // 1. DesktopWorkspaceShell (BOTTOM_DOCK)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 2. WinampClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WINAMP_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 3. Win95ClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WIN95_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
     }
 
@@ -2725,6 +2800,111 @@ class DesktopChromeComposeRobolectricTest {
 
         assertEquals(NavDestination.MORE, selectedDestination)
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+    }
+
+    @Test
+    fun artDecoDesktopChrome_appliesMenuBarTokensAndSharpRuleFocusIndicator() {
+        val decoPalette = Palettes.byKey("deco")
+        val decoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val decoExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL, decoCs)
+        val decoLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            decoCs,
+            decoExtra,
+            decoPalette.effects,
+            decoPalette.desktopAdaptation,
+        )
+
+        assertEquals(
+            "Art Deco (RULE_RAIL) sharp CardStyle.RULE must use RectangleShape focus indicator",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(decoLook),
+        )
+
+        // Verify pure label transform and resolved menu bar chrome helpers
+        assertEquals("FILE", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.UPPERCASE))
+        assertEquals("file", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.LOWERCASE))
+        assertEquals("File", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.NONE))
+        val resolvedMenuBar = LookResolver.resolveDesktopMenuBarChrome(decoLook.desktopAdaptation)
+        assertEquals(11.sp, resolvedMenuBar.fontSize)
+        assertEquals(0.18f, resolvedMenuBar.letterSpacingEm, 0.0001f)
+
+        // Non-sharp or non-BOX/BEVEL/RULE/CHAMFER layouts retain CircleShape
+        val nonSharpOrNonRulePacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.LCARS,
+        )
+        nonSharpOrNonRulePacks.forEach { pack ->
+            val cs = buildLinkpointColorScheme(decoPalette, pack)
+            val extra = buildLinkpointExtraColors(decoPalette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra, decoPalette.effects, decoPalette.desktopAdaptation)
+            assertEquals(
+                "Pack ${pack.key} must retain CircleShape focus indicator",
+                CircleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(state = makeDesktopState())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = fileHeader.assertTextEquals("FILE")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertTextEquals("VIEW")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertTextEquals("WORLD")
+
+        val fileStyle = readTextStyle(fileHeader, "Art Deco File menu header")
+        assertEquals(11.sp, fileStyle.fontSize)
+        assertEquals(0.18.em, fileStyle.letterSpacing)
+    }
+
+    @Test
+    fun desktopMenuBar_appliesNoneAndLowercaseMenuBarTokensByPalette() {
+        val paperPalette = Palettes.byKey("paper")
+        val metroPalette = Palettes.byKey("metro")
+        var useMetro by mutableStateOf(false)
+
+        composeRule.setContent {
+            val activePalette = if (useMetro) metroPalette else paperPalette
+            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.POLISHED
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(state = makeDesktopState())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // paper palette uses DesktopTextTransform.NONE with 11.sp and 0.08.em tracking
+        val paperFileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = paperFileHeader.assertTextEquals("File")
+        val paperStyle = readTextStyle(paperFileHeader, "Paper File menu header")
+        assertEquals(11.sp, paperStyle.fontSize)
+        assertEquals(0.08.em, paperStyle.letterSpacing)
+
+        // metro palette uses DesktopTextTransform.LOWERCASE with 11.sp and 0.02.em tracking
+        useMetro = true
+        composeRule.waitForIdle()
+
+        val metroFileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = metroFileHeader.assertTextEquals("file")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertTextEquals("world")
+        val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
+        assertEquals(11.sp, metroStyle.fontSize)
+        assertEquals(0.02.em, metroStyle.letterSpacing)
     }
 
     private fun readTextStyle(

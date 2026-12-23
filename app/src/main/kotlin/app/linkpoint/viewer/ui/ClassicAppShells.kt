@@ -523,7 +523,7 @@ internal fun Win95ClassicShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail
+    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail && !state.isDesktopMode
 
     Row(
         modifier = Modifier
@@ -601,6 +601,7 @@ internal fun Win95ClassicShell(
             containerColor = cs.background,
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
+            hideTopBarWhenHeaderMerged = !state.isDesktopMode,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -1942,6 +1943,7 @@ internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
     val cornerRadius: Dp,
+    val activeDotColor: Color,
 )
 
 internal fun resolveMacAquaTabGelStyle(
@@ -1967,10 +1969,16 @@ internal fun resolveMacAquaTabGelStyle(
     } else {
         groundedBase
     }
+    val activeDotColor = ColorContrast.ensureMinContrast(
+        fg = primary,
+        bg = groundedBase,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return MacAquaTabGelStyle(
         base = resolvedBase,
         highlight = adjustedHighlight,
         cornerRadius = layout.navIndicatorRadius.topStart,
+        activeDotColor = activeDotColor,
     )
 }
 
@@ -2079,6 +2087,15 @@ internal fun MacAquaShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                             ) {
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(look.badgeShape)
+                                            .background(railTabGelStyle.activeDotColor)
+                                            .testTag("mac_aqua_active_dot_${dest.testTagKey}"),
+                                    )
+                                }
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
@@ -2123,7 +2140,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 5.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) railTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }
@@ -2241,7 +2265,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 4.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) dockTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }

@@ -1053,7 +1053,7 @@ class GlesEngineTest {
         }
 
         // World-space coordinates, FrameUniforms, tangent-frame derivatives, and shadow PCF in lit shaders.
-        assertEquals(112, GlesShaderCatalog.FRAME_UBO_FLOATS)
+        assertEquals(240, GlesShaderCatalog.FRAME_UBO_FLOATS)
         for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
             val es3Fs = GlesShaderCatalog.shaderPair(program, useEs3 = true).fragmentSource
             val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
@@ -1063,7 +1063,7 @@ class GlesEngineTest {
                 "${program.name} ES3 FrameUniforms must qualify world-space fields",
                 es3Fs.contains("highp mat4 uViewProj;") &&
                     es3Fs.contains("highp vec4 uCameraPosCount;") &&
-                    es3Fs.contains("highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+                    es3Fs.contains("highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES3}];"),
             )
             assertTrue(
                 "${program.name} ES3 cotangentFrame must evaluate inputs and derivatives in highp",
@@ -1093,7 +1093,7 @@ class GlesEngineTest {
             assertTrue("${program.name} ES2 must qualify uCameraPos", es2Fs.contains("uniform HIGHP vec3 uCameraPos;"))
             assertTrue(
                 "${program.name} ES2 must qualify uLightPosRange",
-                es2Fs.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+                es2Fs.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES2}];"),
             )
         }
 
@@ -1108,7 +1108,7 @@ class GlesEngineTest {
                 val expectedUboFields = listOf(
                     "highp mat4 uViewProj;",
                     "highp vec4 uCameraPosCount;",
-                    "highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                    "highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES3}];",
                 )
                 assertTrue(
                     "ES3 TERRAIN FrameUniforms must qualify world-space fields",
@@ -1124,7 +1124,7 @@ class GlesEngineTest {
             } else {
                 val expectedEs2Uniforms = listOf(
                     "uniform HIGHP vec3 uCameraPos;",
-                    "uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                    "uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES2}];",
                 )
                 assertTrue(
                     "ES2 TERRAIN must qualify uCameraPos and uLightPosRange",
@@ -1583,13 +1583,13 @@ class GlesEngineTest {
 
     @Test
     fun worldShadersUseDedicatedEepWaterFogUniformsAndFilamentMath() {
-        assertEquals(112, GlesShaderCatalog.FRAME_UBO_FLOATS)
+        assertEquals(240, GlesShaderCatalog.FRAME_UBO_FLOATS)
 
         // Verify std140 float offsets packed by GlesUniformBuffers.packFrameArray.
         val packed = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
         val viewProj = FloatArray(16) { (it + 1).toFloat() }
-        val lightPosRange = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4) { 100f + it }
-        val lightColorInt = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4) { 200f + it }
+        val lightPosRange = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4) { 100f + it }
+        val lightColorInt = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4) { 200f + it }
         GlesUniformBuffers.packFrameArray(
             out = packed,
             viewProj = viewProj,
@@ -1637,9 +1637,9 @@ class GlesEngineTest {
         assertEquals(1.0f, packed[40], 1e-6f)
         assertEquals(0.25f, packed[44], 1e-6f)
         assertEquals(100f, packed[48], 1e-6f)
-        assertEquals(131f, packed[79], 1e-6f)
-        assertEquals(200f, packed[80], 1e-6f)
-        assertEquals(231f, packed[111], 1e-6f)
+        assertEquals(195f, packed[143], 1e-6f)
+        assertEquals(200f, packed[144], 1e-6f)
+        assertEquals(295f, packed[239], 1e-6f)
 
         val worldPrograms =
             listOf(
