@@ -21,6 +21,8 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -30,7 +32,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -315,6 +319,329 @@ class OxpExportImportCoordinatorTest {
         val interrupted = outcome as OxpImportOutcome.Interrupted
         assertEquals(1, interrupted.rezzedPrimsCount)
         assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+    }
+
+    @Test
+    fun `rotated multi-prim linkset export writes region-space transforms and round-trips within 0_01m`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val child1FullId = UUID.randomUUID()
+        val child2FullId = UUID.randomUUID()
+
+        val rootPos = Vec3(140f, 110f, 35f)
+        // 90 degrees around Z axis: local (2, 0, 1) -> world offset (0, 2, 1)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val child1LocalPos = Vec3(2f, 0f, 1f)
+        val child1LocalRot = Quat.aroundZ((Math.PI / 4.0).toFloat())
+        val child2LocalPos = Vec3(-1.5f, 3f, -0.5f)
+        val child2LocalRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (Math.PI / 3.0).toFloat())
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 200L,
+                        fullId = rootFullId,
+                        position = rootPos,
+                        rotation = rootRot,
+                        scale = Vec3(2f, 2f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 201L,
+                        fullId = child1FullId,
+                        position = child1LocalPos,
+                        rotation = child1LocalRot,
+                        scale = Vec3(0.5f, 0.5f, 2f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(201L) { it.copy(parentId = 200L) }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 202L,
+                        fullId = child2FullId,
+                        position = child2LocalPos,
+                        rotation = child2LocalRot,
+                        scale = Vec3(1f, 0.5f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(202L) { it.copy(parentId = 200L) }
+
+        val fakeExportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(objectId = rootFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Rotated Root"),
+                    child1FullId to ObjectInspectInfo(objectId = child1FullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Wing A"),
+                    child2FullId to ObjectInspectInfo(objectId = child2FullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Wing B"),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val exportCoordinator = OxpExportCoordinator(fakeExportSession, metadataTimeoutMs = 200L)
+        val audit = exportCoordinator.auditLinkset(200L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val exportOutcome = exportCoordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(exportOutcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(OxpArchiveCodec.COORDINATE_SPACE_REGION, decoded.coordinateSpace)
+        assertTrue(decoded.hasRegionCoordinateSpace)
+        assertFalse(detectLegacyParentLocalOxpArchive(decoded))
+        assertEquals(3, decoded.linkset.size)
+
+        val expectedChild1WorldPos = rootPos + rootRot.rotate(child1LocalPos)
+        val expectedChild1WorldRot = (rootRot * child1LocalRot).normalized()
+        val expectedChild2WorldPos = rootPos + rootRot.rotate(child2LocalPos)
+        val expectedChild2WorldRot = (rootRot * child2LocalRot).normalized()
+
+        assertVec3Near(rootPos, decoded.linkset[0].position, 0.01f)
+        assertVec3Near(expectedChild1WorldPos, decoded.linkset[1].position, 0.01f)
+        assertQuatEquivalent(expectedChild1WorldRot, decoded.linkset[1].rotation, 0.002f)
+        assertVec3Near(expectedChild2WorldPos, decoded.linkset[2].position, 0.01f)
+        assertQuatEquivalent(expectedChild2WorldRot, decoded.linkset[2].rotation, 0.002f)
+
+        // Round-trip import at a different anchor and verify relative offsets & rotations.
+        val importAnchor = Vec3(80f, 95f, 42f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val importCoordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val importOutcome = importCoordinator.importArchive(
+            archive = decoded,
+            uploadBundledAssets = false,
+            anchorOverride = importAnchor,
+        )
+        assertTrue(importOutcome is OxpImportOutcome.Completed)
+        val completed = importOutcome as OxpImportOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(3, completed.localIds.size)
+
+        val rezzedRootPos = fakeImportSession.recordedTransforms[completed.localIds[0]]!!.first!!
+        val rezzedChild1Pos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        val rezzedChild1RotXyz = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.second!!
+        val rezzedChild2Pos = fakeImportSession.recordedTransforms[completed.localIds[2]]!!.first!!
+        val rezzedChild2RotXyz = fakeImportSession.recordedTransforms[completed.localIds[2]]!!.second!!
+
+        assertVec3Near(importAnchor, rezzedRootPos, 0.01f)
+        assertVec3Near(rootRot.rotate(child1LocalPos), rezzedChild1Pos - rezzedRootPos, 0.01f)
+        assertVec3Near(rootRot.rotate(child2LocalPos), rezzedChild2Pos - rezzedRootPos, 0.01f)
+        assertQuatEquivalent(
+            expectedChild1WorldRot,
+            Quat.fromPacked(rezzedChild1RotXyz.x, rezzedChild1RotXyz.y, rezzedChild1RotXyz.z),
+            0.002f,
+        )
+        assertQuatEquivalent(
+            expectedChild2WorldRot,
+            Quat.fromPacked(rezzedChild2RotXyz.x, rezzedChild2RotXyz.y, rezzedChild2RotXyz.z),
+            0.002f,
+        )
+    }
+
+    @Test
+    fun `export falls back to composing against audited root when intermediate parent is missing`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val childFullId = UUID.randomUUID()
+        val rootPos = Vec3(120f, 130f, 28f)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val childLocalPos = Vec3(3f, -1f, 0.5f)
+        val childLocalRot = Quat.aroundZ((Math.PI / 6.0).toFloat())
+
+        val rootObj = SimObject(
+            localId = 300L,
+            fullId = rootFullId,
+            pcode = PCode.PRIM,
+            parentId = 0L,
+            position = rootPos,
+            rotation = rootRot,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val orphanedChildObj = SimObject(
+            localId = 301L,
+            fullId = childFullId,
+            pcode = PCode.PRIM,
+            parentId = 9999L, // Missing intermediate parent -> SceneStore.worldTransform returns null
+            position = childLocalPos,
+            rotation = childLocalRot,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val audit = OxpExportAuditReport(
+            rootName = "Fallback Build",
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            gridName = "TestGrid",
+            primEntries = listOf(
+                OxpPrimAuditEntry(
+                    prim = rootObj,
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    properties = ObjectInspectInfo(objectId = rootFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Root"),
+                    eligibility = ObjectPermissionsLogic.ExportEligibility(allowed = true),
+                ),
+                OxpPrimAuditEntry(
+                    prim = orphanedChildObj,
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Orphaned Child",
+                    properties = ObjectInspectInfo(objectId = childFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Orphaned Child"),
+                    eligibility = ObjectPermissionsLogic.ExportEligibility(allowed = true),
+                ),
+            ),
+            assetEntries = emptyList(),
+            contentEntries = emptyList(),
+        )
+        val fakeExportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(emptyMap()),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val out = ByteArrayOutputStream()
+        val outcome = OxpExportCoordinator(fakeExportSession).exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(outcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(2, decoded.linkset.size)
+        assertVec3Near(rootPos + rootRot.rotate(childLocalPos), decoded.linkset[1].position, 0.01f)
+        assertQuatEquivalent((rootRot * childLocalRot).normalized(), decoded.linkset[1].rotation, 0.002f)
+    }
+
+    @Test
+    fun `legacy unmarked Linkpoint archive with parent-local children recovers cleanly on import`() = runTest {
+        val rootPos = Vec3(128f, 128f, 30f)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val childLocalPos = Vec3(2f, 0f, 1f)
+        val childLocalRot = Quat.aroundZ((Math.PI / 4.0).toFloat())
+
+        val legacyArchive = OxpArchive(
+            name = "Legacy Linkpoint Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = rootPos,
+                    rotation = rootRot,
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = childLocalPos,
+                    rotation = childLocalRot,
+                ),
+            ),
+        )
+
+        assertTrue(detectLegacyParentLocalOxpArchive(legacyArchive))
+
+        val anchor = Vec3(100f, 100f, 25f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(
+            archive = legacyArchive,
+            uploadBundledAssets = false,
+            anchorOverride = anchor,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertTrue(completed.linked)
+
+        val rezzedRootPos = fakeImportSession.recordedTransforms[completed.localIds[0]]!!.first!!
+        val rezzedChildPos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        val rezzedChildRotXyz = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.second!!
+
+        assertVec3Near(anchor, rezzedRootPos, 0.01f)
+        assertVec3Near(anchor + rootRot.rotate(childLocalPos), rezzedChildPos, 0.01f)
+        assertQuatEquivalent(
+            (rootRot * childLocalRot).normalized(),
+            Quat.fromPacked(rezzedChildRotXyz.x, rezzedChildRotXyz.y, rezzedChildRotXyz.z),
+            0.002f,
+        )
+    }
+
+    @Test
+    fun `firestorm marked Linkpoint and near-origin archives do not trigger legacy recovery`() = runTest {
+        val firestormArchive = OxpArchive(
+            name = "Firestorm Build",
+            client = "Firestorm",
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", position = Vec3(128f, 128f, 30f)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Far Child", position = Vec3(1f, 0f, 0f)),
+            ),
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(firestormArchive))
+
+        val unknownClientArchive = firestormArchive.copy(client = "")
+        assertFalse(detectLegacyParentLocalOxpArchive(unknownClientArchive))
+
+        val markedLinkpointArchive = firestormArchive.copy(
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(markedLinkpointArchive))
+
+        val nearOriginArchive = OxpArchive(
+            name = "Near Origin Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(2f, 2f, 20f),
+                    rotation = Quat.aroundZ((Math.PI / 2.0).toFloat()),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = Vec3(4f, 3f, 21f),
+                    rotation = Quat.IDENTITY,
+                ),
+            ),
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(nearOriginArchive))
+
+        val anchor = Vec3(150f, 150f, 40f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(
+            archive = nearOriginArchive,
+            uploadBundledAssets = false,
+            anchorOverride = anchor,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        val rezzedChildPos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        // Region-space offset is (4-2, 3-2, 21-20) = (2, 1, 1)
+        assertVec3Near(anchor + Vec3(2f, 1f, 1f), rezzedChildPos, 0.01f)
     }
 
     @Test
@@ -1327,6 +1654,178 @@ class OxpExportImportCoordinatorTest {
         assertTrue(failed.cause is IllegalStateException)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `bounded parallel quoting and uploads match sequential quote summary and remapped asset ids`() = runTest {
+        val texIds = (1..4).map { UUID.fromString("30000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val soundId = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val animId = UUID.fromString("40000000-0000-4000-8000-000000000002")
+        val scriptId = UUID.fromString("40000000-0000-4000-8000-000000000003")
+        val noteId = UUID.fromString("40000000-0000-4000-8000-000000000004")
+
+        val faces = texIds.mapIndexed { idx, id ->
+            idx to FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        }.toMap()
+        val assets = linkedMapOf(
+            texIds[0] to OxpBundledAsset(texIds[0], OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex1", "j2c", byteArrayOf(1, 2)),
+            texIds[1] to OxpBundledAsset(texIds[1], OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex2", "j2c", byteArrayOf(2, 3)),
+            texIds[2] to OxpBundledAsset(texIds[2], OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex3", "j2c", byteArrayOf(3, 4)),
+            texIds[3] to OxpBundledAsset(texIds[3], OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex4", "j2c", byteArrayOf(4, 5)),
+            soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_ANIMATION, "ChimeAnim", "anim", byteArrayOf(5, 6)),
+            animId to OxpBundledAsset(animId, OxpArchiveCodec.ASSET_TYPE_ANIMATION, "Wave", "anim", byteArrayOf(6, 7)),
+            scriptId to OxpBundledAsset(scriptId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Run.lsl", "lsl", "default{}".toByteArray()),
+            noteId to OxpBundledAsset(noteId, OxpArchiveCodec.ASSET_TYPE_NOTECARD, "Readme", "notecard", "hello".toByteArray()),
+        )
+        val archive = OxpArchive(
+            name = "Parallel Parity Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(10f, 20f, 30f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(texIds[0], floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = faces,
+                    ),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptId,
+                            name = "Run.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = noteId,
+                            name = "Readme",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                            invType = 7,
+                        ),
+                    ),
+                ),
+            ),
+            assets = assets,
+        )
+
+        val deterministicRemap = { name: String ->
+            UUID.nameUUIDFromBytes("uploaded:$name".toByteArray(Charsets.UTF_8))
+        }
+        val fixedFolderId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+
+        // Sequential baseline (concurrency = 1)
+        val seqSession = FakeOxpImportSession(
+            selfId = creatorId,
+            fixedFolderId = fixedFolderId,
+            deterministicAssetIdForName = deterministicRemap,
+        )
+        val seqCoordinator = OxpImportCoordinator(seqSession, rezObjectTimeoutMs = 500L, assetBatchConcurrency = 1)
+        val seqQuote = seqCoordinator.quoteAssetUploads(archive)
+        val seqOutcome = seqCoordinator.importArchive(archive, prequotedUploads = seqQuote.quotesByAssetId)
+        assertTrue(seqOutcome is OxpImportOutcome.Completed)
+
+        // Bounded-parallel run (default concurrency = 4) with simulated network latency
+        val parSession = FakeOxpImportSession(
+            selfId = creatorId,
+            fixedFolderId = fixedFolderId,
+            deterministicAssetIdForName = deterministicRemap,
+        )
+        val quoteInFlight = AtomicInteger(0)
+        val maxQuoteInFlight = AtomicInteger(0)
+        parSession.onQuoteAsset = {
+            val cur = quoteInFlight.incrementAndGet()
+            maxQuoteInFlight.accumulateAndGet(cur, ::maxOf)
+            try {
+                delay(100L)
+            } finally {
+                quoteInFlight.decrementAndGet()
+            }
+        }
+        val uploadInFlight = AtomicInteger(0)
+        val maxUploadInFlight = AtomicInteger(0)
+        parSession.onUploadAsset = {
+            val cur = uploadInFlight.incrementAndGet()
+            maxUploadInFlight.accumulateAndGet(cur, ::maxOf)
+            try {
+                delay(100L)
+            } finally {
+                uploadInFlight.decrementAndGet()
+            }
+        }
+
+        val parCoordinator = OxpImportCoordinator(parSession, rezObjectTimeoutMs = 500L)
+        val quoteStart = testScheduler.currentTime
+        val parQuote = parCoordinator.quoteAssetUploads(archive)
+        val quoteElapsed = testScheduler.currentTime - quoteStart
+
+        assertEquals(seqQuote, parQuote)
+        assertEquals(seqQuote.quotesByAssetId.keys.toList(), parQuote.quotesByAssetId.keys.toList())
+        assertEquals(4, maxQuoteInFlight.get())
+        // 8 assets at concurrency 4 -> 2 waves * 100ms = 200ms (vs 800ms sequential).
+        assertEquals(200L, quoteElapsed)
+
+        val progressEvents = ArrayList<OxpImportProgress>()
+        val uploadStart = testScheduler.currentTime
+        val parOutcome = parCoordinator.importArchive(
+            archive = archive,
+            prequotedUploads = parQuote.quotesByAssetId,
+            onProgress = { progressEvents += it },
+        )
+        val uploadElapsed = testScheduler.currentTime - uploadStart
+
+        assertTrue(parOutcome is OxpImportOutcome.Completed)
+        val parCompleted = parOutcome as OxpImportOutcome.Completed
+        assertEquals(8, parCompleted.uploadedAssetsCount)
+        assertEquals(4, maxUploadInFlight.get())
+        assertEquals(200L, uploadElapsed)
+
+        // Exact same remapped textures and restored task inventory asset IDs as sequential execution.
+        assertEquals(seqSession.updatedTextureEntries.size, parSession.updatedTextureEntries.size)
+        val seqTe = seqSession.updatedTextureEntries.single().second
+        val parTe = parSession.updatedTextureEntries.single().second
+        assertEquals(seqTe.default.textureId, parTe.default.textureId)
+        for (idx in texIds.indices) {
+            assertEquals(seqTe.face(idx).textureId, parTe.face(idx).textureId)
+        }
+        assertEquals(
+            seqSession.copiedTaskItems.map { it.second.name to it.second.assetId },
+            parSession.copiedTaskItems.map { it.second.name to it.second.assetId },
+        )
+        for (i in 1 until progressEvents.size) {
+            assertTrue(progressEvents[i].currentStep >= progressEvents[i - 1].currentStep)
+            assertTrue(progressEvents[i].uploadedAssetsCount >= progressEvents[i - 1].uploadedAssetsCount)
+        }
+    }
+
+    @Test
+    fun `import halts bounded parallel asset uploads cleanly on disconnect`() = runTest {
+        val texIds = (1..8).map { UUID.fromString("50000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val assets = texIds.mapIndexed { idx, id ->
+            id to OxpBundledAsset(id, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex${idx + 1}", "j2c", byteArrayOf(1, 2))
+        }.toMap(LinkedHashMap())
+        val archive = OxpArchive(
+            name = "Disconnect Upload Build",
+            linkset = listOf(OxpPrim(linkNumber = 1, isRoot = true, name = "Root")),
+            assets = assets,
+        )
+        val session = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(session, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive)
+
+        val started = AtomicInteger(0)
+        session.onUploadAsset = {
+            if (started.incrementAndGet() == 1) {
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+            delay(50L)
+        }
+
+        val outcome = coordinator.importArchive(archive, prequotedUploads = quote.quotesByAssetId)
+        assertTrue("Expected Interrupted, got $outcome", outcome is OxpImportOutcome.Interrupted)
+        assertTrue("Expected remaining queued assets not to start after disconnect", started.get() < 8)
+    }
+
     private class FakeOxpExportSession(
         override val selfId: UUID?,
         override val gridPlatform: GridPlatform,
@@ -1372,6 +1871,8 @@ class OxpExportImportCoordinatorTest {
     private class FakeOxpImportSession(
         override val selfId: UUID?,
         private val disconnectAfterRezzes: Int = Int.MAX_VALUE,
+        private val fixedFolderId: UUID? = null,
+        private val deterministicAssetIdForName: ((String) -> UUID)? = null,
         initialInventory: InventoryState = InventoryState(),
         private val uploadedAssetIdOverrides: Map<String, UUID> = emptyMap(),
         override val regionSizeX: Float = 256f,
@@ -1379,6 +1880,7 @@ class OxpExportImportCoordinatorTest {
     ) : OxpImportSession {
         private var nextLocalId = 500L
         private var rezCount = 0
+        private val uploadCounter = AtomicInteger(0)
 
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow<ParcelInfo?>(
@@ -1405,59 +1907,72 @@ class OxpExportImportCoordinatorTest {
         override val inventory = MutableStateFlow(initialInventory)
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
 
-        val uploadOrder = mutableListOf<String>()
-        val uploadedMaterialPayloads = mutableListOf<Pair<String, ByteArray>>()
+        val uploadOrder: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val uploadedMaterialPayloads: MutableList<Pair<String, ByteArray>> = Collections.synchronizedList(mutableListOf())
         val appliedSculpts = mutableListOf<Pair<Long, SculptInfo?>>()
-        val copiedTaskItems = mutableListOf<Pair<Long, InventoryItem>>()
+        val copiedTaskItems: MutableList<Pair<Long, InventoryItem>> = Collections.synchronizedList(mutableListOf())
+        val updatedTextureEntries: MutableList<Pair<Long, TextureEntry>> = Collections.synchronizedList(mutableListOf())
         val sentTransforms = mutableListOf<Pair<Long, Vec3?>>()
         val eventLog = mutableListOf<String>()
-        val uploadLog = mutableListOf<String>()
+        val uploadLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
         var linkedLocalIds: List<Long> = emptyList()
+        val recordedTransforms = LinkedHashMap<Long, Pair<Vec3?, Vec3?>>()
         val rezFlags = mutableListOf<Long>()
         val deselectedLocalIds = mutableListOf<Long>()
         val transformEdits = mutableListOf<TransformEdit>()
         val flagUpdates = mutableListOf<FlagUpdate>()
         val clickActionUpdates = mutableListOf<Pair<Long, Int>>()
         val sculptUpdates = mutableListOf<Pair<Long, SculptInfo?>>()
-        val uploadedMaterials = mutableListOf<Pair<String, ByteArray>>()
-        val uploadedAssetIdByName = LinkedHashMap<String, UUID>()
+        val uploadedMaterials: MutableList<Pair<String, ByteArray>> = Collections.synchronizedList(mutableListOf())
+        val uploadedAssetIdByName: MutableMap<String, UUID> = Collections.synchronizedMap(LinkedHashMap())
         val queuedMaterialApplies = mutableListOf<Triple<UUID, Int, UUID>>()
-        var uploadCount = 0
+        val uploadCount: Int get() = uploadCounter.get()
         var flushCount = 0
         var flushResult = true
-        var soundQuoteCount = 0
-        var soundUploadCount = 0
+        private val soundQuoteCounter = AtomicInteger(0)
+        private val soundUploadCounter = AtomicInteger(0)
+        val soundQuoteCount: Int get() = soundQuoteCounter.get()
+        val soundUploadCount: Int get() = soundUploadCounter.get()
         var onBeforeRez: ((Int) -> Unit)? = null
+        var onQuoteAsset: (suspend (String) -> Unit)? = null
+        var onUploadAsset: (suspend (String) -> Unit)? = null
 
-        private fun quote(price: Int, assetType: String, assetTypeCode: Int) = AssetUploadQuote(
-            assetType = assetType,
-            inventoryType = assetType,
-            assetTypeCode = assetTypeCode,
-            invTypeCode = assetTypeCode,
-            folderId = UUID.randomUUID(),
-            name = "Asset",
-            description = "Imported",
-            nextOwnerMask = 581632,
-            uploaderUrl = "https://example.invalid/upload",
-            uploadPrice = price,
-        )
-
-        override suspend fun requestTextureUploadQuote(name: String, description: String) = quote(10, "texture", 0)
-        override suspend fun requestMaterialUploadQuote(name: String, description: String) = quote(0, "material", 57)
-        override suspend fun requestSoundUploadQuote(name: String, description: String): AssetUploadQuote {
-            soundQuoteCount++
-            return quote(10, "sound", 1)
+        private suspend fun quote(name: String, price: Int, assetType: String, assetTypeCode: Int): AssetUploadQuote {
+            onQuoteAsset?.invoke(name)
+            return AssetUploadQuote(
+                assetType = assetType,
+                inventoryType = assetType,
+                assetTypeCode = assetTypeCode,
+                invTypeCode = assetTypeCode,
+                folderId = fixedFolderId ?: UUID.randomUUID(),
+                name = name,
+                description = "Imported",
+                nextOwnerMask = 581632,
+                uploaderUrl = "https://example.invalid/upload",
+                uploadPrice = price,
+            )
         }
-        override suspend fun requestAnimationUploadQuote(name: String, description: String) = quote(10, "animation", 20)
-        override suspend fun requestNotecardUploadQuote(name: String, description: String) = quote(0, "notecard", 7)
-        override suspend fun requestScriptUploadQuote(name: String, description: String) = quote(0, "lsltext", 10)
 
-        private fun uploaded(name: String): UploadedAssetResult {
-            uploadCount++
+        override suspend fun requestTextureUploadQuote(name: String, description: String) = quote(name, 10, "texture", 0)
+        override suspend fun requestMaterialUploadQuote(name: String, description: String) = quote(name, 0, "material", 57)
+        override suspend fun requestSoundUploadQuote(name: String, description: String): AssetUploadQuote {
+            soundQuoteCounter.incrementAndGet()
+            return quote(name, 10, "sound", 1)
+        }
+        override suspend fun requestAnimationUploadQuote(name: String, description: String) = quote(name, 10, "animation", 20)
+        override suspend fun requestNotecardUploadQuote(name: String, description: String) = quote(name, 0, "notecard", 7)
+        override suspend fun requestScriptUploadQuote(name: String, description: String) = quote(name, 0, "lsltext", 10)
+
+        private suspend fun uploaded(name: String): UploadedAssetResult {
+            onUploadAsset?.invoke(name)
+            uploadCounter.incrementAndGet()
+            val assetId = uploadedAssetIdOverrides[name]
+                ?: deterministicAssetIdForName?.invoke(name)
+                ?: UUID.randomUUID()
             val res = UploadedAssetResult(
-                assetId = uploadedAssetIdOverrides[name] ?: UUID.randomUUID(),
-                inventoryItemId = UUID.randomUUID(),
-                folderId = UUID.randomUUID(),
+                assetId = assetId,
+                inventoryItemId = deterministicAssetIdForName?.invoke("item:$name") ?: UUID.randomUUID(),
+                folderId = fixedFolderId ?: UUID.randomUUID(),
             )
             uploadedAssetIdByName[name] = res.assetId
             return res
@@ -1479,7 +1994,7 @@ class OxpExportImportCoordinatorTest {
         }
 
         override suspend fun uploadSoundAsset(name: String, soundBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
-            soundUploadCount++
+            soundUploadCounter.incrementAndGet()
             uploadOrder += "sound:$name"
             uploadLog += "uploadSound:$name"
             return uploaded(name)
@@ -1534,6 +2049,7 @@ class OxpExportImportCoordinatorTest {
         }
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            recordedTransforms[localId] = position to rotationXyz
             transformEdits += TransformEdit(localId, position, rotationXyz, scale)
             sentTransforms += localId to position
         }
@@ -1553,7 +2069,9 @@ class OxpExportImportCoordinatorTest {
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
-        override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
+        override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
+            updatedTextureEntries += localId to textureEntry
+        }
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
             queuedMaterialApplies += Triple(objectId, side, assetId)
             return true

@@ -175,6 +175,7 @@ fun EstateAdminTabs(
     var returnAllEstateRegions by remember { mutableStateOf(false) }
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
     var showEstateMessageDialog by remember { mutableStateOf(false) }
+    var showTelehubDialog by remember { mutableStateOf(false) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -584,6 +585,25 @@ fun EstateAdminTabs(
                         ) {
                             Text(stringResource(R.string.settings_estate_admin_region_apply))
                         }
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        ThemedButton(
+                            onClick = {
+                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                        host.session.requestTelehubInfo()
+                                    }
+                                ) {
+                                    showTelehubDialog = true
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = isConnected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_region_manage_telehub_btn"),
+                        ) {
+                            Text(stringResource(R.string.settings_estate_admin_region_manage_telehub))
+                        }
                     }
                 }
             }
@@ -921,6 +941,17 @@ fun EstateAdminTabs(
             canEdit = canEdit,
             disconnectedMsg = disconnectedMsg,
             onDismiss = { showEstateMessageDialog = false },
+            onStatus = onStatus,
+        )
+    }
+
+    if (showTelehubDialog) {
+        EstateTelehubDialog(
+            host = host,
+            isConnected = isConnected,
+            canManageEstate = canManageEstate,
+            disconnectedMsg = disconnectedMsg,
+            onDismiss = { showTelehubDialog = false },
             onStatus = onStatus,
         )
     }
