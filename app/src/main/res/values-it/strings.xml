@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Tutti i ruoli</string>
     <string name="group_filter_roles_cd">Filtra membri per ruolo</string>
     <string name="group_filter_roles_state_active">Filtrato per %1$s</string>
+    <string name="group_insignia_choose">Scegli</string>
+    <string name="group_insignia_clear">Cancella</string>
+    <string name="group_insignia_manual_uuid_hide">Nascondi UUID texture manuale</string>
+    <string name="group_insignia_manual_uuid_show">Inserisci UUID texture manualmente</string>
+    <string name="group_insignia_not_set">Nessuna insegna selezionata</string>
+    <string name="group_insignia_picker_title">Scegli insegna del gruppo</string>
+    <string name="group_insignia_title">Insegna del gruppo</string>
     <string name="group_invite_candidates_empty">Seleziona un amico, un avatar vicino o cerca per nome.</string>
     <string name="group_invite_failed">Impossibile inviare l’invito al gruppo.</string>
     <string name="group_invite_role_everyone">Tutti</string>
@@ -629,6 +636,7 @@
     <string name="group_land_parcels_panel_title">Parcelle del gruppo</string>
     <string name="group_land_parcels_panel_title_count">Parcelle del gruppo (%1$d)</string>
     <string name="group_land_refresh_button">Aggiorna</string>
+    <string name="group_land_request_timeout_error">Richiesta scaduta.</string>
     <string name="group_land_teleport_button">Teletrasporta</string>
     <string name="group_land_teleport_failed">Impossibile teletrasportarsi in questa parcella.</string>
     <string name="group_land_tier_panel_title">Terreno e contributo tier</string>

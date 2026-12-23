@@ -906,8 +906,8 @@ class RenderBackendCapabilitiesTest {
             detectedGlesMinor = 2,
         )
         val gles3Status = RenderBackendStatus(
-            requestedBackend = RenderEngineBackend.GLES,
-            activeBackend = RenderEngineBackend.GLES,
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
             detectedGlesMajor = 3,
             detectedGlesMinor = 0,
         )

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -157,6 +156,7 @@ internal fun DesktopWorkspaceShell(
         state = state,
         hideBottomBarOnWide = false,
         hideBottomBarOnIme = false,
+        hideTopBarWhenHeaderMerged = false,
         topBar = {
             DesktopMenuBar(state = state)
         },
@@ -257,6 +257,7 @@ internal fun DesktopMenuBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .safeTopBarPadding()
                 .heightIn(min = menuBarChrome.height)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -647,8 +648,9 @@ internal fun DesktopMenuTelemetryStrip(
  * 3. `CAM HUD` toggle
  * 4. 8 default dock buttons (`fly`, `sit`, `snap`, `mini`, `inv`, `home`, `ao`, `sun`)
  *
- * Uses [Modifier.imePadding] so the inline nearby chat field stays visible and usable when an
- * on-screen IME opens.
+ * Uses [Modifier.safeBottomBarOrImePadding] so controls clear navigation bars, display cutouts,
+ * and an open on-screen IME without double-stacking bottom padding while keeping the bar surface
+ * full-bleed.
  */
 @Composable
 internal fun DesktopTaskbar(
@@ -704,55 +706,55 @@ internal fun DesktopTaskbar(
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
     }
 
-    BoxWithConstraints(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
-            .imePadding(),
+            .heightIn(min = if (isWin95Classic) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
+            .then(
+                when {
+                    isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+
+                    isRoundedBevel -> Modifier.roundedTactileBevel(
+                        cornerRadius = 0.dp,
+                        bottomCornerRadius = 0.dp,
+                        raised = true,
+                        drawRim = barBorder == null,
+                        rimColor = cs.outlineVariant,
+                        omitBottomEdgeWhenFlat = true,
+                    )
+
+                    isGloss -> Modifier.frutigerAeroGloss(
+                        base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = true),
+                        accent = cs.secondary,
+                        highlight = cs.onSurface,
+                        cornerRadius = 0.dp,
+                        glassEnabled = true,
+                    )
+
+                    else -> Modifier
+                },
+            )
+            .testTag("desktop_taskbar"),
+        shape = RectangleShape,
+        containerColor = when {
+            isGloss -> Color.Transparent
+            isSharpBevel -> cs.surface
+            else -> cs.surfaceContainer
+        },
+        contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
+        border = barBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
-        val fontScale = LocalDensity.current.fontScale
-        val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
-        ThemedSurface(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isWin95Classic) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
-                .then(
-                    when {
-                        isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = 0.dp,
-                            bottomCornerRadius = 0.dp,
-                            raised = true,
-                            drawRim = barBorder == null,
-                            rimColor = cs.outlineVariant,
-                            omitBottomEdgeWhenFlat = true,
-                        )
-
-                        isGloss -> Modifier.frutigerAeroGloss(
-                            base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = true),
-                            accent = cs.secondary,
-                            highlight = cs.onSurface,
-                            cornerRadius = 0.dp,
-                            glassEnabled = true,
-                        )
-
-                        else -> Modifier
-                    },
-                )
-                .testTag("desktop_taskbar"),
-            shape = RectangleShape,
-            containerColor = when {
-                isGloss -> Color.Transparent
-                isSharpBevel -> cs.surface
-                else -> cs.surfaceContainer
-            },
-            contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
-            border = barBorder,
-            useDefaultBorder = false,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            applySurfaceTreatment = false,
+                .safeBottomBarOrImePadding(),
         ) {
+            val fontScale = LocalDensity.current.fontScale
+            val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
             val controlShape = taskbarChrome.buttonShape
             val quickChatShape = taskbarChrome.quickChatShape
             Row(
