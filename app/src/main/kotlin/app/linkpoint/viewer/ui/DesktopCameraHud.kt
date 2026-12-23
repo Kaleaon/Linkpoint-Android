@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -183,6 +184,7 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
@@ -206,6 +208,15 @@ internal fun DesktopCameraHud(
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
+        .then(
+            if (onSizeMeasured != null) {
+                Modifier.onSizeChanged { size ->
+                    onSizeMeasured(size.width, size.height)
+                }
+            } else {
+                Modifier
+            },
+        )
         .semantics { paneTitle = hudTitle }
         .testTag("desktop_camera_hud")
 
@@ -407,6 +418,7 @@ internal fun DesktopCameraHudTaskbarToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
@@ -440,6 +452,15 @@ internal fun DesktopCameraHudTaskbarToggle(
         },
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .then(
+                if (onSizeMeasured != null) {
+                    Modifier.onSizeChanged { size ->
+                        onSizeMeasured(size.width, size.height)
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .semantics { contentDescription = toggleCd }
             .testTag(testTag),
     )
