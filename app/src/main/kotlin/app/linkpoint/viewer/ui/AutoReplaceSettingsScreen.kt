@@ -196,7 +196,11 @@ internal fun AutoReplaceSettingsScreen(
                         statusIsError = true
                         statusBanner = ctx.getString(
                             R.string.settings_auto_replace_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "AutoReplaceSettings",
+                            ),
                         )
                     },
                 )
