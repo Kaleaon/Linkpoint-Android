@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
@@ -486,7 +485,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
@@ -675,12 +674,12 @@ internal fun InventoryMediaPreviewSheetContent(
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
-                                            .clip(CircleShape)
+                                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                             .background(dotColor),
                                     )
                                     Text(
@@ -703,7 +702,7 @@ internal fun InventoryMediaPreviewSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = onPlayLocally,

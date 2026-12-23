@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,7 +151,7 @@ internal fun RegionRestartCountdownBadge(
             }
             .testTag(testTagName),
         containerColor = cs.surfaceContainerHigh,
-        border = BorderStroke(look.controlBorderWidth, cs.secondary),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.secondary),
     ) {
         Column(
             modifier = Modifier.padding(
@@ -160,7 +159,7 @@ internal fun RegionRestartCountdownBadge(
                 vertical = if (compact) 6.dp else 8.dp,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = formatted,
@@ -233,7 +232,7 @@ internal fun RegionRestartLandmarkPicker(
                     .audioClickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
                 containerColor = cs.surfaceContainerLowest,
-                border = BorderStroke(look.controlBorderWidth, if (expanded) cs.primary else cs.outlineVariant),
+                border = LocalLinkpointLook.current.borderStroke(color = if (expanded) cs.primary else cs.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier

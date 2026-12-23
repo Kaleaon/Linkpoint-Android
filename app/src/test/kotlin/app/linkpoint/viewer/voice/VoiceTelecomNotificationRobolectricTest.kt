@@ -110,7 +110,7 @@ class VoiceTelecomNotificationRobolectricTest {
     }
 
     @Test
-    fun `ensureChannels registers VIP incoming and missed channels with bypassDnd enabled and routes VIP notifications`() {
+    fun `ensureChannels registers VIP incoming and missed channels without forcing bypassDnd and routes VIP notifications`() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nm = context.getSystemService(NotificationManager::class.java)
         assertNotNull(nm)
@@ -133,9 +133,9 @@ class VoiceTelecomNotificationRobolectricTest {
         assertNotNull("Expected VIP missed channel", vipMissed)
 
         assertFalse("Standard incoming channel must not bypass DND by default", stdIncoming.canBypassDnd())
-        assertTrue("VIP incoming channel must bypass DND on creation", vipIncoming.canBypassDnd())
+        assertFalse("VIP incoming channel must not call setBypassDnd(true) without policy access", vipIncoming.canBypassDnd())
         assertFalse("Standard missed channel must not bypass DND by default", stdMissed.canBypassDnd())
-        assertTrue("VIP missed channel must bypass DND on creation", vipMissed.canBypassDnd())
+        assertFalse("VIP missed channel must not call setBypassDnd(true) without policy access", vipMissed.canBypassDnd())
 
         val vipCall = IncomingVoiceCall(
             callId = "vip-call-1",
@@ -253,5 +253,139 @@ class VoiceTelecomNotificationRobolectricTest {
             VoiceCallNotifications.missedCallChannelId(1, isVipCaller = true),
             refreshedMissed.channelId,
         )
+    }
+
+    @Test
+    fun `ensureChannels seeds newly created VIP voice channels from existing standard voice channel settings`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertNotNull(nm)
+
+        val incomingPattern = longArrayOf(0L, 120L, 60L, 120L)
+        val missedPattern = longArrayOf(0L, 80L, 40L, 80L)
+
+        // Pre-create customized/blocked standard incoming and silent standard missed channels with no VIP channels yet.
+        val existingIncoming = NotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(4, isVipCaller = false),
+            "Incoming Voice Calls",
+            NotificationManager.IMPORTANCE_NONE,
+        ).apply {
+            enableVibration(true)
+            vibrationPattern = incomingPattern
+            enableLights(true)
+            lightColor = 0xFF112233.toInt()
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            setShowBadge(false)
+            setSound(null, null)
+        }
+        val existingMissed = NotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(3, isVipCaller = false),
+            "Missed Voice Calls",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            enableVibration(false)
+            enableLights(true)
+            lightColor = 0xFF445566.toInt()
+            lockscreenVisibility = android.app.Notification.VISIBILITY_SECRET
+            setShowBadge(false)
+            setSound(null, null)
+        }
+        nm.createNotificationChannel(existingIncoming)
+        nm.createNotificationChannel(existingMissed)
+
+        VoiceCallNotifications.ensureChannels(
+            context = context,
+            nm = nm,
+            incomingRevision = 4,
+            missedRevision = 3,
+        )
+
+        val vipIncoming = nm.getNotificationChannel(VoiceCallNotifications.incomingCallChannelId(4, isVipCaller = true))
+        val vipMissed = nm.getNotificationChannel(VoiceCallNotifications.missedCallChannelId(3, isVipCaller = true))
+        assertNotNull(vipIncoming)
+        assertNotNull(vipMissed)
+
+        assertEquals(NotificationManager.IMPORTANCE_NONE, vipIncoming!!.importance)
+        assertTrue(vipIncoming.shouldVibrate())
+        assertArrayEquals(incomingPattern, vipIncoming.vibrationPattern)
+        assertTrue(vipIncoming.shouldShowLights())
+        assertEquals(0xFF112233.toInt(), vipIncoming.lightColor)
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, vipIncoming.lockscreenVisibility)
+        assertFalse(vipIncoming.canShowBadge())
+        assertEquals(null, vipIncoming.sound)
+        assertFalse(vipIncoming.canBypassDnd())
+
+        assertEquals(NotificationManager.IMPORTANCE_LOW, vipMissed!!.importance)
+        assertFalse(vipMissed.shouldVibrate())
+        assertTrue(vipMissed.shouldShowLights())
+        assertEquals(0xFF445566.toInt(), vipMissed.lightColor)
+        assertEquals(android.app.Notification.VISIBILITY_SECRET, vipMissed.lockscreenVisibility)
+        assertFalse(vipMissed.canShowBadge())
+        assertEquals(null, vipMissed.sound)
+        assertFalse(vipMissed.canBypassDnd())
+    }
+
+    @Test
+    fun `VIP voice channel settings intents and canBypassDnd helpers reflect live OS channel state`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertNotNull(nm)
+
+        val vipIncomingIntent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            packageName = context.packageName,
+            revision = 5,
+            isVipCaller = true,
+        )
+        assertEquals(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, vipIncomingIntent.action)
+        assertEquals(
+            VoiceCallNotifications.incomingCallChannelId(5, isVipCaller = true),
+            vipIncomingIntent.getStringExtra(android.provider.Settings.EXTRA_CHANNEL_ID),
+        )
+
+        val vipMissedIntent = VoiceCallNotifications.buildMissedChannelSettingsIntent(
+            packageName = context.packageName,
+            revision = 6,
+            isVipCaller = true,
+        )
+        assertEquals(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, vipMissedIntent.action)
+        assertEquals(
+            VoiceCallNotifications.missedCallChannelId(6, isVipCaller = true),
+            vipMissedIntent.getStringExtra(android.provider.Settings.EXTRA_CHANNEL_ID),
+        )
+
+        VoiceCallNotifications.ensureChannels(
+            context = context,
+            nm = nm,
+            incomingRevision = 5,
+            missedRevision = 6,
+        )
+        assertFalse(VoiceCallNotifications.canIncomingCallChannelBypassDnd(context, revision = 5, isVipCaller = true))
+        assertFalse(VoiceCallNotifications.canMissedCallChannelBypassDnd(context, revision = 6, isVipCaller = true))
+        assertFalse(VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(context, revision = 5))
+
+        // Simulate user enabling Override Do Not Disturb in Android settings.
+        nm.getNotificationChannel(VoiceCallNotifications.incomingCallChannelId(5, isVipCaller = true))!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(VoiceCallNotifications.missedCallChannelId(6, isVipCaller = true))!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+
+        assertTrue(VoiceCallNotifications.canIncomingCallChannelBypassDnd(context, revision = 5, isVipCaller = true))
+        assertTrue(VoiceCallNotifications.canMissedCallChannelBypassDnd(context, revision = 6, isVipCaller = true))
+        assertTrue(VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(context, revision = 5))
+
+        // If the VIP incoming channel is blocked (IMPORTANCE_NONE), it must not alert under DND even if canBypassDnd is true.
+        val blockedVipIncoming = NotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(7, isVipCaller = true),
+            "VIP Incoming Voice Calls",
+            NotificationManager.IMPORTANCE_NONE,
+        ).apply {
+            setBypassDnd(true)
+        }
+        nm.createNotificationChannel(blockedVipIncoming)
+        assertFalse(VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(context, revision = 7))
     }
 }

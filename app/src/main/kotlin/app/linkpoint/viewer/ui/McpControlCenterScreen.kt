@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -20,17 +19,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -70,6 +64,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -188,7 +183,7 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
         item { Spacer(Modifier.height(4.dp)) }
@@ -240,11 +235,11 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
@@ -416,7 +411,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_public_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpPublicEndpointUrl(publicUrlInput)
@@ -484,7 +479,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_relay_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpRelayUrl(relayUrlInput)
@@ -516,7 +511,7 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             Text(
                                 text = primaryDisplayUrl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -555,7 +550,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_tls_fingerprint_text"),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint) },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -565,7 +560,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_copy_tls_fingerprint_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ContentCopy,
+                                    LinkpointIcons.Action.Copy,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -615,7 +610,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_relay_token_button"),
                             ) {
-                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
                             }
@@ -630,7 +625,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rotate_relay_token_button"),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
                             }
@@ -677,7 +672,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_copy_url_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_url))
                         }
@@ -689,7 +684,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_copy_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
@@ -754,7 +749,7 @@ fun McpControlCenterScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                         ThemedButton(
                             onClick = { showToken = !showToken },
                             modifier =
@@ -764,7 +759,7 @@ fun McpControlCenterScreen(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -779,7 +774,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_rotate_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
                         }
@@ -928,7 +923,7 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -956,8 +951,8 @@ fun McpControlCenterScreen(
                         Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
@@ -1040,7 +1035,7 @@ fun McpControlCenterScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1116,7 +1111,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
             .testTag("mcp_quick_routines_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.quick_routines_section_title),
@@ -1312,7 +1307,7 @@ private fun ExternalRoutineIntentCard(
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onCopyToken,
@@ -1320,7 +1315,7 @@ private fun ExternalRoutineIntentCard(
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier.testTag("mcp_external_routine_intent_copy"),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.external_routine_intent_copy_token))
                     }
                     ThemedButton(
@@ -1328,7 +1323,7 @@ private fun ExternalRoutineIntentCard(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.testTag("mcp_external_routine_intent_rotate"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.external_routine_intent_rotate_token))
                     }
                 }
@@ -1441,7 +1436,7 @@ private fun McpCopyConnectionBlockButton(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Icon(
-            Icons.Filled.ContentCopy,
+            LinkpointIcons.Action.Copy,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
         )
@@ -1465,7 +1460,7 @@ private fun McpKillSwitchCard(
     ThemedCard(
         containerColor = if (killEngaged) errorColors.container else null,
         contentColor = if (killEngaged) errorColors.content else null,
-        border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+        border = if (killEngaged) LocalLinkpointLook.current.borderStroke(color = cs.error, width = 2.dp) else null,
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1510,7 +1505,7 @@ private fun McpKillSwitchCard(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 if (killEngaged) {
                     ThemedButton(
                         onClick = onResetKillSwitch,

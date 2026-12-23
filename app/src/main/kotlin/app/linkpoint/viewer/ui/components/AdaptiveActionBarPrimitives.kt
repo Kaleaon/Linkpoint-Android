@@ -553,9 +553,14 @@ fun AdaptiveCardActionBar(
                 )
             }
         } else {
-            // STACKED_ROWS: at large font scales stack every button full-width; at 1.0x compact width
-            // pair the first two actions on row 1 and place any 3rd+ action on a clean second row.
-            if (fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD || actions.size <= 1) {
+            // STACKED_ROWS: at large font scales or narrow card widths (< 240.dp) stack every button
+            // full-width so action labels never crush; otherwise pair the first two actions on row 1
+            // and place any 3rd+ action on a clean second row.
+            if (
+                fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD ||
+                maxWidth < 240.dp ||
+                actions.size <= 1
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(verticalSpacing),

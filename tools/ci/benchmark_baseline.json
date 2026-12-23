@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "6ac82af87e4a0747cd8a56376bdbe94abdfeaa2ddb5be3fcf722cea5daa3e9dc"
+    "benchmarksSha256": "c65ca9fa8f42df2818e5529c6139997e6c32cc9e442a70a3e2f708e2f44071a5"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -35,6 +35,16 @@
       "median": 0.122549,
       "p05": 0.09139,
       "p95": 0.20583
+    },
+    "AndroidSoundBackendBenchmarkTest::spatial_pose_updates_16ch_1000_frames": {
+      "suite": "AndroidSoundBackendBenchmarkTest",
+      "metric": "spatial_pose_updates_16ch_1000_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.046129,
+      "p95": 2.000195,
+      "p05": 0.773037
     },
     "AppearanceBakeCoordinatorBenchmarkTest::bom_composite_rgba_6_layers": {
       "suite": "AppearanceBakeCoordinatorBenchmarkTest",
@@ -186,6 +196,36 @@
       "p05": 0.068876,
       "p95": 0.100353
     },
+    "CapabilityAssetCacheBenchmarkTest::disk_hit_32x2kib_reload": {
+      "suite": "CapabilityAssetCacheBenchmarkTest",
+      "metric": "disk_hit_32x2kib_reload",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 7.542189,
+      "p95": 12.896405,
+      "p05": 6.31808
+    },
+    "CapabilityAssetCacheBenchmarkTest::ram_hit_6400_peeks": {
+      "suite": "CapabilityAssetCacheBenchmarkTest",
+      "metric": "ram_hit_6400_peeks",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.534152,
+      "p95": 2.271367,
+      "p05": 1.201867
+    },
+    "CapabilityAssetCacheBenchmarkTest::telemetry_snapshot_500_calls": {
+      "suite": "CapabilityAssetCacheBenchmarkTest",
+      "metric": "telemetry_snapshot_500_calls",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.494763,
+      "p95": 0.598253,
+      "p05": 0.422484
+    },
     "ChatScreenIncrementalIngestBenchmarkTest::chat_unrelated_filter_1000_scoped": {
       "suite": "ChatScreenIncrementalIngestBenchmarkTest",
       "metric": "chat_unrelated_filter_1000_scoped",
@@ -205,6 +245,56 @@
       "median": 19.842,
       "p05": 17.922,
       "p95": 61.824
+    },
+    "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
+      "suite": "CinematicLookBenchmarkTest",
+      "metric": "preset_json_roundtrip_24_presets_x20",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 11.719326,
+      "p95": 19.96981,
+      "p05": 9.258875
+    },
+    "CinematicLookBenchmarkTest::resolve_threeway_splitwipe_3600_calls": {
+      "suite": "CinematicLookBenchmarkTest",
+      "metric": "resolve_threeway_splitwipe_3600_calls",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 2.623031,
+      "p95": 3.884834,
+      "p05": 1.004813
+    },
+    "DiskByteCacheBenchmarkTest::get_warm_256x4kib": {
+      "suite": "DiskByteCacheBenchmarkTest",
+      "metric": "get_warm_256x4kib",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 7.247659,
+      "p95": 9.240643,
+      "p05": 6.301809
+    },
+    "DiskByteCacheBenchmarkTest::put_immediate_32x4kib": {
+      "suite": "DiskByteCacheBenchmarkTest",
+      "metric": "put_immediate_32x4kib",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.566191,
+      "p95": 4.209833,
+      "p05": 3.072312
+    },
+    "DiskByteCacheBenchmarkTest::trim_to_size_half_budget": {
+      "suite": "DiskByteCacheBenchmarkTest",
+      "metric": "trim_to_size_half_budget",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.320931,
+      "p95": 0.436617,
+      "p05": 0.253568
     },
     "EepEnvironmentPipelineBenchmarkTest::dynamic_cubemap_level0_64px": {
       "suite": "EepEnvironmentPipelineBenchmarkTest",
@@ -285,6 +375,36 @@
       "median": 0.074315,
       "p05": 0.07049,
       "p95": 0.097288
+    },
+    "GlesRenderPassesBenchmarkTest::brdf_lut_32x32x32_generate_and_pack_rg16f": {
+      "suite": "GlesRenderPassesBenchmarkTest",
+      "metric": "brdf_lut_32x32x32_generate_and_pack_rg16f",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 4.083129,
+      "p95": 4.424372,
+      "p05": 3.798889
+    },
+    "GlesRenderPassesBenchmarkTest::post_bloom_pyramid_and_uniforms_500_frames": {
+      "suite": "GlesRenderPassesBenchmarkTest",
+      "metric": "post_bloom_pyramid_and_uniforms_500_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.556783,
+      "p95": 0.955091,
+      "p05": 0.359611
+    },
+    "GlesRenderPassesBenchmarkTest::probe_crossfade_and_planar_mirror_2000_frames": {
+      "suite": "GlesRenderPassesBenchmarkTest",
+      "metric": "probe_crossfade_and_planar_mirror_2000_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.282734,
+      "p95": 3.235428,
+      "p05": 1.218689
     },
     "GltfMaterialBenchmarkTest::parse_gltf_material_50ops": {
       "suite": "GltfMaterialBenchmarkTest",
@@ -666,6 +786,166 @@
       "p05": 1.295446,
       "p95": 1.802245
     },
+    "NativeJ2kBenchmark::decode_512x512_rgb_discard2_x4": {
+      "suite": "NativeJ2kBenchmark",
+      "metric": "decode_512x512_rgb_discard2_x4",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 15.634683,
+      "p95": 33.10653,
+      "p05": 13.962375
+    },
+    "NativeJ2kBenchmark::decode_512x512_rgb_full": {
+      "suite": "NativeJ2kBenchmark",
+      "metric": "decode_512x512_rgb_full",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 43.740272,
+      "p95": 66.549411,
+      "p05": 30.348378
+    },
+    "NativeJ2kBenchmark::decode_sl_fixtures_4x4": {
+      "suite": "NativeJ2kBenchmark",
+      "metric": "decode_sl_fixtures_4x4",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 27.04775,
+      "p95": 53.147813,
+      "p05": 21.464869
+    },
+    "NativeTexcompBenchmark::compress_256x256_astc_4x4": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_256x256_astc_4x4",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 6.122668,
+      "p95": 10.668144,
+      "p05": 2.548995
+    },
+    "NativeTexcompBenchmark::compress_256x256_etc2_eac_rgba8": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_256x256_etc2_eac_rgba8",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 6.851359,
+      "p95": 14.771,
+      "p05": 2.82512
+    },
+    "NativeTexcompBenchmark::downsample_256x256_srgb_x16": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "downsample_256x256_srgb_x16",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 4.653943,
+      "p95": 9.187269,
+      "p05": 2.461074
+    },
+    "NativeVoiceApmBenchmark::apply_config_25000_calls": {
+      "suite": "NativeVoiceApmBenchmark",
+      "metric": "apply_config_25000_calls",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.546242,
+      "p95": 0.660686,
+      "p05": 0.510154
+    },
+    "NativeVoiceApmBenchmark::create_and_configure_25000_calls": {
+      "suite": "NativeVoiceApmBenchmark",
+      "metric": "create_and_configure_25000_calls",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.573517,
+      "p95": 0.647973,
+      "p05": 0.525671
+    },
+    "NativeVorbisBenchmark::encode_1s_44100hz_mono_ogg_q04": {
+      "suite": "NativeVorbisBenchmark",
+      "metric": "encode_1s_44100hz_mono_ogg_q04",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 38.392588,
+      "p95": 54.034946,
+      "p05": 17.252358
+    },
+    "NativeVorbisBenchmark::encode_3s_44100hz_mono_ogg_q04": {
+      "suite": "NativeVorbisBenchmark",
+      "metric": "encode_3s_44100hz_mono_ogg_q04",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 60.736912,
+      "p95": 88.856041,
+      "p05": 31.511648
+    },
+    "OfflineBuildStudioBenchmarkTest::camera_and_preflight_2000_steps": {
+      "suite": "OfflineBuildStudioBenchmarkTest",
+      "metric": "camera_and_preflight_2000_steps",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.35113,
+      "p95": 3.287847,
+      "p05": 1.051881
+    },
+    "OfflineBuildStudioBenchmarkTest::select_600_prims_and_texture_budget_x40": {
+      "suite": "OfflineBuildStudioBenchmarkTest",
+      "metric": "select_600_prims_and_texture_budget_x40",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 14.487922,
+      "p95": 22.392567,
+      "p05": 10.055614
+    },
+    "OfflineLandImpactEstimatorBenchmarkTest::estimate_linkset_256_prims_x100": {
+      "suite": "OfflineLandImpactEstimatorBenchmarkTest",
+      "metric": "estimate_linkset_256_prims_x100",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.583849,
+      "p95": 4.747455,
+      "p05": 3.430693
+    },
+    "OfflineLandImpactEstimatorBenchmarkTest::estimate_studio_plan_256_prims_x100": {
+      "suite": "OfflineLandImpactEstimatorBenchmarkTest",
+      "metric": "estimate_studio_plan_256_prims_x100",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.458815,
+      "p95": 5.29803,
+      "p05": 3.39679
+    },
+    "OxpArchiveCodecBenchmarkTest::read_64_prims_12_assets_oxp": {
+      "suite": "OxpArchiveCodecBenchmarkTest",
+      "metric": "read_64_prims_12_assets_oxp",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.593068,
+      "p95": 4.660006,
+      "p05": 3.339905
+    },
+    "OxpArchiveCodecBenchmarkTest::write_64_prims_12_assets_oxp": {
+      "suite": "OxpArchiveCodecBenchmarkTest",
+      "metric": "write_64_prims_12_assets_oxp",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.337017,
+      "p95": 4.114642,
+      "p05": 3.0415
+    },
     "ParticlesBenchmarkTest::simulate_16_emitters_60_frames": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "simulate_16_emitters_60_frames",
@@ -836,6 +1116,26 @@
       "p05": 2.043671,
       "p95": 4.273654
     },
+    "SpatialAudioSpatializerBenchmarkTest::spatial_engine_16ch_1000_frames": {
+      "suite": "SpatialAudioSpatializerBenchmarkTest",
+      "metric": "spatial_engine_16ch_1000_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 3.282204,
+      "p95": 5.173908,
+      "p05": 2.840518
+    },
+    "SpatialAudioSpatializerBenchmarkTest::vbap_5point1_panning_25600_evals": {
+      "suite": "SpatialAudioSpatializerBenchmarkTest",
+      "metric": "vbap_5point1_panning_25600_evals",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 4.859858,
+      "p95": 8.876322,
+      "p05": 4.041267
+    },
     "StaticCandidateCacheBenchmarkTest::baseline_sync_1000_objs": {
       "suite": "StaticCandidateCacheBenchmarkTest",
       "metric": "baseline_sync_1000_objs",
@@ -885,6 +1185,26 @@
       "median": 45.660948,
       "p05": 45.370973,
       "p95": 48.098685
+    },
+    "StreamingCacheControllerBenchmarkTest::cache_accounting_1000_queries": {
+      "suite": "StreamingCacheControllerBenchmarkTest",
+      "metric": "cache_accounting_1000_queries",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.611084,
+      "p95": 0.917939,
+      "p05": 0.509167
+    },
+    "StreamingCacheControllerBenchmarkTest::cache_reconfigure_4000_cycles": {
+      "suite": "StreamingCacheControllerBenchmarkTest",
+      "metric": "cache_reconfigure_4000_cycles",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.480606,
+      "p95": 1.045073,
+      "p05": 0.404601
     },
     "TerrainDecoderBenchmarkTest::decode_terrain_64_patches": {
       "suite": "TerrainDecoderBenchmarkTest",
