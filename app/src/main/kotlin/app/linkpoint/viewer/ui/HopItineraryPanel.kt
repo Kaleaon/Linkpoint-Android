@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -56,6 +56,7 @@ import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -102,6 +103,7 @@ fun ColumnScope.HopItineraryPanel(
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<HopItinerary?>(null) }
     var shareTarget by remember { mutableStateOf<HopItinerary?>(null) }
+    var deleteTarget by remember { mutableStateOf<HopItinerary?>(null) }
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
 
     val importedStatusTemplate = stringResource(R.string.hop_itinerary_imported_status_template)
@@ -206,7 +208,7 @@ fun ColumnScope.HopItineraryPanel(
                     onMoveUp = { onMoveItinerary(itinerary.id, -1) },
                     onMoveDown = { onMoveItinerary(itinerary.id, 1) },
                     onDuplicate = { onDuplicateItinerary(itinerary.id) },
-                    onDelete = { onDeleteItinerary(itinerary.id) },
+                    onDelete = { deleteTarget = itinerary },
                     onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
                     onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
                     onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
@@ -259,6 +261,39 @@ fun ColumnScope.HopItineraryPanel(
                 } else {
                     false
                 }
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        val isActiveTarget = state.activeItineraryId == target.id
+        val stopCount = target.stops.size
+        val baseMessage = if (stopCount == 0) {
+            stringResource(R.string.hop_itinerary_delete_confirm_message_empty, target.name)
+        } else {
+            pluralStringResource(
+                R.plurals.hop_itinerary_delete_confirm_message,
+                stopCount,
+                target.name,
+                stopCount,
+            )
+        }
+        val message = if (isActiveTarget) {
+            stringResource(R.string.hop_itinerary_delete_confirm_active_warning, baseMessage)
+        } else {
+            baseMessage
+        }
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.hop_itinerary_delete_confirm_title),
+            message = message,
+            confirmLabel = stringResource(R.string.hop_itinerary_action_delete),
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmTestTag = "hop_itinerary_delete_confirm",
+            dismissTestTag = "hop_itinerary_delete_dismiss",
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                deleteTarget = null
+                onDeleteItinerary(target.id)
             },
         )
     }
@@ -322,10 +357,7 @@ private fun HopItineraryCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
         containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-        border = BorderStroke(
-            width = if (isActive) 1.5.dp else look.controlBorderWidth,
-            color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = if (isActive) 1.5.dp else look.controlBorderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),
@@ -365,6 +397,7 @@ private fun HopItineraryCard(
                     onClick = if (isActive) onExit else onStart,
                     enabled = isActive || itinerary.stops.isNotEmpty(),
                     variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isActive,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -455,6 +488,7 @@ private fun HopItineraryCard(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.hop_itinerary_action_delete)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                            modifier = Modifier.testTag("hop_itinerary_delete_action_${itinerary.id}"),
                             onClick = {
                                 menuExpanded = false
                                 onDelete()
@@ -621,6 +655,7 @@ private fun HopItineraryStopRow(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.hop_itinerary_action_remove_stop)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                    modifier = Modifier.testTag("hop_stop_remove_action_${stop.id}"),
                     onClick = {
                         stopMenuExpanded = false
                         onRemove()

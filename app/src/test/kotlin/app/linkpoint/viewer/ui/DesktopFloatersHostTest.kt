@@ -295,6 +295,7 @@ class DesktopFloatersHostTest {
         val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
         val peopleTitle = app.getString(R.string.tab_people)
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+        var showModal by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -311,8 +312,10 @@ class DesktopFloatersHostTest {
                             Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
                         },
                     )
-                    DesktopOverlayModalContainer(paneTitle = loginPaneTitle) {
-                        Text("Login form")
+                    if (showModal) {
+                        DesktopOverlayModalContainer(paneTitle = loginPaneTitle) {
+                            Text("Login form")
+                        }
                     }
                 }
             }
@@ -346,6 +349,10 @@ class DesktopFloatersHostTest {
         assertEquals(app.getString(R.string.desktop_floater_unshade_cd, peopleTitle), shadeCdAfter)
         assertEquals(collapsedLabel, shadeStateAfter)
         assertNotEquals(shadeCdAfter, shadeStateAfter)
+
+        // Mount overlay modal after interacting with the floater underneath so its Surface does not intercept clicks.
+        showModal = true
+        composeRule.waitForIdle()
 
         // DesktopOverlayModalContainer exposes localized PaneTitle and IsTraversalGroup = true.
         val modalConfig = composeRule.onNodeWithTag("desktop_login_modal_container").fetchSemanticsNode().config
