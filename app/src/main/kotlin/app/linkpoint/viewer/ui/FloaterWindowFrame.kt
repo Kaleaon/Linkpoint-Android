@@ -77,10 +77,12 @@ import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -223,6 +225,7 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
@@ -232,7 +235,19 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isGeometricSteppedChrome) {
+                        Modifier
+                            .artDecoSteppedFrame(
+                                outerStrokeWidth = chrome.borderWidth,
+                            )
+                            .testTag("floater_art_deco_frame_$panelId")
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
@@ -397,7 +412,13 @@ internal fun FloaterWindowFrame(
                     }
                 }
                 if (!shaded) {
-                    ThemedHorizontalDivider()
+                    if (isGeometricSteppedChrome) {
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                        )
+                    } else {
+                        ThemedHorizontalDivider()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)

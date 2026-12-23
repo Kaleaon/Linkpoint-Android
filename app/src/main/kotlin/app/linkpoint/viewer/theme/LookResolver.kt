@@ -385,6 +385,7 @@ data class ResolvedFloaterChrome(
     val isSweepDesk: Boolean,
     val isTitlebarChrome: Boolean,
     val isBevelFrame: Boolean,
+    val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val shadowPolicy: ShadowPolicy,
     val shape: Shape,
     val border: BorderStroke?,
@@ -407,7 +408,13 @@ data class ResolvedFloaterChrome(
     val actionButtonBorderWidth: Dp,
     val actionButtonUseBevel: Boolean,
     val actionButtonAlpha: Float,
-)
+) {
+    val isGeometricStepped: Boolean
+        get() = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+            !isBevelFrame &&
+            !isTitlebarChrome &&
+            !isSweepDesk
+}
 
 /**
  * Precomputed four-state desktop floater chrome lookup table stored on [ResolvedLook]
@@ -1535,6 +1542,11 @@ object LookResolver {
         val shadowPolicy = layout.shadowPolicy
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+        val headerStyle = desktopAdaptation.windowChrome.headerStyle
+        val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+            !isBevelFrame &&
+            !isTitlebarChrome &&
+            !isSweepDesk
 
         val shape: Shape = when {
             isBevelFrame -> RectangleShape
@@ -1550,6 +1562,8 @@ object LookResolver {
                 )
             }
 
+            isGeometricStepped -> RectangleShape
+
             else -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
                 if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
@@ -1559,6 +1573,7 @@ object LookResolver {
         val borderWidth: Dp = when {
             isBevelFrame -> 2.dp
             isSweepDesk -> 2.dp
+            isGeometricStepped -> desktopAdaptation.windowChrome.borderWidth.coerceAtLeast(1.dp)
             else -> 1.dp
         }
         val border: BorderStroke? = if (isBevelFrame) {
@@ -1691,6 +1706,7 @@ object LookResolver {
         val actionButtonShape = when {
             isTitlebarChrome -> RectangleShape
             isSweepDesk -> RoundedCornerShape(999.dp)
+            isGeometricStepped -> RectangleShape
             layout.cornerSmall == 0.dp -> RectangleShape
             else -> RoundedCornerShape(layout.cornerSmall)
         }
@@ -1724,6 +1740,7 @@ object LookResolver {
             isSweepDesk = isSweepDesk,
             isTitlebarChrome = isTitlebarChrome,
             isBevelFrame = isBevelFrame,
+            headerStyle = headerStyle,
             shadowPolicy = shadowPolicy,
             shape = shape,
             border = border,
