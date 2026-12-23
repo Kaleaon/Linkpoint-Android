@@ -489,8 +489,9 @@ class TypographyScaleAndMicroLabelTest {
                 assertEquals("$tag titleMedium", expectedTracking, typo.titleMedium.letterSpacing)
                 assertEquals("$tag titleSmall", expectedTracking, typo.titleSmall.letterSpacing)
 
-                // Display and label roles apply pack tracking when headerLetterSpacing > 0, with labelSmall capped.
-                if (pack.headerLetterSpacing > 0f) {
+                // Display and label roles apply explicit pack tracking when headerLetterSpacing > 0 or Brutalist, with labelSmall capped.
+                val hasExplicitTracking = pack.headerLetterSpacing > 0f || pack.navChrome == NavChrome.BRUTALIST
+                if (hasExplicitTracking) {
                     assertEquals("$tag displayLarge", expectedTracking, typo.displayLarge.letterSpacing)
                     assertEquals("$tag displayMedium", expectedTracking, typo.displayMedium.letterSpacing)
                     assertEquals("$tag displaySmall", expectedTracking, typo.displaySmall.letterSpacing)
@@ -510,6 +511,41 @@ class TypographyScaleAndMicroLabelTest {
                 assertEquals("$tag bodyLarge", base.bodyLarge.letterSpacing, typo.bodyLarge.letterSpacing)
                 assertEquals("$tag bodyMedium", base.bodyMedium.letterSpacing, typo.bodyMedium.letterSpacing)
                 assertEquals("$tag bodySmall", base.bodySmall.letterSpacing, typo.bodySmall.letterSpacing)
+            }
+        }
+
+        // Explicit verification for Brutalist (0.sp across display, headline, title, and label roles in both scales).
+        for (largeTypeEnabled in listOf(false, true)) {
+            val brutalistTypo = LayoutPacks.typographyFor(LayoutPacks.BRUTALIST, largeTypeEnabled = largeTypeEnabled)
+            val tag = "brutalist (largeType=$largeTypeEnabled)"
+            assertEquals("$tag displayLarge", 0.sp, brutalistTypo.displayLarge.letterSpacing)
+            assertEquals("$tag displayMedium", 0.sp, brutalistTypo.displayMedium.letterSpacing)
+            assertEquals("$tag displaySmall", 0.sp, brutalistTypo.displaySmall.letterSpacing)
+            assertEquals("$tag headlineLarge", 0.sp, brutalistTypo.headlineLarge.letterSpacing)
+            assertEquals("$tag headlineMedium", 0.sp, brutalistTypo.headlineMedium.letterSpacing)
+            assertEquals("$tag headlineSmall", 0.sp, brutalistTypo.headlineSmall.letterSpacing)
+            assertEquals("$tag titleLarge", 0.sp, brutalistTypo.titleLarge.letterSpacing)
+            assertEquals("$tag titleMedium", 0.sp, brutalistTypo.titleMedium.letterSpacing)
+            assertEquals("$tag titleSmall", 0.sp, brutalistTypo.titleSmall.letterSpacing)
+            assertEquals("$tag labelLarge", 0.sp, brutalistTypo.labelLarge.letterSpacing)
+            assertEquals("$tag labelMedium", 0.sp, brutalistTypo.labelMedium.letterSpacing)
+            assertEquals("$tag labelSmall", 0.sp, brutalistTypo.labelSmall.letterSpacing)
+            assertEquals("$tag bodyLarge", base.bodyLarge.letterSpacing, brutalistTypo.bodyLarge.letterSpacing)
+            assertEquals("$tag bodyMedium", base.bodyMedium.letterSpacing, brutalistTypo.bodyMedium.letterSpacing)
+            assertEquals("$tag bodySmall", base.bodySmall.letterSpacing, brutalistTypo.bodySmall.letterSpacing)
+        }
+
+        // Explicit verification that WIN95, M3_EXPRESSIVE, and METRO keep Material 3 fallback on display and label roles.
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)) {
+            for (largeTypeEnabled in listOf(false, true)) {
+                val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = largeTypeEnabled)
+                val tag = "${pack.key} (largeType=$largeTypeEnabled)"
+                assertEquals("$tag displayLarge", base.displayLarge.letterSpacing, typo.displayLarge.letterSpacing)
+                assertEquals("$tag displayMedium", base.displayMedium.letterSpacing, typo.displayMedium.letterSpacing)
+                assertEquals("$tag displaySmall", base.displaySmall.letterSpacing, typo.displaySmall.letterSpacing)
+                assertEquals("$tag labelLarge", base.labelLarge.letterSpacing, typo.labelLarge.letterSpacing)
+                assertEquals("$tag labelMedium", base.labelMedium.letterSpacing, typo.labelMedium.letterSpacing)
+                assertEquals("$tag labelSmall", base.labelSmall.letterSpacing, typo.labelSmall.letterSpacing)
             }
         }
 
