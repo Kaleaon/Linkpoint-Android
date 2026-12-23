@@ -256,7 +256,11 @@ class SharedTextureStreamer internal constructor(
 
         val existingTrack = tracks[id]
         if (existingTrack != null) {
-            if (existingTrack.status == TextureStreamState.FAILED) return currentPooled
+            if (existingTrack.status == TextureStreamState.FAILED) {
+                if (fetcher.failure(id) != null) return currentPooled
+                existingTrack.status = TextureStreamState.QUEUED
+                existingTrack.activeDispatchedDim = 0
+            }
             val usageChanged = existingTrack.usage != usage
             val upgradedNeed = safeTarget > existingTrack.targetMaxDimension ||
                 priorityTier < existingTrack.priorityTier ||
@@ -308,11 +312,17 @@ class SharedTextureStreamer internal constructor(
     ): Boolean {
         if (pool.peekTexture(id) != null) return false
         val existing = tracks[id]
+        var mergedUsageHint = usageHint
         if (existing != null) {
             if (usageHint != null) {
-                existing.usageHint = existing.usageHint?.merge(usageHint) ?: usageHint
+                mergedUsageHint = existing.usageHint?.merge(usageHint) ?: usageHint
+                existing.usageHint = mergedUsageHint
+            } else {
+                mergedUsageHint = existing.usageHint
             }
-            return false
+            if (existing.status != TextureStreamState.FAILED || fetcher.failure(id) != null) {
+                return false
+            }
         }
         if (fetcher.hasAny(id)) return false
         val safeTarget = targetMaxDimension.coerceIn(
@@ -328,7 +338,7 @@ class SharedTextureStreamer internal constructor(
             highPriority = false,
             isPrefetchOnly = true,
             status = TextureStreamState.QUEUED,
-            usageHint = usageHint,
+            usageHint = mergedUsageHint,
         )
         pendingQueue.enqueue(
             id = id,
@@ -336,7 +346,7 @@ class SharedTextureStreamer internal constructor(
             distanceSq = safeScore,
             targetMaxDimension = safeTarget,
             highPriority = false,
-            usageHint = usageHint,
+            usageHint = mergedUsageHint,
         )
         return true
     }
