@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
@@ -311,22 +312,42 @@ internal fun resolveLinkpointSnackbarStyle(
     colorScheme: ColorScheme,
 ): LinkpointSnackbarStyle {
     val containerColor = colorScheme.inverseSurface
-    val contentColor = ColorContrast.ensureMinContrast(
+    val contrastBackgrounds = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val opaqueContainer = containerColor.copy(alpha = 1f)
+        val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+        val frostedTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = opaqueContainer,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLightBackdrop,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+        listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedTint,
+            highlight = highlight,
+            isLight = isLightBackdrop,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+    } else {
+        listOf(containerColor)
+    }
+    val contentColor = ColorContrast.ensureMinContrastAgainstAll(
         colorScheme.inverseOnSurface,
-        containerColor,
+        contrastBackgrounds,
         ColorContrast.WCAG_AA_TEXT,
     )
-    val actionContentColor = ColorContrast.ensureMinContrast(
+    val actionContentColor = ColorContrast.ensureMinContrastAgainstAll(
         colorScheme.inversePrimary,
-        containerColor,
+        contrastBackgrounds,
         ColorContrast.WCAG_AA_TEXT,
     )
     val baseBorder = look.panelBorder ?: look.cardBorder ?: look.viewportOverlayBorder
     val border = baseBorder?.let { stroke ->
         val rawColor = (stroke.brush as? SolidColor)?.value ?: colorScheme.outlineVariant
-        val safeColor = ColorContrast.ensureMinContrast(
+        val safeColor = ColorContrast.ensureMinContrastAgainstAll(
             rawColor,
-            containerColor,
+            contrastBackgrounds,
             ColorContrast.WCAG_AA_CHROME,
         )
         BorderStroke(stroke.width, safeColor)

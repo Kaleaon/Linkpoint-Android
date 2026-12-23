@@ -11,17 +11,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,12 +46,15 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -67,13 +74,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -190,10 +197,18 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val dockTelemetryInRail = compactPolicy.useStartRail && compactPolicy.isCompactHeight
+    val isCompactWorldMode = isPipBoyCompactWorldMode(
+        useStartRail = compactPolicy.useStartRail,
+        selectedDestination = state.selectedDestination,
+    )
+    val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    val dockTelemetryInRail = compactPolicy.useStartRail
     val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+    var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
+    var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
 
     Box(
         modifier = Modifier
@@ -302,25 +317,25 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                hideBottomBarOnWide = state.isCompactHeight,
+                hideBottomBarOnWide = compactPolicy.useStartRail,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
                         modifier = Modifier.background(cs.surface),
                     ) {
                         // Top phosphor bezel hairline + status row
-                        if (!compactPolicy.collapseHeaderToSingleLine) {
+                        if (!collapseHeaderToSingleLine) {
                             ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                         }
                         ShellHeaderWithBottomRule(
-                            overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                            overlayRule = collapseHeaderToSingleLine,
                             rule = {
                                 // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
-                                if (!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine) {
+                                if (!compactPolicy.useStartRail && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
                                         presenceStatus = presence.status,
-                                        presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
+                                        presenceStatusLabel = linkStatusLabel,
                                         simTelemetry = simTelemetry,
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
@@ -333,17 +348,41 @@ internal fun PipBoyConsoleShell(
                             },
                         ) {
                             ShellHeaderRow(
-                                state = state,
+                                state = if (collapseHeaderToSingleLine && !state.isCompactHeight) {
+                                    state.copy(isCompactHeight = true)
+                                } else {
+                                    state
+                                },
                                 titleText = "[ ${state.title} ]",
                                 subtitleText = state.subtitle.uppercase(),
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleColor = cs.primary,
                                 titleFontWeight = FontWeight.Bold,
+                                trailingActions = {
+                                    if (isCompactWorldMode) {
+                                        PipBoyWorldTelemetryToggleButton(
+                                            expanded = worldTelemetryExpanded,
+                                            borderWidth = chromeRuleWidth,
+                                            onToggle = { worldTelemetryExpanded = !worldTelemetryExpanded },
+                                        )
+                                    }
+                                    val headerScale = currentEffectiveFontScale()
+                                    val headerActionState = if (
+                                        isCompactWorldMode &&
+                                        headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
+                                        !state.isUltraCompactWidth
+                                    ) {
+                                        state.copy(isUltraCompactWidth = true)
+                                    } else {
+                                        state
+                                    }
+                                    HeaderActionIcons(headerActionState)
+                                },
                                 modifier = Modifier.padding(
                                     start = 10.dp,
                                     end = 4.dp,
-                                    top = if (dockTelemetryInRail || compactPolicy.collapseHeaderToSingleLine) 0.dp else 4.dp,
-                                    bottom = if (dockTelemetryInRail || compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                    bottom = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 ),
                             )
                         }
@@ -363,7 +402,7 @@ internal fun PipBoyConsoleShell(
                             PipBoyTelemetryStrip(
                                 agentPosition = agentPosition,
                                 presenceStatus = presence.status,
-                                presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
+                                presenceStatusLabel = linkStatusLabel,
                                 simTelemetry = simTelemetry,
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
@@ -374,14 +413,18 @@ internal fun PipBoyConsoleShell(
                     } else {
                         val borderColor = cs.primary
                         val tabBg = cs.background
-                        val density = LocalDensity.current
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                         val currentDestination by rememberUpdatedState(state.selectedDestination)
                         val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
                         val swipeThresholdPx = with(density) { 48.dp.toPx() }
                         val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
+                        val compactDockMinHeight = if (isCompactWorldMode) {
+                            PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
+                        } else {
+                            dockBarHeight
+                        }
                         ShellBottomBarContainer(
-                            minHeight = dockBarHeight,
+                            minHeight = compactDockMinHeight,
                             color = cs.surface,
                             border = chromeBorder,
                             tonalElevation = chromeElevation,
@@ -474,7 +517,10 @@ internal fun PipBoyConsoleShell(
                                             shape = navShape,
                                             onClick = { state.onSelectDestination(dest) },
                                         )
-                                        .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 8.dp)
+                                        .padding(
+                                            horizontal = if (isScrollable) 10.dp else 2.dp,
+                                            vertical = if (isCompactWorldMode) 4.dp else 8.dp,
+                                        )
                                         .testTag("nav_tab_${dest.testTagKey}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -500,10 +546,109 @@ internal fun PipBoyConsoleShell(
                         }
                     }
                 },
-                content = content,
+                content = {
+                    if (isCompactWorldMode) {
+                        val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
+                            with(density) { floatingTelemetryHeightPx.toDp() }
+                        } else {
+                            0.dp
+                        }
+                        val overlayInsets = remember(floatingTelemetryInsetDp) {
+                            PaddingValues(top = floatingTelemetryInsetDp)
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                            // ShellScaffoldFrame's keyboardSafeScaffoldBody already applied and
+                            // consumed system top/bottom safe-area insets; overlayInsets reports
+                            // only the floating telemetry strip height so World HUD overlays clear
+                            // it without double-counting system bars.
+                            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                                content()
+                            }
+                            if (worldTelemetryExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .onSizeChanged { floatingTelemetryHeightPx = it.height }
+                                        .background(cs.surface.copy(alpha = 0.88f)),
+                                ) {
+                                    PipBoyTelemetryStrip(
+                                        agentPosition = agentPosition,
+                                        presenceStatus = presence.status,
+                                        presenceStatusLabel = linkStatusLabel,
+                                        simTelemetry = simTelemetry,
+                                        balance = state.balance,
+                                        crtEnabled = crtEnabled,
+                                        borderWidth = chromeRuleWidth,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                                    )
+                                    ThemedHorizontalDivider(
+                                        thickness = chromeRuleWidth,
+                                        color = cs.primary.copy(alpha = 0.7f),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        content()
+                    }
+                },
             )
         }
         CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)
+    }
+}
+
+internal val PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT: Dp = 48.dp
+
+internal fun isPipBoyCompactWorldMode(
+    useStartRail: Boolean,
+    selectedDestination: NavDestination,
+): Boolean = !useStartRail && selectedDestination == NavDestination.WORLD
+
+@Composable
+private fun PipBoyWorldTelemetryToggleButton(
+    expanded: Boolean,
+    borderWidth: Dp,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+    val buttonShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val toggleDescription = stringResource(
+        if (expanded) R.string.shell_pipboy_telemetry_hide else R.string.shell_pipboy_telemetry_show,
+    )
+    Box(
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics {
+                contentDescription = toggleDescription
+            }
+            .toggleable(
+                value = expanded,
+                role = Role.Button,
+                onValueChange = { onToggle() },
+            )
+            .testTag("shell_pipboy_telemetry_toggle"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(buttonShape)
+                .background(if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY))
+                .border(borderWidth, cs.primary, buttonShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.Activity,
+                contentDescription = null,
+                tint = if (expanded) activeColors.content else cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -546,10 +691,7 @@ private fun PipBoyTelemetryStrip(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val scale = effectiveFontScale(
-        fontScale = LocalDensity.current.fontScale,
-        largeTypeEnabled = LocalLargeTypeEnabled.current,
-    )
+    val scale = currentEffectiveFontScale()
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
     val posValue = formatPipBoyCoordinates(agentPosition)
     val balanceValue = formatPipBoyBalanceValue(balance)
@@ -1760,6 +1902,12 @@ internal fun LiquidGlassShell(
                             titleFontWeight = FontWeight.SemiBold,
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
                             subtitleColor = look.liquidGlassSecondaryForeground,
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    forceCollapseSecondary = state.isWide,
+                                )
+                            },
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 6.dp,
@@ -1888,6 +2036,14 @@ internal fun resolveM3ExpressiveSelectedNavLabelColor(
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
 
+internal fun resolveM3ExpressiveScrolledTopBarColor(
+    colorScheme: ColorScheme,
+): Color = if (colorScheme.surfaceContainer != colorScheme.surfaceContainerLow) {
+    colorScheme.surfaceContainer
+} else {
+    colorScheme.surfaceContainerHigh
+}
+
 /**
  * 12. Material 3 Expressive: bold tactile M3 NavigationBar/Rail with oversized pill
  * active indicators, expressive typography, and sculpted tonal surface contrast.
@@ -1919,6 +2075,18 @@ internal fun M3ExpressiveShell(
     )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrolledTopBarColor = resolveM3ExpressiveScrolledTopBarColor(cs)
+    val topBarContainerColor = lerp(
+        cs.surfaceContainerLow,
+        scrolledTopBarColor,
+        scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f),
+    )
+
+    LaunchedEffect(state.selectedDestination) {
+        scrollBehavior.state.contentOffset = 0f
+        scrollBehavior.state.heightOffset = 0f
+    }
 
     Row(
         modifier = Modifier
@@ -1995,12 +2163,16 @@ internal fun M3ExpressiveShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = cs.surfaceContainerLow,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surfaceContainerLow),
+                    modifier = Modifier
+                        .background(topBarContainerColor)
+                        .testTag("shell_m3_expressive_top_bar"),
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
@@ -2014,8 +2186,10 @@ internal fun M3ExpressiveShell(
                         TopAppBar(
                             modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                             windowInsets = WindowInsets(0, 0, 0, 0),
+                            scrollBehavior = scrollBehavior,
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = cs.surfaceContainerLow,
+                                scrolledContainerColor = scrolledTopBarColor,
                                 titleContentColor = cs.onSurface,
                             ),
                             title = {
