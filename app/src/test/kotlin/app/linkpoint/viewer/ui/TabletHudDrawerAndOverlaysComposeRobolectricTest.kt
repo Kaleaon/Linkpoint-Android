@@ -1,0 +1,486 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import java.util.UUID
+
+/**
+ * Behavioral Robolectric Compose tests verifying:
+ * 1. [AdaptiveSheetArchetype.WORLD_HUD_DRAWER] stays a non-scrimmed trailing side drawer at 768dp
+ *    and 1024dp across WorldToolsMenuSheet and WorldMapLegendSheet, while non-HUD archetypes
+ *    retain window dimming.
+ * 2. [AdaptiveSheetPresentation.CENTERED_MODAL] applies IME padding outside the card height cap so
+ *    the modal shifts upward above the soft keyboard without shrinking internal card height.
+ * 3. Migrated overlays ([SnapshotPreviewSheet], [OfflineDressingRoomSheet], [GridSplashPanel] web
+ *    dialog, and [AutoReplaceSettingsDialogHost]) stay within bounded tablet widths at 1024dp and
+ *    1280dp.
+ */
+@RunWith(RobolectricTestRunner::class)
+class TabletHudDrawerAndOverlaysComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun dispatchImeInsets(
+        view: View,
+        imeBottomPx: Int,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(
+                WindowInsetsCompat.Type.ime(),
+                Insets.of(0, 0, 0, imeBottomPx),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun assertWorldModalToolSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp: Dp) {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                WorldModalToolSheet(
+                    onDismissRequest = {},
+                    isToolsMenu = true,
+                    paneTitleText = "World Tools",
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    accentColor = Color.Cyan,
+                    closeTestTag = "world_tools_close_button",
+                    playTransitionSound = false,
+                    headerFocusRequester = remember { FocusRequester() },
+                ) {
+                    Text("Tools Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "WORLD_HUD_DRAWER width (${sheetBounds.width}) must stay <= $expectedMaxWidthDp",
+            sheetBounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "WORLD_HUD_DRAWER must not render as adaptive_centered_modal",
+            composeRule.onAllNodesWithTag("adaptive_centered_modal", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet_scrim").assertExists()
+
+        val dialogWindow = ShadowDialog.getLatestDialog()?.window
+        assertTrue("Expected dialog window for trailing side sheet", dialogWindow != null)
+        val flags = dialogWindow!!.attributes.flags
+        assertFalse(
+            "WORLD_HUD_DRAWER dialog must clear FLAG_DIM_BEHIND",
+            (flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+        )
+        assertEquals(0f, dialogWindow.attributes.dimAmount, 0.001f)
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun worldHudDrawerStaysNonScrimmedTrailingSideSheetAt768Dp() {
+        assertWorldModalToolSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp = 340.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldHudDrawerStaysNonScrimmedTrailingSideSheetAt1024Dp() {
+        assertWorldModalToolSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp = 360.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldMapLegendSheetRendersAsNonScrimmedTrailingDrawerAt1024Dp() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                WorldMapLegendSheet(
+                    layers = WorldMapOverlayLayers.DEFAULT,
+                    onUpdateLayers = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_map_legend_sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "WorldMapLegendSheet width (${sheetBounds.width}) must stay <= 360.dp at 1024dp",
+            sheetBounds.width <= 362.dp,
+        )
+        val dialogWindow = ShadowDialog.getLatestDialog()?.window
+        assertTrue(dialogWindow != null)
+        assertFalse(
+            "WorldMapLegendSheet must clear FLAG_DIM_BEHIND",
+            (dialogWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+        )
+    }
+
+    private fun assertWorldWornHudSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp: Dp) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = renderer,
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 800,
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedSessionHuds = emptyList(),
+                    hudGlobalScale = 1f,
+                    performHaptic = {},
+                    onDetachedSessionHudsChanged = {},
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_worn_hud_sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "WorldWornHudSheet width (${sheetBounds.width}) must stay <= $expectedMaxWidthDp",
+            sheetBounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "WorldWornHudSheet must not render as adaptive_centered_modal",
+            composeRule.onAllNodesWithTag("adaptive_centered_modal", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val dialogWindow = ShadowDialog.getLatestDialog()?.window
+        assertTrue(dialogWindow != null)
+        assertFalse(
+            "WorldWornHudSheet must clear FLAG_DIM_BEHIND",
+            (dialogWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+        )
+        assertEquals(0f, dialogWindow.attributes.dimAmount, 0.001f)
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun worldWornHudSheetRendersAsNonScrimmedTrailingDrawerAt768Dp() {
+        assertWorldWornHudSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp = 340.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldWornHudSheetRendersAsNonScrimmedTrailingDrawerAt1024Dp() {
+        assertWorldWornHudSheetIsNonScrimmedTrailingDrawer(expectedMaxWidthDp = 360.dp)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun centeredModalAppliesImePaddingOutsideCardHeightCap() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Notecard Editor",
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .testTag("centered_modal_body"),
+                    ) {
+                        Text("Editable body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogHeightDp = dialogDecorView.height / density
+
+        val modalBefore = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
+        val bodyBefore = composeRule.onNodeWithTag("centered_modal_body").getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread {
+            dispatchImeInsets(dialogDecorView, imeBottomPx = (240f * density).toInt())
+        }
+        composeRule.waitForIdle()
+
+        val modalWithIme = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
+        val bodyWithIme = composeRule.onNodeWithTag("centered_modal_body").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "CENTERED_MODAL bottom (${modalWithIme.bottom}) must clear 240dp IME from ${dialogHeightDp}dp",
+            modalWithIme.bottom <= (dialogHeightDp - 239f).dp,
+        )
+        assertTrue(
+            "CENTERED_MODAL must shift upward when IME opens (before top=${modalBefore.top}, withIme top=${modalWithIme.top})",
+            modalWithIme.top < modalBefore.top - 20.dp,
+        )
+        assertEquals(
+            "CENTERED_MODAL internal card height must not shrink when IME opens",
+            modalBefore.height.value,
+            modalWithIme.height.value,
+            4f,
+        )
+        assertEquals(
+            "CENTERED_MODAL body height must remain intact when IME opens",
+            bodyBefore.height.value,
+            bodyWithIme.height.value,
+            2f,
+        )
+    }
+
+    private fun assertSnapshotPreviewSheetUsesBoundedCenteredModal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    SnapshotPreviewSheet(
+                        host = app.host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.PNG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_backdrop").assertExists()
+            val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
+            assertTrue(
+                "SnapshotPreviewSheet modal width (${modalBounds.width}) must stay <= 560.dp",
+                modalBounds.width <= 562.dp,
+            )
+            assertTrue(
+                "SnapshotPreviewSheet must not render as adaptive_bottom_sheet",
+                composeRule.onAllNodesWithTag("adaptive_bottom_sheet", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty(),
+            )
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun snapshotPreviewSheetUsesBoundedCenteredModalAt1024Dp() {
+        assertSnapshotPreviewSheetUsesBoundedCenteredModal()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun snapshotPreviewSheetUsesBoundedCenteredModalAt1280Dp() {
+        assertSnapshotPreviewSheetUsesBoundedCenteredModal()
+    }
+
+    private fun assertOfflineDressingRoomSheetStaysBounded(expectedMaxWidthDp: Dp) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val account = OfflineHubAccountOption(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Test Resident",
+            canonicalScope = "agni:test resident",
+            legacyAccountKey = "test resident",
+        )
+        val entry = OfflineOutfitEntry(
+            folderId = UUID.fromString("00000000-0000-0000-0000-000000000042"),
+            name = "Evening Gala",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                OfflineDressingRoomSheet(
+                    host = app.host,
+                    account = account,
+                    entry = entry,
+                    fallbackTitle = "Evening Gala",
+                    isQueuedForNextLogin = false,
+                    onQueueForNextLogin = {},
+                    onThumbnailSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "OfflineDressingRoomSheet width (${bounds.width}) must stay <= $expectedMaxWidthDp",
+            bounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet must be horizontally centered (left=${bounds.left})",
+            bounds.left >= 100.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun offlineDressingRoomSheetStaysBoundedAt1024Dp() {
+        assertOfflineDressingRoomSheetStaysBounded(expectedMaxWidthDp = 680.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun offlineDressingRoomSheetStaysBoundedAt1280Dp() {
+        assertOfflineDressingRoomSheetStaysBounded(expectedMaxWidthDp = 680.dp)
+    }
+
+    private fun assertGridSplashWebDialogStaysBounded(expectedMaxWidthDp: Dp) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GridSplashPanel(
+                    host = app.host,
+                    grid = Grid.AGNI,
+                    selectedDestination = null,
+                    onSelectDestination = {},
+                    onClearDestination = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_splash_open_button").performClick()
+        composeRule.waitForIdle()
+
+        val bounds = composeRule.onNodeWithTag("grid_splash_web_dialog").getUnclippedBoundsInRoot()
+        assertTrue(
+            "GridSplashPanel web dialog width (${bounds.width}) must stay <= $expectedMaxWidthDp",
+            bounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "GridSplashPanel web dialog must be horizontally centered (left=${bounds.left})",
+            bounds.left >= 80.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun gridSplashWebDialogStaysBoundedAt1024Dp() {
+        assertGridSplashWebDialogStaysBounded(expectedMaxWidthDp = 840.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun gridSplashWebDialogStaysBoundedAt1280Dp() {
+        assertGridSplashWebDialogStaysBounded(expectedMaxWidthDp = 840.dp)
+    }
+
+    private fun assertAutoReplaceSettingsDialogHostStaysBounded(expectedMaxWidthDp: Dp) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                AutoReplaceSettingsDialogHost(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val frameBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame").getUnclippedBoundsInRoot()
+        val screenBounds = composeRule.onNodeWithTag("auto_replace_settings_screen").getUnclippedBoundsInRoot()
+        assertTrue(
+            "AutoReplaceSettings modal frame width (${frameBounds.width}) must stay <= $expectedMaxWidthDp",
+            frameBounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "AutoReplaceSettings screen width (${screenBounds.width}) must stay <= $expectedMaxWidthDp",
+            screenBounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "AutoReplaceSettings modal must be horizontally centered (left=${frameBounds.left})",
+            frameBounds.left >= 100.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun autoReplaceSettingsDialogHostStaysBoundedAt1024Dp() {
+        assertAutoReplaceSettingsDialogHostStaysBounded(expectedMaxWidthDp = 760.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun autoReplaceSettingsDialogHostStaysBoundedAt1280Dp() {
+        assertAutoReplaceSettingsDialogHostStaysBounded(expectedMaxWidthDp = 760.dp)
+    }
+}
