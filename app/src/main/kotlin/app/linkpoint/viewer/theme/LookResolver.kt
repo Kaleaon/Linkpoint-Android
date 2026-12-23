@@ -411,6 +411,7 @@ data class ResolvedFloaterChrome(
     val isGlassChrome: Boolean = false,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val isStargateTacticalFrame: Boolean = false,
+    val isCyberpunkCornerTicksFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val shape: Shape,
     val border: BorderStroke?,
@@ -1695,6 +1696,7 @@ object LookResolver {
             (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val headerStyle = desktopAdaptation.windowChrome.headerStyle
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
@@ -1726,8 +1728,16 @@ object LookResolver {
             else -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
                 when {
+                    isChamferFrame -> CutCornerShape(
+                        if (isShaded) {
+                            layout.cornerSmall.coerceAtLeast(4.dp)
+                        } else {
+                            layout.cornerMedium.coerceAtLeast(6.dp)
+                        },
+                    )
+
                     radius == 0.dp -> RectangleShape
-                    isChamferFrame -> CutCornerShape(radius)
+
                     else -> RoundedCornerShape(radius)
                 }
             }
@@ -1737,6 +1747,7 @@ object LookResolver {
             isBevelFrame -> 2.dp
             isSweepDesk -> 2.dp
             isGeometricStepped -> desktopAdaptation.windowChrome.borderWidth.coerceAtLeast(1.dp)
+            isChamferFrame -> 1.25.dp
             else -> 1.dp
         }
         val border: BorderStroke? = if (isBevelFrame) {
@@ -1913,8 +1924,8 @@ object LookResolver {
             isTitlebarChrome -> RectangleShape
             isSweepDesk -> RoundedCornerShape(999.dp)
             isGeometricStepped -> RectangleShape
+            isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             layout.cornerSmall == 0.dp -> RectangleShape
-            isChamferFrame -> CutCornerShape(layout.cornerSmall)
             else -> RoundedCornerShape(layout.cornerSmall)
         }
         val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
@@ -1950,6 +1961,7 @@ object LookResolver {
             isGlassChrome = isGlassChrome,
             headerStyle = headerStyle,
             isStargateTacticalFrame = isStargateTacticalFrame,
+            isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
             shadowPolicy = shadowPolicy,
             shape = shape,
             border = border,
