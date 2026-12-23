@@ -2658,16 +2658,11 @@ private fun NearbyChatOverlayStrip(
             .fillMaxWidth()
             .testTag("world_chat_fading_overlay"),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(resolveNearbyChatToastSpacing(pack = pack, look = look)),
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
             val ageFromNewest = (count - 1 - index).coerceAtLeast(0)
-            val surfaceAlpha = when (ageFromNewest) {
-                0 -> 0.88f
-                1 -> 0.80f
-                else -> 0.72f
-            }
             val borderAlpha = when (ageFromNewest) {
                 0 -> 0.55f
                 1 -> 0.45f
@@ -2690,11 +2685,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
-                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
-            } else {
-                surfaceAlpha
-            }
+            val pillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
+                pack = pack,
+                look = look,
+                ageFromNewest = ageFromNewest,
+            )
             val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
