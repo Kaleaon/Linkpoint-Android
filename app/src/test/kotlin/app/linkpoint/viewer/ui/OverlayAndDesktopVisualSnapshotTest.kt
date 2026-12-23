@@ -935,7 +935,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 layout = LayoutPacks.MAC_AQUA,
             )
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     @Test
@@ -969,7 +973,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -993,6 +1001,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)

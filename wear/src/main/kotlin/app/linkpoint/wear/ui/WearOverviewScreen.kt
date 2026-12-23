@@ -22,6 +22,8 @@ import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
@@ -34,6 +36,8 @@ internal fun WearOverviewScreen(
     unreadIms: WearImUnreadSnapshot,
     nearbyRadar: WearRadarSnapshot,
     routines: WearRoutinesSnapshot,
+    pendingOffers: WearOffersSnapshot,
+    savedOutfits: WearOutfitsSnapshot,
     listState: ScalingLazyListState,
     commandFeedback: WearCommandFeedback?,
     inFlightCommand: WearCommand?,
@@ -46,6 +50,8 @@ internal fun WearOverviewScreen(
     val unreadThreads = unreadIms.normalized().threads
     val nearbyAvatars = nearbyRadar.normalized().avatars
     val normRoutines = routines.normalized()
+    val normOffers = pendingOffers.normalized()
+    val normOutfits = savedOutfits.normalized()
 
     ScalingLazyColumn(
         modifier = modifier
@@ -394,6 +400,86 @@ internal fun WearOverviewScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(WearCompanionTestTags.NAV_ROUTINES_CHIP),
+                )
+            }
+
+            item {
+                val offersCount = normOffers.totalCount
+                val offersSummary = if (offersCount > 0) {
+                    pluralStringResource(R.plurals.wear_nav_offers_count_summary, offersCount, offersCount)
+                } else {
+                    null
+                }
+                Button(
+                    onClick = { onNavigate(WearDestination.OFFERS) },
+                    colors = if (offersCount > 0) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Away,
+                            contentColor = WearStatusPalette.TextOnAmber,
+                            secondaryContentColor = WearStatusPalette.TextOnAmber,
+                        )
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_offers),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = offersSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.NAV_OFFERS_CHIP),
+                )
+            }
+
+            item {
+                val activeOutfitTitle = normOutfits.activeOutfitTitle
+                val outfitsSummary = when {
+                    activeOutfitTitle != null ->
+                        isolateWearDynamicName(activeOutfitTitle)
+
+                    normOutfits.outfits.isNotEmpty() ->
+                        pluralStringResource(
+                            R.plurals.wear_nav_outfits_count_summary,
+                            normOutfits.outfits.size,
+                            normOutfits.outfits.size,
+                        )
+
+                    else -> null
+                }
+                Button(
+                    onClick = { onNavigate(WearDestination.OUTFITS) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_outfits),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = outfitsSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.NAV_OUTFITS_CHIP),
                 )
             }
 
