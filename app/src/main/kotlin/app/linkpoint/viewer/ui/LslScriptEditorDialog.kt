@@ -73,7 +73,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -106,6 +105,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -638,9 +639,19 @@ internal val LSL_FIND_ROW_STACK_THRESHOLD_DP = 480.dp
 internal val LSL_REPLACE_ROW_STACK_THRESHOLD_DP = 400.dp
 internal const val LSL_SEARCH_BAR_STACK_FONT_SCALE = 1.15f
 
-internal fun shouldStackLslFindRow(innerWidth: Dp, fontScale: Float): Boolean = innerWidth < LSL_FIND_ROW_STACK_THRESHOLD_DP || fontScale > LSL_SEARCH_BAR_STACK_FONT_SCALE
+internal fun shouldStackLslFindRow(
+    innerWidth: Dp,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = innerWidth < LSL_FIND_ROW_STACK_THRESHOLD_DP ||
+    effectiveFontScale(fontScale, largeTypeEnabled) > LSL_SEARCH_BAR_STACK_FONT_SCALE
 
-internal fun shouldStackLslReplaceRow(innerWidth: Dp, fontScale: Float): Boolean = innerWidth < LSL_REPLACE_ROW_STACK_THRESHOLD_DP || fontScale > LSL_SEARCH_BAR_STACK_FONT_SCALE
+internal fun shouldStackLslReplaceRow(
+    innerWidth: Dp,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = innerWidth < LSL_REPLACE_ROW_STACK_THRESHOLD_DP ||
+    effectiveFontScale(fontScale, largeTypeEnabled) > LSL_SEARCH_BAR_STACK_FONT_SCALE
 
 /**
  * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,
@@ -1840,7 +1851,7 @@ private fun LslSearchAndReplaceToolbar(
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("lsl_search_toolbar"),
     ) {
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val stackFindRow = shouldStackLslFindRow(innerWidth = maxWidth, fontScale = fontScale)
         val stackReplaceRow = shouldStackLslReplaceRow(innerWidth = maxWidth, fontScale = fontScale)
 

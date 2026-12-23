@@ -598,7 +598,7 @@
     <plurals name="settings_cache_encrypted_passwords_stored">
         <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="two">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) في مخزن مفاتيح Android.</item>
         <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
@@ -729,7 +729,7 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="zero">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
         <item quantity="one">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
-        <item quantity="two">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="two">إعادة تفعيل الذكاء الاصطناعي في محادثتين (%1$d)</item>
         <item quantity="few">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثات</item>
         <item quantity="many">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
         <item quantity="other">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
@@ -1338,7 +1338,7 @@
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="zero">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
         <item quantity="one">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
-        <item quantity="two">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="two">%1$s · مدى %2$dم · جسمان (%3$d) · LOD %4$sx%5$s</item>
         <item quantity="few">%1$s · مدى %2$dم · %3$d أجسام · LOD %4$sx%5$s</item>
         <item quantity="many">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
         <item quantity="other">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
@@ -1363,7 +1363,7 @@
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
-        <item quantity="two">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="two">" · تم تحميل معاينتين (%1$d) مسبقاً وترقية %2$d"</item>
         <item quantity="few">" · تم تحميل %1$d معاينات مسبقاً وترقية %2$d"</item>
         <item quantity="many">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="other">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
@@ -1654,7 +1654,7 @@
     <plurals name="settings_mcp_appfunctions_disabled_summary">
         <item quantity="zero">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="one">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
-        <item quantity="two">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="two">معطّل · 0 من أداتين (%1$d) آمنتين معروضتين لوكلاء Android 17.</item>
         <item quantity="few">معطّل · 0 من %1$d أدوات آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="many">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="other">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
@@ -1662,7 +1662,7 @@
     <plurals name="settings_mcp_appfunctions_enabled_summary">
         <item quantity="zero">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="one">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
-        <item quantity="two">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="two">تمت مزامنة %1$d من أداتين (%2$d) آمنتين مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="few">تمت مزامنة %1$d من %2$d أدوات آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="many">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="other">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
@@ -1670,7 +1670,7 @@
     <plurals name="settings_mcp_appfunctions_kill_switch_summary">
         <item quantity="zero">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
         <item quantity="one">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
-        <item quantity="two">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="two">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من أداتين (%1$d) مفعّلتين.</item>
         <item quantity="few">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أدوات مفعّلة.</item>
         <item quantity="many">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
         <item quantity="other">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
@@ -1681,7 +1681,7 @@
     <plurals name="settings_mcp_appfunctions_synced_badge">
         <item quantity="zero">%1$d / %2$d أداة متزامنة</item>
         <item quantity="one">%1$d / %2$d أداة متزامنة</item>
-        <item quantity="two">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="two">%1$d / %2$d أداتان متزامنتان</item>
         <item quantity="few">%1$d / %2$d أدوات متزامنة</item>
         <item quantity="many">%1$d / %2$d أداة متزامنة</item>
         <item quantity="other">%1$d / %2$d أداة متزامنة</item>
