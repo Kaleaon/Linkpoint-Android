@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.View
@@ -29,6 +30,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
@@ -38,9 +40,11 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -694,5 +698,128 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(listOf("m1"), triggered)
         assertEquals(listOf("m1"), deleted)
         assertFalse(deleted.isEmpty())
+    }
+
+    @Test
+    fun hudLoupeCaptureMaxDimensionPxMapsEachDeviceTier() {
+        assertEquals(HUD_LOUPE_MAX_DIMENSION_CONSTRAINED_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.CONSTRAINED))
+        assertEquals(HUD_LOUPE_MAX_DIMENSION_STANDARD_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD))
+        assertEquals(HUD_LOUPE_MAX_DIMENSION_HIGH_END_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.HIGH_END))
+        assertTrue(hudLoupeCaptureMaxDimensionPx(DeviceTier.CONSTRAINED) < hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD))
+        assertTrue(hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD) < hudLoupeCaptureMaxDimensionPx(DeviceTier.HIGH_END))
+    }
+
+    @Test
+    fun computeHudLoupeProjectionMaintainsZeroAimingDriftOnTierCappedBitmaps() {
+        // Test 1080x2400 viewport capped to CONSTRAINED (324x720) and 1440x3200 capped to HIGH_END (648x1440).
+        val scenarios = listOf(
+            Triple(1080f to 2400f, 324 to 720, 432f),
+            Triple(1080f to 2400f, 486 to 1080, 432f),
+            Triple(1440f to 3200f, 648 to 1440, 576f),
+        )
+        for ((viewport, bmpSize, lensSize) in scenarios) {
+            val (viewportW, viewportH) = viewport
+            val (bmpW, bmpH) = bmpSize
+            val points = listOf(
+                0f to 0f,
+                24f to 36f,
+                (viewportW * 0.5f) to (viewportH * 0.5f),
+                (viewportW - 18f) to (viewportH - 22f),
+                viewportW to viewportH,
+            )
+            for ((rx, ry) in points) {
+                val proj = computeHudLoupeProjection(
+                    reticleX = rx,
+                    reticleY = ry,
+                    viewportWidthPx = viewportW,
+                    viewportHeightPx = viewportH,
+                    bitmapWidthPx = bmpW,
+                    bitmapHeightPx = bmpH,
+                    lensWidthPx = lensSize,
+                    lensHeightPx = lensSize,
+                )
+                val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
+                val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
+                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
+                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+                assertEquals("X drift for ($rx,$ry) on ${bmpW}x$bmpH", expectedBmpX, projectedBmpX, 0.01f)
+                assertEquals("Y drift for ($rx,$ry) on ${bmpW}x$bmpH", expectedBmpY, projectedBmpY, 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun worldScreenClearsHudLoupeSessionOnBackgroundingAndMemoryTrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val fakeRenderer = object : FakeWorldRenderEngine() {
+            override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+            override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCancel: (() -> Unit)? = null
+        }
+        var isActive by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val selection = remember { fakeRenderer to RenderBackendStatus() }
+                WorldScreenHudTestHost(
+                    host = host,
+                    selection = selection,
+                    isActive = isActive,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start a HUD loupe session and verify the overlay appears.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(200f, 300f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        // Unmapped trim level (0) must NOT dismiss the active loupe.
+        composeRule.runOnUiThread {
+            app.onTrimMemory(0)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        // Mapped trim level (TRIM_MEMORY_UI_HIDDEN) clears the loupe session.
+        composeRule.runOnUiThread {
+            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+
+        // Re-open the loupe and verify onLowMemory() also clears it.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(220f, 320f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            app.onLowMemory()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+
+        // Re-open the loupe and verify backgrounding (isActive = false -> isWorldResumed = false) clears it.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(240f, 340f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            isActive = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
     }
 }

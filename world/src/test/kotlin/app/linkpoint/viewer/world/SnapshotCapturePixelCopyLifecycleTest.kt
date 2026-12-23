@@ -368,6 +368,102 @@ class SnapshotCapturePixelCopyLifecycleTest {
         assertFalse(requested)
     }
 
+    @Test
+    fun computeBoundedCaptureDimensionsPreservesAspectRatioWithoutUpscaling() {
+        // Portrait 1080x2400 capped to each tier's longest edge.
+        assertEquals(324 to 720, SnapshotCapture.computeBoundedCaptureDimensions(1080, 2400, 720))
+        assertEquals(486 to 1080, SnapshotCapture.computeBoundedCaptureDimensions(1080, 2400, 1080))
+        assertEquals(648 to 1440, SnapshotCapture.computeBoundedCaptureDimensions(1080, 2400, 1440))
+
+        // Landscape 2400x1080 capped to 720 longest edge.
+        assertEquals(720 to 324, SnapshotCapture.computeBoundedCaptureDimensions(2400, 1080, 720))
+
+        // No upscale when maxDimensionPx >= max(srcW, srcH) or <= 0.
+        assertEquals(640 to 480, SnapshotCapture.computeBoundedCaptureDimensions(640, 480, 720))
+        assertEquals(640 to 480, SnapshotCapture.computeBoundedCaptureDimensions(640, 480, 640))
+        assertEquals(1080 to 2400, SnapshotCapture.computeBoundedCaptureDimensions(1080, 2400, 0))
+        assertEquals(1080 to 2400, SnapshotCapture.computeBoundedCaptureDimensions(1080, 2400, -1))
+
+        // Extreme aspect ratios clamp the short axis to at least 1 px.
+        assertEquals(720 to 1, SnapshotCapture.computeBoundedCaptureDimensions(10_000, 2, 720))
+        assertEquals(1 to 720, SnapshotCapture.computeBoundedCaptureDimensions(2, 10_000, 720))
+    }
+
+    @Test
+    fun boundedCaptureAllocatesScaledBitmapBeforePixelCopyAndDoesNotUpscale() = runTest {
+        var downscaledSource: Bitmap? = null
+        val downscaled = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 1080,
+            srcH = 2400,
+            maxDimensionPx = 720,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { bmp, onFinished ->
+            downscaledSource = bmp
+            onFinished(PixelCopy.SUCCESS)
+        }
+
+        val cappedBmp = assertNotNullAndReturn(downscaled)
+        try {
+            assertSame(downscaledSource, cappedBmp)
+            assertEquals(324, cappedBmp.width)
+            assertEquals(720, cappedBmp.height)
+            assertFalse(cappedBmp.isRecycled)
+        } finally {
+            if (!cappedBmp.isRecycled) cappedBmp.recycle()
+        }
+
+        var unscaledSource: Bitmap? = null
+        val unscaled = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 640,
+            srcH = 480,
+            maxDimensionPx = 1440,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { bmp, onFinished ->
+            unscaledSource = bmp
+            onFinished(PixelCopy.SUCCESS)
+        }
+
+        val originalBmp = assertNotNullAndReturn(unscaled)
+        try {
+            assertSame(unscaledSource, originalBmp)
+            assertEquals(640, originalBmp.width)
+            assertEquals(480, originalBmp.height)
+            assertFalse(originalBmp.isRecycled)
+        } finally {
+            if (!originalBmp.isRecycled) originalBmp.recycle()
+        }
+    }
+
+    @Test
+    fun inFlightCancellationOfBoundedCaptureRecyclesBoundedBitmapWhenListenerRuns() = runTest {
+        var allocatedBitmap: Bitmap? = null
+        var pendingCallback: ((Int) -> Unit)? = null
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 1440,
+                srcH = 3200,
+                maxDimensionPx = 720,
+                framingDispatcher = StandardTestDispatcher(testScheduler),
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                pendingCallback = onFinished
+            }
+        }
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        val callback = assertNotNullAndReturn(pendingCallback)
+        assertEquals(324, captured.width)
+        assertEquals(720, captured.height)
+        assertFalse(captured.isRecycled)
+
+        job.cancelAndJoin()
+        assertFalse("Bounded bitmap must wait for PixelCopy listener before recycling", captured.isRecycled)
+
+        callback(PixelCopy.SUCCESS)
+        assertTrue("Bounded bitmap must be recycled once listener runs for cancelled capture", captured.isRecycled)
+    }
+
     private fun <T : Any> assertNotNullAndReturn(value: T?): T {
         assertNotNull(value)
         return value!!
