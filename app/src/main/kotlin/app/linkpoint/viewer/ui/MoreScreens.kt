@@ -1751,10 +1751,12 @@ internal fun MoreProfileCard(
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
-    Surface(
+    ThemedSurface(
         shape = profileShape,
-        color = hubChrome.profileSurfaceColor,
+        containerColor = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =
