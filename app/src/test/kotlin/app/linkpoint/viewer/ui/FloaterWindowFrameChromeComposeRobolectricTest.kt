@@ -1478,6 +1478,97 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, closeClicks)
     }
 
+    @Test
+    fun liquidGlassFloaterRendersFrostedGlassAndOpaqueFallbackWithExpectedRadiiAndTouchTargets() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "lg_chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(48, 48, 400, 320),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeClicks++ },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = { closeClicks++ },
+                        ) {
+                            Text(text = "Liquid Glass body", modifier = Modifier.testTag("lg_chat_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Active + Expanded with glassEnabled = true
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertTrue("LIQUID_GLASS floater must resolve isGlassChrome", activeExpanded.isGlassChrome)
+        assertEquals(DesktopHeaderStyle.GLASS, activeExpanded.headerStyle)
+        assertEquals(RoundedCornerShape(22.dp), activeExpanded.shape)
+        assertNotNull(activeExpanded.border)
+        val _ = composeRule.onNodeWithTag("desktop_floater_lg_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_lg_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_lg_chat").assertIsDisplayed()
+        for (tag in listOf("floater_shade_lg_chat", "floater_minimise_lg_chat", "floater_close_lg_chat")) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+        }
+
+        // Active + Shaded with glassEnabled = true -> 14.dp radius
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertTrue(activeShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
+        composeRule.onNodeWithTag("floater_body_lg_chat").assertDoesNotExist()
+
+        // Switch to glassEnabled = false (opaque fallback) and unshade + unfocus
+        composeRule.runOnIdle {
+            glassEnabled = false
+            isShaded = false
+            isFocused = false
+        }
+        composeRule.waitForIdle()
+        val opaqueInactive = requireNotNull(capturedChrome)
+        assertTrue(opaqueInactive.isGlassChrome)
+        assertEquals(RoundedCornerShape(22.dp), opaqueInactive.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_lg_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_lg_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_lg_chat").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("floater_shade_lg_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_lg_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_lg_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
