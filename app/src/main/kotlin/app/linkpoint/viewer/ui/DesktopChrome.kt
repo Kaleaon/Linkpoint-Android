@@ -41,7 +41,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
@@ -688,7 +688,7 @@ internal fun DesktopTaskbar(
             .fillMaxWidth()
             .imePadding(),
     ) {
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
         ThemedSurface(
             modifier = Modifier
