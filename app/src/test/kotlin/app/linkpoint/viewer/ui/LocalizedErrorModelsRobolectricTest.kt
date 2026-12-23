@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -195,7 +196,11 @@ class LocalizedErrorModelsRobolectricTest {
         app.host.chatDrafts.clear(ChatDraftKey.Local)
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalContext provides deContext) {
+            val registryOwner = requireNotNull(LocalActivityResultRegistryOwner.current)
+            CompositionLocalProvider(
+                LocalContext provides deContext,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                     ChatScreen(host = app.host)
                 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.land
 
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
@@ -14,11 +15,13 @@ import app.linkpoint.core.model.RentalNoticeParser
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderNotification
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
+import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -291,6 +294,112 @@ class LandWatchdogControllerTest {
         assertTrue(deReminders.all { it.description.contains("Zyklus: 7 T") })
         val deNotif = EventReminderNotification.buildNotification(deContext, deReminders.first())
         assertEquals("Miete fällig: Coral Bay Cottage", deNotif.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
+    }
+
+    @Test
+    fun localeRefreshUpdatesTextInPlacePreservingRolloverSnoozeCanceledStagesAndZeroReminderNoOp() {
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        controller.bindAccount("secondlife_agni/alice.resident", "secondlife_agni")
+
+        val initialExpiry = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val lease = RentLeaseRecord(
+            id = "lease-locale-preserve",
+            rentBoxName = "Coral Bay Cottage",
+            ownerName = "Landlord Bob",
+            parcelName = "Coral Parcel",
+            slurl = "https://maps.secondlife.com/secondlife/Coral%20Bay/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = initialExpiry,
+            cycleDurationDays = 7,
+            amountLinden = 1500,
+        )
+        val _ = controller.saveManualLease(lease)
+
+        val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+        val initialReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(3, initialReminders.size)
+
+        // Advance time past the original lease.expiryTimeUtcMs so recurring alarms roll over by 1 cycle
+        nowMs = initialExpiry + 3_600_000L
+        val rolledOver = EventReminderStore.pruneExpired(app, nowMs).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(3, rolledOver.size)
+        val expectedRolledStart = initialExpiry + 7L * RentLeaseRecord.MS_PER_DAY
+        assertTrue(rolledOver.all { it.startTimeUtcMs == expectedRolledStart })
+
+        // Cancel the 48h stage and snooze the 24h stage by 15 minutes
+        val stage48h = rolledOver.first { it.leadTimeMinutes == 2880 }
+        val stage24h = rolledOver.first { it.leadTimeMinutes == 1440 }
+        val stage2h = rolledOver.first { it.leadTimeMinutes == 120 }
+        EventReminderScheduler.cancelReminder(app, stage48h.id, nowMs)
+        val snoozed24h = requireNotNull(EventReminderScheduler.snoozeReminder(app, stage24h.id, snoozeMinutes = 15, nowMs = nowMs))
+        val expectedSnoozeTrigger = nowMs + 15L * 60_000L
+        assertEquals(expectedSnoozeTrigger, snoozed24h.triggerAtUtcMs)
+
+        // Switch locale to Japanese and refresh
+        val alarmManager = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarm = shadowOf(alarmManager)
+
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        controller.refreshLocale(jaContext)
+
+        val afterJa = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        // Canceled 48h stage must NOT be resurrected
+        assertEquals(listOf(stage24h.id, stage2h.id), afterJa.map { it.id })
+        // Rolled-over start/end times and snoozed trigger time must be preserved verbatim
+        val updated24h = afterJa.first { it.id == stage24h.id }
+        val updated2h = afterJa.first { it.id == stage2h.id }
+        assertEquals(expectedRolledStart, updated24h.startTimeUtcMs)
+        assertEquals(snoozed24h.endTimeUtcMs, updated24h.endTimeUtcMs)
+        assertEquals(expectedSnoozeTrigger, updated24h.triggerAtUtcMs)
+        assertEquals(stage24h.numericId, updated24h.numericId)
+        assertEquals(expectedRolledStart, updated2h.startTimeUtcMs)
+        assertEquals(stage2h.endTimeUtcMs, updated2h.endTimeUtcMs)
+        assertEquals(stage2h.triggerAtUtcMs, updated2h.triggerAtUtcMs)
+        assertEquals(stage2h.numericId, updated2h.numericId)
+
+        // Localized title and description must be updated in place
+        assertTrue(afterJa.all { it.title == "賃料期限: Coral Bay Cottage" })
+        assertTrue(afterJa.all { it.description.contains("賃料: L$1,500") })
+
+        // Future AlarmManager PendingIntents must be re-registered with localized EXTRA_EVENT_TITLE
+        assertEquals(2, shadowAlarm.scheduledAlarms.size)
+        assertEquals(
+            listOf(expectedSnoozeTrigger, stage2h.triggerAtUtcMs).sorted(),
+            shadowAlarm.scheduledAlarms.map { it.triggerAtMs }.sorted(),
+        )
+        for (reminder in listOf(updated24h, updated2h)) {
+            val lookupIntent = Intent(app, EventReminderReceiver::class.java).apply {
+                action = EventReminderReceiver.ACTION_FIRE_REMINDER
+                data = EventReminderScheduler.reminderIntentUri(reminder.id)
+            }
+            val registeredPi = PendingIntent.getBroadcast(
+                app,
+                EventReminderScheduler.alarmRequestCode(reminder),
+                lookupIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            assertNotNull(registeredPi)
+            assertEquals(
+                "賃料期限: Coral Bay Cottage",
+                shadowOf(registeredPi!!).savedIntent.getStringExtra(EventReminderReceiver.EXTRA_EVENT_TITLE),
+            )
+        }
+
+        // When all reminders for the series are canceled, refreshLocale must no-op and not recreate alarms
+        val removedCount = EventReminderScheduler.cancelReminderSeries(app, seriesId, nowMs)
+        assertEquals(2, removedCount)
+        shadowAlarm.scheduledAlarms.clear()
+
+        val deContext = AppLocaleController.createTargetLocaleContext(app, "de")
+        controller.refreshLocale(deContext)
+        assertTrue(EventReminderStore.loadAll(app).isEmpty())
+        assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
     }
 
     @Test
